@@ -59,7 +59,7 @@ Run **Namko release** manually with `mode`:
 | `ota` | Publishes OTA only. Fails when there is no APK yet or the fingerprint differs from the latest APK. |
 | `rollback` | Signs a rollback to the embedded update for `runtime`, or the latest APK's runtime when empty. The runtime must belong to a retained APK. |
 
-Every mode builds the server and web clients from the checked-out commit. Run a rollback from the commit whose server should be deployed, such as the previous release tag.
+Every mode runs the CI checks before signing and builds the server and web clients from the checked-out commit. Publish from the current default branch. Rollback also accepts a published stable version tag so the server can come from an earlier release. A dry run may use a development branch.
 
 `min_version_code` and `min_js_api_version` change the floors. Omitted floors carry forward. The plan rejects a native floor above the APK this release leaves as latest, so a working upgrade path always exists.
 

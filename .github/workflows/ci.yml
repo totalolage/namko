@@ -1,5 +1,6 @@
 name: Namko checks
 on:
+  workflow_call:
   push:
   pull_request:
   schedule:
