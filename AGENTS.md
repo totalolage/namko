@@ -4,7 +4,7 @@ Read PRODUCT.md for behavior and TECHNICAL.md for the architecture. Follow the e
 
 ## Verification router
 
-Before editing packages/core/src/{purchases,list,history,meals,operations}.ts, packages/core/test/eventlog.test.ts or formal/shopping, read .agents/skills/verify-shopping/SKILL.md and run its checks after the change. The precise coverage record for model and replay is formal/manifest.json. Keep new verification skills and this router aligned with guarded paths.
+Before editing packages/core/src/{purchases,list,history,meals,units,operations}.ts, packages/core/test/eventlog.test.ts or formal/shopping, read .agents/skills/verify-shopping/SKILL.md and run its checks after the change. The precise coverage record for model and replay is formal/manifest.json. Keep new verification skills and this router aligned with guarded paths.
 
 Use bounded TLC with negative controls and implementation replay for protocols. Use exhaustive tests for finite policies and independent oracles for generated inputs. State bounds and assumptions. Call sampled tests property tests. Never weaken a property for a product bug. On digest drift, use /maintain-formal-verification-skill and classify each check as in sync, updated, bug or blocked before updating digests separately from product fixes.
 
