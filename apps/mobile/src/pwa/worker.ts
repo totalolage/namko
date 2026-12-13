@@ -124,8 +124,8 @@ function previousAsset({ env, build }: Context, request: Request) {
   return env.caches
     .match(marker(build), { cacheName: cacheName(build) })
     .then((record) => {
-      const previous = record?.headers.get(previousHeader);
-      return previous ? env.caches.match(request, { cacheName: previous }) : undefined;
+      const previous = record?.headers.get(previousHeader) ?? "";
+      return previous !== "" ? env.caches.match(request, { cacheName: previous }) : undefined;
     })
     .then((hit: Response | undefined) => hit ?? env.fetch(request));
 }
