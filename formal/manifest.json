@@ -126,14 +126,9 @@
           "sha256": "b08d8e06db3223ca3a8166880d4bbd6ae9f7180da1f4410ba9d7d91835ed2707"
         }
       ],
-      "guardedSymbols": [
-        "Counter!WithinBound",
-        "Counter!NoDecrease"
-      ],
+      "guardedSymbols": ["Counter!WithinBound", "Counter!NoDecrease"],
       "bounds": "Limit = 3 (4 distinct states); exhaustive within that bound",
-      "assumptions": [
-        "Runner fixture only; covers no product code"
-      ],
+      "assumptions": ["Runner fixture only; covers no product code"],
       "toolVersions": {
         "tla2tools": "1.7.4",
         "java": "17"
@@ -144,9 +139,7 @@
       "skill": "formal/README.md#runner-self-test",
       "tier": 0,
       "kind": "replay",
-      "replay": [
-        "formal/selftest/imports.replay.test.ts"
-      ],
+      "replay": ["formal/selftest/imports.replay.test.ts"],
       "timeoutSeconds": 120,
       "coveredFiles": [
         {
@@ -154,13 +147,9 @@
           "sha256": "00f958646d00e8defc5ab946d4c72ef512ae44692adb33d5e282716cddc5d544"
         }
       ],
-      "guardedSymbols": [
-        "projectPurchases"
-      ],
+      "guardedSymbols": ["projectPurchases"],
       "bounds": "one sample value; proves only that harnesses under formal/ import real code",
-      "assumptions": [
-        "Runner fixture only; not a property check"
-      ],
+      "assumptions": ["Runner fixture only; not a property check"],
       "toolVersions": {
         "bun": "1.4.2"
       },
@@ -170,10 +159,7 @@
       "skill": ".agents/skills/verify-shopping/SKILL.md",
       "tier": 1,
       "timeoutSeconds": 60,
-      "guardedSymbols": [
-        "projectPurchases",
-        "project"
-      ],
+      "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
       ],
@@ -289,19 +275,14 @@
       "skill": ".agents/skills/verify-shopping/SKILL.md",
       "tier": 1,
       "timeoutSeconds": 60,
-      "guardedSymbols": [
-        "projectPurchases",
-        "project"
-      ],
+      "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
       ],
       "syncCommit": "6b85a8f",
       "id": "shopping.replay",
       "kind": "replay",
-      "replay": [
-        "formal/shopping/shopping.replay.test.ts"
-      ],
+      "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
@@ -344,14 +325,8 @@
       "kind": "tlc",
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "timeoutSeconds": 60,
-      "guardedSymbols": [
-        "Sync.push",
-        "apply",
-        "acknowledge"
-      ],
-      "assumptions": [
-        "Atomic database transactions and stable identities. No liveness guarantee."
-      ],
+      "guardedSymbols": ["Sync.push", "apply", "acknowledge"],
+      "assumptions": ["Atomic database transactions and stable identities. No liveness guarantee."],
       "bounds": "One writer, one reader, add and deletion, single-entry pages, arbitrary retries and crashes.",
       "config": "formal/protocol/Sync.cfg",
       "spec": "formal/protocol/Sync.tla",
@@ -435,14 +410,8 @@
       "kind": "tlc",
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "timeoutSeconds": 60,
-      "guardedSymbols": [
-        "admission",
-        "requireMember",
-        "Sync.push"
-      ],
-      "assumptions": [
-        "Atomic database transactions and stable identities. No liveness guarantee."
-      ],
+      "guardedSymbols": ["admission", "requireMember", "Sync.push"],
+      "assumptions": ["Atomic database transactions and stable identities. No liveness guarantee."],
       "bounds": "Two generations of one person, one queued edit, two competing decisions.",
       "config": "formal/protocol/Access.cfg",
       "spec": "formal/protocol/Access.tla",
@@ -510,13 +479,8 @@
       "kind": "tlc",
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "timeoutSeconds": 60,
-      "guardedSymbols": [
-        "planRelease",
-        "selectUpdate"
-      ],
-      "assumptions": [
-        "Atomic database transactions and stable identities. No liveness guarantee."
-      ],
+      "guardedSymbols": ["planRelease", "selectUpdate"],
+      "assumptions": ["Atomic database transactions and stable identities. No liveness guarantee."],
       "bounds": "Two staged versions, one active runtime, verified artifacts and rollback targeting.",
       "config": "formal/protocol/Release.cfg",
       "spec": "formal/protocol/Release.tla",
@@ -587,16 +551,10 @@
         "packages/core/test/client.test.ts",
         "apps/server/test/release-set.test.ts"
       ],
-      "guardedSymbols": [
-        "apply",
-        "admission",
-        "selectUpdate"
-      ],
+      "guardedSymbols": ["apply", "admission", "selectUpdate"],
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "bounds": "Fixed crash, access and promotion scenarios in the replay suites.",
-      "assumptions": [
-        "In-memory stores and disposable release files."
-      ],
+      "assumptions": ["In-memory stores and disposable release files."],
       "syncCommit": "a2a4ed7",
       "coveredFiles": [
         {

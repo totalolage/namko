@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import { exchangePath, finishPath, startPath } from "../src/auth/android-protocol";
 
@@ -31,5 +32,5 @@ test("every mounted API operation has a documented delivery policy", async () =>
   );
   expect(expected).toContain("POST /api/sync/push");
   expect(expected).toContain("GET /api/household");
-  expect(documented.sort()).toEqual(expected.sort());
+  expect(Arr.sort(documented, Order.String)).toEqual(Arr.sort(expected, Order.String));
 });
