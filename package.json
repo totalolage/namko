@@ -12,7 +12,7 @@
     "test": "bun test --timeout 30000 ./lint ./apps ./packages ./formal",
     "typecheck": "bun --bun effect-tsgo tsc@7.1.0-beta -p tsconfig.json --runExternalCode",
     "verify:formal": "bun formal/run-formal.ts",
-    "coverage": "bun test --coverage --coverage-reporter=lcov ./apps ./packages ./formal",
+    "coverage": "bun test --timeout 30000 --coverage --coverage-reporter=lcov ./apps ./packages ./formal",
     "crapload": "bun node_modules/crapload/src/cli.ts --config crapload.config.json --no-coverage",
     "crapload:crap": "bun scripts/crapload-crap.ts",
     "knip:check": "knip",
