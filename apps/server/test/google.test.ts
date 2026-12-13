@@ -39,6 +39,15 @@ test("Better Auth generates the registered Google callback for the Android serve
   expect(config.advanced.useSecureCookies).toBe(true);
   expect(config.advanced.crossSubDomainCookies.enabled).toBe(false);
   const auth = betterAuth(config);
+  const exchange = await auth.handler(
+    new Request(new URL("/api/auth/android/exchange", config.baseURL).href, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }),
+  );
+  expect(exchange.status).toBe(400);
+  expect(await exchange.json()).toMatchObject({ error: "invalid_request" });
   const result = await auth.api.signInSocial({
     body: { provider: "google", disableRedirect: true },
   });

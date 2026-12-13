@@ -67,7 +67,7 @@ Retention keeps the newest three APKs, their runtimes, the newest five updates f
 
 ### Native build checks
 
-When the plan builds an APK, the workflow sets `versionCode` to the sequence and `version` to the release version, then recomputes the fingerprint and stops if numbering changed it. After `expo prebuild` and `gradlew assembleRelease` it aligns and re-signs the APK with the release keystore, prints the signer, and checks the package name, the `versionCode` and the embedded runtime.
+When the plan builds an APK, the workflow sets `versionCode` to the sequence and `version` to the release version, then recomputes the fingerprint and stops if numbering changed it. It pins that fingerprint in the runner configuration because generating a native project changes Expo’s workflow detection. After `expo prebuild` and `gradlew assembleRelease` it aligns and re-signs the APK with the release keystore, prints the signer, and checks the package name, the `versionCode` and the embedded runtime.
 
 ### Secrets
 
@@ -111,6 +111,6 @@ Rolling the TrueNAS image back therefore keeps the newer release set. Use the `r
 
 ## Gaps
 
-- The workflow has passed actionlint only. It has never run on GitHub, so GHCR, `gh release`, the Gradle build, `apksigner` and the embedded-runtime lookup remain unexercised. Run `dry-run` first.
+- The local x86-64 rehearsal exercised Gradle release optimization, alignment, disposable signing, certificate verification and the embedded-runtime check. Run `dry-run` on GitHub before publication. Hosted runner builds, GHCR and GitHub release publication remain unverified.
 - No device has installed an APK or applied an OTA or rollback from this server.
 - Planning rejects a JS floor above the app’s `JS_API_VERSION`. Verify every retained runtime has a working upgrade before raising a floor.

@@ -1,0 +1,121 @@
+import * as Effect from "effect/Effect";
+import { chromium } from "playwright";
+import { startHarness } from "../apps/server/test/harness.ts";
+
+const origin = Bun.argv[2];
+if (!origin || new URL(origin).hostname !== "127.0.0.1")
+  throw new Error("Expected disposable loopback deployment");
+const seed = "shopper@example.invalid";
+const household = await startHarness(seed);
+const shopper = household.as(seed);
+const browser = await chromium.launch();
+const errors = [];
+async function connect(page) {
+  await page.route(`${origin}/api/**`, async (route) => {
+    const req = route.request();
+    const { pathname, search } = new URL(req.url());
+    if (pathname === "/api/sync/events") return route.abort();
+    const payload = req.postDataBuffer();
+    const response = await Effect.runPromise(
+      shopper.request(
+        req.method(),
+        pathname + search,
+        payload === null
+          ? undefined
+          : {
+              body: new Uint8Array(payload),
+              type: req.headers()["content-type"] ?? "application/json",
+            },
+      ),
+    );
+    await route.fulfill({
+      status: response.status,
+      body: await response.text(),
+      contentType: "application/json",
+    });
+  });
+}
+async function visit(path, width, height) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (error) => errors.push(error));
+  await connect(page);
+  await page.goto(origin + path);
+  return page;
+}
+async function checkWidth(page) {
+  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
+    throw new Error("Horizontal overflow");
+}
+async function desktop() {
+  const page = await visit("/", 1280, 800);
+  const input = page.getByPlaceholder("Co je potřeba?");
+  await input.fill("Молоко");
+  await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+  const buy = page.getByLabel("Koupit Молоко", { exact: true });
+  await buy.waitFor();
+  await checkWidth(page);
+  await page.reload();
+  await buy.click();
+  const undone = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/sync/push") &&
+      response.ok() &&
+      response.request().postData()?.includes('"kind":"undo"'),
+  );
+  await page.getByText("Vrátit", { exact: true }).first().click();
+  await buy.waitFor();
+  await undone;
+  await page.close();
+}
+async function installed() {
+  const page = await visit("/app/", 390, 844);
+  await page.getByText("Молоко", { exact: true }).first().waitFor();
+  await checkWidth(page);
+  await page
+    .waitForFunction(() => navigator.serviceWorker.controller !== null)
+    .catch(async (error) => {
+      const diagnostic = await page.evaluate(async () => ({
+        registrations: (await navigator.serviceWorker.getRegistrations()).map((r) => r.scope),
+        caches: await caches.keys(),
+      }));
+      throw new AggregateError([error, ...errors], JSON.stringify(diagnostic));
+    });
+  await page.unrouteAll({ behavior: "wait" });
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.getByText("Молоко", { exact: true }).first().waitFor();
+  await page.getByLabel("Koupeno Молоко", { exact: true }).click();
+  const undo = page.getByLabel("Vrátit Молоко", { exact: true });
+  await undo.waitFor();
+  await page.reload();
+  await undo.waitFor();
+  await page.getByLabel("Synchronizace, čeká 1", { exact: true }).waitFor();
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/sync/push") &&
+      response.ok() &&
+      response.request().postData()?.includes('"kind":"buy"'),
+  );
+  await connect(page);
+  await page.context().setOffline(false);
+  await page.reload();
+  await uploaded;
+  await page.getByLabel("Synchronizace, čeká 0", { exact: true }).waitFor();
+  await undo.waitFor();
+  const privateCache = await page.evaluate(async () => {
+    const lists = await Promise.all(
+      (await caches.keys()).map(async (key) => (await caches.open(key)).keys()),
+    );
+    return lists.flat().some((request) => new URL(request.url).pathname.startsWith("/api/"));
+  });
+  if (privateCache) throw new Error("Private API response in CacheStorage");
+}
+try {
+  await desktop();
+  await installed();
+  if (errors.length > 0) throw new AggregateError(errors, "Unhandled client errors");
+} finally {
+  await browser.close();
+  await household.close();
+}

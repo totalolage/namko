@@ -1,0 +1,191 @@
+# Namko HTTP API
+
+The server in `apps/server` implements this contract. The shared client engine (`docs/client.md`) and both UIs depend on it, so coordinate changes here first. All routes are relative to the household HTTPS origin. Bodies are JSON unless noted. Every `/api` response sends `cache-control: no-store`, except photo bytes.
+
+## Sessions
+
+Better Auth serves Google sign-in under `/api/auth/*`. Start sign-in with `POST /api/auth/sign-in/social` `{ "provider": "google", "callbackURL": "/app" }`. The session is an HTTP-only secure cookie, so requests use `credentials: "include"`. Only a Google account with a verified email counts as signed in.
+
+The server does not enable CORS. Mutations require `content-type: application/json` (photos use the image type), so cross-site forms cannot trigger them.
+
+## Membership generations
+
+A membership ID names one admission of one person. Readmission after removal creates a new ID. Every household and sync request after `GET /api/household` carries the caller's `membership`, and the server checks it against the caller's current active membership. A mismatch returns 403:
+
+| Body | Meaning |
+| --- | --- |
+| `{ "error": "membership-stale" }` | The caller has a newer membership. Drop local data for the old one. |
+| `{ "error": "membership-revoked" }` | The caller was removed and has no active membership. |
+| `{ "error": "not-a-member" }` | The caller never held this membership. |
+
+A missing or unverified session returns 401 `{ "status": "signed-out" }` on every route below.
+
+## Household
+
+Each operation is online-only. Decisions are serialized on the server, so the first accepted decision wins and later ones see the outcome.
+
+### `GET /api/household`
+
+Resolves the signed-in person and admits them when allowed. In order: an existing active membership; the manually seeded root email on its first verified sign-in; an open invitation for the email; otherwise an access request.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ "status": "active", "membership": "…", "email": "…", "name": "…", "root": false }` |
+| 200 | `{ "status": "waiting" }` — a pending access request. No household data. |
+| 200 | `{ "status": "declined" }` — the request was declined. Signing in again does not create another. |
+| 200 | `{ "status": "removed" }` — removed, and no new invitation exists. No request is created. |
+| 401 | `{ "status": "signed-out" }` |
+
+### `GET /api/household/members?membership=`
+
+```json
+{
+  "me": "<caller membership id>",
+  "members": [{ "membership": "…", "email": "…", "name": "…", "parent": "…" , "root": false, "removable": true }],
+  "requests": [{ "id": "…", "email": "…", "name": "…" }],
+  "invitations": [{ "email": "…", "inviter": "<membership id>" }]
+}
+```
+
+`members` lists active members. `parent` is `null` only for the root. `removable` is true when the caller is a direct or indirect ancestor. `requests` lists pending requests and `invitations` lists unused ones.
+
+### `POST /api/household/invitations` `{ membership, email }`
+
+The email is trimmed and lowercased. A verified Google sign-in with that address joins immediately with the inviter as parent, even after a decline or removal.
+
+| Status | Body |
+| --- | --- |
+| 201 | `{ "email": "…", "inviter": "<membership id>" }` |
+| 400 | `{ "error": "invalid" }` |
+| 409 | `{ "error": "duplicate" }` — already an active member or already invited |
+
+### `POST /api/household/requests/:id` `{ membership, decision: "approve" | "decline" }`
+
+Approval admits the requester with the approver as parent.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ "decision": "approve" \| "decline", "by": "<membership id>" }` |
+| 404 | `{ "error": "not-found" }` |
+| 409 | `{ "decision": "approve" \| "decline", "by": "<membership id>" }` — already decided by someone else. `decision` is `"superseded"` and `by` is `null` when an invitation admitted the person first. |
+
+### `DELETE /api/household/members/:target?membership=`
+
+Only a direct or indirect ancestor can remove a member. The root cannot be removed. The removed member's direct children move to the removed member's parent, and their unused invitations are cancelled. Their pushes, pulls and photo uploads fail with `membership-revoked` from that moment. Open event streams for that membership receive `revoked` and close.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ "removed": "<membership id>" }` |
+| 403 | `{ "error": "forbidden" }` — not an ancestor, or the target is the root |
+| 404 | `{ "error": "not-found" }` |
+| 409 | `{ "error": "removed" }` — already removed |
+
+## Sync
+
+The client journal is the outbox. Writes are queued locally and pushed later. Pulls are resumable by cursor.
+
+### Operations
+
+Each operation must decode with `Operation` in `packages/core/src/operations.ts`, and its `membership` must equal the request's `membership`. The server stores the decoded operation, so unknown fields are dropped. One invalid operation rejects the whole batch with 400 and stores nothing. The server reads `id`, `membership`, `trip`, `at`, `kind` and, on `resolve`, `conflict`.
+
+### `POST /api/sync/push` `{ membership, operations }`
+
+At most 500 operations per request. The server commits the batch before it answers, so a 200 acknowledges every operation in it. Retrying an ID that is already stored has no further effect.
+
+```json
+{ "accepted": ["…"], "duplicate": ["…"], "superseded": [{ "id": "…", "winner": "…" }] }
+```
+
+`superseded` lists `resolve` operations whose conflict already had an accepted resolution. They are still stored and acknowledged, but the earlier `winner` decides the conflict. Clients apply the same rule from the feed: the first `resolve` for a `conflict` in cursor order wins.
+
+| Status | Body |
+| --- | --- |
+| 400 | `{ "error": "invalid" }` — malformed body, an operation that fails the schema or one whose `membership` differs from the request |
+| 403 | Membership errors above |
+| 409 | `{ "error": "id-conflict", "id": "…" }` — the ID belongs to a different membership. Nothing in the batch was stored. |
+
+### `GET /api/sync/pull?membership=&cursor=&limit=`
+
+`cursor` starts at `0`. `limit` defaults to 500 and is capped at 500. Operations come back in commit order, including deletions and operations from every member.
+
+```json
+{ "operations": [{ "id": "…", "kind": "add", "…": "…" }], "cursor": 42, "more": false }
+```
+
+Save the operations and the returned `cursor` in one local transaction. Pull again while `more` is true. Pushes are serialized on the server, so a later commit never receives a lower cursor.
+
+### `GET /api/sync/events?membership=`
+
+A server-sent event stream that prompts pulls. PostgreSQL `NOTIFY` drives it.
+
+| Event | Data |
+| --- | --- |
+| `cursor` | `{ "cursor": 42 }` — sent on connect and after each committed push |
+| `revoked` | `{ "membership": "…" }` — this membership was removed. The stream then closes. |
+
+A comment line is sent every 20 seconds to keep proxies open. On any error, fall back to polling the pull route.
+
+## Photos
+
+Photo bytes live on disk outside the journal and the database. The record operation refers to the photo by ID.
+
+### `PUT /api/photos/:id?membership=`
+
+The body is the image, with `content-type: image/jpeg`, `image/png`, `image/webp` or `image/heic`. Maximum 10 MiB. The upload is idempotent per ID, so an interrupted upload is retried whole.
+
+| Status | Body |
+| --- | --- |
+| 201 | `{ "id": "…", "sha256": "…" }` |
+| 200 | The same, when the same bytes were already stored |
+| 400 | `{ "error": "invalid" }` — bad ID, type or empty body |
+| 413 | `{ "error": "too-large" }` |
+| 422 | `{ "error": "photo-conflict" }` — the ID already holds different bytes. Do not retry. |
+
+### `GET /api/photos/:id`
+
+Requires an active membership. Returns the bytes with their content type and `cache-control: private, no-store`. 404 when unknown.
+
+## Runtime configuration
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | For the household API | PostgreSQL URL. Without it the server serves only the status page, health and release routes. |
+| `BETTER_AUTH_URL` | With Google | Public HTTPS origin, for example `https://namko.f8y.dev`. |
+| `BETTER_AUTH_SECRET` | With Google | Session signing secret. |
+| `GOOGLE_CLIENT_ID` | With Google | Google OAuth client ID. Without it every household route answers 401. |
+| `GOOGLE_CLIENT_SECRET` | With Google | Google OAuth client secret. |
+| `PHOTO_DIR` | No | Photo byte directory. Defaults to `/data/photos`. Mount it on persistent storage. |
+| `ANDROID_SIGNING_SHA256` | No | APK signing fingerprint for `/.well-known/assetlinks.json`. |
+
+Apply `packages/db/drizzle` migrations before starting a new server version. Seed the root with `INSERT INTO household_seed (email) VALUES ('root@example.com')`.
+
+## Health
+
+`GET /api/health` returns `{ "service": "namko", "status": "ok" }`. `GET /api/ready` returns `ready` when PostgreSQL answers.
+
+## Delivery policy
+
+The table describes what clients do when disconnected. Pull refreshes the durable mirror from which screens read. Push and photo uploads drain their separate durable queues. Better Auth owns the wildcard, including Google sign-in and sign-out. Android uses the [browser handoff](android-login.md). The contract test compares this inventory with the routes in the server.
+
+| Operation | Policy |
+| --- | --- |
+| `* /api/auth/*` | online only |
+| `GET /api/auth/android/start` | online only |
+| `GET /api/auth/android/finish` | online only |
+| `POST /api/auth/android/exchange` | online only |
+| `GET /api/health` | online only |
+| `GET /api/ready` | online only |
+| `GET /api/household` | online only |
+| `GET /api/household/members` | online only |
+| `POST /api/household/invitations` | online only |
+| `POST /api/household/requests/:id` | online only |
+| `DELETE /api/household/members/:target` | online only |
+| `POST /api/sync/push` | queued write |
+| `GET /api/sync/pull` | local read |
+| `GET /api/sync/events` | online only |
+| `PUT /api/photos/:id` | queued write |
+| `GET /api/photos/:id` | online only |
+| `GET /api/mobile/releases/latest` | online only |
+| `GET /api/mobile/releases/:version/apk` | online only |
+| `GET /api/mobile/updates/manifest` | online only |
+| `GET /api/mobile/updates/assets/:sha256` | online only |

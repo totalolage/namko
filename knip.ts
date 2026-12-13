@@ -17,11 +17,11 @@ export default {
       project: ["formal/**/*.ts", "scripts/*.{ts,mjs}", "lint/**/*.ts", "packages/**/*.ts"],
     },
     "apps/mobile": {
-      entry: ["app/**/*.tsx", "src/**/*.test.ts"],
-      project: ["app/**/*.tsx", "src/**/*.ts", "global.css", "scripts/*.mjs"],
+      entry: ["app/**/*.tsx", "src/pwa/sw.ts", "src/**/*.test.ts"],
+      project: ["app/**/*.tsx", "src/**/*.{ts,tsx}", "global.css", "scripts/*.mjs"],
     },
     "apps/web": {
-      entry: ["src/styles.css", "test/**/*.test.ts"],
+      entry: ["src/main.etsx", "src/styles.css", "test/**/*.test.ts"],
       project: ["**/*.{ts,etsx,css}"],
     },
     "packages/effect-ui-jsx": {
@@ -29,7 +29,7 @@ export default {
       project: ["**/*.{ts,mjs}"],
     },
     "apps/server": {
-      entry: ["test/**/*.test.ts"],
+      entry: ["src/migrate.ts", "test/**/*.test.ts"],
       project: ["src/**/*.ts", "test/**/*.ts"],
     },
     "packages/db": {

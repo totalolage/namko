@@ -18,6 +18,16 @@ test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = heal
 origin="http://$("${compose[@]}" port namko 8080)"
 curl -fsS "$origin/api/health" |
   bun -e 'const body = await Bun.stdin.json(); if (body.service !== "namko" || body.status !== "ok") process.exit(1)'
-curl -fsS "$origin/" | grep -q 'href="/api/health"'
+curl -fsS "$origin/" | cmp - dist/public/web/index.html
+curl -fsS "$origin/app/" | cmp - dist/public/app/index.html
+curl -fsS "$origin/app/manifest.webmanifest" | cmp - dist/public/app/manifest.webmanifest
+for page in / /app/; do
+  asset=$(curl -fsS "$origin$page" | grep -oE 'src="/[^"]+\.js"' | head -1 | cut -d'"' -f2)
+  curl -fsS "$origin$asset" -o /dev/null
+done
+for path in /app/metadata.json /app/missing.js /api/mobile/releases/latest; do
+  test "$(curl -sS -o /dev/null -w '%{http_code}' "$origin$path")" = 404
+done
 curl -fsS "$origin/namko.svg" | cmp - assets/namko.svg
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$origin/api/ready")" = 404
+bun scripts/household-journey.mjs "$origin"

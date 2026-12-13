@@ -2,9 +2,9 @@
 
 The first usable milestone is a shared shopping list on two phones. Either shopper can add an item, lose signal, tick or undo it, restart the app and reconnect without losing work. Build that path before introducing meal planning or learned preferences.
 
-The [product specification](PRODUCT.md) defines behavior. The [technical specification](TECHNICAL.md) defines the stack and release constraints. Screen IDs refer to the [flow inventory](docs/design/flows.md) and [interactive gallery](docs/design/screens.html). The order below is proposed. All milestones are open. Apply the [KvitBit adoption checks](docs/kvitbit.md) at the indicated steps.
+The [product specification](PRODUCT.md) defines behavior. The [technical specification](TECHNICAL.md) defines the stack and release constraints. Screen IDs refer to the [flow inventory](docs/design/flows.md) and [interactive gallery](docs/design/screens.html). See the [verification record](docs/verification.md) for current evidence and outstanding acceptance checks. Apply the [KvitBit adoption checks](docs/kvitbit.md) at the indicated steps.
 
-## Starting point
+## Original starting point
 
 The [EventLog prototype](packages/core/test/eventlog.test.ts) exercises Bun SQLite reopening, replay and simulated delivery retries. The [formal harness](formal/README.md) checks a bounded shopping model. The gallery uses sample data. The Compose smoke deployment serves a status page. The portable updater runs in tests. Real network sync, native persistence, household access and release delivery still need implementation.
 

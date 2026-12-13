@@ -1,49 +1,79 @@
+import * as Effect from "effect/Effect";
+import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as Request from "effect/http/HttpServerRequest";
 import * as Response from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
+import * as Str from "effect/String";
 import * as icon from "../../../assets/namko.svg" with { type: "text" };
+import { compatibility } from "./compatibility";
+import { mobileReleases } from "./release/routes";
 
-const page = `<!doctype html>
-<html lang="cs">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ňamko · Stav serveru</title>
-<link rel="icon" href="/namko.svg">
-<style>
-body{margin:0;display:grid;place-items:center;min-height:100svh;background:#fff8ea;color:#232920;font:1rem/1.5 system-ui,sans-serif}
-main{text-align:center;padding:2rem 1rem}
-h1{font-size:clamp(3rem,12vw,5rem);letter-spacing:-.06em;line-height:1;margin:.25em 0;color:#ba1a0d;font-style:italic}
-p{margin:.5rem 0 1.5rem}
-a{display:inline-block;padding:.75rem 1.25rem;border-radius:1rem;background:#105638;color:white;font-weight:650;text-decoration:none}
-a:focus-visible{outline:3px solid #ba1a0d;outline-offset:4px}
-</style>
-</head>
-<body>
-<main>
-<img src="/namko.svg" alt="" width="96" height="96">
-<h1>Ňamko</h1>
-<p>Server běží. Nákupní seznam připravujeme.</p>
-<a href="/api/health">Ověřit stav API</a>
-</main>
-</body>
-</html>`;
+// Bun loads the text module as a namespace. The ETSX type mapper exposes its value.
+const svgText = (asset: string | { readonly default: string }) =>
+  Predicate.isString(asset) ? asset : asset.default;
+
+const missing = Response.empty({ status: 404 });
+const types = new Map([
+  ["html", "text/html; charset=utf-8"],
+  ["js", "text/javascript"],
+  ["css", "text/css"],
+  ["webmanifest", "application/manifest+json"],
+  ["svg", "image/svg+xml"],
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["webp", "image/webp"],
+  ["ttf", "font/ttf"],
+  ["woff", "font/woff"],
+  ["woff2", "font/woff2"],
+  ["wasm", "application/wasm"],
+]);
+const pathOnly = /^[^?]*/;
+const publicPath = /^\/(?:assets|app)\/[a-zA-Z0-9_@+./-]+$/;
+const extension = /\.([a-z0-9]+)$/;
+function publicFile(url: string) {
+  const path = pathOnly.exec(url)?.[0] ?? "";
+  if (path === "/") return "web/index.html";
+  if (path === "/app/" || path === "/app") return "app/index.html";
+  if (!publicPath.test(path) || Str.includes(path, "..")) return;
+  return Str.startsWith(path, "/app/") ? Str.slice(path, 1) : `web${path}`;
+}
+const clients = Effect.gen(function* () {
+  const platform = yield* HttpPlatform.HttpPlatform;
+  const serve = Effect.gen(function* () {
+    const request = yield* Request.HttpServerRequest;
+    const file = publicFile(request.url);
+    if (file === undefined) return missing;
+    const contentType = types.get(extension.exec(file)?.[1] ?? "");
+    if (contentType === undefined) return missing;
+    return yield* platform
+      .fileResponse(`./public/${file}`, {
+        contentType,
+        headers: { "cache-control": "no-cache", "x-content-type-options": "nosniff" },
+      })
+      .pipe(Effect.orElseSucceed(() => missing));
+  });
+  return Layer.mergeAll(
+    HttpRouter.add("GET", "/", serve),
+    HttpRouter.add("GET", "/assets/*", serve),
+    HttpRouter.add("GET", "/app", serve),
+    HttpRouter.add("GET", "/app/*", serve),
+  );
+}).pipe(Layer.unwrap);
 
 export const routes = Layer.mergeAll(
-  HttpRouter.add("GET", "/", Response.html(page)),
+  clients,
+  mobileReleases,
+  compatibility,
   HttpRouter.add(
     "GET",
     "/namko.svg",
-    Response.text(icon.default, { contentType: "image/svg+xml" }),
+    Response.text(svgText(icon), { contentType: "image/svg+xml" }),
   ),
   HttpRouter.add(
     "GET",
     "/api/health",
-    Response.json(
-      { service: "namko", status: "ok" },
-      {
-        headers: { "cache-control": "no-store" },
-      },
-    ),
+    Response.json({ service: "namko", status: "ok" }, { headers: { "cache-control": "no-store" } }),
   ),
 );

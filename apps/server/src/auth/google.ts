@@ -1,6 +1,9 @@
 import type { BetterAuthOptions } from "better-auth";
+import { bearer } from "better-auth/plugins/bearer";
 import * as Config from "effect/Config";
 import * as Redacted from "effect/Redacted";
+import { expo } from "../../../mobile/app.json";
+import { androidHandoff } from "./android-handoff";
 
 // Keep credentials redacted until the options cross into Better Auth.
 export const googleConfig = Config.all({
@@ -14,6 +17,10 @@ export const googleConfig = Config.all({
       () =>
         ({
           appName: "Namko",
+          plugins: [
+            bearer({ requireSignature: true }),
+            androidHandoff({ packageName: expo.android.package }),
+          ],
           baseURL: origin,
           trustedOrigins: [origin],
           advanced: { useSecureCookies: true, crossSubDomainCookies: { enabled: false } },

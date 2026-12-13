@@ -29,6 +29,8 @@ if [[ ${1:-} == --dev ]]; then
   echo "Disposable Namko API at $origin. Stop with Ctrl+C to discard this temporary database."
   env -u DATABASE_URL -u NAMKO_LOCAL_PASSWORD bun run --cwd apps/web dev --host 127.0.0.1 --strictPort
 else
+  # Household, sync and contention suites against real PostgreSQL. They empty the disposable database.
+  NAMKO_TEST_DATABASE_URL="$DATABASE_URL" bun test --timeout 60000 ./apps/server/test
   "${compose[@]}" stop db
   test "$(curl --max-time 6 -sS -o /dev/null -w '%{http_code}' "$origin/api/ready")" = 503
   curl -fsS "$origin/api/health" >/dev/null

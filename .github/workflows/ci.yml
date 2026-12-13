@@ -22,6 +22,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
       - run: bun run check
       - if: github.event_name == 'schedule'
         run: bun run verify:formal --wide --only shopping.model

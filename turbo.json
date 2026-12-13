@@ -12,14 +12,16 @@
     "apps/*/*.{json,cjs,css,ts,html}",
     "packages/*/{src,test,drizzle}/**",
     "packages/*/*.{json,mjs,ts,mts}",
-    "knip.ts"
+    "knip.ts",
+    "deploy/**",
+    "scripts/**",
+    "apps/mobile/plugins/**",
+    "apps/mobile/certs/**"
   ],
   "tasks": {
-    "//#build:server": {
-      "outputs": ["dist/namko.js"]
-    },
+    "//#smoke:recovery": { "cache": false },
     "//#smoke:deploy": {
-      "dependsOn": ["//#build:server"],
+      "dependsOn": ["//#package:server"],
       "cache": false
     },
     "//#test": {
@@ -52,7 +54,11 @@
       "dependsOn": ["^typecheck"]
     },
     "//#smoke:db": {
-      "dependsOn": ["//#build:server"],
+      "dependsOn": ["//#package:server"],
+      "cache": false
+    },
+    "//#package:server": {
+      "dependsOn": ["@namko/web#build:web", "@namko/mobile#build:mobile"],
       "cache": false
     }
   }
