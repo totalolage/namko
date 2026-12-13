@@ -12,8 +12,9 @@ import {
 } from "./history";
 import { planning } from "./meals";
 import type { Operation } from "./operations";
+import { baseUnit, factor, rounded } from "./units";
 
-export type { Buy, Ingredient, Row } from "./history";
+export type { Buy, Row } from "./history";
 
 function decisions(ops: readonly Operation[]): Decisions {
   const choices = new Map<string, string>();
@@ -103,7 +104,7 @@ function historyOf(ops: Operation[], review: Decisions) {
   return [...active.values()];
 }
 function key(i: Pick<Ingredient, "item" | "unit">) {
-  return parts([i.item, i.unit]);
+  return parts([i.item, baseUnit(i.unit)]);
 }
 function edit(needs: Map<string, Ingredient>, op: Operation, catalog: Map<string, string>) {
   if (op.kind === "remove") {
@@ -111,16 +112,22 @@ function edit(needs: Map<string, Ingredient>, op: Operation, catalog: Map<string
     return;
   }
   if (op.kind !== "add" && op.kind !== "set" && op.kind !== "check") return;
-  const { item, unit } = op;
+  const { item } = op;
   const old = needs.get(key(op));
+  const unit = op.kind === "add" ? (old?.unit ?? op.unit) : op.unit;
   const amount =
     op.kind === "add" && old?.amount !== undefined && old.amount !== null
-      ? old.amount + (op.amount ?? 0)
+      ? rounded(old.amount + ((op.amount ?? 0) * factor(op.unit)) / factor(unit))
       : op.amount;
   needs.set(key(op), { item, unit, amount, name: catalog.get(item) ?? item });
 }
 function rowOf(need: Ingredient, buys: Buy[], trip: number): Row {
-  const history = Arr.filter(buys, (b) => key(b) === key(need) && b.trip <= trip);
+  const relevant = Arr.filter(buys, (b) => key(b) === key(need) && b.trip <= trip);
+  const history = Arr.map(relevant, (b) =>
+    b.unit === need.unit || b.amount === null
+      ? b
+      : { ...b, unit: need.unit, amount: rounded((b.amount * factor(b.unit)) / factor(need.unit)) },
+  );
   const current = Arr.filter(history, (b) => b.trip === trip);
   const bought = Arr.reduce(current, 0, (sum, b) => sum + (b.amount ?? 0));
   const due = need.amount === null ? null : Math.max(0, Number((need.amount - bought).toFixed(9)));
@@ -177,8 +184,12 @@ function reconcile(
       choices: ["Ponechat", "Odečíst nákup"],
     });
   if (choice !== "Odečíst nákup" || op.amount === null) return op;
-  const bought = Arr.reduce(late, 0, (sum, b) => sum + (b.amount ?? 0));
-  return { ...op, amount: Math.max(0, op.amount - bought) };
+  const bought = Arr.reduce(
+    late,
+    0,
+    (sum, b) => sum + ((b.amount ?? 0) * factor(b.unit)) / factor(op.unit),
+  );
+  return { ...op, amount: Math.max(0, rounded(op.amount - bought)) };
 }
 function applyEdits(
   events: Operation[],
@@ -216,7 +227,9 @@ function shopping(
   }
 }
 export function project(operations: readonly Operation[]) {
-  const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
+  return projectAt(DateTime.toEpochMillis(DateTime.nowUnsafe()))(operations);
+}
+export const projectAt = (now: number) => (operations: readonly Operation[]) => {
   const review = decisions(operations);
   const unique = [...new Map(Arr.map(operations, (o) => [o.id, o])).values()];
   const root = canonical(unique);
@@ -235,4 +248,4 @@ export function project(operations: readonly Operation[]) {
     conflicts: review.conflicts,
     ...planning.meals(ops, shop, review, root, catalog),
   };
-}
+};

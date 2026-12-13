@@ -117,7 +117,7 @@ function replenish(
   }
   return rows;
 }
-export interface Conflict {
+interface Conflict {
   id: string;
   description: string;
   choices: string[];

@@ -3,7 +3,9 @@ import * as Option from "effect/Option";
 import type { Decisions, Ingredient, Row } from "./history";
 import { parts } from "./history";
 import type { Operation } from "./operations";
-export interface Recipe {
+import { baseUnit, factor, rounded } from "./units";
+
+interface Recipe {
   recipe: string;
   name: string;
   photo: string;
@@ -70,25 +72,12 @@ function dishes(
   }
   return recipes;
 }
-const factors = new Map([
-  ["kg", 1000],
-  ["g", 1],
-  ["l", 1000],
-  ["ml", 1],
-]);
-function baseUnit(unit: string) {
-  if (unit === "kg") return "g";
-  if (unit === "l") return "ml";
-  return unit;
-}
 function combine(totals: Map<string, Ingredient>, i: Ingredient, multiplier: number) {
   const unit = i.amount === null ? "" : baseUnit(i.unit);
   const key = parts([i.item, unit, i.amount === null]);
   const old = totals.get(key);
   const value =
-    i.amount === null
-      ? null
-      : i.amount * multiplier * (factors.get(i.unit) ?? 1) + (old?.amount ?? 0);
+    i.amount === null ? null : i.amount * multiplier * factor(i.unit) + (old?.amount ?? 0);
   totals.set(key, { ...i, unit, amount: value });
 }
 function display(i: Ingredient, rows: Row[]) {
@@ -98,7 +87,7 @@ function display(i: Ingredient, rows: Row[]) {
   )?.unit;
   const large = i.unit === "ml" ? "l" : "kg";
   const scale = unit ?? (i.amount >= 1000 && (i.unit === "ml" || i.unit === "g") ? large : i.unit);
-  return { ...i, unit: scale, amount: Number((i.amount / (factors.get(scale) ?? 1)).toFixed(9)) };
+  return { ...i, unit: scale, amount: rounded(i.amount / factor(scale)) };
 }
 function matches(a: Ingredient, b: Ingredient) {
   return a.item === b.item && a.unit === b.unit;
@@ -109,7 +98,7 @@ function need(i: Ingredient, checks: Check[], rows: Row[]) {
   const current = Option.getOrUndefined(Arr.findFirst(rows, (r) => matches(r, i)))?.amount ?? null;
   const share = old?.share ?? null;
   const proposed =
-    i.amount === null ? current : Math.max(0, (current ?? 0) - (share ?? 0) + i.amount);
+    i.amount === null ? current : Math.max(0, rounded((current ?? 0) - (share ?? 0) + i.amount));
   return {
     ...i,
     current,

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
-import { project } from "../src/list";
+import { project, projectAt } from "../src/list";
 import type { Intent, Operation } from "../src/operations";
 
 function event(at: number, intent: Intent, trip = 0, membership = "m"): Operation {
@@ -189,4 +189,34 @@ test("different next lists retain overlapping additions until reviewed", () => {
     project([...ops, event(7, { kind: "resolve", conflict, choice: "Pouze jednou" }, 1)]).rows[0]
       ?.due,
   ).toBe(2);
+});
+test("volume conversion matches an integer millilitre oracle without touching counts", () => {
+  for (let requested = 1; requested <= 8; requested++) {
+    for (let bought = 0; bought <= 10000; bought += 137) {
+      const topUp = event(2, { kind: "add", ...milk, amount: 250, unit: "ml" });
+      const buy = event(3, {
+        kind: "buy",
+        item: "milk",
+        unit: "ml",
+        amount: bought,
+        purchase: "partial",
+      });
+      const other = event(4, { kind: "add", ...milk, unit: "ks", amount: 2 });
+      const list = project([
+        event(1, { kind: "add", ...milk, amount: requested }),
+        topUp,
+        buy,
+        other,
+      ]);
+      expect(Arr.map(list.rows, (r) => r.due)).toEqual([
+        Math.max(0, requested * 1000 + 250 - bought) / 1000,
+        2,
+      ]);
+    }
+  }
+});
+test("restock scales the next interval by the actual last purchase", () => {
+  const history = [add, tick(10, 1), tick(20, 3)];
+  expect(projectAt(49)(history).restock).toEqual([]);
+  expect(projectAt(50)(history).restock).toHaveLength(1);
 });
