@@ -3,27 +3,16 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Rec from "effect/Record";
 import * as Crypto from "expo-crypto";
 import { Platform } from "react-native";
 import { clientHttp } from "../../../../packages/core/src/client";
 import { androidBearerHttp } from "../features/session/android-handoff";
 import { secureStoreLayer } from "../features/session/android-secure-store";
-import { currentAppVersionHeaders, observeApiResponse, upgradeStore } from "../updates";
+import { currentAppVersionHeaders, upgradeStore } from "../updates";
 import { apiOrigin } from "../updates/native-environment";
-
-// A 426 raises the session's version floors, which the update gate turns into a block.
-const observeUpgrade = (response: HttpClientResponse.HttpClientResponse) =>
-  response.json.pipe(
-    Effect.tap((body) => Effect.sync(() => observeApiResponse({ status: response.status, body }))),
-    Effect.ignore,
-    Effect.when(Effect.succeed(response.status === 426)),
-  );
+import { versionedClient } from "./versioned-http";
 
 /** Every request, sync included, names the app version and reports upgrade floors. */
 const nativeHttp = FetchHttpClient.layer.pipe(
@@ -34,20 +23,10 @@ const authenticated =
     ? androidBearerHttp(apiOrigin).pipe(Layer.provide(Layer.merge(nativeHttp, secureStoreLayer)))
     : clientHttp;
 
-const versionedHttp = Layer.effect(HttpClient.HttpClient)(
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const headers = Rec.fromEntries(currentAppVersionHeaders());
-    return client.pipe(
-      HttpClient.mapRequestEffect((request) =>
-        upgradeStore.get() === undefined
-          ? request.pipe(HttpClientRequest.setHeaders(headers), Effect.succeed)
-          : Effect.interrupt,
-      ),
-      HttpClient.tap(observeUpgrade),
-    );
-  }),
-).pipe(Layer.provide(authenticated));
+const versionedHttp = versionedClient({
+  store: upgradeStore,
+  versions: currentAppVersionHeaders(),
+}).pipe(Layer.provide(authenticated));
 
 const digest = (algorithm: Digest.Algorithm, bytes: Uint8Array) =>
   algorithm.name === "SHA-256"

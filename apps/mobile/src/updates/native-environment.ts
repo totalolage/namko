@@ -1,4 +1,3 @@
-import type * as Schema from "effect/Schema";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { AppState, DeviceEventEmitter, Linking, NativeModules, Platform } from "react-native";
@@ -6,7 +5,7 @@ import { apkUpdaterModuleName, decodeApkUpdater, type NativeModuleShape } from "
 import { appInfoModuleName, readAndroidAppInfo, resolveApiOrigin } from "./app-info";
 import { fromMobilePromise } from "./ota-update";
 import type { ForkEffect, UpdateSessionEnvironment } from "./update-session";
-import { appVersionHeaders, makeUpgradeStore, observeUpgradeResponse } from "./upgrade-floors";
+import { appVersionHeaders, makeUpgradeStore } from "./upgrade-floors";
 
 // The React Native and Expo edge of the update modules. Keep decisions out of this file.
 
@@ -27,12 +26,6 @@ export const apiOrigin = resolveApiOrigin(Constants.expoConfig?.extra);
 /** Headers for every request to Namko's versioned API. */
 export const currentAppVersionHeaders = () =>
   appVersionHeaders({ platform: Platform.OS, versionCode: appInfo.versionCode });
-
-/** Feed every versioned API response through this so a 426 raises the floors. */
-export const observeApiResponse = (response: {
-  readonly status: number;
-  readonly body: Schema.Json;
-}) => observeUpgradeResponse({ store: upgradeStore, ...response });
 
 export const updateEnvironment = ({
   origin,

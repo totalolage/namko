@@ -3,21 +3,14 @@
   "include": [
     "lint/**/*.ts",
     "formal/**/*.ts",
-    "apps/**/*.ts",
+    "apps/server/**/*.ts",
+    "apps/mobile/**/*.ts",
+    "apps/mobile/**/*.tsx",
     "packages/**/*.ts",
     "scripts/**/*.ts",
-    "apps/**/*.tsx",
-    "knip.ts",
-    "apps/**/*.etsx"
+    "knip.ts"
   ],
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
-  },
-  "contentMappers": [
-    {
-      "package": "@namko/effect-ui-jsx",
-      "extensions": [".etsx"]
-    }
-  ]
+    "jsx": "react-jsx"
+  }
 }

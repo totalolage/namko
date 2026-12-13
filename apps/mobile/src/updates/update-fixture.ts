@@ -81,10 +81,16 @@ export const startReleaseServer = () => {
   const requests: string[] = [];
   let latest: () => Response = () => new Response(null, { status: 404 });
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch: (request) => {
       const path = new URL(request.url).pathname;
       requests.push(path);
+      if (path === "/api/sync/pull" && request.headers.get("x-namko-app-version") === "4/1")
+        return Response.json(
+          { _tag: "UpgradeRequired", minSupportedVersionCode: 6, minSupportedJsApiVersion: 1 },
+          { status: 426 },
+        );
       return path === "/api/mobile/releases/latest"
         ? latest()
         : new Response(null, { status: 404 });

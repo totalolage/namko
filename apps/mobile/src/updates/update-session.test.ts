@@ -3,12 +3,15 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { versionedClient } from "../runtime/versioned-http";
 import type { OtaFetchResult } from "./ota-update";
 import type { AppStateSource } from "./update-check";
 import { makeFakeUpdater, releaseOffer, startReleaseServer } from "./update-fixture";
 import { type ForkEffect, UpdateSession, type UpdateSessionEnvironment } from "./update-session";
-import { makeUpgradeStore } from "./upgrade-floors";
+import { appVersionHeaders, makeUpgradeStore } from "./upgrade-floors";
 
 const servers: Array<ReturnType<typeof startReleaseServer>> = [];
 afterEach(() => {
@@ -43,10 +46,10 @@ const makeAppState = () => {
   };
 };
 
-const makeFork = () => {
+const makeFork = (http: typeof FetchHttpClient.layer) => {
   const fibers: Array<Fiber.Fiber<void>> = [];
   const fork: ForkEffect = (effect) => {
-    const fiber = Effect.runFork(effect.pipe(Effect.provide(FetchHttpClient.layer)));
+    const fiber = Effect.runFork(effect.pipe(Effect.provide(http)));
     fibers.push(fiber);
     return () => {
       fiber.pipe(Fiber.interrupt, Effect.runFork);
@@ -107,10 +110,14 @@ const setup = (
   servers.push(server);
   let now = 1_000_000;
   const appState = makeAppState();
-  const forks = makeFork();
   const ota = options.updates ?? makeUpdates();
   const fake = options.fake ?? makeFakeUpdater({ cached: true });
   const store = makeUpgradeStore({ build: options.build ?? "4", jsApiVersion: 1 });
+  const http = versionedClient({
+    store,
+    versions: appVersionHeaders({ platform: "android", versionCode: options.build ?? "4" }),
+  }).pipe(Layer.provide(FetchHttpClient.layer));
+  const forks = makeFork(http);
   const opened: string[] = [];
   const env: UpdateSessionEnvironment = {
     platform: options.platform ?? "android",
@@ -135,6 +142,7 @@ const setup = (
   const session = new UpdateSession(env);
   return {
     server,
+    http,
     session,
     store,
     ota,
@@ -203,6 +211,49 @@ describe("cold start", () => {
 });
 
 describe("required upgrades", () => {
+  test("a 426 pauses sync but a subsequent install can still look up the new APK", async () => {
+    const { session, server, fake, http } = setup();
+    const stop = session.start();
+    await waitFor(
+      () => session.snapshot().gate === "ready" && server.requests.length === 1,
+      "initial check",
+    );
+    const pull = HttpClient.get(`${server.origin}/api/sync/pull`).pipe(Effect.provide(http));
+    const response = await Effect.runPromise(pull);
+    expect(response.status).toBe(426);
+    expect(session.snapshot().gate).toBe("required");
+    const blocked = await Effect.runPromiseExit(pull);
+    expect(blocked._tag).toBe("Failure");
+    server.publish(releaseOffer(6));
+    session.accept();
+    await waitFor(() => fake.log.includes("install /cache/updates/6.apk"), "install after 426");
+    expect(server.requests).toEqual([
+      "/api/mobile/releases/latest",
+      "/api/sync/pull",
+      "/api/mobile/releases/latest",
+    ]);
+    stop();
+  });
+
+  test("a JS floor with no compatible OTA can still discover the required native update", async () => {
+    const { session, server, store, fake } = setup();
+    const stop = session.start();
+    await waitFor(
+      () => session.snapshot().gate === "ready" && server.requests.length === 1,
+      "initial check",
+    );
+    server.publish(releaseOffer(6));
+    store.report({ minSupportedVersionCode: 0, minSupportedJsApiVersion: 2 });
+    await waitFor(() => session.snapshot().requirement?.reason === "native", "native recovery");
+    expect(session.snapshot().requirement?.minSupportedVersionCode).toBe(6);
+    session.accept();
+    await waitFor(
+      () => fake.log.includes("install /cache/updates/6.apk"),
+      "install on new runtime",
+    );
+    stop();
+  });
+
   test("a release floor blocks the app and installs the required APK", async () => {
     const { session, server, fake } = setup();
     server.publish({ ...releaseOffer(6), minSupportedVersionCode: 6 });
@@ -225,7 +276,7 @@ describe("required upgrades", () => {
     session.accept();
     await waitFor(() => session.snapshot().activity.kind === "error", "error");
     // The fixture serves plain HTTP, so the APK link falls back to the website.
-    expect(session.snapshot().fallbackUrl).toBe(`${server.origin}/`);
+    expect(session.snapshot().fallbackUrl).toBe(`${server.origin}/?install=android`);
     session.openFallback();
     await waitFor(() => opened.length === 1, "browser fallback");
     stop();

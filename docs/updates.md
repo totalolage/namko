@@ -23,11 +23,7 @@ export default function RootLayout() {
 
 `fork` must provide `HttpClient` and return an interrupt function. The `fork` in `src/runtime/request-intent.ts` already matches `ForkEffect`. Importing the gate calls `SplashScreen.preventAutoHideAsync()`, and the gate hides the splash once the cold-start check settles. Without an HTTPS `expo.extra.apiOrigin` the gate renders its children unchanged.
 
-The API client must also:
-
-- Add `currentAppVersionHeaders()` to every request to Namko's versioned API (`/api/household`, `/api/sync`, `/api/photos`). It sends `X-Namko-App-Version: <versionCode>/<JS_API_VERSION>` from Android builds only.
-- Pass each of those responses to `observeApiResponse({ status, body })`. A 426 `UpgradeRequired` body raises the session floors and the gate blocks.
-- Check `upgradeStore.get() === undefined` before resuming sync. A required upgrade blocks sync until the app reloads or reinstalls. The journal, pending photos and cursor stay on the device.
+The shared HTTP layer in `src/runtime/versioned-http.ts` adds `X-Namko-App-Version` on Android. A 426 response with an `UpgradeRequired` body raises the session minimums. The gate pauses sync without clearing the journal, pending photos or cursor. GET requests under `/api/mobile/releases/` and `/api/mobile/updates/` remain available so the gate can find and install a compatible release. When the installer cannot use a direct APK link, it opens `/?install=android` in the browser.
 
 Raise `JS_API_VERSION` in `src/updates/upgrade-floors.ts` with a breaking API change.
 

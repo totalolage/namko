@@ -230,7 +230,9 @@ describe("fallbackUrl", () => {
     const native = setup({ release: releaseOffer(4) });
     native.store.report(nativeFloor(6));
     expect(native.actions.fallbackUrl(undefined, { kind: "idle" })).toBeUndefined();
-    expect(native.actions.fallbackUrl(undefined, { kind: "error" })).toBe(`${origin}/`);
+    expect(native.actions.fallbackUrl(undefined, { kind: "error" })).toBe(
+      `${origin}/?install=android`,
+    );
 
     const compatible = setup({ release: releaseOffer(6) });
     compatible.store.report(nativeFloor(6));

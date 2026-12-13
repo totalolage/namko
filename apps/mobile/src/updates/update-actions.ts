@@ -37,7 +37,7 @@ export type UpdateActionError =
 type UpdateAction = Effect.Effect<void, UpdateActionError, HttpClient.HttpClient>;
 
 /** Where the website offers the APK when the app has no usable offer. */
-export const manualDownloadPath = "/";
+export const manualDownloadPath = "/?install=android";
 
 export interface UpdateActionsContext {
   readonly updater: ApkUpdater | undefined;
