@@ -159,11 +159,11 @@
       "skill": ".agents/skills/verify-shopping/SKILL.md",
       "tier": 1,
       "timeoutSeconds": 60,
-      "guardedSymbols": ["projectPurchases"],
+      "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
-        "One trip. Each immutable purchase id refers to one item. Undo references that id."
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
       ],
-      "syncCommit": "f6cc57b",
+      "syncCommit": "5acb58f",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -199,36 +199,66 @@
             "name": "Preserve"
           },
           "description": "Merge distinct purchases of milk"
+        },
+        {
+          "name": "DoubleCount",
+          "config": "formal/shopping/DoubleCount.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Subtract a second litre for a repeated tick"
         }
       ],
       "coveredFiles": [
         {
-          "path": "packages/core/src/purchases.ts",
-          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
+          "path": "formal/shopping/Collapse.cfg",
+          "sha256": "42b9cb606d6b6fe82a3ab89219e6661a9ebfd6f2a0c36a685104b9fed9c66beb"
         },
         {
-          "path": "formal/shopping/Collapse.cfg",
-          "sha256": "31d1779c166d2678800638a55330d7c9ff76d9a47c0cb9cb4922d93e24ef925d"
+          "path": "formal/shopping/DoubleCount.cfg",
+          "sha256": "14145179a76ee77e72af90128ecf8754d8b2e32945619a9897d75c292af3d20c"
         },
         {
           "path": "formal/shopping/DropLate.cfg",
-          "sha256": "8afa9a26b736784126bbd1cde42c97c12e73c6c6a245967e1ed6de05d2eebb0e"
+          "sha256": "a8c4d47fd061a510b3df316f9ae7e6fbd56b8fe262de862582de92e9c6a3bab3"
         },
         {
           "path": "formal/shopping/ForgetUndo.cfg",
-          "sha256": "0db80de84bc27e10499471bd88c7a68a5f609a2b46c1ceb782b568c3576360e8"
-        },
-        {
-          "path": "formal/shopping/base.cfg",
-          "sha256": "0df0bbb11de9d344842f37d28c9d07845428f4441fb95626551e5cc1f8bca5ae"
-        },
-        {
-          "path": "formal/shopping/wide.cfg",
-          "sha256": "ef2213cd9ebc8e316d24e00fb78ad6a7aa26228e57d1d242538836b62fd71075"
+          "sha256": "5af2defd1a0e024bf391593e7b5256d36c104533b58498e3835ed4acef82cea9"
         },
         {
           "path": "formal/shopping/Shopping.tla",
-          "sha256": "37f086783c45acace2d3aab8617841369d45018f9e9ba068593ce0d01ab4ba80"
+          "sha256": "14a17f363571a4ffaeccd7c7d800aadb79353c25bc2865776aa65b0fbd61a80f"
+        },
+        {
+          "path": "formal/shopping/base.cfg",
+          "sha256": "b5db90fa1c390f5b0cd08801c6e4e53c1f5405f5f0cb6e24e4971cea17e0ee22"
+        },
+        {
+          "path": "formal/shopping/wide.cfg",
+          "sha256": "8c20d0f8063a5106855fd2c3ab12bd6dcb4cfe406ec032fe57db0e9917f6e297"
+        },
+        {
+          "path": "packages/core/src/history.ts",
+          "sha256": "0444784f7b30199317ebe04e2e722a0e99dcba40f9b6fa5277990dc1c20b1c0f"
+        },
+        {
+          "path": "packages/core/src/list.ts",
+          "sha256": "bf7cd3c4265f7042c8c30fe1dbe8bf46ac76b65de420d51df6b2e8592f802c44"
+        },
+        {
+          "path": "packages/core/src/meals.ts",
+          "sha256": "5070e20c49bc99b3e9769d598ceb41718f437c0e7035a17a44de2575f71edcfb"
+        },
+        {
+          "path": "packages/core/src/operations.ts",
+          "sha256": "608e27ffe6315e23183f3100aadd02d22175acf8636289095a72d04ea0722deb"
+        },
+        {
+          "path": "packages/core/src/purchases.ts",
+          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -241,22 +271,38 @@
       "skill": ".agents/skills/verify-shopping/SKILL.md",
       "tier": 1,
       "timeoutSeconds": 60,
-      "guardedSymbols": ["projectPurchases"],
+      "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
-        "One trip. Each immutable purchase id refers to one item. Undo references that id."
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
       ],
-      "syncCommit": "f6cc57b",
+      "syncCommit": "5acb58f",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
-          "path": "packages/core/src/purchases.ts",
-          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
+          "path": "formal/shopping/shopping.replay.test.ts",
+          "sha256": "7664f3b34bf25d83c1f71e0a69c931d226f6b65ce224a6ff1d6b01e8987d9fa7"
         },
         {
-          "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "0c982469132f0d215ac2d9e3080bd73a35c3f96fce4c16cc3ee55615fd17182d"
+          "path": "packages/core/src/history.ts",
+          "sha256": "0444784f7b30199317ebe04e2e722a0e99dcba40f9b6fa5277990dc1c20b1c0f"
+        },
+        {
+          "path": "packages/core/src/list.ts",
+          "sha256": "bf7cd3c4265f7042c8c30fe1dbe8bf46ac76b65de420d51df6b2e8592f802c44"
+        },
+        {
+          "path": "packages/core/src/meals.ts",
+          "sha256": "5070e20c49bc99b3e9769d598ceb41718f437c0e7035a17a44de2575f71edcfb"
+        },
+        {
+          "path": "packages/core/src/operations.ts",
+          "sha256": "608e27ffe6315e23183f3100aadd02d22175acf8636289095a72d04ea0722deb"
+        },
+        {
+          "path": "packages/core/src/purchases.ts",
+          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",
