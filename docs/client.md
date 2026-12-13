@@ -48,9 +48,10 @@ Metro resolves `apps/mobile/src/storage.web.ts` for the Expo web build, which is
 | --- | --- | --- |
 | `subscribe(listener)` | returns unsubscribe | Calls the listener at once and after every change. |
 | `start` | `Effect<void, never, HttpClient>` | Opens the remembered session offline, checks access and syncs. Calling it again restarts and rechecks access. |
-| `sync` | `Effect<void, never, HttpClient>` | Pushes pending operations, then pulls until caught up. Concurrent calls join one round, which runs once more. Failures appear in state and schedule a retry. |
+| `sync` | `Effect<void, never, HttpClient>` | Outside an active household, rechecks access. Otherwise pushes pending operations, then pulls until caught up. Concurrent calls join one round, which runs once more. Failures appear in state and schedule a retry. |
 | `send(intent)` | `Effect<void, ClientError, HttpClient>` | Fails with `not-ready` unless `status` is `ready`, and with `invalid` if the `Operation` schema rejects it. Otherwise it stamps `v`, a fresh `id`, the membership, the current `trip`, `at` and `seen`, records it as pending and starts a background sync. |
 | `photo({ bytes, type })` | `Effect<string, ClientError, HttpClient>` | Queues the bytes and returns the photo ID to put in a `recipe` operation. |
+| `logout` | `Effect<void, ClientError>` | Clears the offline session pointer and visible state, preserving unsent edits for the same membership. |
 | `stop` | `Effect<void>` | Closes the stream and cancels timers. |
 
 `seen` lists the operations an intent was decided against, scoped so payloads stay bounded per trip. `add` gets the current trip's adds of the same item, `buy` the current trip's buys of the same item, `set` the previous trip's buys of the same item and `finish` the current trip's joins and buys. Other kinds carry no `seen`.

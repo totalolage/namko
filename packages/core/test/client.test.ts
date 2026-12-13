@@ -249,6 +249,26 @@ test("removal clears local data and access refusals withhold the household", asy
   await phone.stop();
 });
 
+test("manual retry notices browser approval and local logout locks unsent edits offline", async () => {
+  const server = createFakeServer();
+  const phone = device(server);
+  server.refuse({ status: 401, body: { status: "signed-out" } });
+  await phone.start();
+  expect(phone.state()?.status).toBe("login");
+  server.member("m1");
+  await phone.sync();
+  expect(phone.state()?.status).toBe("ready");
+  server.faults.offline = true;
+  await phone.send(milk);
+  await Effect.runPromise(phone.client.logout);
+  expect(phone.state()).toMatchObject({ status: "login", operations: [] });
+  expect(await session(phone.store)).toEqual(Option.none());
+  expect((await journal(phone.store)).pending).toHaveLength(1);
+  await phone.start();
+  expect(phone.state()).toMatchObject({ status: "error", operations: [] });
+  await phone.stop();
+});
+
 test("a confirmed sign-out keeps the journal but never reopens it offline", async () => {
   const server = createFakeServer();
   const store = createMemoryStore();

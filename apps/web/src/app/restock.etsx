@@ -1,0 +1,215 @@
+import type { View } from "@effect/ui";
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import type { Projection } from "../present";
+import { amountText, pastBuys, sizeText } from "../present";
+import { Button, Dialog, Field, Notice } from "../ui/kit.etsx";
+import { type AppMessage, Msg } from "./messages";
+import type { AppModel } from "./model";
+
+type Out = View.Content<AppMessage>;
+interface ScreenProps {
+  readonly model: AppModel;
+  readonly shop: Projection;
+}
+
+const listed = (input: {
+  readonly shop: Projection;
+  readonly item: string;
+  readonly unit: string;
+}) =>
+  Option.getOrUndefined(
+    Arr.findFirst(
+      input.shop.rows,
+      (row) => !row.done && row.item === input.item && row.unit === input.unit,
+    ),
+  );
+
+const MergeChoice = (props: {
+  readonly side: "from" | "into";
+  readonly shop: ScreenProps["shop"];
+  readonly model: ScreenProps["model"];
+}) => {
+  const items = Arr.sort(
+    [...props.shop.catalog.entries()],
+    (a: readonly [string, string], b: readonly [string, string]) =>
+      a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0,
+  );
+  const selected = props.model.merge?.[props.side];
+  const selectedName = selected === undefined ? undefined : props.shop.catalog.get(selected);
+  return (
+    <fieldset class="flex flex-col gap-1">
+      <legend class="font-bold">
+        {props.side === "from" ? "Duplikát" : "Zůstane"}{" "}
+        {selectedName === undefined ? "" : `: ${selectedName}`}
+      </legend>
+      <div class="flex flex-wrap gap-1">
+        {Arr.map(items, ([item, name]) => (
+          <Button
+            key={`${props.side}-${item}`}
+            size="compact"
+            variant={selected === item ? "leaf" : "secondary"}
+            current={selected === item}
+            onClick={Msg.PickedMerge({ role: props.side, item })}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  );
+};
+const affectedRecipes = (props: ScreenProps) => {
+  const merge = props.model.merge;
+  const affected =
+    merge === null
+      ? []
+      : Arr.filter(props.shop.recipes, (r) =>
+          Arr.some(r.ingredients, (i) => i.item === merge.from),
+        );
+  return affected.length === 0
+    ? "žádné"
+    : Arr.join(
+        Arr.map(affected, (r) => r.name),
+        ", ",
+      );
+};
+const MergeDialog = (props: ScreenProps) => {
+  const merge = props.model.merge;
+  const from = merge === null ? undefined : props.shop.catalog.get(merge.from);
+  const into = merge === null ? undefined : props.shop.catalog.get(merge.into);
+  const ready = from !== undefined && into !== undefined && merge?.from !== merge?.into;
+  return (
+    <Dialog open={merge !== null} title="Sloučit položky" onClose={Msg.ClosedMerge()}>
+      <p class="text-sm text-muted">
+        Vyberte duplikát a položku, která zůstane. Historie i recepty se převedou.
+      </p>
+      <MergeChoice side="from" model={props.model} shop={props.shop} />
+      <MergeChoice side="into" model={props.model} shop={props.shop} />
+      {ready && (
+        <Notice tone="info">
+          {`${from} se sloučí do ${into}. Dotčené recepty: ${affectedRecipes(
+            props,
+          )}. Různé jednotky zůstanou oddělené.`}
+        </Notice>
+      )}
+      <div class="flex justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.ClosedMerge()}>
+          Zrušit
+        </Button>
+        <Button variant="primary" disabled={!ready} onClick={Msg.ConfirmedMerge()}>
+          Sloučit
+        </Button>
+      </div>
+    </Dialog>
+  );
+};
+
+export const RestockScreen = (props: ScreenProps): Out => {
+  const history = pastBuys({ shop: props.shop, text: props.model.historyQuery });
+  return (
+    <section
+      aria-label="Co dochází"
+      class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+    >
+      <section aria-label="Návrhy" class="flex flex-col gap-2">
+        <h2 class="text-xl font-extrabold tracking-tight">Co dochází</h2>
+        {props.shop.restock.length === 0 && (
+          <Notice tone="info">
+            Návrhy se naučí z opakovaných nákupů podle množství a doby mezi nimi. Zatím přidávejte
+            ručně nebo z historie níže.
+          </Notice>
+        )}
+        <ul class="flex flex-col gap-2">
+          {Arr.map(props.shop.restock, (row) => {
+            const current = listed({ shop: props.shop, item: row.item, unit: row.unit });
+            return (
+              <li
+                key={`${row.item}/${row.unit}`}
+                class="flex flex-col gap-2 rounded-2xl bg-white p-3"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold">{row.name}</span>
+                  <span class="tabular-nums text-muted">
+                    {current === undefined
+                      ? amountText(row)
+                      : `Na seznamu ${amountText({ amount: current.amount, unit: current.unit })}`}
+                  </span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <Button
+                    size="compact"
+                    variant="leaf"
+                    onClick={Msg.ClickedRestock({
+                      item: row.item,
+                      name: row.name,
+                      unit: row.unit,
+                      amount: row.amount,
+                    })}
+                  >
+                    {current === undefined ? "Přidat" : `Přidat ${amountText(row)}`}
+                  </Button>
+                  <Button
+                    size="compact"
+                    onClick={Msg.ClickedSkip({ item: row.item, forever: false })}
+                  >
+                    Tentokrát ne
+                  </Button>
+                  <Button
+                    size="compact"
+                    variant="quiet"
+                    onClick={Msg.ClickedSkip({ item: row.item, forever: true })}
+                  >
+                    Nikdy nenavrhovat
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section aria-label="Dřívější nákupy" class="flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xl font-extrabold tracking-tight">Dřívější nákupy</h2>
+          {props.shop.catalog.size > 1 && (
+            <Button size="compact" variant="quiet" onClick={Msg.ClickedMerge()}>
+              Sloučit duplikáty
+            </Button>
+          )}
+        </div>
+        <Field
+          label="Hledat v historii"
+          type="search"
+          value={props.model.historyQuery}
+          onInput={(query) => Msg.UpdatedHistorySearch({ query })}
+        />
+        {props.shop.purchases.length === 0 && <p class="text-muted">Zatím žádné nákupy.</p>}
+        <ul class="flex flex-col gap-2">
+          {Arr.map(history, ({ buy, name }) => (
+            <li key={buy.purchase} class="flex items-center gap-3 rounded-2xl bg-white p-3">
+              <div class="flex grow flex-col">
+                <span class="font-semibold">{name}</span>
+                <span class="text-sm tabular-nums text-muted">
+                  {sizeText(buy) || "bez množství"}
+                </span>
+              </div>
+              <Button
+                size="compact"
+                label={`Znovu přidat ${name}`}
+                onClick={Msg.ClickedReAdd({
+                  item: buy.item,
+                  name,
+                  unit: buy.unit,
+                  amount: buy.amount,
+                })}
+              >
+                +
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <MergeDialog model={props.model} shop={props.shop} />
+    </section>
+  );
+};

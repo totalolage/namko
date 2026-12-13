@@ -1,0 +1,199 @@
+import type { View } from "@effect/ui";
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import type { Member, Members } from "../household";
+import { Button, Dialog, Field, Form, Notice } from "../ui/kit.etsx";
+import { type AppMessage, Msg } from "./messages";
+import type { AppModel } from "./model";
+
+type Out = View.Content<AppMessage>;
+interface ScreenProps {
+  readonly model: AppModel;
+}
+
+const label = (member: Member) => (member.name === "" ? member.email : member.name);
+
+/** The invitation tree: each member under the person who admitted them. */
+const Tree = (props: {
+  readonly members: Members;
+  readonly parent: string | null;
+  readonly offline: boolean;
+}): View.Input<AppMessage> => {
+  const children = Arr.filter(props.members.members, (m) => m.parent === props.parent);
+  return (
+    children.length > 0 && (
+      <ul
+        class={
+          props.parent === null
+            ? "flex flex-col gap-2"
+            : "ml-4 flex flex-col gap-2 border-l-2 border-line pl-3"
+        }
+      >
+        {Arr.map(children, (member) => (
+          <li key={member.membership} class="flex flex-col gap-2">
+            <div class="flex items-center gap-2 rounded-2xl bg-white p-3">
+              <div class="flex grow flex-col">
+                <span class="font-semibold">
+                  {label(member)}
+                  {member.membership === props.members.me && " (vy)"}
+                </span>
+                <span class="text-sm text-muted">{member.email}</span>
+              </div>
+              {member.root && <span class="text-sm text-muted">Zakladatel</span>}
+              {member.removable && !member.root && (
+                <Button
+                  size="compact"
+                  variant="danger"
+                  label={`Odebrat ${label(member)}`}
+                  onClick={Msg.ClickedRemove({
+                    membership: member.membership,
+                    name: label(member),
+                  })}
+                >
+                  Odebrat
+                </Button>
+              )}
+            </div>
+            <Tree members={props.members} parent={member.membership} offline={props.offline} />
+          </li>
+        ))}
+      </ul>
+    )
+  );
+};
+
+const RemoveDialog = (props: ScreenProps) => {
+  const removal = props.model.removal;
+  const members = props.model.members;
+  const find = (membership: string | null | undefined) =>
+    Option.getOrUndefined(
+      Arr.findFirst(members?.members ?? [], (m) => m.membership === membership),
+    );
+  const target = find(removal?.membership);
+  const children = Arr.filter(members?.members ?? [], (m) => m.parent === removal?.membership);
+  const parent = find(target?.parent);
+  const invitations = Arr.filter(
+    members?.invitations ?? [],
+    (i) => i.inviter === removal?.membership,
+  );
+  return (
+    <Dialog
+      open={removal !== null}
+      title={`Odebrat ${removal?.name ?? ""}`}
+      onClose={Msg.CancelledRemove()}
+    >
+      <p>{removal?.name} ztratí přístup k domácnosti. Jeho neodeslané změny se zahodí.</p>
+      {children.length > 0 && (
+        <p>
+          {`Pod ${parent === undefined ? "nadřazeného člena" : label(parent)} přejdou: ${Arr.join(Arr.map(children, label), ", ")}.`}
+        </p>
+      )}
+      {invitations.length > 0 && (
+        <p>{`Zruší se nevyužité pozvánky: ${Arr.join(
+          Arr.map(invitations, (i) => i.email),
+          ", ",
+        )}.`}</p>
+      )}
+      {props.model.client.offline && (
+        <Notice tone="warning">Odebrání vyžaduje připojení k serveru.</Notice>
+      )}
+      <div class="flex justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.CancelledRemove()}>
+          Zrušit
+        </Button>
+        <Button
+          variant="primary"
+          disabled={props.model.client.offline}
+          onClick={Msg.ConfirmedRemove()}
+        >
+          Odebrat
+        </Button>
+      </div>
+    </Dialog>
+  );
+};
+
+export const HouseholdScreen = (props: ScreenProps): Out => {
+  const members = props.model.members;
+  const offline = props.model.client.offline;
+  return (
+    <section
+      aria-label="Domácnost"
+      class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+    >
+      <h2 class="text-xl font-extrabold tracking-tight">Domácnost</h2>
+      {offline && (
+        <Notice tone="warning">Jste offline. Změny členství počkají na připojení.</Notice>
+      )}
+      {members === null && !offline && <p class="text-muted">Načítám členy…</p>}
+      {members !== null && members.requests.length > 0 && (
+        <section aria-label="Žádosti o přístup" class="flex flex-col gap-2">
+          <h3 class="font-bold">Žádosti o přístup</h3>
+          {Arr.map(members.requests, (request) => (
+            <div
+              key={request.id}
+              class="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3"
+            >
+              <div class="flex grow flex-col">
+                <span class="font-semibold">
+                  {request.name === "" ? request.email : request.name}
+                </span>
+                <span class="text-sm text-muted">{request.email}</span>
+              </div>
+              <Button
+                size="compact"
+                variant="leaf"
+                label={`Schválit ${request.name === "" ? request.email : request.name}`}
+                onClick={Msg.ClickedDecide({ request: request.id, decision: "approve" })}
+              >
+                Schválit
+              </Button>
+              <Button
+                size="compact"
+                variant="danger"
+                label={`Odmítnout ${request.name === "" ? request.email : request.name}`}
+                onClick={Msg.ClickedDecide({ request: request.id, decision: "decline" })}
+              >
+                Odmítnout
+              </Button>
+            </div>
+          ))}
+        </section>
+      )}
+      {members !== null && (
+        <section aria-label="Členové" class="flex flex-col gap-2">
+          <h3 class="font-bold">Členové</h3>
+          <Tree members={members} parent={null} offline={offline} />
+        </section>
+      )}
+      <section aria-label="Pozvat" class="flex flex-col gap-2">
+        <h3 class="font-bold">Pozvat</h3>
+        <Form label="Pozvat člena" onSubmit={Msg.SubmittedInvite()} class="flex items-end gap-2">
+          <Field
+            label="E-mail Google účtu"
+            type="email"
+            value={props.model.inviteEmail}
+            onInput={(email) => Msg.UpdatedInviteEmail({ email })}
+            invalid={props.model.inviteError}
+            hint="Nic se neposílá. Přihlášení s touto adresou získá přístup hned."
+            class="grow"
+          />
+          <Button type="submit" variant="primary">
+            Pozvat
+          </Button>
+        </Form>
+        {members !== null && members.invitations.length > 0 && (
+          <ul aria-label="Nevyužité pozvánky" class="flex flex-col gap-1 text-sm text-muted">
+            {Arr.map(members.invitations, (invitation) => (
+              <li key={invitation.email}>Pozvánka: {invitation.email}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
+        Odhlásit se
+      </Button>
+      <RemoveDialog model={props.model} />
+    </section>
+  );
+};

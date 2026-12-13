@@ -2,7 +2,26 @@
 @source "./**/*.etsx";
 
 @theme {
+  --color-tomato: #d81308;
+  --color-leaf: #14573b;
   --color-cream: #fff8ea;
-  --color-leaf: #074606;
+  --color-ink: #222820;
+  --color-sage: #e5f3dd;
+  --color-white: #ffffff;
+  --color-line: #d9dbd2;
+  --color-muted: #596358;
+  --color-focus: #3176bd;
   --background-image-logo: url("/namko.svg");
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: system-ui, sans-serif;
 }

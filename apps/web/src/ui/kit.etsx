@@ -1,0 +1,218 @@
+import type { View } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+
+type Child<M> = View.Input<M>;
+
+export interface ButtonProps<M> {
+  readonly key?: string;
+  readonly variant?: "primary" | "leaf" | "secondary" | "quiet" | "danger";
+  readonly size?: "regular" | "compact";
+  readonly type?: "button" | "submit";
+  readonly onClick?: M;
+  readonly disabled?: boolean;
+  readonly label?: string;
+  readonly current?: boolean;
+  readonly class?: string;
+  readonly children?: Child<M>;
+}
+
+const variants = {
+  primary: "bg-tomato text-white",
+  leaf: "bg-leaf text-white",
+  secondary: "bg-sage text-ink",
+  quiet: "bg-transparent text-ink",
+  danger: "bg-white text-tomato ring-1 ring-tomato",
+} as const;
+
+const sizes = {
+  regular: "min-h-11 px-4 py-2",
+  compact: "min-h-11 min-w-11 px-2 py-1",
+} as const;
+
+export const Button = <M = never>(props: ButtonProps<M>) => (
+  <button
+    key={props.key}
+    type={props.type ?? "button"}
+    class={Html.classNames(
+      "inline-flex items-center justify-center gap-2 rounded-full font-semibold leading-tight hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline",
+      variants[props.variant ?? "secondary"],
+      sizes[props.size ?? "regular"],
+      props.class,
+    )}
+    disabled={props.disabled === true}
+    aria-label={props.label}
+    aria-current={props.current === true ? "page" : undefined}
+    on:click={props.onClick}
+  >
+    {props.children}
+  </button>
+);
+
+export interface FieldProps<M> {
+  readonly label: string;
+  readonly value: string;
+  readonly onInput: (value: string) => M;
+  readonly type?: "text" | "email" | "search";
+  readonly mode?: "text" | "decimal";
+  readonly placeholder?: string;
+  readonly list?: string;
+  readonly name?: string;
+  readonly hint?: string;
+  readonly invalid?: string | null;
+  readonly class?: string;
+}
+
+/** Hints and errors sit outside the label, so the input's name is only its label. */
+export const Field = <M = never>(props: FieldProps<M>) => (
+  <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
+    <label class="flex min-w-0 flex-col gap-1 font-semibold text-ink">
+      <span>{props.label}</span>
+      <input
+        type={props.type ?? "text"}
+        name={props.name}
+        inputmode={props.mode === "decimal" ? "decimal" : undefined}
+        autocomplete="off"
+        placeholder={props.placeholder}
+        list={props.list}
+        value={props.value}
+        aria-invalid={props.invalid === undefined || props.invalid === null ? undefined : "true"}
+        class="min-h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal tabular-nums text-ink focus-visible:outline-3 focus-visible:outline-focus aria-invalid:border-tomato"
+        on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
+      />
+    </label>
+    {props.hint !== undefined && <span class="text-muted">{props.hint}</span>}
+    {props.invalid !== undefined && props.invalid !== null && (
+      <span role="alert" class="text-tomato">
+        {props.invalid}
+      </span>
+    )}
+  </div>
+);
+
+export interface FileFieldProps<M> {
+  readonly label: string;
+  readonly onPick: (files: ReadonlyArray<File>) => M;
+  readonly class?: string;
+}
+
+export const FileField = <M = never>(props: FileFieldProps<M>) => (
+  <label class={Html.classNames("flex flex-col gap-1 text-sm font-semibold text-ink", props.class)}>
+    <span>{props.label}</span>
+    <input
+      type="file"
+      accept="image/*"
+      value=""
+      class="min-h-11 text-base font-normal"
+      on:change={({ files }: Html.InputPayload) => props.onPick(files)}
+    />
+  </label>
+);
+
+export interface CheckboxProps<M> {
+  readonly checked: boolean;
+  readonly label: string;
+  readonly onToggle: M;
+  readonly onHold?: M;
+  readonly class?: string;
+}
+
+/** A row's tick. A long press (contextmenu) always offers sizes and a custom amount. */
+export const Checkbox = <M = never>(props: CheckboxProps<M>) => (
+  <span class={Html.classNames("relative grid size-11 shrink-0 place-items-center", props.class)}>
+    <input
+      type="checkbox"
+      checked={props.checked}
+      aria-label={props.label}
+      prevent={["click", "contextmenu"]}
+      class={Html.classNames(
+        "size-11 cursor-pointer appearance-none rounded-full border-2 border-leaf focus-visible:outline-3 focus-visible:outline-focus",
+        props.checked ? "bg-leaf" : "bg-white",
+      )}
+      on:click={props.onToggle}
+      on:contextmenu={props.onHold}
+    />
+    <span aria-hidden="true" class="pointer-events-none absolute text-lg font-bold text-white">
+      {props.checked ? "✓" : ""}
+    </span>
+  </span>
+);
+
+export interface PhotoProps {
+  readonly src: string;
+  readonly alt: string;
+  readonly size: "thumbnail" | "banner";
+}
+
+/** A recipe photo, cropped to fill its frame. */
+export const Photo = (props: PhotoProps) => (
+  <picture class={props.size === "thumbnail" ? "size-14 shrink-0" : "w-full"}>
+    <img
+      src={props.src}
+      alt={props.alt}
+      loading="lazy"
+      class={
+        props.size === "thumbnail"
+          ? "size-14 rounded-xl object-cover"
+          : "max-h-64 w-full rounded-2xl object-cover"
+      }
+    />
+  </picture>
+);
+
+export interface DialogProps<M> {
+  readonly open: boolean;
+  readonly title: string;
+  readonly onClose: M;
+  readonly children?: Child<M>;
+}
+
+/** A modal whose open state the Model owns. Escape asks to close through onClose. */
+export const Dialog = <M = never>(props: DialogProps<M>) => (
+  <dialog
+    modal={props.open}
+    aria-label={props.title}
+    class="m-auto w-full max-w-lg rounded-3xl bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
+    on:cancel={props.onClose}
+  >
+    <div class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-5">
+      <h2 class="text-2xl font-extrabold tracking-tight">{props.title}</h2>
+      {props.children}
+    </div>
+  </dialog>
+);
+
+export interface NoticeProps<M> {
+  readonly key?: string;
+  readonly tone: "info" | "warning" | "error";
+  readonly children?: Child<M>;
+  readonly class?: string;
+}
+
+const tones = {
+  info: "bg-sage text-ink",
+  warning: "bg-cream text-ink ring-1 ring-line",
+  error: "bg-white text-tomato ring-1 ring-tomato",
+} as const;
+
+export const Notice = <M = never>(props: NoticeProps<M>) => (
+  <div
+    key={props.key}
+    role={props.tone === "error" ? "alert" : "status"}
+    class={Html.classNames("rounded-2xl px-4 py-3 text-sm", tones[props.tone], props.class)}
+  >
+    {props.children}
+  </div>
+);
+
+export interface FormProps<M> {
+  readonly label: string;
+  readonly onSubmit: M;
+  readonly children?: Child<M>;
+  readonly class?: string;
+}
+
+export const Form = <M = never>(props: FormProps<M>) => (
+  <form aria-label={props.label} class={props.class} on:submit={props.onSubmit}>
+    {props.children}
+  </form>
+);

@@ -1,0 +1,255 @@
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import * as Str from "effect/String";
+import type { Intent } from "../household";
+import {
+  amountInput,
+  checkIntent,
+  defaultShare,
+  itemNamed,
+  parseAmount,
+  projection,
+  type Recipe,
+  rowKey,
+} from "../present";
+import { AppDef } from "./def";
+import type { DraftIngredient, RecipeDraft } from "./messages";
+import { perform, record } from "./update-list";
+
+const blank: DraftIngredient = { item: "", name: "", amount: "", unit: "" };
+
+const draftOf = (recipe: Recipe): RecipeDraft => ({
+  recipe: recipe.recipe,
+  base: recipe.base,
+  name: recipe.name,
+  photo: recipe.photo,
+  uploading: false,
+  ingredients: Arr.map(recipe.ingredients, (i) => ({
+    item: i.item,
+    name: i.name,
+    unit: i.unit,
+    amount: amountInput(i.amount),
+  })),
+});
+
+interface Parsed {
+  readonly item: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly amount: number | null;
+}
+
+const parseIngredients = (draft: RecipeDraft): Parsed[] | null => {
+  const parsed: Parsed[] = [];
+  for (const line of draft.ingredients) {
+    const name = Str.trim(line.name);
+    if (name === "") continue;
+    const amount = parseAmount(line.amount);
+    if (amount === "invalid") return null;
+    parsed.push({
+      item: line.item,
+      name,
+      unit: amount === null ? "" : Str.trim(line.unit),
+      amount,
+    });
+  }
+  return parsed;
+};
+
+const same = (a: readonly Parsed[], b: Recipe["ingredients"]) =>
+  a.length === b.length &&
+  Arr.every(a, (x, index) => {
+    const y = b[index];
+    return y !== undefined && x.item === y.item && x.unit === y.unit && x.amount === y.amount;
+  });
+
+/** Submit only the fields that changed, so independent edits merge (S7). */
+const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
+  const draft = $.model.editor;
+  if (draft === null) return $.model;
+  const name = Str.trim(draft.name);
+  if (name === "") return $.evolve({ editorError: "Pojmenujte jídlo." });
+  if (draft.uploading) return $.evolve({ editorError: "Počkejte, než se fotka uloží do fronty." });
+  const ingredients = parseIngredients(draft);
+  if (ingredients === null) return $.evolve({ editorError: "Množství musí být nezáporné číslo." });
+  const previous = Option.getOrUndefined(
+    Arr.findFirst(projection($.model.client.operations).recipes, (r) => r.recipe === draft.recipe),
+  );
+  const changed = {
+    name: previous?.name === name ? null : name,
+    photo: (previous?.photo ?? "") === draft.photo ? null : draft.photo,
+    ingredients:
+      previous !== undefined && same(ingredients, previous.ingredients) ? null : ingredients,
+  };
+  const nothing =
+    previous !== undefined &&
+    changed.name === null &&
+    changed.photo === null &&
+    changed.ingredients === null;
+  const next = $.evolve({ editor: null, editorError: null, viewing: previous?.recipe ?? null });
+  return nothing
+    ? next
+    : next.run(perform({ _tag: "SaveRecipe", recipe: draft.recipe, base: draft.base, ...changed }));
+});
+
+const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field, value }) => {
+  const catalog = projection($.model.client.operations).catalog;
+  return $.evolve({
+    editorError: null,
+    editor: (editor) =>
+      editor === null
+        ? null
+        : {
+            ...editor,
+            ingredients: Arr.map(editor.ingredients, (line, at) => {
+              if (at !== index) return line;
+              if (field !== "name") return { ...line, [field]: value };
+              return { ...line, name: value, item: itemNamed({ catalog, name: value }) ?? "" };
+            }),
+          },
+  });
+});
+
+const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
+  const excluded = new Set($.model.excluded);
+  const intents: Intent[] = [];
+  for (const need of projection($.model.client.operations).kitchen) {
+    const key = rowKey(need);
+    if (excluded.has(key)) continue;
+    const typed = $.model.shares[key];
+    const share = typed === undefined ? defaultShare(need) : parseAmount(typed);
+    if (share === "invalid")
+      return $.evolve({ notice: `Zkontrolujte množství u položky ${need.name}.` });
+    intents.push(checkIntent({ need, share }));
+  }
+  return $.evolve({ kitchen: "closed", excluded: [], shares: {} }).run(...Arr.map(intents, record));
+});
+
+const pickedPhoto = AppDef.update("PickedPhoto", ($, { files }) => {
+  const [file] = files;
+  if (file === undefined || $.model.editor === null) return $.model;
+  return $.evolve({
+    editor: (editor) => (editor === null ? null : { ...editor, uploading: true }),
+  }).run(perform({ _tag: "Photo", file }));
+});
+
+const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => {
+  const found = Arr.findFirst(
+    projection($.model.client.operations).recipes,
+    (r) => r.recipe === recipe,
+  );
+  return Option.match(found, {
+    onNone: () => $.model,
+    onSome: (dish) => $.evolve({ editor: draftOf(dish), editorError: null }),
+  });
+});
+
+const confirmedMerge = AppDef.update("ConfirmedMerge", ($) => {
+  const merge = $.model.merge;
+  if (merge === null || merge.from === "" || merge.into === "" || merge.from === merge.into)
+    return $.model;
+  return $.evolve({ merge: null }).run(
+    record({ kind: "merge", item: merge.from, into: merge.into }),
+  );
+});
+
+export const mealUpdates = {
+  UpdatedRecipeSearch: AppDef.update("UpdatedRecipeSearch", ($, { query }) =>
+    $.evolve({ recipeQuery: query }),
+  ),
+  OpenedRecipe: AppDef.update("OpenedRecipe", ($, { recipe }) => $.evolve({ viewing: recipe })),
+  ClosedRecipe: AppDef.update("ClosedRecipe", ($) => $.evolve({ viewing: null })),
+  ClickedNewRecipe: AppDef.update("ClickedNewRecipe", ($) =>
+    $.evolve({
+      editor: { recipe: "", base: "", name: "", photo: "", ingredients: [blank], uploading: false },
+      editorError: null,
+    }),
+  ),
+  ClickedEditRecipe: clickedEditRecipe,
+  UpdatedRecipeName: AppDef.update("UpdatedRecipeName", ($, { name }) =>
+    $.evolve({
+      editor: (editor) => (editor === null ? null : { ...editor, name }),
+      editorError: null,
+    }),
+  ),
+  UpdatedIngredient: updatedIngredient,
+  ClickedAddIngredient: AppDef.update("ClickedAddIngredient", ($) =>
+    $.evolve({
+      editor: (editor) =>
+        editor === null ? null : { ...editor, ingredients: [...editor.ingredients, blank] },
+    }),
+  ),
+  ClickedRemoveIngredient: AppDef.update("ClickedRemoveIngredient", ($, { index }) =>
+    $.evolve({
+      editor: (editor) =>
+        editor === null ? null : { ...editor, ingredients: Arr.remove(editor.ingredients, index) },
+    }),
+  ),
+  PickedPhoto: pickedPhoto,
+  UploadedPhoto: AppDef.update("UploadedPhoto", ($, { photo }) =>
+    $.evolve({
+      editor: (editor) => (editor === null ? null : { ...editor, photo, uploading: false }),
+    }),
+  ),
+  FailedPhoto: AppDef.update("FailedPhoto", ($, { detail }) =>
+    $.evolve({
+      editor: (editor) => (editor === null ? null : { ...editor, uploading: false }),
+      editorError: `Fotku se nepodařilo uložit: ${detail}`,
+    }),
+  ),
+  SubmittedRecipe: submittedRecipe,
+  CancelledRecipe: AppDef.update("CancelledRecipe", ($) =>
+    $.evolve({ editor: null, editorError: null }),
+  ),
+  ClickedPlanRecipe: AppDef.update("ClickedPlanRecipe", ($, { recipe }) =>
+    $.run(perform({ _tag: "Plan", recipe })),
+  ),
+  ClickedMultiplier: AppDef.update("ClickedMultiplier", ($, { recipe, batch, multiplier }) =>
+    $.run(record({ kind: "plan", recipe, batch, multiplier })),
+  ),
+  OpenedKitchen: AppDef.update("OpenedKitchen", ($) =>
+    $.evolve({ kitchen: "check", excluded: [], shares: {} }),
+  ),
+  ToggledNeed: AppDef.update("ToggledNeed", ($, { key }) =>
+    $.evolve({
+      excluded: (excluded) =>
+        Arr.contains(excluded, key) ? Arr.filter(excluded, (k) => k !== key) : [...excluded, key],
+    }),
+  ),
+  UpdatedNeedShare: AppDef.update("UpdatedNeedShare", ($, { key, value }) =>
+    $.evolve({ shares: (shares) => ({ ...shares, [key]: value }) }),
+  ),
+  ClickedAmounts: AppDef.update("ClickedAmounts", ($) => $.evolve({ kitchen: "amounts" })),
+  ConfirmedKitchen: confirmedKitchen,
+  ClosedKitchen: AppDef.update("ClosedKitchen", ($) => $.evolve({ kitchen: "closed" })),
+  OpenedBatch: AppDef.update("OpenedBatch", ($, { batch }) => $.evolve({ batch })),
+  ClosedBatch: AppDef.update("ClosedBatch", ($) => $.evolve({ batch: null })),
+  ClickedCooked: AppDef.update("ClickedCooked", ($, { batch }) =>
+    $.evolve({ batch: null }).run(record({ kind: "cook", batch })),
+  ),
+  ClickedDismissMissing: AppDef.update("ClickedDismissMissing", ($, { batch, item }) =>
+    $.run(record({ kind: "dismiss", batch, item })),
+  ),
+  UpdatedHistorySearch: AppDef.update("UpdatedHistorySearch", ($, { query }) =>
+    $.evolve({ historyQuery: query }),
+  ),
+  ClickedRestock: AppDef.update("ClickedRestock", ($, { item, name, unit, amount }) =>
+    $.run(perform({ _tag: "AddItem", item, name, unit, amount })),
+  ),
+  ClickedSkip: AppDef.update("ClickedSkip", ($, { item, forever }) =>
+    $.run(record({ kind: "skip", item, forever })),
+  ),
+  ClickedReAdd: AppDef.update("ClickedReAdd", ($, { item, name, unit, amount }) =>
+    $.evolve({
+      section: "list",
+      draft: { item, name, unit, amount: amountInput(amount) },
+      draftError: null,
+    }),
+  ),
+  ClickedMerge: AppDef.update("ClickedMerge", ($) => $.evolve({ merge: { from: "", into: "" } })),
+  PickedMerge: AppDef.update("PickedMerge", ($, { role, item }) =>
+    $.evolve({ merge: (merge) => (merge === null ? null : { ...merge, [role]: item }) }),
+  ),
+  ConfirmedMerge: confirmedMerge,
+  ClosedMerge: AppDef.update("ClosedMerge", ($) => $.evolve({ merge: null })),
+} as const;

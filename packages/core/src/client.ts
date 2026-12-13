@@ -12,6 +12,7 @@ import {
   drainPhotos,
   type Engine,
   type EventSourceLike,
+  logout,
   publish,
   start,
   stop,
@@ -59,6 +60,7 @@ export interface Client {
   readonly send: (intent: Intent) => Effect.Effect<void, ClientError, HttpClient.HttpClient>;
   /** Queues photo bytes apart from the journal and returns the photo ID for a recipe operation. */
   readonly photo: (photo: NewPhoto) => Effect.Effect<string, ClientError, HttpClient.HttpClient>;
+  readonly logout: Effect.Effect<void, ClientError>;
   readonly stop: Effect.Effect<void>;
 }
 
@@ -77,7 +79,8 @@ export function createClient(options: ClientOptions): Client {
       return () => engine.listeners.delete(listener);
     },
     start: start(engine),
-    sync: sync(engine),
+    sync: Effect.suspend(() => (engine.state.status === "ready" ? sync(engine) : start(engine))),
+    logout: logout(engine).pipe(Effect.mapError(failed("storage"))),
     send: (intent) => send(engine, { intent, freshId }),
     photo: (photo) => queuePhoto(engine, { photo, freshId }),
     stop: stop(engine),

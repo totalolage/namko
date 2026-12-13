@@ -1,0 +1,241 @@
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Str from "effect/String";
+import { type Buy, project, type Row } from "../../../packages/core/src/list";
+import type { Operation } from "../../../packages/core/src/operations";
+
+export type { Buy, Row } from "../../../packages/core/src/list";
+
+export type Projection = ReturnType<typeof project>;
+export type Need = Projection["kitchen"][number];
+export type Batch = Projection["plan"][number];
+export type Recipe = Projection["recipes"][number];
+
+export const projection = (operations: readonly Operation[]): Projection => project(operations);
+
+const decimal = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 3 });
+const lower = Str.toLocaleLowerCase("cs");
+
+/** Case-insensitive search text. */
+export const fold = (text: string) => lower(Str.trim(text));
+
+interface Quantity {
+  readonly amount: number | null;
+  readonly unit: string;
+}
+
+/** An unmeasured amount has no text, so a plain name always reads on its own. */
+export const amountText = ({ amount, unit }: Quantity) => {
+  if (amount === null) return "";
+  return unit === "" ? decimal.format(amount) : `${decimal.format(amount)} ${unit}`;
+};
+
+export const sizeText = (buy: Pick<Buy, "amount" | "unit" | "label">) => {
+  const total = amountText(buy);
+  if (buy.label === undefined) return total;
+  return total === "" ? buy.label : `${buy.label} · ${total}`;
+};
+
+/** What a normal tap on a row's checkbox records. */
+export type Tap =
+  | {
+      readonly kind: "buy";
+      readonly amount: number | null;
+      readonly unit: string;
+      readonly label: string | null;
+    }
+  | { readonly kind: "picker" };
+
+export const tap = (row: Row): Tap => {
+  const [first, second] = row.usual;
+  if (second !== undefined) return { kind: "picker" };
+  if (first !== undefined)
+    return { kind: "buy", amount: first.amount, unit: first.unit, label: first.label ?? null };
+  return { kind: "buy", amount: row.due, unit: row.unit, label: null };
+};
+
+/** "1 l zbývá · 12-pack · 12 l obvykle" when a single usual size differs from the need. */
+export const rowDetail = (row: Row) => {
+  const need = amountText({ amount: row.due, unit: row.unit });
+  const [usual, competing] = row.usual;
+  if (usual === undefined || competing !== undefined || usual.amount === row.due) return need;
+  const size = sizeText(usual);
+  return need === "" ? `${size} obvykle` : `${need} zbývá · ${size} obvykle`;
+};
+
+export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
+
+/** Purchases of one row in the current trip, oldest first. */
+export const boughtNow = (input: {
+  readonly shop: Pick<Projection, "purchases" | "trip">;
+  readonly row: Pick<Row, "item" | "unit">;
+}) =>
+  Arr.filter(
+    input.shop.purchases,
+    (b) => b.trip === input.shop.trip && b.item === input.row.item && b.unit === input.row.unit,
+  );
+
+/** Rows in the shopper's order: the next purchase is the last outstanding row. */
+export const split = (rows: readonly Row[]) => ({
+  outstanding: Arr.filter(rows, (row) => !row.done),
+  bought: Arr.filter(rows, (row) => row.done),
+});
+
+/** The trip-local index an explicit up or down step moves a row to, or null at an edge. */
+export const moveIndex = (input: {
+  readonly rows: readonly Row[];
+  readonly row: Pick<Row, "item" | "unit">;
+  readonly step: -1 | 1;
+}) => {
+  const index = Option.getOrElse(
+    Arr.findFirstIndex(input.rows, (other) => rowKey(other) === rowKey(input.row)),
+    () => -1,
+  );
+  const target = index + input.step;
+  return index < 0 || target < 0 || target >= input.rows.length ? null : target;
+};
+
+const exact: Readonly<Record<string, readonly [base: string, factor: number]>> = {
+  g: ["g", 1],
+  kg: ["g", 1000],
+  ml: ["ml", 1],
+  dl: ["ml", 100],
+  l: ["ml", 1000],
+};
+const larger: Readonly<Record<string, string>> = { g: "kg", ml: "l" };
+
+/** Combine only exactly convertible units: 500 g + 1 kg + 3 ks reads 1,5 kg + 3 ks. */
+export const combine = (quantities: ReadonlyArray<Quantity>) => {
+  const totals = new Map<string, { amount: number; units: Set<string> }>();
+  for (const { amount, unit } of quantities) {
+    if (amount === null) continue;
+    const [base, factor] = exact[Str.toLowerCase(unit)] ?? [unit, 1];
+    const total = totals.get(base) ?? { amount: 0, units: new Set<string>() };
+    total.amount += amount * factor;
+    total.units.add(unit);
+    totals.set(base, total);
+  }
+  const parts = Arr.map([...totals.entries()], ([base, { amount, units }]) => {
+    const large = larger[base];
+    const factor = large === undefined ? 1 : (exact[large]?.[1] ?? 1);
+    if (large === undefined || !(units.has(large) || amount >= factor))
+      return amountText({ amount, unit: base });
+    return amountText({ amount: Number((amount / factor).toFixed(6)), unit: large });
+  });
+  return Arr.join(parts, " + ");
+};
+
+/** Kitchen check rows grouped by household item. */
+export const groupNeeds = (needs: readonly Need[]) => {
+  const groups = new Map<string, Need[]>();
+  for (const need of needs) groups.set(need.item, [...(groups.get(need.item) ?? []), need]);
+  return Arr.map([...groups.values()], (members) => ({
+    item: members[0]?.item ?? "",
+    name: members[0]?.name ?? "",
+    needs: members,
+    total: combine(members),
+  }));
+};
+
+/** The list amount that stays when the recipe contribution is replaced. */
+export const baseAmount = (need: Need) => Math.max(0, (need.current ?? 0) - (need.share ?? 0));
+
+/** The recipe contribution offered by default: the proposal when reviewing, else the need. */
+export const defaultShare = (need: Need) => {
+  if (need.amount === null) return null;
+  if (need.proposed !== null) return Math.max(0, need.proposed - baseAmount(need));
+  return need.amount;
+};
+
+/** Confirm a kitchen need: the full list total keeps non-recipe amounts and replaces the share. */
+export const checkIntent = (input: { readonly need: Need; readonly share: number | null }) => ({
+  kind: "check" as const,
+  item: input.need.item,
+  name: input.need.name,
+  unit: input.need.unit,
+  amount: input.share === null ? input.need.current : baseAmount(input.need) + input.share,
+  share: input.share,
+  expected: input.need.amount,
+});
+
+/** Parse a typed amount. Empty means unmeasured; anything else must be a finite, non-negative number. */
+export const parseAmount = (text: string): number | null | "invalid" => {
+  const trimmed = Str.replace(",", ".")(Str.trim(text));
+  if (trimmed === "") return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) && value >= 0 && value <= 1e9 ? value : "invalid";
+};
+
+export const amountInput = (amount: number | null) =>
+  amount === null ? "" : Str.replace(".", ",")(String(amount));
+
+/** Household items whose name contains the typed text, prefix matches first. */
+export const suggest = (input: {
+  readonly catalog: ReadonlyMap<string, string>;
+  readonly text: string;
+}) => {
+  const query = fold(input.text);
+  if (query === "") return [];
+  const matches = Arr.filter([...input.catalog.entries()], ([, name]) =>
+    Str.includes(query)(lower(name)),
+  );
+  const rank = (name: string) => (Str.startsWith(query)(lower(name)) ? 0 : 1);
+  type Match = readonly [string, string];
+  const byRank = Order.mapInput(Order.Number, (match: Match) => rank(match[1]));
+  const byName: Order.Order<Match> = (a, b) => Str.localeCompare(b[1], ["cs"])(a[1]);
+  const ordered = Arr.sort(matches, Order.combine(byRank, byName));
+  return Arr.map(Arr.take(ordered, 6), ([item, name]) => ({ item, name }));
+};
+
+/** The catalog item an exact name refers to, ignoring case. */
+export const itemNamed = (input: {
+  readonly catalog: ReadonlyMap<string, string>;
+  readonly name: string;
+}) => {
+  const wanted = fold(input.name);
+  for (const [item, known] of input.catalog) if (lower(known) === wanted) return item;
+  return null;
+};
+
+/** Past purchases newest first, one per item and size, filtered by name. Hidden suggestions stay searchable. */
+export const pastBuys = (input: {
+  readonly shop: Pick<Projection, "purchases" | "catalog">;
+  readonly text: string;
+}) => {
+  const query = fold(input.text);
+  const seen = new Set<string>();
+  const result: { readonly buy: Buy; readonly name: string }[] = [];
+  for (const buy of Arr.reverse(input.shop.purchases)) {
+    const name = input.shop.catalog.get(buy.item) ?? buy.item;
+    const key = `${buy.item}\u0000${buy.unit}\u0000${buy.amount}\u0000${buy.label ?? ""}`;
+    if (seen.has(key) || !Str.includes(query)(lower(name))) continue;
+    seen.add(key);
+    result.push({ buy, name });
+  }
+  return result;
+};
+
+export type Shopping = "idle" | "shopping" | "finished";
+
+/** Joining or ticking makes a shopper; editing alone does not. */
+export const shopping = (input: {
+  readonly shop: Pick<Projection, "participants" | "finished">;
+  readonly me: string;
+}): Shopping => {
+  if (input.shop.finished.includes(input.me)) return "finished";
+  return input.shop.participants.includes(input.me) ? "shopping" : "idle";
+};
+
+/** A finish recorded locally that the server has not acknowledged yet (S2). */
+export const pendingClosure = (input: {
+  readonly operations: readonly Operation[];
+  readonly pending: number;
+}) =>
+  input.pending > 0 &&
+  Arr.some(input.operations.slice(-input.pending), (operation) => operation.kind === "finish");
+
+export const multipliers = [0.5, 1, 1.5, 2, 3] as const;
+
+export const multiplierText = (multiplier: number) =>
+  multiplier === 0.5 ? "½×" : `${decimal.format(multiplier)}×`;

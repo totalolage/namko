@@ -1,0 +1,14 @@
+import { Component, Mount } from "@effect/ui";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+
+/** Keeps the next unchecked row at the bottom of its scroll area whenever the list changes. */
+export const RevealNext = Mount.make(
+  "RevealNext",
+  { args: { key: Schema.String } },
+  (node: Partial<Pick<HTMLElement, "scrollIntoView">>, _args, changes) =>
+    Stream.runForEach(changes, () =>
+      Effect.sync(() => node.scrollIntoView?.({ block: "end", behavior: "instant" })),
+    ).pipe(Effect.as(Component.noop)),
+);

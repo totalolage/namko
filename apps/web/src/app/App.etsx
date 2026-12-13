@@ -1,0 +1,251 @@
+import type { View } from "@effect/ui";
+import * as Arr from "effect/Array";
+import { type Projection, projection, split } from "../present";
+import { Button, Notice } from "../ui/kit.etsx";
+import { AppDef } from "./def";
+import { HouseholdScreen } from "./household.etsx";
+import { ListScreen } from "./list.etsx";
+import { CookingScreen, PlanScreen } from "./meals.etsx";
+import { type AppMessage, Msg, type Section } from "./messages";
+import { type AppModel, initial } from "./model";
+import { clientStates } from "./perform";
+import { RestockScreen } from "./restock.etsx";
+import { appUpdates } from "./update-app";
+import { listUpdates } from "./update-list";
+import { mealUpdates } from "./update-meals";
+
+const sections: ReadonlyArray<readonly [Section, string]> = [
+  ["list", "Seznam"],
+  ["plan", "Plán"],
+  ["restock", "Dochází"],
+  ["cooking", "Vaříme"],
+  ["household", "Domácnost"],
+];
+
+const Brand = () => (
+  <span class="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-tomato">
+    <span aria-hidden="true" class="size-9 bg-logo bg-cover" />
+    Ňamko
+  </span>
+);
+
+/** A full-screen state before household data may appear (A1–A4, A7). */
+type Out = View.Content<AppMessage>;
+
+const Gate = (props: { readonly title: string; readonly text: string }) => (
+  <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+    <Brand />
+    <h1 class="text-4xl font-extrabold tracking-tight">{props.title}</h1>
+    <p class="max-w-md text-lg">{props.text}</p>
+  </main>
+);
+
+const AccessScreen = (props: { readonly model: AppModel }): Out => {
+  const { status } = props.model.client;
+  const offline = props.model.client.offline;
+  switch (status) {
+    case "login":
+      return (
+        <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+          <Brand />
+          <h1 class="text-4xl font-extrabold tracking-tight">Společný nákup pro celou domácnost</h1>
+          <p class="max-w-md text-lg">
+            Přihlaste se účtem Google, který domácnost zná nebo pozvala.
+          </p>
+          {props.model.notice !== null && <Notice tone="error">{props.model.notice}</Notice>}
+          <Button variant="primary" onClick={Msg.ClickedSignIn()}>
+            Pokračovat přes Google
+          </Button>
+        </main>
+      );
+    case "waiting":
+      return (
+        <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+          <Brand />
+          <h1 class="text-4xl font-extrabold tracking-tight">Čekáte na schválení</h1>
+          <p class="max-w-md text-lg">
+            Člen domácnosti musí vaši žádost schválit. Do té doby nic z domácnosti neuvidíte.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="leaf" onClick={Msg.ClickedRetry()}>
+              Zkontrolovat znovu
+            </Button>
+            <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
+              Přihlásit jiný účet
+            </Button>
+          </div>
+        </main>
+      );
+    case "declined":
+      return (
+        <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+          <Brand />
+          <h1 class="text-4xl font-extrabold tracking-tight">Přístup zamítnut</h1>
+          <p class="max-w-md text-lg">
+            Domácnost vaši žádost odmítla. Přístup můžete získat jen novou pozvánkou od člena.
+          </p>
+          <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
+            Přihlásit jiný účet
+          </Button>
+        </main>
+      );
+    case "removed":
+      return (
+        <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+          <Brand />
+          <h1 class="text-4xl font-extrabold tracking-tight">Přístup odebrán</h1>
+          <p class="max-w-md text-lg">
+            Byli jste z domácnosti odebráni. Data z tohoto zařízení byla smazána. Vrátit se můžete
+            jen s novou pozvánkou.
+          </p>
+          <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
+            Přihlásit jiný účet
+          </Button>
+        </main>
+      );
+    case "error":
+      return (
+        <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+          <Brand />
+          <h1 class="text-4xl font-extrabold tracking-tight">První synchronizace se nepovedla</h1>
+          <p class="max-w-md text-lg">
+            {offline ? "Server teď není dostupný." : "Data se nepodařilo načíst."} Zkuste to znovu.
+          </p>
+          <Button variant="leaf" onClick={Msg.ClickedRetry()}>
+            Zkusit znovu
+          </Button>
+        </main>
+      );
+    default:
+      return (
+        <Gate title="Načítám domácnost…" text="Stahuji data pro první použití na tomto zařízení." />
+      );
+  }
+};
+
+/** One navigation: a bottom bar on phones and a rail from tablet width. */
+const Navigation = (props: { readonly model: AppModel }) => (
+  <nav
+    aria-label="Sekce"
+    class="grid grid-cols-5 border-t border-line bg-white lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-3"
+  >
+    {Arr.map(sections, ([section, title]) => (
+      <Button
+        key={section}
+        variant={props.model.section === section ? "leaf" : "quiet"}
+        size="compact"
+        current={props.model.section === section}
+        onClick={Msg.SelectedSection({ section })}
+      >
+        {title}
+      </Button>
+    ))}
+  </nav>
+);
+
+const SyncStatus = (props: { readonly model: AppModel }) => {
+  const { offline, pending } = props.model.client;
+  if (!offline && pending === 0) return false;
+  return (
+    <div role="status" class="flex items-center gap-2 bg-sage px-4 py-1 text-sm">
+      <span class="grow">
+        {offline ? "Offline. " : ""}
+        {pending > 0 ? `Čeká na odeslání: ${pending}` : "Vše uloženo v zařízení."}
+      </span>
+      <Button size="compact" variant="quiet" onClick={Msg.ClickedRetry()}>
+        Synchronizovat
+      </Button>
+    </div>
+  );
+};
+
+const Context = (props: { readonly model: AppModel; readonly shop: Projection }) => {
+  const { outstanding, bought } = split(props.shop.rows);
+  return (
+    <aside
+      aria-label="Podrobnosti nákupu"
+      class="hidden flex-col gap-4 overflow-y-auto p-4 lg:col-start-3 lg:row-start-2 xl:flex"
+    >
+      <section class="flex flex-col gap-1 rounded-2xl bg-white p-4">
+        <h2 class="font-bold">Nákup</h2>
+        <p class="tabular-nums">{`Zbývá ${outstanding.length}, koupeno ${bought.length}`}</p>
+        <p class="text-sm text-muted">
+          {props.shop.participants.length === 0
+            ? "Nikdo nenakupuje."
+            : `Nakupující: ${props.shop.participants.length}`}
+        </p>
+      </section>
+      <section class="flex flex-col gap-1 rounded-2xl bg-white p-4">
+        <h2 class="font-bold">Jídla</h2>
+        {props.shop.plan.length === 0 && <p class="text-muted">Nic naplánováno.</p>}
+        <ul>
+          {Arr.map(props.shop.plan, (batch) => (
+            <li key={batch.batch}>{batch.name}</li>
+          ))}
+        </ul>
+      </section>
+    </aside>
+  );
+};
+
+const Screen = (props: { readonly model: AppModel; readonly shop: Projection }): Out => {
+  switch (props.model.section) {
+    case "plan":
+      return <PlanScreen model={props.model} shop={props.shop} />;
+    case "restock":
+      return <RestockScreen model={props.model} shop={props.shop} />;
+    case "cooking":
+      return <CookingScreen model={props.model} shop={props.shop} />;
+    case "household":
+      return <HouseholdScreen model={props.model} />;
+    default:
+      return <ListScreen model={props.model} shop={props.shop} />;
+  }
+};
+
+const titles: Readonly<Record<Section, string>> = {
+  list: "Nákup",
+  plan: "Plán jídel",
+  restock: "Co dochází",
+  cooking: "Co vaříme",
+  household: "Domácnost",
+};
+
+const Household = (props: { readonly model: AppModel }): Out => {
+  const shop = projection(props.model.client.operations);
+  return (
+    <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
+      <header class="flex items-center gap-3 px-4 pt-3 lg:col-span-3">
+        <Brand />
+        <h1 class="grow text-3xl font-extrabold tracking-tight lg:text-center">
+          {titles[props.model.section]}
+        </h1>
+      </header>
+      <main class="flex min-h-0 flex-col lg:col-start-2 lg:row-start-2">
+        <SyncStatus model={props.model} />
+        {props.model.notice !== null && (
+          <Notice tone="error" class="mx-4 mt-2 flex items-center gap-2">
+            <span class="grow">{props.model.notice}</span>
+            <Button size="compact" variant="quiet" onClick={Msg.DismissedNotice()}>
+              Zavřít
+            </Button>
+          </Notice>
+        )}
+        <Screen model={props.model} shop={shop} />
+      </main>
+      <Context model={props.model} shop={shop} />
+      <Navigation model={props.model} />
+    </div>
+  );
+};
+
+const AppNoDeps = AppDef.make({
+  init: () => initial,
+  update: { ...appUpdates, ...listUpdates, ...mealUpdates },
+  subscriptions: () => [clientStates],
+  view: (_h, model) =>
+    model.client.status === "ready" ? <Household model={model} /> : <AccessScreen model={model} />,
+});
+
+/** The household app before its Layers are provided. An object, so tests can mount it with fakes. */
+export const components = { App: AppNoDeps } as const;

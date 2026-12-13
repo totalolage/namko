@@ -1,0 +1,618 @@
+import { describe, expect, test } from "bun:test";
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "@effect/ui/testing";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import type { Operation } from "../../../packages/core/src/operations";
+import { Action } from "../src/app/messages";
+import type { ClientState, Members } from "../src/household";
+import { load } from "./etsx";
+import { by, op, ready } from "./fixtures";
+
+const { components } = await load();
+const { Msg } = await import("../src/app/messages");
+const { Perform } = await import("../src/app/perform");
+const { RevealNext } = await import("../src/ui/reveal.etsx");
+
+const carriesMilk = /Přejde do dalšího nákupu.*Mléko 3 l/s;
+const mentionsMilk = /Mléko/;
+const mentionsBread = /Chléb/;
+const potatoShare = /Brambory · 1 kg/;
+const alreadyMember = /už je členem/;
+const martaMoves = /Pod Filip přejdou: Marta/;
+const janaInvitation = /jana@example.com/;
+const needsConnection = /vyžaduje připojení/;
+
+const sameAction = Schema.toEquivalence(Action);
+const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
+
+const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
+  effect.pipe(Effect.scoped, Effect.runPromise);
+const button = (name: string) => HtmlLocator.role("button", { name });
+const textbox = (name: string) => HtmlLocator.role("textbox", { name });
+const dialog = (name: string) => HtmlLocator.role("dialog", { name });
+const heading = (name: string) => HtmlLocator.role("heading", { name });
+
+/** Opens the app on a client state, as the sync engine would publish it. */
+const open = (state: ClientState) =>
+  Effect.map(HtmlScene.make(components.App, {}), (s) =>
+    s.subscription("client", Msg.ChangedClient({ state })),
+  );
+
+type Scene = Effect.Success<ReturnType<typeof open>>;
+
+/** Acknowledges a Perform command with the given action and settles it. */
+const performed = (s: Scene, action: Action) => {
+  s.expectHas(Perform);
+  const sent = Option.getOrUndefined(sentAction(s.pending.at(-1)?.command.args));
+  if (sent === undefined || !sameAction(sent.action, action)) {
+    throw new Error(`Expected ${action._tag} as sent, got ${sent?.action._tag ?? "nothing"}`);
+  }
+  s.resolve(Perform, Msg.SucceededAction({ action: action._tag }));
+};
+
+const milk = op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 3 });
+const bread = op({ kind: "add", item: "bread", name: "Chléb", unit: "", amount: null });
+
+describe("access (A1–A4, A7)", () => {
+  test("first sync waits without household data and an empty household reaches L0", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(components.App, {});
+          s.expect(heading("Načítám domácnost…")).toExist();
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...ready([]), status: "error", offline: true } }),
+          );
+          s.click(button("Zkusit znovu"));
+          performed(s, { _tag: "Sync" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([]) }));
+          s.expect(heading("Seznam je prázdný")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("signed-out devices start Google sign-in", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open({ ...ready([]), status: "login", membership: "" });
+          s.expect(Locator.text("Seznam je prázdný")).toBeAbsent();
+          s.click(button("Pokračovat přes Google"));
+          performed(s, { _tag: "SignIn" });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("waiting, declined and removed accounts see no household content", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open({ ...ready([milk]), status: "waiting", membership: "" });
+          s.expect(heading("Čekáte na schválení")).toExist();
+          s.expect(Locator.text("Mléko")).toBeAbsent();
+          s.click(button("Zkontrolovat znovu"));
+          performed(s, { _tag: "Sync" });
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...ready([]), status: "declined", membership: "" } }),
+          );
+          s.expect(heading("Přístup zamítnut")).toExist();
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...ready([]), status: "removed", membership: "" } }),
+          );
+          s.expect(heading("Přístup odebrán")).toExist();
+          s.click(button("Přihlásit jiný účet"));
+          performed(s, { _tag: "SignOut" });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("shared list (L0–L3, S1)", () => {
+  test("adds a typed item and keeps the draft after a validation error", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          s.type(textbox("Položka"), "Jogurt").type(textbox("Množství"), "dva");
+          s.click(button("Přidat položku"));
+          s.expect(HtmlLocator.role("alert")).toHaveText("Množství musí být nezáporné číslo.");
+          s.expect(textbox("Položka")).toHaveValue("Jogurt");
+          s.type(textbox("Množství"), "2")
+            .type(textbox("Jednotka"), "ks")
+            .click(button("Přidat položku"));
+          performed(s, { _tag: "AddItem", item: null, name: "Jogurt", unit: "ks", amount: 2 });
+          s.expect(textbox("Položka")).toHaveValue("");
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("suggests household items while typing and reuses the chosen item", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.type(textbox("Položka"), "mlé").click(button("Mléko")).click(button("Přidat položku"));
+          performed(s, { _tag: "AddItem", item: "milk", name: "Mléko", unit: "", amount: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("keeps the next unchecked row at the bottom as items are ticked", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk, bread]));
+          // New items are placed at the bottom, so bread is next.
+          s.expectMount(RevealNext({ key: "bread//2/0" }));
+          s.click(HtmlLocator.role("checkbox", { name: "Koupit Chléb" }));
+          performed(s, { _tag: "Buy", item: "bread", unit: "", amount: null, label: null });
+          s.subscription(
+            "client",
+            Msg.ChangedClient({
+              state: ready([
+                milk,
+                bread,
+                op({ kind: "buy", item: "bread", unit: "", amount: null, purchase: "pb" }),
+              ]),
+            }),
+          );
+          s.expectMount(RevealNext({ key: "milk/l/1/1" }));
+          s.expect(HtmlLocator.role("list", { name: "Zbývá koupit" })).toHaveText(mentionsMilk);
+          s.expect(HtmlLocator.role("region", { name: "V košíku" })).toHaveText(mentionsBread);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("edits, moves and removes a row for this trip", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk, bread]));
+          s.expectMount(RevealNext({ key: "bread//2/0" }));
+          s.click(button("Upravit Mléko"));
+          s.expect(dialog("Mléko")).toExist();
+          s.expect(textbox("Množství (l)")).toHaveValue("3");
+          s.type(textbox("Množství (l)"), "2,5").click(button("Uložit"));
+          performed(s, {
+            _tag: "Record",
+            intent: { kind: "set", item: "milk", unit: "l", amount: 2.5 },
+          });
+          s.click(button("Upravit Mléko")).click(button("↓ Posunout níž"));
+          performed(s, { _tag: "Record", intent: { kind: "move", item: "milk", index: 1 } });
+          s.click(button("Odebrat ze seznamu"));
+          performed(s, { _tag: "Record", intent: { kind: "remove", item: "milk", unit: "l" } });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("shows offline status and pending work (S1)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open({ ...ready([milk]), offline: true, pending: 2 });
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(Locator.text("Offline. Čeká na odeslání: 2")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("purchases (L4–L9)", () => {
+  const history: Operation[] = [
+    op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
+    op({ kind: "buy", item: "milk", unit: "l", amount: 12, purchase: "old", label: "12-pack" }),
+    op({ kind: "finish", everyone: false }),
+    by({ membership: "me", trip: 1 })({
+      kind: "add",
+      item: "milk",
+      name: "Mléko",
+      unit: "l",
+      amount: 1,
+    }),
+  ];
+
+  test("one usual size shows both amounts and records the pack on tap", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready(history));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(Locator.text("1 l zbývá · 12-pack · 12 l obvykle")).toExist();
+          s.click(HtmlLocator.role("checkbox", { name: "Koupit Mléko" }));
+          performed(s, { _tag: "Buy", item: "milk", unit: "l", amount: 12, label: "12-pack" });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a long press records a custom package for this item only", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.fire(HtmlLocator.role("checkbox", { name: "Koupit Mléko" }), "contextmenu", {
+            button: 2,
+            x: 0,
+            y: 0,
+            shift: false,
+            ctrl: false,
+            alt: false,
+            meta: false,
+            pointerType: "touch",
+          });
+          s.expect(dialog("Koupeno: Mléko")).toExist();
+          s.click(button("Jiné množství nebo balení…"));
+          s.type(textbox("Počet"), "12")
+            .type(textbox("Obsah"), "1")
+            .type(textbox("Název balení (nepovinné)"), "12-pack");
+          s.click(button("Zapsat nákup"));
+          performed(s, { _tag: "Buy", item: "milk", unit: "l", amount: 12, label: "12-pack" });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("partial purchases leave the remainder and undo restores it", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const partial = op({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "p1" });
+          const s = yield* open(ready([milk, partial]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(Locator.text("2 l")).toExist();
+          s.expect(Locator.text("V košíku: 1 l")).toExist();
+          s.click(button("Vrátit"));
+          performed(s, { _tag: "Record", intent: { kind: "undo", purchase: "p1" } });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("joining makes a shopper; finishing reviews carryover (F1, F5)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(button("Dokončit nákup")).toBeAbsent();
+          s.click(button("Přidat se k nákupu"));
+          performed(s, { _tag: "Record", intent: { kind: "join" } });
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: ready([milk, op({ kind: "join" })]) }),
+          );
+          s.click(button("Dokončit nákup"));
+          s.expect(dialog("Dokončit nákup")).toHaveText(carriesMilk);
+          s.click(Locator.inside(dialog("Dokončit nákup"), button("Dokončit nákup")));
+          performed(s, { _tag: "Record", intent: { kind: "finish", everyone: false } });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a finished shopper can finish for everyone (F2, F3)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const operations = [
+            milk,
+            by({ membership: "olena", trip: 0 })({ kind: "join" }),
+            op({ kind: "join" }),
+            op({ kind: "finish", everyone: false }),
+          ];
+          const s = yield* open(ready(operations));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Dokončit za všechny"));
+          s.expect(dialog("Dokončit za všechny")).toExist();
+          s.click(Locator.inside(dialog("Dokončit za všechny"), button("Dokončit za všechny")));
+          performed(s, { _tag: "Record", intent: { kind: "finish", everyone: true } });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("duplicate purchases ask once and record the choice (S4)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const operations = [
+            milk,
+            op({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "a" }),
+            by({ membership: "olena", trip: 0 })({
+              kind: "buy",
+              item: "milk",
+              unit: "l",
+              amount: 1,
+              purchase: "b",
+            }),
+          ];
+          const s = yield* open(ready(operations));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(Locator.text("Koupili jste totéž?")).toExist();
+          s.click(button("Jeden nákup"));
+          s.expectHas(Perform);
+          expect(s.pending.at(-1)?.command.args).toMatchObject({
+            action: { _tag: "Record", intent: { kind: "resolve", choice: "Jeden nákup" } },
+          });
+          s.resolve(Perform, Msg.SucceededAction({ action: "Record" }));
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("recipes and planning (P0–P8, C0–C2)", () => {
+  const recipe = op({
+    kind: "recipe",
+    recipe: "r1",
+    base: "",
+    name: "Bramboráky",
+    ingredients: [{ item: "potato", name: "Brambory", unit: "kg", amount: 1 }],
+  });
+
+  test("creates the first recipe with a new household item (P0, P8)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          s.click(button("Plán"));
+          s.expect(
+            Locator.text("Domácnost zatím nemá žádné recepty. Vytvořte první jídlo."),
+          ).toExist();
+          s.click(button("+ Nový recept"));
+          s.type(textbox("Název jídla"), "Bramboráky")
+            .type(textbox("Surovina"), "Brambory")
+            .type(textbox("Množství"), "1")
+            .type(textbox("Jednotka"), "kg")
+            .click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Bramboráky",
+            photo: null,
+            ingredients: [{ item: "", name: "Brambory", unit: "kg", amount: 1 }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("selecting a dish plans one batch and the multiplier rescales it (P1, P4)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([recipe]));
+          s.click(button("Plán"));
+          s.click(button("Přidat Bramboráky do dalšího nákupu"));
+          performed(s, { _tag: "Plan", recipe: "r1" });
+          s.subscription(
+            "client",
+            Msg.ChangedClient({
+              state: ready([
+                recipe,
+                op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
+              ]),
+            }),
+          );
+          s.click(
+            Locator.inside(
+              HtmlLocator.role("group", { name: "Velikost dávky Bramboráky" }),
+              button("½×"),
+            ),
+          );
+          performed(s, {
+            _tag: "Record",
+            intent: { kind: "plan", recipe: "r1", batch: "b1", multiplier: 0.5 },
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the kitchen check adds only selected shortages (P5, P7)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(
+            ready([recipe, op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 })]),
+          );
+          s.click(button("Plán")).click(button("Kontrola v kuchyni"));
+          s.expect(dialog("Kontrola v kuchyni")).toExist();
+          s.click(button("Upravit množství"));
+          s.type(textbox("Koupit kvůli receptům (kg)"), "0,5").click(button("Přidat na seznam"));
+          performed(s, {
+            _tag: "Record",
+            intent: {
+              kind: "check",
+              item: "potato",
+              name: "Brambory",
+              unit: "kg",
+              amount: 0.5,
+              share: 0.5,
+              expected: 1,
+            },
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("cooking keeps batches until marked cooked and dismisses missing items (C1, C2)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const operations = [
+            recipe,
+            op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
+            op({
+              kind: "check",
+              item: "potato",
+              name: "Brambory",
+              unit: "kg",
+              amount: 1,
+              share: 1,
+              expected: 1,
+            }),
+            op({ kind: "join" }),
+            op({ kind: "finish", everyone: false }),
+          ];
+          const s = yield* open(ready(operations));
+          s.expectMount(RevealNext({ key: "potato/kg/1/0" }));
+          s.click(button("Vaříme"));
+          s.expect(Locator.text("Chybí: 1")).toExist();
+          s.click(button("Bramboráky 1×"));
+          s.expect(dialog("Bramboráky 1×")).toHaveText(potatoShare);
+          s.click(button("Nechybí"));
+          performed(s, {
+            _tag: "Record",
+            intent: { kind: "dismiss", batch: "b1", item: "potato" },
+          });
+          s.click(button("Označit jako uvařené"));
+          performed(s, { _tag: "Record", intent: { kind: "cook", batch: "b1" } });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("restock (R0–R3)", () => {
+  test("explains learning, searches history and re-adds a past purchase into L2", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const operations = [
+            op({ kind: "add", item: "y", name: "Jogurt", unit: "ks", amount: 2 }),
+            op({ kind: "buy", item: "y", unit: "ks", amount: 2, purchase: "py" }),
+            op({ kind: "finish", everyone: false }),
+          ];
+          const s = yield* open(ready(operations));
+          s.click(button("Dochází"));
+          s.expect(Locator.text("Návrhy se naučí z opakovaných nákupů")).toExist();
+          s.type(HtmlLocator.role("searchbox", { name: "Hledat v historii" }), "jog");
+          s.click(button("Znovu přidat Jogurt"));
+          s.expect(textbox("Položka")).toHaveValue("Jogurt");
+          s.expect(textbox("Množství")).toHaveValue("2");
+          s.expect(textbox("Jednotka")).toHaveValue("ks");
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("household (H1–H6)", () => {
+  const filip: Members["members"][number] = {
+    membership: "me",
+    email: "filip@example.com",
+    name: "Filip",
+    parent: null,
+    root: true,
+    removable: false,
+  };
+  const olena: Members["members"][number] = {
+    membership: "olena",
+    email: "olena@example.com",
+    name: "Olena",
+    parent: "me",
+    root: false,
+    removable: true,
+  };
+  const marta: Members["members"][number] = {
+    membership: "marta",
+    email: "marta@example.com",
+    name: "Marta",
+    parent: "olena",
+    root: false,
+    removable: true,
+  };
+  const members: Members = {
+    me: "me",
+    members: [filip, olena, marta],
+    requests: [{ id: "q1", email: "petr@example.com", name: "Petr" }],
+    invitations: [{ email: "jana@example.com", inviter: "olena" }],
+  };
+
+  const household = (state: ClientState) =>
+    Effect.map(open(state), (s) => {
+      s.click(button("Domácnost"));
+      s.expectHas(Perform);
+      s.resolve(Perform, Msg.LoadedMembers({ members }));
+      return s;
+    });
+
+  test("shows the invitation tree and decides requests (H1, H3)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* household(ready([]));
+          s.expect(Locator.text("Zakladatel")).toExist();
+          s.click(button("Schválit Petr"));
+          performed(s, { _tag: "Decide", request: "q1", decision: "approve" });
+          s.expectHas(Perform);
+          s.resolve(Perform, Msg.LoadedMembers({ members: { ...members, requests: [] } }));
+          s.expect(button("Schválit Petr")).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("invites an address and explains invalid and duplicate ones (H2, H6)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* household(ready([]));
+          const email = HtmlLocator.role("textbox", { name: "E-mail Google účtu" });
+          s.type(email, "not-an-email").click(button("Pozvat"));
+          s.expect(HtmlLocator.role("alert")).toHaveText(
+            "Zadejte platnou e-mailovou adresu Google.",
+          );
+          s.type(email, "Olena@Example.com").click(button("Pozvat"));
+          s.expectHas(Perform);
+          expect(s.pending.at(-1)?.command.args).toEqual({
+            action: { _tag: "Invite", email: "olena@example.com" },
+          });
+          s.resolve(
+            Perform,
+            Msg.FailedAction({ action: "Invite", reason: "duplicate", detail: "duplicate" }),
+          );
+          s.expect(HtmlLocator.role("alert")).toHaveText(alreadyMember);
+          s.expect(email).toHaveValue("Olena@Example.com");
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("removal names reparenting and cancelled invitations, and needs a connection (H4)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* household(ready([]));
+          s.click(button("Odebrat Olena"));
+          s.expect(dialog("Odebrat Olena")).toHaveText(martaMoves);
+          s.expect(dialog("Odebrat Olena")).toHaveText(janaInvitation);
+          s.click(Locator.inside(dialog("Odebrat Olena"), button("Odebrat")));
+          performed(s, { _tag: "Remove", target: "olena" });
+          s.expectHas(Perform);
+          s.resolve(
+            Perform,
+            Msg.LoadedMembers({
+              members: {
+                ...members,
+                members: [filip, { ...marta, parent: "me" }],
+                invitations: [],
+              },
+            }),
+          );
+          s.expect(button("Odebrat Olena")).toBeAbsent();
+          s.expect(button("Odebrat Marta")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("offline household decisions wait for the server", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* household({ ...ready([]), offline: true });
+          s.expect(Locator.text("Jste offline. Změny členství počkají na připojení.")).toExist();
+          s.click(button("Schválit Petr"));
+          s.expect(HtmlLocator.role("alert")).toHaveText(needsConnection);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});

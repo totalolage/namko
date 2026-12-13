@@ -51,6 +51,7 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      ["expo-image-picker", { "cameraPermission": false, "microphonePermission": false }],
       "expo-updates",
       "./plugins/with-android-apk-updater.cjs"
     ],

@@ -6,5 +6,6 @@ const server = "http://127.0.0.1:8080";
 
 export default defineConfig({
   plugins: [effectUiJsx(), tailwindcss()],
-  server: { proxy: { "/api/health": server, "/namko.svg": server } },
+  // The page reaches sync, sign-in, household and photo routes on the same origin.
+  server: { proxy: { "/api": server, "/namko.svg": server } },
 });

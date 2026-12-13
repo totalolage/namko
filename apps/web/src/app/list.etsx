@@ -1,0 +1,490 @@
+import * as Arr from "effect/Array";
+import type { Buy, Projection, Row } from "../present";
+import {
+  amountInput,
+  amountText,
+  boughtNow,
+  pendingClosure,
+  rowDetail,
+  shopping,
+  sizeText,
+  split,
+  suggest,
+} from "../present";
+import { Button, Checkbox, Dialog, Field, Form, Notice } from "../ui/kit.etsx";
+import { RevealNext } from "../ui/reveal.etsx";
+import { Msg } from "./messages";
+import type { AppModel } from "./model";
+
+interface ScreenProps {
+  readonly model: AppModel;
+  readonly shop: Projection;
+}
+
+/** `reveal` is set on the next row; it changes whenever a tick or edit should re-anchor the list. */
+const RowLine = (props: {
+  readonly row: Row;
+  readonly shop: Projection;
+  readonly reveal: string | null;
+}) => {
+  const { row } = props;
+  const bought = boughtNow({ shop: props.shop, row });
+  const detail = rowDetail(row);
+  const basket = Arr.filter(Arr.map(bought, sizeText), (text) => text !== "");
+  return (
+    <li
+      key={`${row.item}/${row.unit}`}
+      mount={props.reveal === null ? undefined : RevealNext({ key: props.reveal })}
+      class={
+        props.reveal !== null
+          ? "flex items-center gap-3 rounded-2xl bg-sage px-3 py-2"
+          : "flex items-center gap-3 rounded-2xl bg-white px-3 py-2"
+      }
+    >
+      <Checkbox
+        checked={row.done}
+        label={row.done ? `${row.name} je koupeno` : `Koupit ${row.name}`}
+        onToggle={Msg.TappedCheckbox({ item: row.item, unit: row.unit })}
+        onHold={Msg.HeldCheckbox({ item: row.item, unit: row.unit })}
+      />
+      <div class="flex min-w-0 grow flex-col">
+        <span class="truncate text-lg font-semibold">{row.name}</span>
+        {detail !== "" && <span class="text-sm tabular-nums text-muted">{detail}</span>}
+        {basket.length > 0 && (
+          <span class="text-sm tabular-nums text-leaf">V košíku: {Arr.join(basket, " + ")}</span>
+        )}
+      </div>
+      <Button
+        variant="quiet"
+        size="compact"
+        label={`Upravit ${row.name}`}
+        onClick={Msg.OpenedRow({ item: row.item, unit: row.unit })}
+      >
+        <span aria-hidden="true">⋯</span>
+      </Button>
+    </li>
+  );
+};
+
+const BoughtLine = (props: { readonly buy: Buy; readonly name: string }) => (
+  <li key={props.buy.purchase} class="flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2">
+    <span
+      aria-hidden="true"
+      class="grid size-11 place-items-center rounded-full bg-leaf text-white"
+    >
+      ✓
+    </span>
+    <div class="flex min-w-0 grow flex-col">
+      <span class="truncate font-semibold">{props.name}</span>
+      <span class="text-sm tabular-nums text-muted">{sizeText(props.buy) || "bez množství"}</span>
+    </div>
+    <Button
+      variant="quiet"
+      size="compact"
+      onClick={Msg.ClickedUndo({ purchase: props.buy.purchase })}
+    >
+      Vrátit
+    </Button>
+  </li>
+);
+
+const AddItem = (props: ScreenProps) => {
+  const { draft, draftError } = props.model;
+  const matches =
+    draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name }) : [];
+  return (
+    <Form label="Přidat položku" onSubmit={Msg.SubmittedDraft()} class="flex flex-col gap-2">
+      {matches.length > 0 && (
+        <ul aria-label="Položky domácnosti" class="flex flex-wrap gap-2">
+          {Arr.map(matches, (match) => (
+            <li key={match.item}>
+              <Button size="compact" onClick={Msg.PickedSuggestion(match)}>
+                {match.name}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class="flex items-end gap-2">
+        <Field
+          label="Položka"
+          placeholder="Co je potřeba?"
+          value={draft.name}
+          onInput={(value) => Msg.UpdatedDraft({ field: "name", value })}
+          class="grow"
+        />
+        <Field
+          label="Množství"
+          mode="decimal"
+          value={draft.amount}
+          onInput={(value) => Msg.UpdatedDraft({ field: "amount", value })}
+          class="w-20"
+        />
+        <Field
+          label="Jednotka"
+          value={draft.unit}
+          onInput={(value) => Msg.UpdatedDraft({ field: "unit", value })}
+          class="w-20"
+        />
+        <Button type="submit" variant="primary" label="Přidat položku">
+          Přidat
+        </Button>
+      </div>
+      {draftError !== null && <Notice tone="error">{draftError}</Notice>}
+    </Form>
+  );
+};
+
+const RowEditor = (props: ScreenProps) => {
+  const editing = props.model.row;
+  const row =
+    editing === null
+      ? undefined
+      : Arr.findFirst(
+          props.shop.rows,
+          (r) => r.item === editing.item && r.unit === editing.unit,
+        ).pipe((found) => (found._tag === "Some" ? found.value : undefined));
+  return (
+    <Dialog
+      open={editing !== null && row !== undefined}
+      title={row?.name ?? "Položka"}
+      onClose={Msg.ClosedRow()}
+    >
+      <Form
+        label="Upravit množství"
+        onSubmit={Msg.SubmittedRowAmount()}
+        class="flex items-end gap-2"
+      >
+        <Field
+          label={row === undefined || row.unit === "" ? "Množství" : `Množství (${row.unit})`}
+          mode="decimal"
+          value={editing?.amount ?? ""}
+          onInput={(amount) => Msg.UpdatedRowAmount({ amount })}
+          hint="Prázdné pole znamená bez množství."
+          class="grow"
+        />
+        <Button type="submit" variant="leaf">
+          Uložit
+        </Button>
+      </Form>
+      <div class="flex flex-wrap gap-2">
+        <Button onClick={Msg.ClickedMoveRow({ step: -1 })}>↑ Posunout výš</Button>
+        <Button onClick={Msg.ClickedMoveRow({ step: 1 })}>↓ Posunout níž</Button>
+      </div>
+      <p class="text-sm text-muted">Pořadí se mění jen pro tento nákup.</p>
+      <div class="flex flex-wrap justify-between gap-2">
+        <Button variant="danger" onClick={Msg.ClickedRemoveRow()}>
+          Odebrat ze seznamu
+        </Button>
+        <Button variant="quiet" onClick={Msg.ClosedRow()}>
+          Zavřít
+        </Button>
+      </div>
+    </Dialog>
+  );
+};
+
+const SizePicker = (props: ScreenProps) => {
+  const picker = props.model.picker;
+  const row =
+    picker === null
+      ? undefined
+      : Arr.findFirst(
+          props.shop.rows,
+          (r) => r.item === picker.item && r.unit === picker.unit,
+        ).pipe((found) => (found._tag === "Some" ? found.value : undefined));
+  const usual = row?.usual ?? [];
+  const older = Arr.filter(row?.sizes ?? [], (size) => !usual.includes(size));
+  const custom = picker?.custom ?? null;
+  const unit = row?.unit ?? "";
+  return (
+    <Dialog
+      open={picker !== null && row !== undefined}
+      title={row === undefined ? "Koupeno" : `Koupeno: ${row.name}`}
+      onClose={Msg.ClosedPicker()}
+    >
+      {row !== undefined && row.due !== null && (
+        <p class="tabular-nums">Zbývá koupit {amountText({ amount: row.due, unit: row.unit })}</p>
+      )}
+      {custom === null && (
+        <div class="flex flex-col gap-2">
+          {row !== undefined && (
+            <Button
+              variant="leaf"
+              onClick={Msg.PickedSize({ amount: row.due, unit: row.unit, label: null })}
+            >
+              {row.due === null
+                ? "Koupeno bez množství"
+                : `Koupit ${amountText({ amount: row.due, unit: row.unit })}`}
+            </Button>
+          )}
+          {Arr.map(usual, (size) => (
+            <Button
+              key={size.purchase}
+              onClick={Msg.PickedSize({
+                amount: size.amount,
+                unit: size.unit,
+                label: size.label ?? null,
+              })}
+            >
+              {sizeText(size)}
+            </Button>
+          ))}
+          {picker?.older === true &&
+            Arr.map(older, (size) => (
+              <Button
+                key={size.purchase}
+                variant="quiet"
+                onClick={Msg.OpenedCustomSize({
+                  count: "1",
+                  size: amountInput(size.amount),
+                  unit: size.unit,
+                  label: size.label ?? "",
+                })}
+              >
+                {sizeText(size)}
+              </Button>
+            ))}
+          {picker?.older !== true && older.length > 0 && (
+            <Button variant="quiet" onClick={Msg.ClickedOlderSizes()}>
+              Starší velikosti
+            </Button>
+          )}
+          <Button
+            variant="quiet"
+            onClick={Msg.OpenedCustomSize({ count: "1", size: "", unit, label: "" })}
+          >
+            Jiné množství nebo balení…
+          </Button>
+        </div>
+      )}
+      {custom !== null && (
+        <Form
+          label="Vlastní balení"
+          onSubmit={Msg.SubmittedCustomSize()}
+          class="flex flex-col gap-3"
+        >
+          <div class="grid grid-cols-3 gap-2">
+            <Field
+              label="Počet"
+              mode="decimal"
+              value={custom.count}
+              onInput={(value) => Msg.UpdatedCustomSize({ field: "count", value })}
+            />
+            <Field
+              label="Obsah"
+              mode="decimal"
+              value={custom.size}
+              onInput={(value) => Msg.UpdatedCustomSize({ field: "size", value })}
+            />
+            <Field
+              label="Jednotka"
+              value={custom.unit}
+              onInput={(value) => Msg.UpdatedCustomSize({ field: "unit", value })}
+            />
+          </div>
+          <Field
+            label="Název balení (nepovinné)"
+            placeholder="např. 12-pack"
+            value={custom.label}
+            onInput={(value) => Msg.UpdatedCustomSize({ field: "label", value })}
+            hint="Balení platí jen pro tuto položku. Bez obsahu se zapíše jen název."
+          />
+          {props.model.pickerError !== null && (
+            <Notice tone="error">{props.model.pickerError}</Notice>
+          )}
+          <Button type="submit" variant="leaf">
+            Zapsat nákup
+          </Button>
+        </Form>
+      )}
+      <Button variant="quiet" onClick={Msg.ClosedPicker()}>
+        Zrušit
+      </Button>
+    </Dialog>
+  );
+};
+
+const FinishDialog = (props: ScreenProps) => {
+  const { finishing, client } = props.model;
+  const { outstanding } = split(props.shop.rows);
+  const bought = Arr.filter(props.shop.purchases, (b) => b.trip === props.shop.trip);
+  const others = Arr.filter(
+    props.shop.participants,
+    (p) => p !== client.membership && !props.shop.finished.includes(p),
+  );
+  const everyone = finishing === "everyone";
+  return (
+    <Dialog
+      open={finishing !== "closed"}
+      title={everyone ? "Dokončit za všechny" : "Dokončit nákup"}
+      onClose={Msg.ClosedFinish()}
+    >
+      <section aria-label="Koupeno" class="flex flex-col gap-1">
+        <h3 class="font-bold">Koupeno</h3>
+        {bought.length === 0 && <p class="text-muted">Zatím nic.</p>}
+        <ul class="flex flex-col gap-1 tabular-nums">
+          {Arr.map(bought, (buy) => (
+            <li key={buy.purchase}>
+              {props.shop.catalog.get(buy.item) ?? buy.item} {sizeText(buy)}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section aria-label="Přejde do dalšího nákupu" class="flex flex-col gap-1">
+        <h3 class="font-bold">Přejde do dalšího nákupu</h3>
+        {outstanding.length === 0 && <p class="text-muted">Nic nezbývá.</p>}
+        <ul class="flex flex-col gap-1 tabular-nums">
+          {Arr.map(outstanding, (row) => (
+            <li key={`${row.item}/${row.unit}`}>
+              {row.name} {amountText({ amount: row.due, unit: row.unit })}
+            </li>
+          ))}
+        </ul>
+      </section>
+      {!everyone && others.length > 0 && (
+        <Notice tone="info">Ostatní ještě nakupují. Vaše dokončení jejich nákup neukončí.</Notice>
+      )}
+      {everyone && (
+        <Notice tone="warning">Nákup se uzavře pro všechny. Pozdní změny se později sloučí.</Notice>
+      )}
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.ClosedFinish()}>
+          Zpět na seznam
+        </Button>
+        <Button variant="primary" onClick={Msg.ConfirmedFinish({ everyone })}>
+          {everyone ? "Dokončit za všechny" : "Dokončit nákup"}
+        </Button>
+      </div>
+    </Dialog>
+  );
+};
+
+const Conflicts = (props: ScreenProps) =>
+  props.shop.conflicts.length > 0 && (
+    <section aria-label="Ke kontrole" class="flex flex-col gap-2">
+      {Arr.map(props.shop.conflicts, (conflict) => (
+        <Notice key={conflict.id} tone="warning" class="flex flex-col gap-2">
+          <p class="font-semibold">{conflict.description}</p>
+          <div class="flex flex-wrap gap-2">
+            {Arr.map(conflict.choices, (choice) => (
+              <Button
+                key={choice}
+                size="compact"
+                onClick={Msg.ClickedResolve({ conflict: conflict.id, choice })}
+              >
+                {choice}
+              </Button>
+            ))}
+          </div>
+        </Notice>
+      ))}
+    </section>
+  );
+
+/** Trip actions: who is shopping, join, finish and the pending-closure notice. */
+const TripBar = (props: ScreenProps) => {
+  const me = props.model.client.membership;
+  const state = shopping({ shop: props.shop, me });
+  const others = Arr.filter(props.shop.participants, (p) => p !== me);
+  const closing = pendingClosure(props.model.client);
+  return (
+    <div class="flex flex-wrap items-center gap-2">
+      <p class="grow text-sm text-muted" role="status">
+        {props.shop.participants.length === 0
+          ? "Nikdo zrovna nenakupuje."
+          : state === "idle"
+            ? `Nakupuje ${others.length} ${others.length === 1 ? "člen" : "členové"}.`
+            : others.length === 0
+              ? "Nakupujete sami."
+              : `Nakupujete s dalšími (${others.length}).`}
+        {closing && " Uzavření nákupu čeká na připojení."}
+      </p>
+      {state === "idle" && (
+        <Button size="compact" onClick={Msg.ClickedJoin()}>
+          Přidat se k nákupu
+        </Button>
+      )}
+      {state === "shopping" && (
+        <Button size="compact" variant="primary" onClick={Msg.ClickedFinish()}>
+          Dokončit nákup
+        </Button>
+      )}
+      {state === "finished" && (
+        <Button size="compact" variant="danger" onClick={Msg.ClickedFinishEveryone()}>
+          Dokončit za všechny
+        </Button>
+      )}
+    </div>
+  );
+};
+
+const Basket = (props: ScreenProps) => {
+  const basket = Arr.filter(props.shop.purchases, (b) => b.trip === props.shop.trip);
+  return (
+    <div class="contents">
+      {basket.length > 0 && (
+        <section aria-label="V košíku" class="flex flex-col gap-2 pt-24">
+          <h2 class="text-sm font-bold uppercase tracking-wide text-muted">V košíku</h2>
+          <ul class="flex flex-col gap-2">
+            {Arr.map(basket, (buy) => (
+              <BoughtLine buy={buy} name={props.shop.catalog.get(buy.item) ?? buy.item} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+};
+const Outstanding = (props: ScreenProps) => {
+  const { outstanding, bought } = split(props.shop.rows);
+  const last = outstanding.at(-1);
+  const reveal =
+    last === undefined ? null : `${last.item}/${last.unit}/${outstanding.length}/${bought.length}`;
+  const empty = props.shop.rows.length === 0;
+  return (
+    <div class="contents">
+      {empty && (
+        <div class="mt-auto flex flex-col gap-2 rounded-3xl bg-white p-5">
+          <h2 class="text-2xl font-extrabold tracking-tight">Seznam je prázdný</h2>
+          <p class="text-muted">
+            Napište první položku, naplánujte jídla nebo se podívejte, co dochází.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button onClick={Msg.SelectedSection({ section: "plan" })}>Plánovat jídla</Button>
+            <Button onClick={Msg.SelectedSection({ section: "restock" })}>Co dochází</Button>
+          </div>
+        </div>
+      )}
+      {!empty && outstanding.length === 0 && (
+        <div class="mt-auto flex flex-col gap-2 rounded-3xl bg-sage p-5">
+          <h2 class="text-2xl font-extrabold tracking-tight">Všechno koupeno</h2>
+          <p>Dokončete nákup, nebo sjeďte níž a vraťte zaškrtnutí.</p>
+        </div>
+      )}
+      {outstanding.length > 0 && (
+        <ul aria-label="Zbývá koupit" class="mt-auto flex flex-col gap-2">
+          {Arr.map(outstanding, (row) => (
+            <RowLine row={row} shop={props.shop} reveal={row === last ? reveal : null} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+export const ListScreen = (props: ScreenProps) => (
+  <section aria-label="Nákupní seznam" class="flex min-h-0 grow flex-col">
+    <div class="flex min-h-0 grow flex-col gap-3 overflow-y-auto px-4 pt-3 pb-2">
+      <Conflicts model={props.model} shop={props.shop} />
+      <Outstanding model={props.model} shop={props.shop} />
+      <Basket model={props.model} shop={props.shop} />
+    </div>
+    <div class="flex flex-col gap-2 border-t border-line bg-cream px-4 py-3">
+      <TripBar model={props.model} shop={props.shop} />
+      <AddItem model={props.model} shop={props.shop} />
+    </div>
+    <RowEditor model={props.model} shop={props.shop} />
+    <SizePicker model={props.model} shop={props.shop} />
+    <FinishDialog model={props.model} shop={props.shop} />
+  </section>
+);

@@ -1,0 +1,230 @@
+import { describe, expect, test } from "bun:test";
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import type { Intent, Need, Recipe } from "../core";
+import { household, ids } from "../operations-fixture";
+import {
+  amountOf,
+  changedNeeds,
+  checkAll,
+  checkIntent,
+  needDetail,
+  needGroups,
+  needKey,
+  proposedTotal,
+  reviewIntent,
+  shortage,
+  shortages,
+  toggleKey,
+  withAmount,
+} from "./kitchen";
+import {
+  dishes,
+  emptyIngredient,
+  formatMultiplier,
+  recipeChanges,
+  recipeDraft,
+  recipeIntent,
+  recipeTitle,
+  scaled,
+  scaleIntent,
+  selectIntent,
+  withIngredient,
+} from "./plan";
+
+const must = <A>(value: A | undefined): A => {
+  if (value === undefined) throw new Error("missing value");
+  return value;
+};
+
+const ok = <A>(
+  result: { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: string },
+) => {
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+};
+
+function saveRecipe(
+  home: ReturnType<typeof household>,
+  name: string,
+  ingredients: readonly { name: string; amount: string; unit: string }[],
+) {
+  const draft = { name, ingredients: Arr.map(ingredients, (i) => ({ ...i, item: undefined })) };
+  const intent = ok(
+    recipeIntent({ recipe: undefined, draft, catalog: home.list().catalog, id: ids(name) }),
+  );
+  home.send("f", Option.getOrThrow(intent));
+  return must(
+    Arr.findFirst(home.list().recipes, (r) => r.name === name).pipe(Option.getOrUndefined),
+  );
+}
+
+const milkOf = (needs: readonly Need[]) =>
+  must(Arr.findFirst(needs, (n) => n.name === "Mléko").pipe(Option.getOrUndefined));
+
+describe("recipes (P0–P3, P8)", () => {
+  test("a household starts with no recipes and saves name-only ingredients", () => {
+    const home = household();
+    expect(home.list().recipes).toEqual([]);
+    const recipe = saveRecipe(home, "Bramboráky", [{ name: "Brambory", amount: "", unit: "" }]);
+    expect(recipe.ingredients).toMatchObject([{ name: "Brambory", amount: null, unit: "" }]);
+    expect(
+      Arr.map(
+        dishes({ recipes: home.list().recipes, plan: [], query: "bramb" }),
+        (d) => d.recipe.name,
+      ),
+    ).toEqual(["Bramboráky"]);
+    expect(dishes({ recipes: home.list().recipes, plan: [], query: "rýže" })).toEqual([]);
+  });
+
+  test("edits submit only changed fields from their base version", () => {
+    const home = household();
+    const recipe = saveRecipe(home, "Boršč", [{ name: "Brambory", amount: "500", unit: "g" }]);
+    const draft = recipeDraft(recipe);
+    expect(draft.ingredients[0]).toMatchObject({ name: "Brambory", amount: "500", unit: "g" });
+    const unchanged = ok(recipeIntent({ recipe, draft, catalog: home.list().catalog, id: ids() }));
+    expect(Option.isNone(unchanged)).toBe(true);
+    const renamed = ok(
+      recipeIntent({
+        recipe,
+        draft: { ...draft, name: "Boršč babičky" },
+        catalog: home.list().catalog,
+        id: ids(),
+      }),
+    );
+    expect(Option.getOrThrow(renamed)).toEqual({
+      kind: "recipe",
+      recipe: recipe.recipe,
+      base: recipe.base,
+      name: "Boršč babičky",
+    });
+    const more = {
+      ...draft,
+      ingredients: [...draft.ingredients, { ...emptyIngredient, name: "Kopr" }],
+    };
+    const edited = Option.getOrThrow(
+      ok(recipeIntent({ recipe, draft: more, catalog: home.list().catalog, id: ids("k") })),
+    );
+    expect(edited.name).toBeUndefined();
+    expect(edited.ingredients).toHaveLength(2);
+    expect(
+      recipeIntent({ recipe, draft: { ...draft, name: " " }, catalog: new Map(), id: ids() }).ok,
+    ).toBe(false);
+    const bad = { ...draft, ingredients: [{ ...emptyIngredient, name: "Sůl", amount: "hodně" }] };
+    expect(recipeIntent({ recipe, draft: bad, catalog: new Map(), id: ids() }).ok).toBe(false);
+  });
+
+  test("selection adds an undated batch at 1× and multipliers scale measured ingredients", () => {
+    const home = household();
+    const recipe = saveRecipe(home, "Mléčná rýže", [
+      { name: "Mléko", amount: "2", unit: "l" },
+      { name: "Skořice", amount: "", unit: "" },
+    ]);
+    home.send("f", selectIntent(ids("b"))(recipe));
+    const batch = must(home.list().plan[0]);
+    expect(batch.multiplier).toBe(1);
+    expect(
+      dishes({ recipes: home.list().recipes, plan: home.list().plan, query: "" })[0]?.batches,
+    ).toHaveLength(1);
+    expect(scaled(0.5)(recipe.ingredients)).toMatchObject([{ amount: 1 }, { amount: null }]);
+    expect(formatMultiplier(0.5)).toBe("½×");
+    expect(formatMultiplier(1.5)).toBe("1,5×");
+    home.send("f", scaleIntent(0)(batch));
+    expect(home.list().plan).toEqual([]);
+  });
+});
+
+describe("kitchen check and changed needs (P5–P7)", () => {
+  test("adds 2 l for the recipe to 1 l listed, then halving proposes 2 l and keeps the 1 l", () => {
+    const home = household();
+    home.send("f", { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 });
+    const recipe: Recipe = saveRecipe(home, "Mléčná rýže", [
+      { name: "Mléko", amount: "2", unit: "l" },
+    ]);
+    home.send("f", selectIntent(ids("b"))(recipe));
+    const need = milkOf(home.list().kitchen);
+    expect(need).toMatchObject({ amount: 2, current: 1, proposed: 3, reviewed: false });
+    expect(shortage(need)).toBe("2");
+    expect(needDetail(need)).toBe("Na seznamu 1 l");
+    expect(amountOf(shortages([need]))(need)).toBe("2");
+    expect(amountOf(new Map())(need)).toBe("");
+    const typed = withAmount({ need, text: "x" })(shortages([need]));
+    expect(checkAll(typed)([need]).ok).toBe(false);
+    expect(checkAll(shortages([need]))([need])).toEqual({
+      ok: true,
+      value: [ok(checkIntent("2")(need))],
+    });
+    home.send("f", ok(checkIntent(shortage(need))(need)));
+    expect(home.list().rows[0]?.amount).toBe(3);
+    expect(changedNeeds(home.list().kitchen)).toEqual([]);
+    home.send("f", scaleIntent(0.5)(must(home.list().plan[0])));
+    const changed = must(changedNeeds(home.list().kitchen)[0]);
+    expect(changed).toMatchObject({ amount: 1, current: 3, share: 2, proposed: 2 });
+    expect(home.list().rows[0]?.amount).toBe(3);
+    expect(proposedTotal(changed)).toBe("2");
+    home.send("f", ok(reviewIntent(proposedTotal(changed))(changed)));
+    expect(home.list().rows[0]?.amount).toBe(2);
+    expect(changedNeeds(home.list().kitchen)).toEqual([]);
+  });
+
+  test("groups exact conversions by item, keeps counts apart and confirms a smaller shortfall", () => {
+    const home = household();
+    const borsc = saveRecipe(home, "Boršč", [{ name: "Brambory", amount: "500", unit: "g" }]);
+    const varenyky = saveRecipe(home, "Varenyky", [
+      { name: "Brambory", amount: "1", unit: "kg" },
+      { name: "Brambory", amount: "3", unit: "ks" },
+      { name: "Kopr", amount: "", unit: "" },
+    ]);
+    home.send("f", selectIntent(ids("b"))(borsc));
+    home.send("f", selectIntent(ids("c"))(varenyky));
+    const groups = needGroups(home.list().kitchen);
+    const potatoes = must(
+      Arr.findFirst(groups, (g) => g.name === "Brambory").pipe(Option.getOrUndefined),
+    );
+    expect(Arr.map(potatoes.needs, (n) => [n.amount, n.unit])).toEqual([
+      [1.5, "kg"],
+      [3, "ks"],
+    ]);
+    const dill = must(
+      Arr.findFirst(home.list().kitchen, (n) => n.name === "Kopr").pipe(Option.getOrUndefined),
+    );
+    expect(shortage(dill)).toBe("");
+    expect(needDetail(dill)).toBe("");
+    const picked = toggleKey(needKey(dill))(new Set());
+    expect([...picked]).toEqual([needKey(dill)]);
+    expect([...toggleKey(needKey(dill))(picked)]).toEqual([]);
+    const intents: Intent[] = [
+      ok(checkIntent("1")(must(potatoes.needs[0]))),
+      ok(checkIntent("")(dill)),
+    ];
+    for (const intent of intents) home.send("f", intent);
+    expect(Arr.map(home.list().rows, (r) => [r.name, r.amount, r.unit])).toEqual([
+      ["Brambory", 1, "kg"],
+      ["Kopr", null, ""],
+    ]);
+    expect(checkIntent("x")(must(potatoes.needs[0])).ok).toBe(false);
+    expect(reviewIntent("x")(must(potatoes.needs[0])).ok).toBe(false);
+  });
+});
+
+describe("recipe editor (P3, P8)", () => {
+  test("adds and replaces ingredients and sends only real changes", () => {
+    const draft = recipeDraft(undefined);
+    const added = withIngredient({ index: draft.ingredients.length, next: emptyIngredient })(draft);
+    expect(added.ingredients).toHaveLength(draft.ingredients.length + 1);
+    const named = withIngredient({ index: 0, next: { ...emptyIngredient, name: "Mouka" } })(added);
+    expect(named.ingredients[0]?.name).toBe("Mouka");
+    expect(named.ingredients).toHaveLength(added.ingredients.length);
+    expect(recipeTitle(undefined)).toBe("Nový recept");
+    expect(recipeChanges({ ok: true, value: Option.none() })).toEqual({ ok: true, value: [] });
+    expect(recipeChanges({ ok: false, error: "x" })).toEqual({ ok: false, error: "x" });
+    const created = recipeIntent({
+      recipe: undefined,
+      draft: { ...named, name: "Lívance" },
+      catalog: new Map(),
+      id: ids("r"),
+    });
+    const sent = recipeChanges(created);
+    expect(sent.ok && sent.value).toHaveLength(1);
+  });
+});

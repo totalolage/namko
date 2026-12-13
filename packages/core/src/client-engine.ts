@@ -81,6 +81,13 @@ export const stop = Effect.fn("Client.stop")(function* (engine: Engine) {
   yield* closeEvents(engine);
 });
 
+/** Lock the local journal even if remote revocation could not be confirmed. */
+export const logout = Effect.fn("Client.logout")(function* (engine: Engine) {
+  yield* stop(engine);
+  yield* leave(engine, "release");
+  yield* emit(engine, { status: "login", membership: "", offline: false });
+});
+
 /** Concurrent calls join the running round, which then runs once more. */
 export function sync(engine: Engine): Effect.Effect<void, never, Http> {
   return Effect.suspend(() =>
