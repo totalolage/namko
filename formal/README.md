@@ -9,3 +9,7 @@ The counter fixture checks that the runner distinguishes genuine violations from
 ## Shopping
 
 See the [shopping verification skill](../.agents/skills/verify-shopping/SKILL.md) for the correspondence, bounds, mutants and failure investigation. The manifest binds checks to the exact source digests. Never refresh a digest just to make a check green.
+
+## Household protocols
+
+Run `bun run verify:formal` with Bun 1.4.2 and Java 17. The Sync, Access and Release models check bounded crash recovery, membership generations and release promotion. Each has controls that must violate the named invariant. The protocol replay checks corresponding implementation scenarios. See the [protocol guide](../.agents/skills/verify-protocol/SKILL.md) for abstractions and limits. Real PostgreSQL contention runs separately in `bun run smoke:db`.
