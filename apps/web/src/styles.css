@@ -1,0 +1,8 @@
+@import "tailwindcss" source(none);
+@source "./**/*.etsx";
+
+@theme {
+  --color-cream: #fff8ea;
+  --color-leaf: #074606;
+  --background-image-logo: url("/namko.svg");
+}

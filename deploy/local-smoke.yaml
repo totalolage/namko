@@ -1,0 +1,11 @@
+services:
+  namko:
+    image: ${NAMKO_TEST_IMAGE:?Run the deployment smoke script}
+    pull_policy: never
+    environment:
+      DATABASE_URL: postgres://namko:${NAMKO_LOCAL_PASSWORD:?Run the deployment smoke script}@db:5432/namko
+    ports:
+      - "127.0.0.1:${NAMKO_API_PORT:-0}:8080"
+    depends_on:
+      db:
+        condition: service_healthy

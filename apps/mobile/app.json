@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Ňamko",
+    "slug": "namko",
+    "owner": "filkalny",
+    "extra": {
+      "apiOrigin": "https://namko.f8y.dev",
+      "eas": {
+        "projectId": "4e098b6a-d160-41fb-81ec-307229a84e4b"
+      }
+    },
+    "version": "0.1.0",
+    "scheme": "namko",
+    "platforms": ["android", "web"],
+    "android": {
+      "package": "net.kalny.namko",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "namko.f8y.dev",
+              "pathPrefix": "/app/"
+            },
+            {
+              "scheme": "https",
+              "host": "namko.f8y.dev",
+              "path": "/app"
+            }
+          ]
+        }
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "enabled": false,
+      "url": "https://namko.f8y.dev/api/mobile/updates/manifest"
+    },
+    "plugins": ["expo-router", "expo-secure-store", "expo-updates"],
+    "experiments": {
+      "baseUrl": "/app"
+    }
+  }
+}

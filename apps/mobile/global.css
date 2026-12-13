@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "uniwind";
+
+@theme {
+  --color-cream: #fff8ea;
+  --color-tomato: #d81308;
+  --color-leaf: #074606;
+}

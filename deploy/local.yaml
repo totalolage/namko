@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: namko
+      POSTGRES_USER: namko
+      POSTGRES_PASSWORD: ${NAMKO_LOCAL_PASSWORD:?Set a local database password}
+    ports:
+      - "127.0.0.1:${NAMKO_DB_PORT:-55432}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "namko", "-d", "namko", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+volumes:
+  data:

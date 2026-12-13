@@ -1,0 +1,14 @@
+services:
+  namko:
+    image: namko:0.1.0-smoke.1
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      BETTER_AUTH_URL: https://namko.f8y.dev
+    ports:
+      - "192.168.0.254:31842:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

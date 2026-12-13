@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "syncCommit": "f6cc57b",
+  "toolchain": {
+    "tla2tools": "1.7.4",
+    "java": 17
+  },
+  "checks": [
+    {
+      "id": "selftest.counter",
+      "skill": "formal/README.md#runner-self-test",
+      "tier": 0,
+      "kind": "tlc",
+      "spec": "formal/selftest/Counter.tla",
+      "config": "formal/selftest/Counter.cfg",
+      "mutants": [
+        {
+          "name": "bound-below-limit",
+          "config": "formal/selftest/Counter_mutant_bound.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "WithinBound"
+          },
+          "description": "Bound below Limit, so WithinBound must break"
+        },
+        {
+          "name": "step-back",
+          "config": "formal/selftest/Counter_mutant_action.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "action",
+            "name": "NoDecrease"
+          },
+          "description": "Lets x step back, so the action property NoDecrease must break"
+        }
+      ],
+      "timeoutSeconds": 60,
+      "coveredFiles": [
+        {
+          "path": "formal/selftest/Counter.tla",
+          "sha256": "1d69714f663aaed24cb60a0506e52c3113c174ccc28781038d273986ac5ea6ca"
+        },
+        {
+          "path": "formal/selftest/Counter.cfg",
+          "sha256": "853ae22531fcd22305d9927ab65a88bfc2643709848a83337b498b3ccb19bcd4"
+        },
+        {
+          "path": "formal/selftest/Counter_mutant_bound.cfg",
+          "sha256": "9e22357516c1aa6e2a157bb486775bf170fd103dd898fdec7e2314c676d238ec"
+        },
+        {
+          "path": "formal/selftest/Counter_mutant_action.cfg",
+          "sha256": "f0853dbbda12314b9ec60724c79ddbfa38dc236ebd694cff6d69d768e309e57c"
+        },
+        {
+          "path": "formal/selftest/negative/Broken.cfg",
+          "sha256": "ea9bc9a520aaabeae3f9c97592849bf442e3249c8910603fd102a9531e07f97f"
+        },
+        {
+          "path": "formal/selftest/negative/Broken.tla",
+          "sha256": "8f9bbcbbf4c0597d7da31420542141efa9249b4f435b85e2045cf832d0b5b9b7"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_constraint.cfg",
+          "sha256": "73e55fe7e16ad68b691c01f4fbc4954c62452e98f5ca44e050f87faeae7e6020"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_deadlock_comments.cfg",
+          "sha256": "85f941fc8c377d2c44bc4bb618158b22d6a6408b5eb9e9660880cd51c31328af"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_nested.cfg",
+          "sha256": "9eb0632015cb08ba0d2beb3a41ca2a3b394c033f47bcca1ea83360607e0d30d8"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_nodeadlock.cfg",
+          "sha256": "8f6e22fa9bf92075a0129915f6853615fc7b45de24c8f9450bb17df2e2f26711"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_quoted.cfg",
+          "sha256": "050a1c4026a7b085a29ad8e2c2624e053a486efe52cefb3b13d6b39daba8a108"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_undefined.cfg",
+          "sha256": "ccfefdde2d54049b6dd3ab2d51a19c9db085fcc9c46e2c5584c078f82feca315"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_vacuous.cfg",
+          "sha256": "6ff31313cac170c17fc21fb45034ffa5a3c3c283e7749420b163a2fdcbb2e4d9"
+        },
+        {
+          "path": "formal/selftest/negative/Empty.cfg",
+          "sha256": "269fa5a9134c343f1da3bbda27c87949edfcac71de917aa897bbd37b8334bfcf"
+        },
+        {
+          "path": "formal/selftest/negative/Empty.tla",
+          "sha256": "971e9f7ff7b2cdde5489ce4019408f8fa905a8c53510a31a78391681c70c0a86"
+        },
+        {
+          "path": "formal/selftest/negative/InitProperty.cfg",
+          "sha256": "2b7815812494f8db44b4f45ac517bc9ad2150ea920057bf07f3776c5761c2d09"
+        },
+        {
+          "path": "formal/selftest/negative/InitProperty.tla",
+          "sha256": "3aa41eea7cce98e5dfacbbb57a4cec32105887170063699901a7a92c0077d23c"
+        },
+        {
+          "path": "formal/selftest/negative/Slow.cfg",
+          "sha256": "ea9bc9a520aaabeae3f9c97592849bf442e3249c8910603fd102a9531e07f97f"
+        },
+        {
+          "path": "formal/selftest/negative/Slow.tla",
+          "sha256": "bb306a35469ba802dcecdd70a5d6c284e1b38fb7e83645f56dd18035a203ad50"
+        },
+        {
+          "path": "formal/selftest/negative/failing.replay-fixture.ts",
+          "sha256": "98e209d364addbf48546352cf6002f0d485678111e4f74f26b29d24fd163bf22"
+        },
+        {
+          "path": "formal/selftest/negative/partly-skipped.replay-fixture.ts",
+          "sha256": "f4908c772bc32d5868f68a0762255bb7de782616e5f7da9bf66ade18a4601791"
+        },
+        {
+          "path": "formal/selftest/negative/skipped-only.replay-fixture.ts",
+          "sha256": "b08d8e06db3223ca3a8166880d4bbd6ae9f7180da1f4410ba9d7d91835ed2707"
+        }
+      ],
+      "guardedSymbols": ["Counter!WithinBound", "Counter!NoDecrease"],
+      "bounds": "Limit = 3 (4 distinct states); exhaustive within that bound",
+      "assumptions": ["Runner fixture only; covers no product code"],
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "id": "selftest.imports",
+      "skill": "formal/README.md#runner-self-test",
+      "tier": 0,
+      "kind": "replay",
+      "replay": ["formal/selftest/imports.replay.test.ts"],
+      "timeoutSeconds": 120,
+      "coveredFiles": [
+        {
+          "path": "formal/selftest/imports.replay.test.ts",
+          "sha256": "00f958646d00e8defc5ab946d4c72ef512ae44692adb33d5e282716cddc5d544"
+        }
+      ],
+      "guardedSymbols": ["projectPurchases"],
+      "bounds": "one sample value; proves only that harnesses under formal/ import real code",
+      "assumptions": ["Runner fixture only; not a property check"],
+      "toolVersions": {
+        "bun": "1.4.2"
+      },
+      "syncCommit": "f6cc57b"
+    },
+    {
+      "skill": ".agents/skills/verify-shopping/SKILL.md",
+      "tier": 1,
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["projectPurchases"],
+      "assumptions": [
+        "One trip. Each immutable purchase id refers to one item. Undo references that id."
+      ],
+      "syncCommit": "f6cc57b",
+      "id": "shopping.model",
+      "kind": "tlc",
+      "spec": "formal/shopping/Shopping.tla",
+      "config": "formal/shopping/base.cfg",
+      "wideConfig": "formal/shopping/wide.cfg",
+      "mutants": [
+        {
+          "name": "ForgetUndo",
+          "config": "formal/shopping/ForgetUndo.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Allow a retry to resurrect an undone purchase"
+        },
+        {
+          "name": "DropLate",
+          "config": "formal/shopping/DropLate.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Ignore purchases arriving after closure"
+        },
+        {
+          "name": "Collapse",
+          "config": "formal/shopping/Collapse.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Merge distinct purchases of milk"
+        }
+      ],
+      "coveredFiles": [
+        {
+          "path": "packages/core/src/purchases.ts",
+          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
+        },
+        {
+          "path": "formal/shopping/Collapse.cfg",
+          "sha256": "31d1779c166d2678800638a55330d7c9ff76d9a47c0cb9cb4922d93e24ef925d"
+        },
+        {
+          "path": "formal/shopping/DropLate.cfg",
+          "sha256": "8afa9a26b736784126bbd1cde42c97c12e73c6c6a245967e1ed6de05d2eebb0e"
+        },
+        {
+          "path": "formal/shopping/ForgetUndo.cfg",
+          "sha256": "0db80de84bc27e10499471bd88c7a68a5f609a2b46c1ceb782b568c3576360e8"
+        },
+        {
+          "path": "formal/shopping/base.cfg",
+          "sha256": "0df0bbb11de9d344842f37d28c9d07845428f4441fb95626551e5cc1f8bca5ae"
+        },
+        {
+          "path": "formal/shopping/wide.cfg",
+          "sha256": "ef2213cd9ebc8e316d24e00fb78ad6a7aa26228e57d1d242538836b62fd71075"
+        },
+        {
+          "path": "formal/shopping/Shopping.tla",
+          "sha256": "37f086783c45acace2d3aab8617841369d45018f9e9ba068593ce0d01ab4ba80"
+        }
+      ],
+      "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "skill": ".agents/skills/verify-shopping/SKILL.md",
+      "tier": 1,
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["projectPurchases"],
+      "assumptions": [
+        "One trip. Each immutable purchase id refers to one item. Undo references that id."
+      ],
+      "syncCommit": "f6cc57b",
+      "id": "shopping.replay",
+      "kind": "replay",
+      "replay": ["formal/shopping/shopping.replay.test.ts"],
+      "coveredFiles": [
+        {
+          "path": "packages/core/src/purchases.ts",
+          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
+        },
+        {
+          "path": "formal/shopping/shopping.replay.test.ts",
+          "sha256": "0c982469132f0d215ac2d9e3080bd73a35c3f96fce4c16cc3ee55615fd17182d"
+        }
+      ],
+      "bounds": "All traces up to length five for two purchase IDs and one trip.",
+      "toolVersions": {
+        "bun": "1.4.2"
+      }
+    }
+  ]
+}

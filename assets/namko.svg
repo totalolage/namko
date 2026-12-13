@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" role="img" aria-labelledby="title">
+  <title id="title">Namko</title>
+  <rect x="2" y="2" width="416" height="416" rx="96" fill="#FFF8EA" stroke="#C9BAA9" stroke-width="4"/>
+  <path fill="#D81308" fill-rule="evenodd" d="M221 142C273 142 309 179 309 230C309 298 252 357 191 357C139 357 101 321 101 267C101 204 155 142 221 142ZM212 192C193 192 179 222 179 247C179 267 187 278 200 278C220 278 235 247 235 224C235 204 226 192 212 192Z"/>
+  <path fill="#074606" d="M197 153C199 110 216 75 250 68C269 64 288 67 305 56Q308 54 307 59C302 92 279 119 243 125C222 128 211 135 205 154Q204 158 199 157Q197 157 197 153Z"/>
+</svg>

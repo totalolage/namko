@@ -1,0 +1,29 @@
+import "./styles.css";
+import { BrowserHost, Html } from "@effect/ui/html";
+import * as Schema from "effect/Schema";
+import { start } from "./entry";
+
+const Status = Html.component({
+  name: "Namko",
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: () => null,
+  view: () => (
+    <main class="grid min-h-dvh place-content-center justify-items-center bg-cream p-6 text-center text-leaf">
+      <h1 class="text-5xl before:mx-auto before:mb-5 before:block before:size-24 before:bg-logo before:bg-cover font-bold tracking-tight">
+        Ňamko
+      </h1>
+      <p class="mt-4 text-lg">Webová aplikace je připravená.</p>
+      <a
+        class="mt-6 rounded-full bg-leaf px-6 py-3 font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
+        href="/api/health"
+      >
+        Ověřit stav API
+      </a>
+    </main>
+  ),
+});
+
+BrowserHost.mount(Status, {}, document.body).pipe(start);

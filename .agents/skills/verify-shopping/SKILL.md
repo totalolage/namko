@@ -1,0 +1,14 @@
+---
+name: verify-shopping
+description: Check purchase retries, undos and late delivery when editing the shopping projection, journal integration or shopping model.
+---
+
+A purchase must survive closure and duplicate delivery exactly once unless its own undo arrives. Losing a late purchase can send the household back for groceries it already has. A retry of an undone purchase can corrupt restocking.
+
+Run `bun run verify:formal` with Bun 1.4.2 and Java 17, then `bun test packages/core/test`. For a wider check run `bun run verify:formal --wide --only shopping.model`. Read TLC outcomes with /statechart. Logs are under formal/.cache/logs.
+
+- In packages/core/src/purchases.ts, projectPurchases folds ShoppingAction values. Buy records an immutable purchase ID, Undo remembers that ID and Close marks the trip closed. Each model action corresponds to folding one more input and observing the resulting map. Re-ticking a purchase needs a fresh ID.
+- formal/shopping/Shopping.tla checks Preserve for two purchase IDs (four wide) in one trip, in arbitrary order with repeated deliveries. It abstracts the map to its keys. The replay test enumerates every trace through length five for two IDs buying the same item. The SQLite integration separately exercises the library. Neither model nor replay proves network, storage, quantity or membership behavior.
+- Coverage starts with the working changes based on f6cc57b. The precise file hashes in formal/manifest.json identify the checked code. Advance the sync commit to the last reviewed source commit only after rechecking the correspondence.
+- The ForgetUndo mutant must fail when an undo arrives before its purchase. DropLate loses a purchase after closure. Collapse loses an independent purchase for the same item. To check the real test in a scratch copy, delete the ID from undone on buy. The replay must fail, then pass after restoring the source.
+- Reproduce unexpected traces in the real projection. Keep a failing property strict if the behavior violates the product rule. If the abstraction is wrong, correct the model and rerun the mutants. For intentional changes follow /maintain-formal-verification-skill before refreshing digests. Keep verification refreshes separate from product fixes.

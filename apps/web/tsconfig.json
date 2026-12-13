@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.effect.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun", "vite/client"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.etsx", "test/**/*.ts", "test/**/*.etsx", "*.ts"],
+  "contentMappers": [
+    {
+      "package": "@namko/effect-ui-jsx",
+      "extensions": [".etsx"]
+    }
+  ]
+}
