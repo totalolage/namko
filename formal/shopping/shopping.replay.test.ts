@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
+import { project } from "../../packages/core/src/list";
+import type { Operation } from "../../packages/core/src/operations";
+import { projectPurchases, type ShoppingAction } from "../../packages/core/src/purchases";
+
+const actions = [
+  { kind: "buy", id: "a", item: "milk" },
+  { kind: "buy", id: "b", item: "milk" },
+  { kind: "undo", id: "a" },
+  { kind: "undo", id: "b" },
+  { kind: "close" },
+] as const;
+
+type Trace = ReadonlyArray<typeof ShoppingAction.Type>;
+
+function* traces(trace: Trace): Generator<Trace> {
+  yield trace;
+  if (trace.length < 5) {
+    for (const action of actions) yield* traces([...trace, action]);
+  }
+}
+
+test("all shopping traces through length five, including retries and late delivery", () => {
+  for (const trace of traces([])) {
+    const state = projectPurchases(trace);
+    expect(state.closed).toBe(Arr.some(trace, (a) => a.kind === "close"));
+    for (const id of ["a", "b"]) {
+      const bought = Arr.some(trace, (a) => a.kind === "buy" && a.id === id);
+      const undone = Arr.some(trace, (a) => a.kind === "undo" && a.id === id);
+      expect(state.purchases.has(id)).toBe(bought && !undone);
+    }
+  }
+});
+
+function replay(trace: Trace) {
+  const meta = { v: 1, membership: "m", trip: 0, at: 0 } as const;
+  const ops: Operation[] = [
+    { ...meta, id: "milk", kind: "add", name: "Milk", item: "milk", unit: "l", amount: 3 },
+    { ...meta, id: "bread", kind: "add", name: "Bread", item: "bread", unit: "ks", amount: 1 },
+    { ...meta, id: "join", kind: "join" },
+  ];
+  for (const [index, a] of trace.entries()) {
+    const event = { ...meta, at: index + 1, id: String(index) };
+    if (a.kind === "close") ops.push({ ...event, kind: "finish", everyone: true });
+    else if (a.kind === "buy")
+      ops.push({ ...event, kind: "buy", item: a.item, purchase: a.id, unit: "l", amount: 1 });
+    else ops.push({ ...event, kind: "undo", purchase: a.id });
+  }
+  return project(ops);
+}
+test("a repeated one litre tick cannot consume more milk or affect bread", () => {
+  for (const trace of traces([])) {
+    const state = replay(trace);
+    let remaining = 3;
+    for (const id of ["a", "b"]) {
+      if (
+        Arr.some(trace, (a) => a.kind === "buy" && a.id === id) &&
+        !Arr.some(trace, (a) => a.kind === "undo" && a.id === id)
+      )
+        remaining--;
+    }
+    expect(state.trip).toBe(Arr.some(trace, (a) => a.kind === "close") ? 1 : 0);
+    expect(Arr.map(state.rows, (row) => row.due)).toEqual([1, remaining]);
+  }
+});

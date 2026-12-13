@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "uniwind";
+
+@theme {
+  /* Brand surfaces from docs/design/flows.md#layout-decisions. */
+  --color-cream: #fff8ea;
+  --color-tomato: #d81308;
+  --color-leaf: #14573b;
+  --color-ink: #222820;
+  --color-sage: #e5f3dd;
+  --color-paper: #fffefa;
+  --color-muted: #596358;
+  --color-line: #e7e7de;
+  --color-soft: #eff3ea;
+  --color-card: #f4f4eb;
+  --color-good-ink: #144b35;
+  --color-warn: #fff1ce;
+  --color-warn-ink: #684314;
+  --color-mild: #ffebe3;
+  --color-mild-ink: #953221;
+  --color-track: #e6ebdf;
+  --color-progress: #398051;
+  --color-focus: #3176bd;
+}

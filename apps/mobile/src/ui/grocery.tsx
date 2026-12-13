@@ -1,0 +1,62 @@
+import { Pressable, Text, View } from "react-native";
+import { cn } from "./cn";
+import { Tick } from "./tick";
+
+export interface GroceryRowProps {
+  readonly name: string;
+  readonly detail: string;
+  readonly amount: string;
+  readonly checked: boolean;
+  /** The next row to pick, highlighted at the bottom of the unchecked rows. */
+  readonly next: boolean;
+  readonly onTick: () => void;
+  readonly onHold: () => void;
+  readonly onOpen: () => void;
+}
+
+/** A shopping row: open it to edit, tap the circle to buy, hold it for sizes. */
+export function GroceryRow({
+  name,
+  detail,
+  amount,
+  checked,
+  next,
+  onTick,
+  onHold,
+  onOpen,
+}: GroceryRowProps) {
+  return (
+    <View
+      className={cn(
+        next ? "-mx-5 bg-sage px-5" : "border-b border-line",
+        "min-h-16 flex-row items-center gap-3 py-2.5",
+      )}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Upravit položku"
+        onPress={onOpen}
+        className="min-h-11 flex-1 justify-center"
+      >
+        <Text
+          className={cn(
+            checked ? "text-muted line-through" : "text-ink",
+            "text-base font-semibold",
+          )}
+        >
+          {name}
+        </Text>
+        {detail !== "" && <Text className="text-sm text-muted">{detail}</Text>}
+      </Pressable>
+      {amount !== "" && (
+        <Text className="text-right text-base font-semibold tabular-nums text-ink">{amount}</Text>
+      )}
+      <Tick
+        checked={checked}
+        label={checked ? `Vrátit ${name}` : `Koupeno ${name}`}
+        onLongPress={onHold}
+        onPress={onTick}
+      />
+    </View>
+  );
+}

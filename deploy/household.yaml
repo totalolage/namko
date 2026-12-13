@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: /mnt/tank/namko/config/postgres.env
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "namko", "-d", "namko", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    image: ghcr.io/totalolage/namko:VERSION
+    command: ["bun", "/app/namko-migrate.js"]
+    env_file: /mnt/tank/namko/config/database.env
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+  release-promote:
+    image: ghcr.io/totalolage/namko:VERSION
+    command:
+      [
+        "bun",
+        "/app/namko-release.js",
+        "promote",
+        "--from",
+        "/app/release",
+        "--to",
+        "/data/releases",
+      ]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - releases:/data/releases
+    healthcheck:
+      disable: true
+  namko:
+    image: ghcr.io/totalolage/namko:VERSION
+    restart: unless-stopped
+    env_file:
+      - /mnt/tank/namko/config/database.env
+      - /mnt/tank/namko/config/household.env
+    environment:
+      BETTER_AUTH_URL: https://namko.f8y.dev
+      NAMKO_RELEASE_DIR: /data/releases
+      PHOTO_DIR: /data/photos
+    depends_on:
+      release-promote:
+        condition: service_completed_successfully
+    volumes:
+      - photos:/data/photos
+      - releases:/data/releases:ro
+    ports:
+      - "192.168.0.254:31842:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  database:
+  photos:
+  releases:

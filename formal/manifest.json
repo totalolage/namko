@@ -1,0 +1,626 @@
+{
+  "schemaVersion": 1,
+  "syncCommit": "f6cc57b",
+  "toolchain": {
+    "tla2tools": "1.7.4",
+    "java": 17
+  },
+  "checks": [
+    {
+      "id": "selftest.counter",
+      "skill": "formal/README.md#runner-self-test",
+      "tier": 0,
+      "kind": "tlc",
+      "spec": "formal/selftest/Counter.tla",
+      "config": "formal/selftest/Counter.cfg",
+      "mutants": [
+        {
+          "name": "bound-below-limit",
+          "config": "formal/selftest/Counter_mutant_bound.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "WithinBound"
+          },
+          "description": "Bound below Limit, so WithinBound must break"
+        },
+        {
+          "name": "step-back",
+          "config": "formal/selftest/Counter_mutant_action.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "action",
+            "name": "NoDecrease"
+          },
+          "description": "Lets x step back, so the action property NoDecrease must break"
+        }
+      ],
+      "timeoutSeconds": 60,
+      "coveredFiles": [
+        {
+          "path": "formal/selftest/Counter.tla",
+          "sha256": "1d69714f663aaed24cb60a0506e52c3113c174ccc28781038d273986ac5ea6ca"
+        },
+        {
+          "path": "formal/selftest/Counter.cfg",
+          "sha256": "853ae22531fcd22305d9927ab65a88bfc2643709848a83337b498b3ccb19bcd4"
+        },
+        {
+          "path": "formal/selftest/Counter_mutant_bound.cfg",
+          "sha256": "9e22357516c1aa6e2a157bb486775bf170fd103dd898fdec7e2314c676d238ec"
+        },
+        {
+          "path": "formal/selftest/Counter_mutant_action.cfg",
+          "sha256": "f0853dbbda12314b9ec60724c79ddbfa38dc236ebd694cff6d69d768e309e57c"
+        },
+        {
+          "path": "formal/selftest/negative/Broken.cfg",
+          "sha256": "ea9bc9a520aaabeae3f9c97592849bf442e3249c8910603fd102a9531e07f97f"
+        },
+        {
+          "path": "formal/selftest/negative/Broken.tla",
+          "sha256": "8f9bbcbbf4c0597d7da31420542141efa9249b4f435b85e2045cf832d0b5b9b7"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_constraint.cfg",
+          "sha256": "73e55fe7e16ad68b691c01f4fbc4954c62452e98f5ca44e050f87faeae7e6020"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_deadlock_comments.cfg",
+          "sha256": "85f941fc8c377d2c44bc4bb618158b22d6a6408b5eb9e9660880cd51c31328af"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_nested.cfg",
+          "sha256": "9eb0632015cb08ba0d2beb3a41ca2a3b394c033f47bcca1ea83360607e0d30d8"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_nodeadlock.cfg",
+          "sha256": "8f6e22fa9bf92075a0129915f6853615fc7b45de24c8f9450bb17df2e2f26711"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_quoted.cfg",
+          "sha256": "050a1c4026a7b085a29ad8e2c2624e053a486efe52cefb3b13d6b39daba8a108"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_undefined.cfg",
+          "sha256": "ccfefdde2d54049b6dd3ab2d51a19c9db085fcc9c46e2c5584c078f82feca315"
+        },
+        {
+          "path": "formal/selftest/negative/Counter_vacuous.cfg",
+          "sha256": "6ff31313cac170c17fc21fb45034ffa5a3c3c283e7749420b163a2fdcbb2e4d9"
+        },
+        {
+          "path": "formal/selftest/negative/Empty.cfg",
+          "sha256": "269fa5a9134c343f1da3bbda27c87949edfcac71de917aa897bbd37b8334bfcf"
+        },
+        {
+          "path": "formal/selftest/negative/Empty.tla",
+          "sha256": "971e9f7ff7b2cdde5489ce4019408f8fa905a8c53510a31a78391681c70c0a86"
+        },
+        {
+          "path": "formal/selftest/negative/InitProperty.cfg",
+          "sha256": "2b7815812494f8db44b4f45ac517bc9ad2150ea920057bf07f3776c5761c2d09"
+        },
+        {
+          "path": "formal/selftest/negative/InitProperty.tla",
+          "sha256": "3aa41eea7cce98e5dfacbbb57a4cec32105887170063699901a7a92c0077d23c"
+        },
+        {
+          "path": "formal/selftest/negative/Slow.cfg",
+          "sha256": "ea9bc9a520aaabeae3f9c97592849bf442e3249c8910603fd102a9531e07f97f"
+        },
+        {
+          "path": "formal/selftest/negative/Slow.tla",
+          "sha256": "bb306a35469ba802dcecdd70a5d6c284e1b38fb7e83645f56dd18035a203ad50"
+        },
+        {
+          "path": "formal/selftest/negative/failing.replay-fixture.ts",
+          "sha256": "98e209d364addbf48546352cf6002f0d485678111e4f74f26b29d24fd163bf22"
+        },
+        {
+          "path": "formal/selftest/negative/partly-skipped.replay-fixture.ts",
+          "sha256": "f4908c772bc32d5868f68a0762255bb7de782616e5f7da9bf66ade18a4601791"
+        },
+        {
+          "path": "formal/selftest/negative/skipped-only.replay-fixture.ts",
+          "sha256": "b08d8e06db3223ca3a8166880d4bbd6ae9f7180da1f4410ba9d7d91835ed2707"
+        }
+      ],
+      "guardedSymbols": ["Counter!WithinBound", "Counter!NoDecrease"],
+      "bounds": "Limit = 3 (4 distinct states); exhaustive within that bound",
+      "assumptions": ["Runner fixture only; covers no product code"],
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "id": "selftest.imports",
+      "skill": "formal/README.md#runner-self-test",
+      "tier": 0,
+      "kind": "replay",
+      "replay": ["formal/selftest/imports.replay.test.ts"],
+      "timeoutSeconds": 120,
+      "coveredFiles": [
+        {
+          "path": "formal/selftest/imports.replay.test.ts",
+          "sha256": "00f958646d00e8defc5ab946d4c72ef512ae44692adb33d5e282716cddc5d544"
+        }
+      ],
+      "guardedSymbols": ["projectPurchases"],
+      "bounds": "one sample value; proves only that harnesses under formal/ import real code",
+      "assumptions": ["Runner fixture only; not a property check"],
+      "toolVersions": {
+        "bun": "1.4.2"
+      },
+      "syncCommit": "f6cc57b"
+    },
+    {
+      "skill": ".agents/skills/verify-shopping/SKILL.md",
+      "tier": 1,
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["projectPurchases", "project"],
+      "assumptions": [
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
+      ],
+      "syncCommit": "6b85a8f",
+      "id": "shopping.model",
+      "kind": "tlc",
+      "spec": "formal/shopping/Shopping.tla",
+      "config": "formal/shopping/base.cfg",
+      "wideConfig": "formal/shopping/wide.cfg",
+      "mutants": [
+        {
+          "name": "ForgetUndo",
+          "config": "formal/shopping/ForgetUndo.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Allow a retry to resurrect an undone purchase"
+        },
+        {
+          "name": "DropLate",
+          "config": "formal/shopping/DropLate.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Ignore purchases arriving after closure"
+        },
+        {
+          "name": "Collapse",
+          "config": "formal/shopping/Collapse.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Merge distinct purchases of milk"
+        },
+        {
+          "name": "DoubleCount",
+          "config": "formal/shopping/DoubleCount.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Preserve"
+          },
+          "description": "Subtract a second litre for a repeated tick"
+        }
+      ],
+      "coveredFiles": [
+        {
+          "path": "formal/shopping/Collapse.cfg",
+          "sha256": "42b9cb606d6b6fe82a3ab89219e6661a9ebfd6f2a0c36a685104b9fed9c66beb"
+        },
+        {
+          "path": "formal/shopping/DoubleCount.cfg",
+          "sha256": "14145179a76ee77e72af90128ecf8754d8b2e32945619a9897d75c292af3d20c"
+        },
+        {
+          "path": "formal/shopping/DropLate.cfg",
+          "sha256": "a8c4d47fd061a510b3df316f9ae7e6fbd56b8fe262de862582de92e9c6a3bab3"
+        },
+        {
+          "path": "formal/shopping/ForgetUndo.cfg",
+          "sha256": "5af2defd1a0e024bf391593e7b5256d36c104533b58498e3835ed4acef82cea9"
+        },
+        {
+          "path": "formal/shopping/Shopping.tla",
+          "sha256": "14a17f363571a4ffaeccd7c7d800aadb79353c25bc2865776aa65b0fbd61a80f"
+        },
+        {
+          "path": "formal/shopping/base.cfg",
+          "sha256": "b5db90fa1c390f5b0cd08801c6e4e53c1f5405f5f0cb6e24e4971cea17e0ee22"
+        },
+        {
+          "path": "formal/shopping/wide.cfg",
+          "sha256": "8c20d0f8063a5106855fd2c3ab12bd6dcb4cfe406ec032fe57db0e9917f6e297"
+        },
+        {
+          "path": "packages/core/src/history.ts",
+          "sha256": "6877f1d7e93368c1e90aa3b0924ef16d7f693d9d7479dfac432600ba4ec447fe"
+        },
+        {
+          "path": "packages/core/src/list.ts",
+          "sha256": "1c6a42c11cc110b305895f3e6046d74c74281811e69640e8e017c7d4a0891640"
+        },
+        {
+          "path": "packages/core/src/meals.ts",
+          "sha256": "e28f843852b0bf3c68fdd6ba5d61992870eb848e720a41b0c876b1ad1c52bb02"
+        },
+        {
+          "path": "packages/core/src/operations.ts",
+          "sha256": "608e27ffe6315e23183f3100aadd02d22175acf8636289095a72d04ea0722deb"
+        },
+        {
+          "path": "packages/core/src/purchases.ts",
+          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
+        },
+        {
+          "path": "packages/core/src/units.ts",
+          "sha256": "b6b5e97f0a35c63d58397efbe9dbaaac7a83f7f30ff02e56267622275a3ad29d"
+        }
+      ],
+      "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "skill": ".agents/skills/verify-shopping/SKILL.md",
+      "tier": 1,
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["projectPurchases", "project"],
+      "assumptions": [
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
+      ],
+      "syncCommit": "6b85a8f",
+      "id": "shopping.replay",
+      "kind": "replay",
+      "replay": ["formal/shopping/shopping.replay.test.ts"],
+      "coveredFiles": [
+        {
+          "path": "formal/shopping/shopping.replay.test.ts",
+          "sha256": "7664f3b34bf25d83c1f71e0a69c931d226f6b65ce224a6ff1d6b01e8987d9fa7"
+        },
+        {
+          "path": "packages/core/src/history.ts",
+          "sha256": "6877f1d7e93368c1e90aa3b0924ef16d7f693d9d7479dfac432600ba4ec447fe"
+        },
+        {
+          "path": "packages/core/src/list.ts",
+          "sha256": "1c6a42c11cc110b305895f3e6046d74c74281811e69640e8e017c7d4a0891640"
+        },
+        {
+          "path": "packages/core/src/meals.ts",
+          "sha256": "e28f843852b0bf3c68fdd6ba5d61992870eb848e720a41b0c876b1ad1c52bb02"
+        },
+        {
+          "path": "packages/core/src/operations.ts",
+          "sha256": "608e27ffe6315e23183f3100aadd02d22175acf8636289095a72d04ea0722deb"
+        },
+        {
+          "path": "packages/core/src/purchases.ts",
+          "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
+        },
+        {
+          "path": "packages/core/src/units.ts",
+          "sha256": "b6b5e97f0a35c63d58397efbe9dbaaac7a83f7f30ff02e56267622275a3ad29d"
+        }
+      ],
+      "bounds": "All traces up to length five for two purchase IDs and one trip.",
+      "toolVersions": {
+        "bun": "1.4.2"
+      }
+    },
+    {
+      "syncCommit": "a2a4ed7",
+      "id": "sync.model",
+      "tier": 1,
+      "kind": "tlc",
+      "skill": ".agents/skills/verify-protocol/SKILL.md",
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["Sync.push", "apply", "acknowledge"],
+      "assumptions": ["Atomic database transactions and stable identities. No liveness guarantee."],
+      "bounds": "One writer, one reader, add and deletion, single-entry pages, arbitrary retries and crashes.",
+      "config": "formal/protocol/Sync.cfg",
+      "spec": "formal/protocol/Sync.tla",
+      "mutants": [
+        {
+          "name": "EarlyAck",
+          "config": "formal/protocol/EarlyAck.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "CommittedBeforeAck"
+          },
+          "description": "Enable EarlyAck to violate CommittedBeforeAck"
+        },
+        {
+          "name": "EarlyCursor",
+          "config": "formal/protocol/EarlyCursor.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "DurableBeforeCursor"
+          },
+          "description": "Enable EarlyCursor to violate DurableBeforeCursor"
+        }
+      ],
+      "coveredFiles": [
+        {
+          "path": "formal/protocol/Sync.tla",
+          "sha256": "b55dcf9ba380d6c0800c972d4bca4ea2bf9e0b62436512112c886fddab88c5a1"
+        },
+        {
+          "path": "formal/protocol/Sync.cfg",
+          "sha256": "3dd33a4b60b8550d3c3c3d4f14ac41d17ccd72bee8669673ccea3a7991a57169"
+        },
+        {
+          "path": "formal/protocol/EarlyAck.cfg",
+          "sha256": "5990ae449a727b3fb71ff0ee72bd10955c214e554cb03ad105c0535346cb85ae"
+        },
+        {
+          "path": "formal/protocol/EarlyCursor.cfg",
+          "sha256": "1a1507fd7aa8909255c585da8084c593c6fc5844eaf13f0a9c0bc61f47c4d5e8"
+        },
+        {
+          "path": "packages/core/src/client-store.ts",
+          "sha256": "6d2a7715fff43f511b2e9dcdee3a31b8fec98ca8aa8add2c71d5a4a951b89ee1"
+        },
+        {
+          "path": "packages/core/src/client.ts",
+          "sha256": "0cc25e4f3e22193d887f54ebfa232f5243c9d2be852a542650940f474cd70b75"
+        },
+        {
+          "path": "packages/core/src/client-engine.ts",
+          "sha256": "9837f51dd580f84f8563af7448d9a425513e54a556a59dd1a7300acd3cc9b62b"
+        },
+        {
+          "path": "packages/core/src/client-indexeddb.ts",
+          "sha256": "ef05c1be2a21a0fc66a1a5a573f984533547b57ef7479cd8aaefc627dcb4384b"
+        },
+        {
+          "path": "packages/core/src/client-mirror.ts",
+          "sha256": "fe3ab2905085d26856c95814481fdfc6c2636dc124ca4cad8614d093a77cdbb6"
+        },
+        {
+          "path": "apps/mobile/src/storage-sqlite.ts",
+          "sha256": "39c5420fec6e47207a39bced8220bc1806b578fbc9700eb5c688b0636cfe5d1b"
+        },
+        {
+          "path": "apps/server/src/sync/service.ts",
+          "sha256": "446e6a4d903804dba885453c0b3b0f48224f2a9a68374e2f561cee5f8119d1a6"
+        }
+      ],
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "syncCommit": "a2a4ed7",
+      "id": "access.model",
+      "tier": 1,
+      "kind": "tlc",
+      "skill": ".agents/skills/verify-protocol/SKILL.md",
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["admission", "requireMember", "Sync.push"],
+      "assumptions": ["Atomic database transactions and stable identities. No liveness guarantee."],
+      "bounds": "Two generations of one person, one queued edit, two competing decisions.",
+      "config": "formal/protocol/Access.cfg",
+      "spec": "formal/protocol/Access.tla",
+      "mutants": [
+        {
+          "name": "Reuse",
+          "config": "formal/protocol/Reuse.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Scoped"
+          },
+          "description": "Enable Reuse to violate Scoped"
+        },
+        {
+          "name": "Overwrite",
+          "config": "formal/protocol/Overwrite.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "FirstWins"
+          },
+          "description": "Enable Overwrite to violate FirstWins"
+        }
+      ],
+      "coveredFiles": [
+        {
+          "path": "formal/protocol/Access.tla",
+          "sha256": "d14265af85a330b10938084f67e1175f3025f4d1b69509f2c91aa184fee1e3fb"
+        },
+        {
+          "path": "formal/protocol/Access.cfg",
+          "sha256": "f0ba939d5c67c3dc65c43d0ad746e8774f544aec0da6a678cfaa4fb3bfab7a42"
+        },
+        {
+          "path": "formal/protocol/Reuse.cfg",
+          "sha256": "d8d6d8cedd1b553c003bc88ad579f5f8fcfafa7d0069b966eda45a487400cf65"
+        },
+        {
+          "path": "formal/protocol/Overwrite.cfg",
+          "sha256": "9cad71f56f22d6aecff709f2c341ecd2bcf013ca6a1a11f0b7e1ba4d42d9c6fd"
+        },
+        {
+          "path": "apps/server/src/household/policy.ts",
+          "sha256": "c275e3a1a8243aaab843ea90c570bebfc61664d1f063961fa6243e69a6741a7e"
+        },
+        {
+          "path": "apps/server/src/household/service.ts",
+          "sha256": "f6e79c63e3ce7ff21ffd7d2f24af1bd746a7e73eb6373a93fb56f3cb73d40238"
+        },
+        {
+          "path": "apps/server/src/sync/service.ts",
+          "sha256": "446e6a4d903804dba885453c0b3b0f48224f2a9a68374e2f561cee5f8119d1a6"
+        }
+      ],
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "syncCommit": "a2a4ed7",
+      "id": "release.model",
+      "tier": 1,
+      "kind": "tlc",
+      "skill": ".agents/skills/verify-protocol/SKILL.md",
+      "timeoutSeconds": 60,
+      "guardedSymbols": ["planRelease", "selectUpdate"],
+      "assumptions": ["Atomic database transactions and stable identities. No liveness guarantee."],
+      "bounds": "Two staged versions, one active runtime, verified artifacts and rollback targeting.",
+      "config": "formal/protocol/Release.cfg",
+      "spec": "formal/protocol/Release.tla",
+      "mutants": [
+        {
+          "name": "SkipCheck",
+          "config": "formal/protocol/SkipCheck.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Checked"
+          },
+          "description": "Enable SkipCheck to violate Checked"
+        },
+        {
+          "name": "CrossRuntime",
+          "config": "formal/protocol/CrossRuntime.cfg",
+          "expect": "violation",
+          "violates": {
+            "kind": "invariant",
+            "name": "Compatible"
+          },
+          "description": "Enable CrossRuntime to violate Compatible"
+        }
+      ],
+      "coveredFiles": [
+        {
+          "path": "formal/protocol/Release.tla",
+          "sha256": "9ea4eec782228ea8b73222ecb1556302a413cdd5090ac477f12e054fc885d0ce"
+        },
+        {
+          "path": "formal/protocol/Release.cfg",
+          "sha256": "76ce6411c02f79c7cb4cd0e7dd9d850d4f30d62f2d34b9b71feef1d2890fcd3c"
+        },
+        {
+          "path": "formal/protocol/SkipCheck.cfg",
+          "sha256": "d3bc2230efa06f1ce4a106ff49dbe1fb156c9b51b5f49c9ce17d418dea694e88"
+        },
+        {
+          "path": "formal/protocol/CrossRuntime.cfg",
+          "sha256": "eabb02388a4ca8ff491b853eea93b1c8a57be4743c1a3e7b7c88475b0f39004d"
+        },
+        {
+          "path": "apps/server/src/release/plan.ts",
+          "sha256": "602f8c9f591b3fc81f75b229873a60d0697b0ba68f62a1ad5e48378d107f26d3"
+        },
+        {
+          "path": "apps/server/src/release/expo.ts",
+          "sha256": "52c5b42bd20eeaddd01eb7293074f1222f5de4cda39b5c8466df1f872ab6a248"
+        },
+        {
+          "path": "apps/server/src/release/store.ts",
+          "sha256": "32f600fd869fb07de2057059e18f4198cd5727e821f5e27a2269321c2b904592"
+        }
+      ],
+      "toolVersions": {
+        "tla2tools": "1.7.4",
+        "java": "17"
+      }
+    },
+    {
+      "id": "protocol.replay",
+      "kind": "replay",
+      "tier": 1,
+      "timeoutSeconds": 60,
+      "replay": [
+        "formal/protocol/boundaries.replay.test.ts",
+        "packages/core/test/client.test.ts",
+        "apps/server/test/release-set.test.ts"
+      ],
+      "guardedSymbols": ["apply", "admission", "selectUpdate"],
+      "skill": ".agents/skills/verify-protocol/SKILL.md",
+      "bounds": "Fixed crash, access and promotion scenarios in the replay suites.",
+      "assumptions": ["In-memory stores and disposable release files."],
+      "syncCommit": "a2a4ed7",
+      "coveredFiles": [
+        {
+          "path": "formal/protocol/boundaries.replay.test.ts",
+          "sha256": "56ef3b4e5317364b6ad1d080b9bb639217197a9396028b39c68bdd44d655dd26"
+        },
+        {
+          "path": "packages/core/test/client.test.ts",
+          "sha256": "64ff6347c3c3f5b68f162b64a25b15d735bca91dd4d382efad16147185dba058"
+        },
+        {
+          "path": "apps/server/test/release-set.test.ts",
+          "sha256": "c78b3c26506a661919921eb81b9c08a4dedf713c7400f8d767291963db40154e"
+        },
+        {
+          "path": "packages/core/src/client-store.ts",
+          "sha256": "6d2a7715fff43f511b2e9dcdee3a31b8fec98ca8aa8add2c71d5a4a951b89ee1"
+        },
+        {
+          "path": "packages/core/src/client.ts",
+          "sha256": "0cc25e4f3e22193d887f54ebfa232f5243c9d2be852a542650940f474cd70b75"
+        },
+        {
+          "path": "packages/core/src/client-engine.ts",
+          "sha256": "9837f51dd580f84f8563af7448d9a425513e54a556a59dd1a7300acd3cc9b62b"
+        },
+        {
+          "path": "packages/core/src/client-indexeddb.ts",
+          "sha256": "ef05c1be2a21a0fc66a1a5a573f984533547b57ef7479cd8aaefc627dcb4384b"
+        },
+        {
+          "path": "packages/core/src/client-mirror.ts",
+          "sha256": "fe3ab2905085d26856c95814481fdfc6c2636dc124ca4cad8614d093a77cdbb6"
+        },
+        {
+          "path": "apps/mobile/src/storage-sqlite.ts",
+          "sha256": "39c5420fec6e47207a39bced8220bc1806b578fbc9700eb5c688b0636cfe5d1b"
+        },
+        {
+          "path": "apps/server/src/sync/service.ts",
+          "sha256": "446e6a4d903804dba885453c0b3b0f48224f2a9a68374e2f561cee5f8119d1a6"
+        },
+        {
+          "path": "apps/server/src/household/policy.ts",
+          "sha256": "c275e3a1a8243aaab843ea90c570bebfc61664d1f063961fa6243e69a6741a7e"
+        },
+        {
+          "path": "apps/server/src/household/service.ts",
+          "sha256": "f6e79c63e3ce7ff21ffd7d2f24af1bd746a7e73eb6373a93fb56f3cb73d40238"
+        },
+        {
+          "path": "apps/server/src/release/plan.ts",
+          "sha256": "602f8c9f591b3fc81f75b229873a60d0697b0ba68f62a1ad5e48378d107f26d3"
+        },
+        {
+          "path": "apps/server/src/release/expo.ts",
+          "sha256": "52c5b42bd20eeaddd01eb7293074f1222f5de4cda39b5c8466df1f872ab6a248"
+        },
+        {
+          "path": "apps/server/src/release/store.ts",
+          "sha256": "32f600fd869fb07de2057059e18f4198cd5727e821f5e27a2269321c2b904592"
+        }
+      ],
+      "toolVersions": {
+        "bun": "1.4.2"
+      }
+    }
+  ]
+}

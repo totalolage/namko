@@ -1,0 +1,152 @@
+import { Command, UiSchema, type View } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Brand, Button, Notice } from "../ui/kit.etsx";
+import { Availability, type Missing, type Offer, Releases } from "./release";
+
+export const InstallMessage = UiSchema.TaggedEnum({
+  CheckedRelease: { availability: Availability },
+  ClickedRetry: {},
+});
+export type InstallMessage = typeof InstallMessage.Type;
+
+const InstallModel = Schema.Struct({
+  checking: Schema.Boolean,
+  availability: Schema.NullOr(Availability),
+});
+
+/** Looks up the latest signed APK on this household's own server. */
+export class CheckRelease extends Command.Service<CheckRelease>()("namko/CheckRelease", {
+  args: {},
+  success: InstallMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const releases = yield* Releases;
+      return () =>
+        Effect.map(releases.latest, (availability) =>
+          InstallMessage.CheckedRelease({ availability }),
+        );
+    }),
+  );
+}
+
+const InstallDef = Html.component({
+  name: "NamkoInstall",
+  model: InstallModel,
+  message: InstallMessage,
+});
+
+const check = CheckRelease.make({});
+
+const missing: Readonly<Record<Missing, string>> = {
+  none: "Aplikace pro Android zatím na tomto serveru není vydaná.",
+  unreachable: "Informace o nejnovější verzi se nepodařilo načíst. Zkontrolujte připojení.",
+  invalid: "Server nabídl neplatný odkaz ke stažení, proto ho nenabízíme.",
+};
+
+const bytes = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 1 });
+const megabytes = (size: number) => `${bytes.format(size / 1_000_000)} MB`;
+
+type Out = View.Content<InstallMessage>;
+
+const Download = (props: { readonly offer: Offer }) => (
+  <section aria-label="Podepsané APK" class="flex flex-col gap-3 rounded-3xl bg-white p-4">
+    <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+      <dt class="text-muted">Verze</dt>
+      <dd class="font-semibold tabular-nums">{props.offer.version}</dd>
+      <dt class="text-muted">Velikost</dt>
+      <dd class="tabular-nums">{megabytes(props.offer.sizeBytes)}</dd>
+      <dt class="text-muted">SHA-256</dt>
+      <dd>
+        <code class="break-all font-mono text-sm">{props.offer.sha256}</code>
+      </dd>
+    </dl>
+    <a
+      href={props.offer.path}
+      download={`namko-${props.offer.version}.apk`}
+      class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-tomato px-4 py-2 font-semibold text-white hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <span aria-hidden="true">↓</span>
+      Stáhnout APK
+    </a>
+  </section>
+);
+
+const Release = (props: {
+  readonly checking: boolean;
+  readonly availability: Availability | null;
+}): Out => {
+  const { availability, checking } = props;
+  if (availability === null) return <p role="status">Zjišťuji nejnovější verzi…</p>;
+  if (availability._tag === "Available") return <Download offer={availability.offer} />;
+  return (
+    <div class="flex flex-col gap-3">
+      <Notice tone="warning">
+        <p>{missing[availability.reason]}</p>
+        <p>Ňamko můžete dál používat v prohlížeči.</p>
+      </Notice>
+      <Button variant="leaf" disabled={checking} onClick={InstallMessage.ClickedRetry()}>
+        {checking ? "Zjišťuji…" : "Zkusit znovu"}
+      </Button>
+    </div>
+  );
+};
+
+const InstallNoDeps = InstallDef.make({
+  init: ($) => $.set({ checking: true, availability: null }).run(check),
+  update: {
+    CheckedRelease: InstallDef.update("CheckedRelease", ($, { availability }) =>
+      $.evolve({ checking: false, availability }),
+    ),
+    ClickedRetry: InstallDef.update("ClickedRetry", ($) =>
+      $.model.checking ? $.model : $.evolve({ checking: true }).run(check),
+    ),
+  },
+  view: (_h, model) => (
+    <main class="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 bg-cream p-4 text-ink sm:p-6">
+      <a
+        href="/"
+        class="self-start rounded-full focus-visible:outline-3 focus-visible:outline-focus"
+      >
+        <Brand />
+      </a>
+      <h1 class="text-4xl font-extrabold tracking-tight">Ňamko pro Android</h1>
+      <p class="text-lg">
+        Stáhněte podepsanou aplikaci přímo ze serveru své domácnosti a potvrďte instalaci v
+        telefonu.
+      </p>
+      <Release checking={model.checking} availability={model.availability} />
+      <section aria-labelledby="recovery" class="flex flex-col gap-2">
+        <h2 id="recovery" class="text-xl font-extrabold tracking-tight">
+          Když instalace nebo aktualizace selže
+        </h2>
+        <ol class="flex list-decimal flex-col gap-1 pl-6">
+          <li>Původní aplikace i neodeslané změny v telefonu zůstanou.</li>
+          <li>Stáhněte APK znovu a otevřete ho ze stažených souborů.</li>
+          <li>
+            Když Android instalaci zablokuje, povolte prohlížeči instalaci neznámých aplikací a
+            vraťte se zpět.
+          </li>
+          <li>Kontrolní součet SHA-256 staženého souboru musí odpovídat údaji výše.</li>
+        </ol>
+      </section>
+      <section aria-labelledby="web-app" class="flex flex-col gap-2">
+        <h2 id="web-app" class="text-xl font-extrabold tracking-tight">
+          Webová aplikace
+        </h2>
+        <p>V nabídce prohlížeče vyberte Přidat na plochu nebo Nainstalovat aplikaci.</p>
+      </section>
+      <a
+        href="/"
+        class="inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-4 py-2 font-semibold text-ink hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        Pokračovat na webu
+      </a>
+    </main>
+  ),
+});
+
+/** The standalone install page (A5, A8 recovery) before its release lookup is provided. */
+export const components = { Install: InstallNoDeps } as const;

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [
+    "biome.jsonc",
+    "lint/**/*.grit",
+    "tsconfig*.json",
+    "bun.lock",
+    "packages/db/biome.json",
+    "assets/namko.svg",
+    "apps/mobile/scripts/*.mjs",
+    "apps/*/{src,app,test}/**",
+    "apps/*/*.{json,cjs,css,ts,html}",
+    "packages/*/{src,test,drizzle}/**",
+    "packages/*/*.{json,mjs,ts,mts}",
+    "knip.ts",
+    "deploy/**",
+    "scripts/**",
+    "apps/mobile/plugins/**",
+    "apps/mobile/certs/**"
+  ],
+  "tasks": {
+    "//#smoke:recovery": { "cache": false },
+    "//#smoke:deploy": {
+      "dependsOn": ["//#package:server"],
+      "cache": false
+    },
+    "//#test": {
+      "cache": false
+    },
+    "//#typecheck": {},
+    "//#lint": {},
+    "//#knip:check": {},
+    "//#crapload": {},
+    "//#verify:formal": {
+      "cache": false
+    },
+    "//#coverage": {
+      "cache": false,
+      "outputs": ["coverage/**"]
+    },
+    "//#crapload:crap": {
+      "dependsOn": ["//#coverage"],
+      "cache": false
+    },
+    "build:mobile": {
+      "outputs": ["dist/**"],
+      "env": ["CI", "NODE_ENV", "EXPO_OFFLINE", "EXPO_NO_TELEMETRY"]
+    },
+    "build:web": {
+      "outputs": ["dist/**"],
+      "dependsOn": ["^build:web"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "//#smoke:db": {
+      "dependsOn": ["//#package:server"],
+      "cache": false
+    },
+    "//#package:server": {
+      "dependsOn": ["@namko/web#build:web", "@namko/mobile#build:mobile"],
+      "cache": false
+    }
+  }
+}

@@ -1,0 +1,2685 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Namko • Screen explorer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--foreground, #242922);
+      font: 15px/1.45 var(--font-sans, system-ui, sans-serif);
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      border: 0;
+      background: none;
+      font-weight: 650;
+      min-height: 44px;
+      padding: 8px 12px;
+      line-height: 1.25;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 3px solid #3176bd;
+      outline-offset: -3px;
+    }
+    button:hover {
+      filter: brightness(0.93);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    select {
+      max-width: 100%;
+      padding: 8px 26px 8px 10px;
+      border: 1px solid var(--border, #c6cac4);
+      border-radius: 8px;
+      background: var(--card, #fff);
+      min-height: 44px;
+    }
+    .tools,
+    .notes {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      max-width: 1440px;
+      margin: 10px auto;
+    }
+    .tools {
+      border: 0;
+      padding: 0;
+      min-width: 0;
+    }
+    .tools select:first-child {
+      flex: 1 1 176px;
+    }
+    .tools button {
+      min-width: 44px;
+      background: var(--secondary, #eee);
+      border-radius: 8px;
+    }
+    .notes {
+      align-items: flex-start;
+      font-size: 14px;
+      max-width: 880px;
+      gap: 4px;
+      padding-block: 4px;
+    }
+    .notes p {
+      margin: 0;
+      flex-basis: 100%;
+    }
+    .stage {
+      display: flex;
+      align-items: start;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 20px;
+      background: #e6e9e3;
+      border-radius: var(--radius, 14px);
+      padding: 20px 10px;
+    }
+    .canvas {
+      position: relative;
+      flex: none;
+      overflow: clip;
+      border-radius: 20px;
+    }
+    .frame {
+      position: absolute;
+      inset: 0 auto auto 0;
+      transform-origin: top left;
+      container-type: inline-size;
+      min-width: 0;
+      color: #222820;
+      font:
+        16px/1.4 system-ui,
+        sans-serif;
+      --red: #c92314;
+      --leaf: #14573b;
+      --sage: #e5f3dd;
+      --cream: #fff8ea;
+      --line: #e7e7de;
+      --gray: #596358;
+      --g: 20px;
+    }
+    .screen {
+      background: #fffefa;
+      border-radius: 22px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      box-shadow: 0 3px 14px #21371e18;
+      overflow: clip;
+      height: var(--height);
+      isolation: isolate;
+    }
+    .frame > small {
+      display: block;
+      color: #444d41;
+      text-align: center;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    .frame * {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .frame :is(h1, h2, h3, p) {
+      margin: 0;
+    }
+    .frame h1 {
+      font-size: clamp(26px, 7cqi, 36px);
+      line-height: 1.12;
+      letter-spacing: -0.045em;
+      font-weight: 800;
+    }
+    .frame h2 {
+      font-size: 20px;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .frame p,
+    .frame small {
+      color: var(--gray);
+      line-height: 1.5;
+    }
+    .frame small {
+      display: block;
+      font-size: 14px;
+      font-weight: 450;
+    }
+    .brand {
+      width: 109px;
+      height: 38px;
+      display: block;
+    }
+    header,
+    nav,
+    .line,
+    .row,
+    .pair,
+    .action,
+    .avatars,
+    .head,
+    .btn {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      padding: 10px var(--g);
+      justify-content: space-between;
+      background: var(--cream);
+      gap: 8px;
+    }
+    header button {
+      padding: 0;
+    }
+    nav {
+      grid-row: 3;
+      justify-content: space-evenly;
+      gap: 2px;
+      border-top: 1px solid var(--line);
+      padding: 5px 4px max(6px, env(safe-area-inset-bottom));
+      background: #fff;
+    }
+    nav button {
+      flex: 1;
+      display: grid;
+      justify-items: center;
+      gap: 4px;
+      color: #596358;
+      font-size: 12px;
+      padding: 7px 0;
+    }
+    nav button[aria-current] {
+      color: #b32315;
+    }
+    nav button[aria-current] svg {
+      stroke-width: 2.5;
+    }
+    nav .profile {
+      display: none;
+    }
+    .icon {
+      width: 22px;
+      height: 22px;
+      flex: none;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .avatars {
+      gap: 7px;
+      font-size: 13px;
+      color: var(--leaf);
+    }
+    .avatar {
+      display: inline-grid;
+      place-items: center;
+      flex: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #ffe5cb;
+      font-weight: 750;
+      color: #763a19;
+      font-size: 14px;
+    }
+    .avatar.alt {
+      background: #d7eada;
+      color: #215332;
+    }
+    .avatars .avatar + .avatar {
+      margin-left: -13px;
+      box-shadow: 0 0 0 2px var(--cream);
+    }
+    .head,
+    .line,
+    .row {
+      gap: 12px;
+      justify-content: space-between;
+    }
+    .main {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .body,
+    .aside,
+    .items {
+      overflow: auto;
+    }
+    .body,
+    .aside {
+      padding: var(--g);
+      display: flex;
+      flex-direction: column;
+      gap: 17px;
+    }
+    .body > * {
+      flex: none;
+    }
+    .aside {
+      display: none;
+    }
+    .back {
+      color: var(--leaf);
+      padding: 0;
+      align-self: start;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: -10px 0;
+    }
+    .btn {
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 11px 16px;
+      border-radius: 14px;
+      background: var(--red);
+      color: white;
+      font-size: 16px;
+      font-weight: 700;
+      width: 100%;
+    }
+    .btn.plain {
+      color: var(--leaf);
+      background: #eff3ea;
+    }
+    .btn.mild {
+      color: #953221;
+      background: #ffebe3;
+    }
+    .btn.green {
+      background: var(--leaf);
+    }
+    .btn.fit {
+      width: auto;
+      min-height: 44px;
+      font-size: 14px;
+      padding: 10px 14px;
+    }
+    .action {
+      gap: 9px;
+      flex-wrap: wrap;
+      padding: 12px var(--g);
+      border-top: 1px solid var(--line);
+      background: #fffefa;
+      margin-top: auto;
+    }
+    .action > * {
+      flex: 1 1 128px;
+    }
+    .action .btn:only-child {
+      flex: auto;
+    }
+    .action .round {
+      flex: none;
+      min-width: 48px;
+      border-radius: 15px;
+      background: #eff3ea;
+      color: var(--leaf);
+      height: 48px;
+    }
+    .row {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+      min-height: 62px;
+      width: 100%;
+      text-align: left;
+    }
+    .row:last-child {
+      border: 0;
+    }
+    .row button {
+      padding: 6px;
+    }
+    .row .name,
+    .fill {
+      flex: 1;
+      text-align: left;
+    }
+    .name {
+      font-weight: 680;
+      line-height: 1.35;
+    }
+    .name small {
+      margin-top: 3px;
+    }
+    .amount {
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+      text-align: right;
+      font-size: 15px;
+    }
+    .pair {
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pair > * {
+      flex: 1 1 88px;
+    }
+    .box {
+      padding: 16px;
+      border-radius: 15px;
+      background: #f4f4eb;
+      display: grid;
+      gap: 8px;
+    }
+    .box.good {
+      background: var(--sage);
+      color: #144b35;
+    }
+    .box.warn {
+      background: #fff1ce;
+      color: #684314;
+    }
+    .box strong {
+      font-size: 17px;
+    }
+    .box p,
+    .box small {
+      color: inherit;
+      font-size: 14px;
+    }
+    .box button {
+      padding: 0;
+      justify-self: start;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .field {
+      display: grid;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 650;
+    }
+    .field input {
+      background: #fff;
+      border: 1px solid #b4bdb2;
+      border-radius: 12px;
+      width: 100%;
+      padding: 12px;
+      font-weight: 500;
+      min-height: 48px;
+      font-size: 16px;
+    }
+    .field input::placeholder {
+      color: #65695f;
+    }
+    .listtop {
+      padding: var(--g) var(--g) 2px;
+      display: grid;
+      gap: 7px;
+    }
+    .listtop .line:first-child {
+      color: #222820;
+    }
+    .listtop .line {
+      font-size: 14px;
+      color: var(--gray);
+      gap: 6px;
+    }
+    .listtop .line button:not(.btn) {
+      padding: 0;
+      color: var(--leaf);
+    }
+    .track {
+      height: 6px;
+      border-radius: 8px;
+      background: #e6ebdf;
+      overflow: clip;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      background: #398051;
+      border-radius: inherit;
+    }
+    .items {
+      min-height: 0;
+      flex: 1;
+      padding-inline: var(--g);
+    }
+    .todo {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .grocery {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 61px;
+      border-bottom: 1px solid var(--line);
+      padding: 6px 0;
+      flex: none;
+    }
+    .grocery .name {
+      flex: 1;
+      text-align: left;
+      font-size: 17px;
+      padding: 3px 0;
+    }
+    .grocery .tick {
+      padding: 0;
+      min-width: 44px;
+      display: grid;
+      place-items: center;
+    }
+    .grocery .tick span {
+      width: 28px;
+      height: 28px;
+      border: 2px solid #849585;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: #fff;
+    }
+    .grocery.next {
+      border: 0;
+      background: var(--sage);
+      border-radius: 16px;
+      margin: 4px -8px 0;
+      padding-inline: 8px;
+      color: var(--leaf);
+      min-height: 74px;
+    }
+    .next .tick span {
+      border: 2.5px solid var(--leaf);
+      background: white;
+    }
+    .next .name {
+      font-weight: 780;
+    }
+    .bought .name {
+      text-decoration: line-through;
+      color: var(--gray);
+    }
+    .bought .tick span {
+      background: var(--leaf);
+      border-color: var(--leaf);
+    }
+    .bought h2 {
+      margin-top: 20px;
+      font-size: 16px;
+    }
+    .food {
+      width: 40px;
+      height: 40px;
+      flex: none;
+    }
+    .dish {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 215px;
+      border-radius: 17px;
+    }
+    .dishes {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 12px;
+    }
+    .dishes button {
+      padding: 0;
+      text-align: left;
+      align-self: start;
+    }
+    .dishes b {
+      display: block;
+      font-size: 16px;
+      margin: 9px 0 3px;
+    }
+    .dishes .mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--leaf);
+      font-size: 14px;
+    }
+    .choices {
+      display: grid;
+      gap: 10px;
+    }
+    .choice {
+      background: #fff;
+      border: 1px solid #c9cfc5;
+      padding: 13px;
+      border-radius: 14px;
+      text-align: left;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      min-height: 58px;
+    }
+    .choice.picked {
+      background: #edf6e9;
+      border-color: var(--leaf);
+      color: var(--leaf);
+    }
+    .choice .icon:last-child {
+      margin-left: auto;
+    }
+    .hero {
+      background: var(--cream);
+      padding: 25px;
+      border-radius: 22px;
+      display: grid;
+      place-items: center;
+      min-height: 145px;
+    }
+    .hero .food {
+      width: 104px;
+      height: 104px;
+    }
+    .hero .brand {
+      width: 185px;
+      height: auto;
+    }
+    .hero .icon {
+      width: 66px;
+      height: 66px;
+      color: var(--leaf);
+    }
+    .screen.public {
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-columns: 1fr;
+      background: var(--cream);
+    }
+    .public .main {
+      grid-area: 1/1;
+      align-self: safe center;
+      max-height: 100%;
+      width: min(100%, 480px);
+      margin: auto;
+    }
+    .public .body {
+      padding: 28px;
+      gap: 19px;
+    }
+    .public .action {
+      background: transparent;
+      border: 0;
+      padding: 4px 28px 30px;
+    }
+    .public .hero {
+      min-height: 90px;
+      padding: 6px;
+    }
+    .public .btn.plain {
+      background: #fff;
+    }
+    .frame .smallnote {
+      font-size: 14px;
+    }
+    .screen[data-short] .listtop {
+      gap: 4px;
+      padding-block: 8px 0;
+    }
+    .screen[data-short] header {
+      padding-block: 3px;
+    }
+    .screen[data-short] .grocery {
+      min-height: 56px;
+    }
+    @container (max-width:365px) {
+      .screen {
+        --g: 14px;
+      }
+      .frame .grocery {
+        gap: 6px;
+      }
+      .grocery .name {
+        font-size: 16px;
+      }
+      .grocery .food {
+        width: 32px;
+        height: 32px;
+      }
+      .action {
+        gap: 6px;
+        padding-block: 8px;
+      }
+      .btn {
+        padding-inline: 10px;
+      }
+      .body {
+        gap: 13px;
+      }
+    }
+    @container (min-width:700px) {
+      .screen:not(.public) {
+        --g: 28px;
+        grid-template-columns: 194px minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      header {
+        grid-column: 1/-1;
+        padding-inline: 22px;
+      }
+      nav {
+        grid-area: 2/1;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: stretch;
+        padding: 22px 10px;
+        gap: 8px;
+        background: var(--cream);
+        border: 0;
+      }
+      nav button,
+      nav .profile {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 12px;
+        gap: 10px;
+        font-size: 15px;
+        flex: 0 0 auto;
+        border-radius: 14px;
+      }
+      nav button[aria-current] {
+        background: #ffe3d8;
+      }
+      nav .profile {
+        margin-top: auto;
+      }
+      .main {
+        grid-area: 2/2;
+      }
+      .grocery {
+        min-height: 74px;
+      }
+      .dishes {
+        gap: 24px 18px;
+      }
+      .body {
+        gap: 22px;
+      }
+      .screen.public .main {
+        background: white;
+        border-radius: 22px;
+      }
+    }
+    @container (min-width:1050px) {
+      .screen:not(.public) {
+        grid-template-columns: 210px minmax(0, 1fr) minmax(285px, 28%);
+        --g: 34px;
+      }
+      .aside {
+        display: flex;
+        border-left: 1px solid var(--line);
+        background: #fafbf6;
+        gap: 22px;
+        grid-area: 2/3;
+      }
+      .dishes {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      nav {
+        padding-inline: 18px;
+      }
+      .main {
+        max-width: 820px;
+        width: 100%;
+        justify-self: center;
+      }
+    }
+    @media (max-width: 500px) {
+      .stage {
+        padding: 6px 0;
+        background: none;
+      }
+      .tools select:first-child {
+        flex-basis: 100%;
+      }
+      .tools {
+        gap: 5px;
+      }
+      .tools button {
+        padding: 5px;
+      }
+      .screen {
+        border-radius: 14px;
+        border: 1px solid #ddd;
+      }
+    }
+  </style>
+  <fieldset class="tools" aria-label="Screen controls">
+    <select id="pick" aria-label="Screen"></select>
+    <select id="size" aria-label="Viewport">
+      <option value="320">Small · 320 × 640</option>
+      <option value="390" selected>Phone · 390 × 844</option>
+      <option value="430">Large · 430 × 932</option>
+      <option value="768">Tablet · 768 × 1024</option>
+      <option value="1280">Desktop · 1280 × 832</option>
+      <option value="pair">Compare phones</option>
+    </select>
+    <button type="button" id="prev" aria-label="Previous screen">←</button
+    ><button type="button" id="next" aria-label="Next screen">→</button>
+  </fieldset>
+  <div class="stage" id="stage"></div>
+  <div class="notes" id="notes" aria-live="polite"></div>
+  <script>
+    "use strict";
+    const paths = {
+      list: "M4 5h16v16H4z M9 3v4m6-4v4M8 11l1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3",
+      plan: "M5 5h13a2 2 0 0 1 2 2v14H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12M3 18q0-2 3-2h14M8 6v5l2-1 2 1V6",
+      stock: "M3 8h13l-3-3m3 3-3 3M21 16H8l3 3m-3-3 3-3M4 12v4M20 8v4",
+      pot: "M4 10h16v6q0 4-4 4H8q-4 0-4-4zM2 12h2m16 0h2M3 7l17-2M9 4l4-.5M8 1v1",
+      people:
+        "M15 21v-2a6 6 0 0 0-12 0v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m7-7a4 4 0 0 1 0 7m2 4q4 1 4 7",
+      check: "M4 12l5 5L20 6",
+      plus: "M12 4v16M4 12h16",
+      back: "M14 5l-7 7 7 7",
+      go: "M9 5l7 7-7 7",
+      clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l4 2",
+      cloud: "M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2q6 6 0 8H6M4 3l16 18",
+      down: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+      bag: "M4 8h16l1 13H3zM8 9V7a4 4 0 0 1 8 0v2",
+      close: "M6 6l12 12M6 18 18 6",
+      up: "M6 14l6-6 6 6",
+      more: "M5 10v3m7-3v3m7-3v3",
+      camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+    };
+    function icon(k) {
+      return `<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
+    }
+    const art = {
+      milk: '<path fill="#d2e8ec" d="M17 7h26l7 12v39H12V19z"/><path fill="#fffdf3" d="M17 7h19l4 12v37H13V19z"/><path fill="#5a89bd" d="M16 4h27v6H16zM12 23h28v26H12z"/><path fill="#325f96" d="M40 23h10v26H40z"/><path fill="#fff" d="M26 27q-13 16 0 17 13-1 0-17"/>',
+      bread:
+        '<g transform="rotate(-30 32 32)"><rect x="3" y="12" width="58" height="40" rx="20" fill="#b16827"/><rect x="4" y="11" width="56" height="35" rx="18" fill="#edaa46"/><path stroke="#ffe0a2" stroke-width="6" stroke-linecap="round" d="M15 18l6 10m7-12 6 10m7-9 5 8"/></g>',
+      tomato:
+        '<path fill="#df3220" d="M33 16C-1 3-4 57 31 58c34 2 39-55 2-42Z"/><path fill="#ff6040" d="M17 18Q1 32 19 46q22 9 23-22z"/><path fill="#215f35" d="M32 17 15 11l8 9-9 6 15-3 6 9 2-10 16-2-15-5 5-12-9 3z"/>',
+      butter:
+        '<path fill="#febf43" d="M5 25 43 12l16 10v20L20 55 5 44z"/><path fill="#ffeb83" d="M5 25 43 12l16 10-39 14z"/><path fill="#fff" d="M14 22l20-7 16 10v21l-20 6V32z"/><path fill="#477a43" d="M37 33l9-3v10l-9 3z"/>',
+      onion:
+        '<path fill="#b65776" d="M28 4h7c-5 21 24 11 22 36S7 65 7 39C5 21 30 24 28 4"/> <path fill="#e1a3b8" d="M30 14Q6 48 32 59 20 46 30 14m6 5q18 33-1 39 11-13 1-39"/>',
+      herb: '<path fill="#418649" d="M31 49Q-9 39 14 12q26 3 17 37"/><path fill="#225c3c" d="M32 45Q22 9 57 6q6 35-25 39"/><path stroke="#86a951" fill="none" stroke-width="4" d="m32 60 2-20 13-20M33 48 17 25"/>',
+      lemon:
+        '<g transform="rotate(32 32 32)"><path fill="#f3c02a" d="M27 6Q30-4 37 6c25 4 22 47 0 51q-5 9-10 0C3 52 3 10 27 6"/><path fill="none" stroke="#ffe586" stroke-width="5" stroke-linecap="round" d="M22 16q-8 9-5 18"/></g><path fill="#347049" d="M45 11Q28-8 15 7q19 15 30 4"/>',
+      eggs: '<path fill="#b77945" d="M24 13C10 13-3 53 24 53s14-40 0-40"/><path fill="#f1bf89" d="M39 7C21 7 6 57 39 57S57 7 39 7"/><path fill="#fce2bd" d="M35 14q-10 4-9 21 4-12 9-21"/>',
+      cheese:
+        '<path fill="#e89525" d="M5 33 37 9q20 2 22 17v21L5 55z"/><path fill="#ffe17b" d="M5 33 37 9q20 2 22 17z"/><path fill="#ffc549" d="M5 33l54-7v18L5 52z"/><g fill="#e89525"><circle cx="23" cy="39" r="4"/><circle cx="47" cy="35" r="6"/></g>',
+      potato:
+        '<g fill="#c99554"><ellipse cx="22" cy="33" rx="17" ry="23" transform="rotate(30 22 33)"/><circle cx="42" cy="40" r="18" fill="#e0b36e"/></g><path stroke="#845532" stroke-width="3" stroke-linecap="round" d="m16 27 2 1m11-7 2 1m3 16 2-1m6 9 2 2m4-16 2 1"/>',
+    };
+    function food(k) {
+      return art[k]
+        ? `<svg aria-hidden="true" class="food" viewBox="0 0 64 64">${art[k]}</svg>`
+        : icon(k);
+    }
+    function brand(uk) {
+      const start = uk
+        ? '<path d="M5 9h15l-4 14h12l4-14h14l-9 35H23l4-14H14l-3 14H-2zm62 35H55l2-10-9 10H36l12-12c-12-9 4-18 13-16h13zm-6-21q-12 0-7 6h6z" fill-rule="evenodd"/><path d="M68 44l9-28h11l3 13 10-13h12l-5 28H97l3-14-10 12h-5l-2-12-4 14z"/>'
+        : '<path d="M5 44Q0 45 4 38L11 14Q7 6 18 8Q22 8 24 13L31 28L35 13Q32 6 43 8Q47 8 44 14L36 42Q28 48 24 39L17 23L13 40Q12 45 5 44M15 2l4-2 5 4 6-4 4 2-10 7Z"/><path fill-rule="evenodd" d="M44 21Q55 11 67 18C74 23 62 35 68 39Q68 46 56 44L54 41Q38 50 38 38C38 28 54 28 57 23Q56 19 51 24Q42 29 44 21M54 31C47 33 47 42 53 36Z"/><path d="M66 44L73 19Q76 14 84 17L84 21Q94 11 99 20Q116 9 112 27L108 38Q110 47 96 44L100 26Q97 22 94 32L90 44H79L84 26Q81 22 78 32L75 44Z"/>';
+      return `<svg class="brand" role="img" aria-label="${uk ? "Нямко" : "Ňamko"}" viewBox="-3 -2 174 51" fill="#d81308">${start}<path d="M108 44L117 10Q130 3 128 12L123 28L136 16Q149 15 140 23L131 29L137 38Q144 44 129 44L121 34L118 44Z"/><path fill-rule="evenodd" d="M154 16C135 14 127 45 148 45C167 46 175 15 154 16M153 23C148 23 144 36 149 36C154 36 158 23 153 23"/><path fill="#105529" d="M153 18C152 1 161 7 168 1C168 14 157 12 153 18"/></svg>`;
+    }
+    function dish(i) {
+      if (i >= sampleCount) return hero("pot");
+      const bg = ["#e9bdaa", "#b6d2c4", "#f2d594", "#d4c7e1", "#eed6b3"][i];
+      const colors = [
+        ["#b51e32", "#ec5d44", "#eddae3"],
+        ["#e3ae4c", "#ffe194", "#df4327"],
+        ["#fcdda5", "#fff5d4", "#e4bc85"],
+        ["#edd7a8", "#fff3ce", "#986335"],
+        ["#f2dfbc", "#fffcf0", "#eac698"],
+      ][i];
+      let marks = "";
+      for (let n = 0; n < 16; n++) {
+        const a = n * 2.39;
+        const x = 120 + Math.sqrt(n) * 12 * Math.cos(a);
+        const y = 78 + Math.sqrt(n) * 12 * Math.sin(a);
+        marks += `<g transform="translate(${x} ${y}) rotate(${n * 51})">${i === 2 ? '<path d="M-19 0Q0-31 19 0Q0 8-19 0" fill="#fff1ce" stroke="#d8ae6e" stroke-width="2"/>' : i === 1 ? `<path d="M-17 1Q-9-13 2-2T18-1" fill="none" stroke="${colors[n % 3]}" stroke-width="5" stroke-linecap="round"/>` : `<rect x="-9" y="-4" width="20" height="10" rx="4" fill="${colors[n % 3]}"/>`}</g>`;
+      }
+      return `<svg class="dish" aria-hidden="true" viewBox="0 0 240 152"><rect width="240" height="152" rx="18" fill="${bg}"/><path fill="#fff" opacity=".22" d="m0 104 48-104H76L8 152H0zm18 48L85 0h9L27 152z"/><circle cx="123" cy="81" r="71" fill="#573e2c" opacity=".17"/><circle cx="120" cy="75" r="70" fill="#fffbed"/><circle cx="120" cy="75" r="63" stroke="#ac9c7d" stroke-width="1.4" fill="none"/><circle cx="120" cy="75" r="56" fill="${colors[0]}"/>${marks}<ellipse cx="118" cy="72" rx="19" ry="14" fill="#fff9e9"/><g transform="translate(104 54) scale(.5)">${art.herb}</g><g transform="translate(199 2) rotate(25) scale(.6)">${art.herb}</g></svg>`;
+    }
+    const $ = (s) => document.querySelector(s);
+    const labels = {
+      H6: [
+        "Invitation unavailable",
+        "Submit an invalid or duplicate address, or try to invite offline.",
+        "Show the reason and preserve the email. Correct the address or retry after reconnection.",
+      ],
+      H5: [
+        "Request already decided",
+        "A reviewer tries to act on an outdated request.",
+        "Show the first accepted decision, who made it and the resulting access.",
+      ],
+      F5: [
+        "Solo finish",
+        "Finish as the only participant.",
+        "Editing the list from home does not make someone a participant. Review carryover and close immediately.",
+      ],
+      P8: [
+        "Create recipe",
+        "Name a dish and add a first ingredient.",
+        "Choose an existing suggestion or create a new household item. Photo and quantities are optional.",
+      ],
+      P7: [
+        "Amounts to buy",
+        "Select what is missing and edit the actual shortfall.",
+        "Leave counts separate from weights and show existing list amounts before adding.",
+      ],
+      L9: [
+        "Everything bought",
+        "Check off the final outstanding item.",
+        "Finish the trip or scroll to the purchases to undo.",
+      ],
+      A8: [
+        "Installation interrupted",
+        "The system installer or APK download failed.",
+        "Keep the current installation available. Retry or download manually.",
+      ],
+      A1: [
+        "Sign in",
+        "Open the site, installed PWA or APK. Continue with Google.",
+        "Verified seeded email activates the root. A matching invitation creates a member under its issuer. Existing members return to their list. A new uninvited account goes to A2. A cancelled or failed sign-in can retry.",
+      ],
+      A2: [
+        "Waiting",
+        "First request is pending. Recheck status or switch accounts.",
+        "Approval opens the household after first sync. Decline goes to A3. No household content appears before admission.",
+      ],
+      A3: [
+        "Access declined",
+        "Open a declined account.",
+        "Show the decision. Repeated sign-in creates no new request. An active member can explicitly invite the address.",
+      ],
+      A4: [
+        "Access removed",
+        "The device learns its membership was revoked.",
+        "Reject old writes and clear old local data, including queued photos. No new request or approval of an old request. A new invitation starts a new membership even if it arrived before reconnection.",
+      ],
+      A5: [
+        "Install",
+        "Open the web install page.",
+        "Continue in the browser, follow the browser’s PWA install action or download the signed APK configured for this host. If installation is unavailable, the browser remains usable.",
+      ],
+      A6: [
+        "Android update",
+        "An installed APK finds a newer signed build.",
+        "Offer the system installer or defer. Failure leaves the existing app available and offers retry or manual download.",
+      ],
+      A7: [
+        "First sync",
+        "An admitted device has no local copy yet.",
+        "Wait for initial data. If unreachable, retry without showing a stale account’s content. An empty successful sync opens L0.",
+      ],
+      L0: [
+        "Empty list",
+        "Open an empty household or clear the last item.",
+        "Type a first item, plan meals or check restocks. Never seed the catalog with examples.",
+      ],
+      L1: [
+        "Shared list",
+        "Open the active list, join explicitly or tick an item.",
+        "Joining or ticking makes the person a shopper. Adding and editing alone do not. Show who is shopping and keep the next unchecked row at the bottom.",
+      ],
+      L2: [
+        "Add item",
+        "Type from anywhere on the list. Choose a household match or create an item.",
+        "Save a name alone or add an amount and unit. Place unfamiliar items at the bottom. Preserve the draft on validation errors.",
+      ],
+      L3: [
+        "Edit and move",
+        "Open a row. Change the amount, remove it or drag by its handle.",
+        "Offer explicit up/down moves as a drag alternative. Moving affects this trip only. A later plan review must preserve non-recipe amounts.",
+      ],
+      L4: [
+        "Purchase sizes",
+        "Tap a checkbox with competing usual sizes or hold any checkbox.",
+        "Show usual shortcuts, older sizes on demand and a custom entry. With no preference use the requested amount. With one dominant preference show it alongside the need and record it on tap.",
+      ],
+      L5: [
+        "Custom purchase",
+        "Enter package count, contents, unit and optional name.",
+        "Store the relationship for this item only. Record the actual total. Name-only purchases need no invented quantity.",
+      ],
+      L6: [
+        "Partial purchase",
+        "Buy less than requested.",
+        "Keep the remainder unchecked and the actual purchase below the fold. Extra purchased quantity never becomes a negative remainder.",
+      ],
+      L7: [
+        "Bought and undo",
+        "Scroll down into checked rows or use the bought shortcut.",
+        "Undo restores the need and discards that route observation. A later tick gets a new identity. When everything is bought, keep Finish and Undo available.",
+      ],
+      L8: [
+        "Shopping together",
+        "Join a trip already in progress.",
+        "Merge independent changes live. Learn each shopper’s relative sequence separately. Weight recent trips more, keep the current order stable and apply learning only to later trips.",
+      ],
+      P0: [
+        "Empty recipes",
+        "Open the household’s empty collection.",
+        "Create the first dish. No built-in recipes.",
+      ],
+      P1: [
+        "Recipes",
+        "Search or browse, open a dish or select it directly.",
+        "A tap adds a usual batch at 1×. Selection is undated. Keep the current cooking queue separate.",
+      ],
+      P2: [
+        "Recipe",
+        "Inspect the ingredients of a dish.",
+        "Edit, or add it to the next shop. An optional photo can be missing or queued.",
+      ],
+      P3: [
+        "Recipe editor",
+        "Create or edit name, optional photo and ingredients.",
+        "Reuse household items or create them. Amounts are optional. Save locally, queue the photo separately and flag affected reviewed needs.",
+      ],
+      P4: [
+        "Next meals",
+        "Change a batch multiplier or remove a selection.",
+        "Scale measured ingredients. Keep unmeasured ones once. Start a fresh kitchen check for each trip.",
+      ],
+      P5: [
+        "Kitchen check",
+        "Check cupboards and select only missing items. Adjust quantities.",
+        "Combine exact conversions only. Keep counts and weights separate. Add selected amounts to the live list, preserving existing needs.",
+      ],
+      P6: [
+        "Changed needs",
+        "Revisit only ingredients affected after review.",
+        "Show current total, old and new recipe shares and proposed total. Allow adjustment. Leave the live quantity unchanged until confirmed.",
+      ],
+      R0: [
+        "No history",
+        "Open restock before enough purchases exist.",
+        "Explain how it learns. Allow manual entry and show searchable history as soon as purchases exist.",
+      ],
+      R1: [
+        "Restock",
+        "Review items likely due based on quantities and time between purchases.",
+        "Add, increase the amount already on the list, skip this shop or never suggest again. No automatic additions.",
+      ],
+      R2: [
+        "Past buys",
+        "Search earlier purchases, including items without a learned interval.",
+        "Re-add an item or inspect its purchase sizes. Hidden suggestions remain searchable.",
+      ],
+      R3: [
+        "Merge items",
+        "Choose duplicates from the household catalog.",
+        "Review the surviving name, affected recipes, history and packages before confirming. Keep unlike units separate. Cancel without changing either record.",
+      ],
+      F1: [
+        "Finish",
+        "Review purchased amounts and outstanding items.",
+        "Carry remaining needs unless removed. Finish only yourself. The last participant closes the trip. A solo shopper can close immediately.",
+      ],
+      F2: [
+        "Waiting for others",
+        "Finish while someone else is active.",
+        "Their work continues. Return to the list or review outstanding items before overriding.",
+      ],
+      F3: [
+        "Finish for everyone",
+        "Check the latest outstanding items and active shoppers.",
+        "Confirm household closure or cancel. Preserve late operations for reconciliation.",
+      ],
+      F4: [
+        "Closed",
+        "Last shopper finishes or an override is confirmed.",
+        "Record actual purchases, apply learned order to carryovers, move meal batches into cooking and allow a fresh plan. A restock-only trip adds no meals.",
+      ],
+      C0: ["Nothing to cook", "No batches remain.", "Plan the next meals."],
+      C1: [
+        "Cooking",
+        "Open the queue while building another plan.",
+        "Keep uncooked batches across trips. Show repeated dishes independently. Mark only the chosen batch cooked.",
+      ],
+      C2: [
+        "Missing ingredients",
+        "Open a flagged batch.",
+        "Buying the outstanding item clears the flag. Dismiss a flag explicitly without deleting the shopping need.",
+      ],
+      H1: [
+        "Household",
+        "Inspect the invitation tree, requests and outstanding invitations.",
+        "Active members can invite or decide requests. Only ancestors see removal controls for descendants. The seeded root has none.",
+      ],
+      H2: [
+        "Invite",
+        "Enter a Google email, including a declined or removed person’s address.",
+        "Preapprove the next matching sign-in. No mail is sent. Show invalid, duplicate and offline states.",
+      ],
+      H3: [
+        "Request",
+        "Approve or decline a pending person.",
+        "First server decision wins. The successful approver becomes the parent. Show a competing decision instead of overwriting it.",
+      ],
+      H4: [
+        "Remove",
+        "An ancestor reviews a descendant’s removal.",
+        "Reparent direct children to the removed person’s parent and cancel unused invitations they issued. Confirm online or cancel.",
+      ],
+      S1: [
+        "Offline",
+        "Lose connection after initial sync.",
+        "Keep planning, shopping, cooking and recipe editing usable. Persist pending operations and photos. Access decisions wait for the server.",
+      ],
+      S2: [
+        "Pending closure",
+        "Finish offline individually or for everyone.",
+        "Make the next list usable immediately, label closure pending and retain previous trip identity. Reconnect automatically.",
+      ],
+      S3: [
+        "Sync review",
+        "Reconnect or inspect pending work.",
+        "Resume safely after interruption. Retry the same operation once in effect. Auto-merge disjoint edits. Ask only about ambiguous changes. Never block unrelated shopping.",
+      ],
+      S4: [
+        "Duplicate purchase",
+        "Two people independently record milk.",
+        "Keep both observations until someone chooses one shared purchase or two separate ones. The first accepted resolution wins for everyone.",
+      ],
+      S5: [
+        "Carryover",
+        "A late purchase meets an edited carried quantity.",
+        "If untouched, clear only the matching carryover automatically. If edited, confirm the remaining amount. Preserve new additions.",
+      ],
+      S6: [
+        "Parallel lists",
+        "Each phone started a next list offline.",
+        "Combine into one list. Preserve distinct additions and review overlapping needs.",
+      ],
+      S7: [
+        "Recipe conflict",
+        "Two edits touch the same field.",
+        "Compare the conflicting values. Merge unrelated fields such as photo and quantity without prompting.",
+      ],
+      S8: [
+        "Resolution received",
+        "S4 shows your accepted choice. Open S8 directly for a competing decision.",
+        "Show the accepted value to both people and return to the updated list.",
+      ],
+      U1: [
+        "Українська · List",
+        "Compare the shopping layout in Ukrainian.",
+        "The remaining flows use Czech.",
+      ],
+      U2: ["Українська · Packages", "Choose a purchase size.", "Review the label lengths."],
+      U3: ["Українська · Finish", "Review carryover before finishing.", ""],
+    };
+    const pick = $("#pick");
+    const size = $("#size");
+    const stage = $("#stage");
+    const groups = {
+      L: "Shopping",
+      P: "Planning",
+      R: "Restock",
+      F: "Finish",
+      C: "Cooking",
+      S: "Sync",
+      H: "Household",
+      A: "Access",
+      U: "Українська",
+    };
+    for (const [group, title] of Object.entries(groups)) {
+      const o = document.createElement("optgroup");
+      o.label = title;
+      for (const [id, info] of Object.entries(labels).sort())
+        if (id[0] === group) o.append(new Option(`${id} · ${info[0]}`, id));
+      pick.append(o);
+    }
+    const order = [...pick.options].map((o) => o.value);
+    let editIndex = 5;
+    let milkLitres = 0;
+    let needMilk = 3;
+    let firstClosed = false;
+    let packCount = 12;
+    const pastBuys = [];
+    let addSource;
+    const kitchen = [
+      ["potato", "Brambory", "1,5 kg + 3 ks", ["1 kg", "2 ks"]],
+      ["onion", "Cibule", "2 ks", ["2 ks"]],
+      ["butter", "Máslo", "250 g", ["125 g"]],
+      ["milk", "Mléko", "2 l", ["2 l"]],
+      ["herb", "Kopr", "Bez množství", [""]],
+      ["bag", "Červená řepa", "400 g", ["400 g"]],
+    ];
+    function kitchenEditor(i) {
+      const [k, n, t, values] = kitchen[i];
+      const inputs =
+        i === 0
+          ? pair(field("Hmotnost", values[0]), field("Počet", values[1]))
+          : field("Dokoupit", values[0], "Volitelné");
+      return (
+        section(row(k, n, `Na vaření ${t}`), inputs) +
+        (listedIndex(n) !== undefined
+          ? note(
+              `Na seznamu už je ${outstandingAmount(listedIndex(n))}`,
+              "Zadané množství přičteme k této položce.",
+              "good",
+            )
+          : "")
+      );
+    }
+    function addShortages(pane) {
+      const fields = [...pane.querySelectorAll("input")];
+      for (const i of miss) {
+        const [k, n, t, values] = kitchen[i];
+        const quantity =
+          current === "P7"
+            ? values
+                .map(() => escaped(fields.shift().value.trim()))
+                .filter(Boolean)
+                .join(" + ")
+            : t === "Bez množství"
+              ? ""
+              : t.split(" · ")[0];
+        addNeed(k, n, quantity);
+      }
+    }
+    const measurement = /^(?:(\d+)\s*×\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|ks)$/;
+    const units = { kg: ["g", 1000], g: ["g", 1], l: ["ml", 1000], ml: ["ml", 1], ks: ["ks", 1] };
+    function components(...amounts) {
+      const totals = new Map();
+      for (const part of amounts.flatMap((value) => value.split(" + ")).filter(Boolean)) {
+        const match = measurement.exec(part);
+        if (!match) {
+          totals.set(part, null);
+          continue;
+        }
+        const [, count = "1", value, unit] = match;
+        const [base, factor] = units[unit];
+        totals.set(
+          base,
+          (totals.get(base) ?? 0) + Number(count) * Number(value.replace(",", ".")) * factor,
+        );
+      }
+      return totals;
+    }
+    function combineAmounts(...amounts) {
+      return formatAmounts(components(...amounts));
+    }
+    function formatAmounts(totals, keepGrams = false) {
+      return [...totals]
+        .filter(([, value]) => value === null || value > 0)
+        .map(([base, total]) => {
+          if (total === null) return base;
+          const unit =
+            !keepGrams && total >= 1000 && base === "g"
+              ? "kg"
+              : total >= 1000 && base === "ml"
+                ? "l"
+                : base;
+          const value = Number((total / units[unit][1]).toFixed(6));
+          return `${String(value).replace(".", ",")} ${unit}`;
+        })
+        .join(" + ");
+    }
+    function listedIndex(label) {
+      return outstanding().find((i) => inventory[i][1] === label);
+    }
+    function addNeed(k, label, quantity) {
+      const i = listedIndex(label);
+      if (i === 7) {
+        const measured = measurement.exec(quantity);
+        if (measured && units[measured[3]][0] === "ml") {
+          needMilk +=
+            (Number(measured[1] ?? 1) *
+              Number(measured[2].replace(",", ".")) *
+              units[measured[3]][1]) /
+            1000;
+          return;
+        }
+        if (!quantity) return;
+      } else if (i !== undefined) {
+        inventory[i][2] = combineAmounts(inventory[i][2], quantity);
+        return;
+      }
+      tripItems.push(inventory.length);
+      inventory.push([k === "milk" ? "bag" : k, label, quantity, label, quantity]);
+    }
+    function restockRow([k, n, t]) {
+      const index = listedIndex(n);
+      const listed = index !== undefined;
+      const hint = listed ? `${t} · na seznamu ${outstandingAmount(index)}` : t;
+      return `<div>${row(k, n, hint, listed ? "Navýšit" : "Přidat", "L2")}${pair(btn("skip", "Teď ne"), btn("skip", "Už nenabízet"))}</div>`;
+    }
+    const previousAmounts = new Map();
+    let newHousehold = false;
+    const purchasedAmounts = new Map();
+    function remainingAmount(needed, bought) {
+      const remaining = components(needed);
+      for (const [unit, value] of components(bought)) {
+        if (value === null) remaining.delete(unit);
+        else if (remaining.has(unit)) remaining.set(unit, remaining.get(unit) - value);
+      }
+      return formatAmounts(remaining);
+    }
+    function planAmount(index, value) {
+      if (index === 7) return `${String(value).replace(".", ",")} l`;
+      const amounts = components(inventory[index][2]);
+      amounts.set("g", value);
+      return formatAmounts(amounts, amounts.size === 1);
+    }
+    const canFinish = () => !awaitingJoin && (!newHousehold || done.length > 0);
+    let awaitingJoin = false;
+    let decision = 0;
+    let adjustment = 4;
+    let multiplier = 0.5;
+    const scales = new Map();
+    const scaleText = (i) => ({ 0.5: "½×", 1: "1×", 2: "2×" })[scales.get(i) ?? 1];
+    const sampleShare = [9, 5, 9, 2, 7];
+    function reviewQuantity() {
+      const index = sampleShare[adjustment];
+      const unit = index === 7 ? "l" : "g";
+      const base = [500, 500, 500, 75, 2][adjustment];
+      const old = base * (scales.get(adjustment) ?? 1);
+      const next = base * multiplier;
+      const total = index === 7 ? needMilk : (components(inventory[index][2]).get("g") ?? 0);
+      return { index, unit, old, next, total, other: Math.max(0, total - old) };
+    }
+    function escaped(value) {
+      return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+    let tripItems = [];
+    let offlineTrip = false;
+    let sharedTrip = true;
+    let pendingClose = false;
+    let selectedRecipe = 0;
+    let removingMarta = false;
+    const removed = new Set();
+    function nextTrip() {
+      tripItems = outstanding();
+      previousAmounts.clear();
+      meals.clear();
+      scales.clear();
+      for (const i of tripItems) if (purchasedAmounts.has(i)) inventory[i][2] = outstandingAmount(i);
+      purchasedAmounts.clear();
+      needMilk = Math.max(0, needMilk - milkLitres);
+      milkLitres = 0;
+      done = [];
+      sharedTrip = false;
+    }
+    function shoppingScene() {
+      if (pendingClose) return "S2";
+      if (offlineTrip) return "S1";
+      return tripItems.length > 0 ? "L1" : "L0";
+    }
+    const recipes = [
+      [
+        ["potato", "Brambory", "500 g"],
+        ["onion", "Cibule", "1 ks"],
+        ["butter", "Máslo", "50 g"],
+        ["herb", "Kopr", ""],
+        ["", "Červená řepa", "400 g"],
+      ],
+      [
+        ["", "Špagety", "400 g"],
+        ["tomato", "Rajčata", "500 g"],
+        ["herb", "Bazalka", ""],
+        ["cheese", "Parmazán", "80 g"],
+      ],
+      [
+        ["potato", "Brambory", "500 g"],
+        ["onion", "Cibule", "1 ks"],
+        ["", "Mouka", "300 g"],
+        ["butter", "Máslo", "100 g"],
+      ],
+      [
+        ["", "Rýže", "300 g"],
+        ["", "Houby", "250 g"],
+        ["onion", "Cibule", "1 ks"],
+        ["cheese", "Parmazán", "75 g"],
+      ],
+      [
+        ["milk", "Mléko", "2 l"],
+        ["", "Rýže", "400 g"],
+        ["", "Skořice", ""],
+      ],
+    ];
+    const quantityPrefix = /^\d+(?:[.,]\d+)?/;
+    const finishScene = /^F[1-5]$/;
+    function customNeeds() {
+      return [...meals].flatMap((i) =>
+        recipes[i].map(([k, n, q]) => [
+          k,
+          n,
+          q.replace(quantityPrefix, (v) =>
+            String(Number(v.replace(",", ".")) * (scales.get(i) ?? 1)).replace(".", ","),
+          ),
+        ]),
+      );
+    }
+    function ingredients() {
+      return section(...recipes[selectedRecipe].map(([k, n, q]) => row(k, n, "", q)));
+    }
+    let selectedBatch = 0;
+    const cooked = new Set();
+    let missingButter = true;
+    const sampleBatches = [
+      { dishIndex: 0, scale: "1×", potatoes: "500 g", onion: "1 ks" },
+      { dishIndex: 2, scale: "2×", potatoes: "1 kg", onion: "2 ks" },
+      { dishIndex: 0, scale: "½×", potatoes: "250 g", onion: "½ ks" },
+    ];
+    let batches = [];
+    function closeExamples() {
+      for (const i of done) pastBuys.unshift([inventory[i][0], inventory[i][1], boughtAmount(i)]);
+      if (milkLitres > 0 && !done.includes(7)) pastBuys.unshift(["milk", "Mléko", boughtAmount(7)]);
+      for (const i of meals) {
+        const factor = scales.get(i) ?? 1;
+        batches.push({ dishIndex: i, scale: scaleText(i), factor });
+      }
+    }
+    function batchRow(index) {
+      const batch = batches[index];
+      const status =
+        batch === sampleBatches[2]
+          ? "Z minulého týdne"
+          : batch.dishIndex === 0 && missingButter
+            ? "Chybí máslo"
+            : "Z posledního nákupu";
+      return meal(batch.dishIndex, `${batch.scale} · ${status}`, "C2").replace(
+        "<button ",
+        `<button data-batch="${index}" `,
+      );
+    }
+    let current = "L1";
+    let done = [8, 9];
+    let meals = new Set([0, 2]);
+    let miss = new Set([0, 2]);
+    const btn = (to, label, cl = "") =>
+      `<button type="button" class="${cl}" data-to="${to}">${label}</button>`;
+    const cta = (to, label, style = "") => btn(to, label, `btn ${style}`);
+    const text = (t) => `<p>${t}</p>`;
+    const note = (heading, t, style = "", more = "") =>
+      `<div class="box ${style}"><strong>${heading}</strong><p>${t}</p>${more}</div>`;
+    const title = (t) => `<h2>${t}</h2>`;
+    const line = (a, b) => `<div class="line">${a}${b}</div>`;
+    const pair = (...xs) => `<div class="pair">${xs.join("")}</div>`;
+    const field = (label, value = "", hint = "") =>
+      `<label class="field">${label}<input value="${value}" placeholder="${hint}"></label>`;
+    const section = (...rows) => `<div>${rows.join("")}</div>`;
+    const name = (label, t = "") =>
+      `<div class="name fill">${label}${t ? `<small>${t}</small>` : ""}</div>`;
+    const row = (k, label, t = "", end = "", to = "") => {
+      const content =
+        (k ? food(k) : "") +
+        name(label, t) +
+        (end ? `<span class="amount">${end}</span>` : to ? icon("go") : "");
+      return to ? btn(to, content, "row") : `<div class="row">${content}</div>`;
+    };
+    const option = (to, k, label, t = "", picked = false) =>
+      btn(
+        to,
+        (k ? food(k) : "") + name(label, t) + icon(picked ? "check" : "go"),
+        `choice${picked ? " picked" : ""}`,
+      );
+    const choices = (...xs) => `<div class="choices">${xs.join("")}</div>`;
+    const hero = (k) => `<div class="hero">${k === "logo" ? brand(false) : food(k)}</div>`;
+    const dishes = ["Boršč", "Rajčatové špagety", "Varenyky", "Houbové rizoto", "Mléčná rýže"];
+    const sampleCount = dishes.length;
+    const meal = (i, t, to) =>
+      btn(to, `<div style="width:86px">${dish(i)}</div>${name(dishes[i], t)}${icon("go")}`, "row");
+    const portrait = (a, alt = "") => `<span class="avatar ${alt}">${a}</span>`;
+    const member = (a, n, t, to = "", alt = "") =>
+      btn(to || "H1", portrait(a, alt) + name(n, t) + (to ? icon("go") : ""), "row");
+    const inventory = [
+      ["lemon", "Citrony", "2 ks", "Лимони", "2 шт."],
+      ["butter", "Máslo", "250 g", "Масло", "250 г"],
+      ["cheese", "Parmazán", "200 g", "Пармезан", "200 г"],
+      ["eggs", "Vejce", "10 ks", "Яйця", "10 шт."],
+      ["onion", "Červená cibule", "3 ks", "Червона цибуля", "3 шт."],
+      ["tomato", "Rajčata", "500 g", "Помідори", "500 г"],
+      ["bread", "Chléb", "1 ks", "Хліб", "1 шт."],
+      ["milk", "Mléko", "3 l", "Молоко", "3 л"],
+      ["herb", "Bazalka", "1 ks", "Базилік", "1 шт."],
+      ["potato", "Brambory", "1 kg", "Картопля", "1 кг"],
+    ];
+    const originalInventory = inventory.map((entry) => [...entry]);
+    const usualPack = (i, uk = false) => (i === 3 ? (uk ? "12 шт." : "12 ks") : "");
+    function boughtAmount(i, uk = false) {
+      if (purchasedAmounts.has(i)) {
+        const amount = purchasedAmounts.get(i);
+        return uk ? amount.replaceAll(" ks", " шт.") : amount;
+      }
+      if (i === 7) return `${milkLitres} ${uk ? "л" : "l"}`;
+      if (usualPack(i)) return usualPack(i, uk);
+      return inventory[i][uk ? 4 : 2];
+    }
+    function outstandingAmount(i, uk = false) {
+      if (purchasedAmounts.has(i)) return remainingAmount(inventory[i][2], purchasedAmounts.get(i));
+      if (i === 7) return `${Math.max(needMilk - milkLitres, 0)} ${uk ? "л" : "l"}`;
+      return inventory[i][uk ? 4 : 2];
+    }
+    const outstanding = () =>
+      tripItems.filter(
+        (i) => !done.includes(i) || (purchasedAmounts.has(i) && outstandingAmount(i) !== ""),
+      );
+    function grocery(x, i, uk, active, checked, partial) {
+      const [k, cz, _q, ua, _uq] = x;
+      const label = uk ? ua : cz;
+      const amount = checked ? boughtAmount(i, uk) : outstandingAmount(i, uk);
+      const detail =
+        checked && k === "milk"
+          ? uk
+            ? `Потрібно ${needMilk} л`
+            : `Potřeba ${needMilk} l`
+          : partial
+            ? uk
+              ? `${milkLitres} л у кошику`
+              : `${milkLitres} l v košíku`
+            : !checked && usualPack(i)
+              ? (uk ? "Зазвичай " : "Obvykle ") + usualPack(i, uk)
+              : active && k === "milk"
+                ? uk
+                  ? "Вибрати упаковку"
+                  : "Vybrat balení"
+                : "";
+      const tag = checked ? (uk ? "Повернути " : "Vrátit ") : uk ? "Куплено " : "Koupeno ";
+      const tick = `<button class="tick" aria-label="${tag}${label}" data-to="${checked ? `undo${i}` : `tick${i}`}"><span>${checked ? icon("check") : ""}</span></button>`;
+      return `<div class="grocery ${active ? "next" : ""}" data-index="${i}">${food(k)}${btn(k === "milk" ? (uk ? "U2" : "L4") : "L3", label + (detail ? `<small>${detail}</small>` : ""), "name")}<span class="amount">${amount}</span>${tick}</div>`;
+    }
+    function shopping(id, uk) {
+      const partial = milkLitres > 0 && milkLitres < needMilk;
+      const together = awaitingJoin;
+      const offline = offlineTrip;
+      const pending = pendingClose;
+      const left = outstanding();
+      const checked = done.map((i) => grocery(inventory[i], i, uk, false, true, false)).join("");
+      const notice =
+        offline && !pending
+          ? note("Bez připojení", "Nákup zůstává v telefonu. Změny odešleme po připojení.", "warn")
+          : pending
+            ? note(
+                "Minulý nákup čeká na spojení",
+                "Na nový seznam už můžete přidávat.",
+                "warn",
+                btn("S3", "Zobrazit změny"),
+              )
+            : together
+              ? note(
+                  "Olena už nakupuje",
+                  "Přidejte se tlačítkem nebo označte první položku.",
+                  "good",
+                  btn("join", "Přidat se k nákupu"),
+                )
+              : "";
+      const head = `<div class="listtop">${line(`<h1>${uk ? "Покупки" : "Nákup"}</h1>`, !canFinish() ? "" : cta(uk ? "U3" : sharedTrip ? "F1" : "F5", uk ? "Завершити" : "Dokončit", "fit plain"))}${notice}<div class="track"><i style="width:${(done.length / Math.max(1, tripItems.length)) * 100}%"></i></div>${line(`<span>${uk ? "Залишилось " : "Zbývá "}${left.length}</span>`, btn("toggle", `${uk ? "У кошику" : "V košíku"} (${done.length}) ${icon(id === "L7" ? "up" : "go")}`))}</div>`;
+      const items = left
+        .map((i) => grocery(inventory[i], i, uk, i === left.at(-1), false, partial && i === 7))
+        .join("");
+      return `${head}<div tabindex="0" role="region" aria-label="${uk ? "Список" : "Položky"}" class="items"><div class="todo">${items || hero("bag") + title(uk ? "Усе в кошику" : "Vše je v košíku")}</div><div class="bought">${title(uk ? "У кошику" : "V košíku")}${checked}${partial ? row("milk", uk ? "Молоко" : "Mléko", boughtAmount(7, uk), uk ? "Повернути" : "Vrátit", "unpartial") : ""}</div></div>${footer(cta("L2", icon("plus") + (uk ? "Додати до списку" : "Přidat položku")) + btn("S3", `${icon("stock")}<span style="font-size:12px"> Sync</span>`, "round"))}`;
+    }
+    function footer(content) {
+      return content ? `<div class="action">${content}</div>` : "";
+    }
+    function view(id) {
+      const page = (heading, body, actions = "", back = "") =>
+        `<div class="body">${back ? btn(back, `${icon("back")}Zpět`, "back") : ""}<h1>${heading}</h1>${body}</div>${footer(actions)}`;
+      const list = (to) => cta(to || "L1", "Zpět na seznam", "plain");
+      const access = cta("A1", "Použít jiný účet", "plain");
+      const milk = section(row("milk", "Mléko", "Na seznamu", outstandingAmount(7)));
+      const remaining = outstanding();
+      const wait = section(
+        ...remaining.map((i) =>
+          row(
+            inventory[i][0],
+            inventory[i][1],
+            i === 7 && milkLitres > 0 ? `Koupeno ${milkLitres} l` : "",
+            outstandingAmount(i),
+            "L3",
+          ),
+        ),
+      );
+      const purchases = section(
+        ...done.map((i) => row(inventory[i][0], inventory[i][1], "", boughtAmount(i))),
+        milkLitres > 0 && !done.includes(7) ? row("milk", "Mléko", "", boughtAmount(7)) : "",
+      );
+      const other = cta("S3", "Zpět na změny", "plain");
+      const batch = batches[selectedBatch];
+      const dishesLeft = section(...batches.map((_, i) => (cooked.has(i) ? "" : batchRow(i))));
+      switch (id) {
+        case "L9":
+        case "L1":
+        case "L6":
+        case "L7":
+        case "L8":
+        case "S1":
+        case "S2":
+        case "U1":
+          return shopping(id, id === "U1");
+        case "A8":
+          return page(
+            "Aktualizace se nezdařila",
+            hero("down") +
+              text("Původní verze dál funguje. Zkontrolujte připojení a volné místo v telefonu."),
+            cta("A6", "Zkusit znovu") + cta("A5", "Stáhnout ručně", "plain"),
+          );
+        case "P7":
+          return page(
+            "Kolik chybí?",
+            text("Zadejte jen to, co potřebujete dokoupit.") +
+              section(...[...miss].map(kitchenEditor)),
+            cta("L1", "Přidat na seznam"),
+            "P5",
+          );
+        case "P8":
+          return page(
+            "Nový recept",
+            field("Název jídla", "", "Např. Bramboráky") +
+              cta("P8", `${icon("camera")} Přidat fotku`, "plain") +
+              title("První surovina") +
+              field("Název", "", "Začněte psát") +
+              pair(field("Množství", "", "Volitelné"), field("Jednotka", "", "Volitelná")) +
+              cta("ingredient", "Přidat surovinu", "plain"),
+            cta("P1", "Uložit recept"),
+            "P1",
+          );
+        case "F5":
+          return page(
+            "Dokončit nákup?",
+            note(
+              "Nakupujete sami",
+              "Ostatní členové jen upravovali seznam. Na jejich potvrzení nemusíte čekat.",
+              "good",
+            ) +
+              (remaining.length > 0
+                ? title("Přenést na příště") + wait + title("Koupeno")
+                : title("Vše je v košíku")) +
+              purchases,
+            cta("F4", "Dokončit nákup"),
+            "L1",
+          );
+        case "H5":
+          return page(
+            "Žádost už je vyřízená",
+            note(
+              "Olena přijala žádost",
+              "Alex se přidal do domácnosti pod Olenu. Vaše rozhodnutí už se nepoužilo.",
+              "good",
+            ),
+            cta("H1", "Zpět do domácnosti"),
+          );
+        case "H6":
+          return page(
+            "Pozvání čeká",
+            field("E-mail účtu Google", "alex@example.org") +
+              note(
+                "Jste offline",
+                "Přístup jsme zatím nepovolili. Po připojení pozvánku potvrďte znovu.",
+                "warn",
+              ),
+            cta("H2", "Zkusit znovu"),
+            "H1",
+          );
+        case "A1":
+          return page(
+            "Co dnes uvaříme?",
+            hero("logo") +
+              text("Přihlaste se přes Google a otevřete nákupní seznam své domácnosti.") +
+              choices(option("A7", "people", "Pokračovat přes Google")) +
+              btn("A5", "Nainstalovat aplikaci", "back"),
+          );
+        case "A2":
+          return page(
+            "Čekáme na schválení",
+            hero("clock") +
+              text("Žádost z účtu alex@example.org čeká na schválení členem domácnosti."),
+            cta("A7", "Zkontrolovat žádost") + access,
+          );
+        case "A3":
+          return page(
+            "Přístup nebyl schválen",
+            hero("logo") +
+              text(
+                "Další přihlášení žádost neobnoví. Člen domácnosti vás může pozvat e-mailem účtu Google.",
+              ),
+            access,
+          );
+        case "A4":
+          return page(
+            "Přístup byl odebrán",
+            hero("logo") +
+              text(
+                "Data domácnosti jsme z tohoto zařízení odstranili. Neodeslané změny se nepřenesou. Pro návrat potřebujete novou pozvánku.",
+              ),
+            access,
+          );
+        case "A5":
+          return page(
+            "Ňamko na telefonu",
+            hero("logo") +
+              note(
+                "Android · APK",
+                "Stáhněte podepsanou aplikaci z této domácnosti a potvrďte instalaci v telefonu.",
+              ) +
+              note(
+                "Webová aplikace",
+                "V nabídce prohlížeče vyberte Přidat na plochu nebo Nainstalovat aplikaci.",
+              ),
+            cta("A1", `${icon("down")}Stáhnout APK`) + cta("A1", "Pokračovat na webu", "plain"),
+          );
+        case "A6":
+          return page(
+            "Je tu nová verze",
+            hero("logo") +
+              text(
+                "Po stažení potvrďte aktualizaci v Androidu. Pokud se instalace nezdaří, můžete ji zopakovat z webu.",
+              ),
+            cta("A5", "Stáhnout aktualizaci") + cta("L1", "Později", "plain"),
+          );
+        case "A7":
+          return page(
+            "Načítáme domácnost",
+            hero("cloud") +
+              text(
+                "Pro první načtení potřebujeme připojení. Zkontrolujte internet a zkuste to znovu.",
+              ),
+            cta("L0", "Zkusit znovu") + access,
+          );
+        case "L0":
+          return page(
+            "První nákup",
+            hero("bag") +
+              text("Co doma chybí? Začněte jednou položkou nebo vyberte jídla na příští dny.") +
+              choices(
+                option("P0", "plan", "Přidat první recept"),
+                option("R0", "stock", "Doplnit zásoby"),
+              ),
+            cta("L2", `${icon("plus")}Přidat položku`),
+          );
+        case "L2":
+          if (newHousehold || addSource)
+            return page(
+              "Přidat položku",
+              field("Název", addSource?.[0] ?? "", "Např. jogurt") +
+                pair(
+                  field("Množství", addSource?.[1] ?? "", "Volitelné"),
+                  field("Jednotka", addSource?.[2] ?? "", "Volitelné"),
+                ),
+              cta("L1", "Přidat na seznam"),
+              "L1",
+            );
+          return page(
+            "Přidat položku",
+            field("Název", "Mlé") +
+              choices(
+                option("L4", "milk", "Mléko", "Obvykle 1 l nebo 12 × 1 l"),
+                option("L3", "plus", "Vytvořit novou položku"),
+              ) +
+              pair(field("Množství", "", "Volitelné"), field("Jednotka", "", "Např. l")),
+            cta("L1", "Přidat na seznam"),
+            "L1",
+          );
+        case "L3":
+          return page(
+            "Upravit položku",
+            row(inventory[editIndex][0], inventory[editIndex][1], "Na tento nákup") +
+              pair(
+                field("Množství", inventory[editIndex][2].split(" ")[0]),
+                field("Jednotka", inventory[editIndex][2].split(" ")[1]),
+              ) +
+              title("Pořadí v seznamu") +
+              pair(cta("L1", "↑ Výš", "plain"), cta("L1", "↓ Níž", "plain")) +
+              text(
+                "Pořadí změníte i přetažením. Příští nákup se řídí tím, jak položky odškrtáváte.",
+              ) +
+              cta("L1", "Odebrat ze seznamu", "mild"),
+            cta("L1", "Uložit"),
+            "L1",
+          );
+        case "L4":
+          return page(
+            "Kolik mléka berete?",
+            milk +
+              choices(
+                option(
+                  "partial",
+                  "milk",
+                  "1 l",
+                  needMilk - milkLitres === 3 ? "Jedna láhev · zbývají 2 l" : "Jedna láhev",
+                ),
+                option("full", "milk", "12 × 1 l", "Celé balení"),
+                option("L5", "plus", "Jiné množství"),
+              ) +
+              title("Dřívější balení") +
+              option("L5", "clock", "2 × 1 l", "Upravit množství") +
+              text("Podržením kolečka otevřete množství u každé položky."),
+            "",
+            "L1",
+          );
+        case "L5":
+          return page(
+            "Vlastní balení",
+            editIndex === 7
+              ? milk +
+                  pair(
+                    field("Počet", String(packCount)),
+                    field("Obsah", "1"),
+                    field("Jednotka", "l"),
+                  ) +
+                  field("Název balení", packCount === 12 ? "Karton" : "") +
+                  note(`Celkem ${packCount} l`, "Balení si zapamatujeme jen pro mléko.", "good")
+              : row(inventory[editIndex][0], inventory[editIndex][1]) +
+                  field("Množství", outstandingAmount(editIndex)) +
+                  field("Název balení", "", "Volitelné"),
+            cta("tickCustom", "Potvrdit nákup"),
+            "L1",
+          );
+        case "P0":
+          return page(
+            "Vaše recepty",
+            hero("pot") + text("Přidejte jídlo tak, jak ho běžně vaříte. Stačí název a suroviny."),
+            cta("P8", "Přidat recept"),
+          );
+        case "P1":
+          return page(
+            "Co nakoupíme?",
+            `${line(title("Vaše recepty"), btn("P8", "+ Recept", "back")) + field("Hledat recept", "", "Název jídla")}<div class="dishes">${dishes.map((n, i) => (newHousehold && i < sampleCount ? "" : `<div>${btn("P2", `${dish(i)}<b>${n}</b>`)}${btn(`meal${i}`, meals.has(i) ? `${icon("check")} Přidáno · ${scaleText(i)}` : `${icon("plus")} Vybrat`, "mini")}</div>`)).join("")}</div>`,
+            cta("P4", `Vybraná jídla (${meals.size})`),
+          );
+        case "P2":
+          return page(
+            dishes[selectedRecipe],
+            dish(selectedRecipe) +
+              line(title("Suroviny na 1×"), btn("P3", "Upravit", "back")) +
+              ingredients(),
+            cta("P4", "Vybrat · 1×"),
+            "P1",
+          );
+        case "P3":
+          return page(
+            "Upravit recept",
+            field("Název jídla", dishes[selectedRecipe]) +
+              cta("P3", `${icon("camera")}Změnit fotku`, "plain") +
+              title("Suroviny") +
+              ingredients() +
+              field("Nová surovina", "", "Začněte psát") +
+              pair(field("Množství", "", "Volitelné"), field("Jednotka", "", "Volitelná")),
+            cta("P2", "Uložit recept"),
+            "P1",
+          );
+        case "P4":
+          return page(
+            "Příští nákup",
+            text("Kolikrát chcete uvařit obvyklé množství?") +
+              section(
+                ...[...meals].map(
+                  (i) =>
+                    meal(i, `${scaleText(i)} · Změnit množství`, "P2") +
+                    pair(
+                      ...["½×", "1×", "2×"].map((v) =>
+                        cta("P6", v, v === scaleText(i) ? "green" : "plain").replace(
+                          "<button ",
+                          `<button data-recipe="${i}" `,
+                        ),
+                      ),
+                      btn(`meal${i}`, "Odebrat"),
+                    ),
+                ),
+              ) +
+              cta("P1", "Vybrat další jídlo", "plain"),
+            meals.size > 0 ? cta("P5", "Zkontrolovat zásoby") : "",
+            "P1",
+          );
+        case "P5":
+          if (newHousehold)
+            return page(
+              "Co doma chybí?",
+              text("Označte jen to, co potřebujete koupit.") +
+                choices(
+                  ...customNeeds().map(([k, n, q], i) => option(`need${i}`, k, n, q, miss.has(i))),
+                ),
+              cta("L1", `Přidat na seznam (${miss.size})`),
+              "P4",
+            );
+          return page(
+            "Co doma chybí?",
+            text("Označte jen to, co potřebujete koupit. Množství můžete upravit.") +
+              choices(...kitchen.map(([k, n, t], i) => option(`need${i}`, k, n, t, miss.has(i)))) +
+              (miss.size > 0 ? cta("P7", "Upravit vybraná množství", "plain") : ""),
+            cta("L1", `Přidat na seznam (${miss.size})`),
+            "P4",
+          );
+        case "P6": {
+          const { index, unit, old, next, total, other: extra } = reviewQuantity();
+          const quantity = (n) => `${String(n).replace(".", ",")} ${unit}`;
+          const overall = (n) => planAmount(index, n);
+          return page(
+            "Změna v receptu",
+            text(`${dishes[adjustment]} · ${multiplier === 0.5 ? "½" : multiplier}×`) +
+              section(
+                row(inventory[index][0], inventory[index][1], "Na seznamu", overall(total)),
+                row("", "Ostatní potřeba", "", overall(extra)),
+                row("", "Na tento recept", `Původně ${quantity(old)}`, quantity(next)),
+              ) +
+              field("Nový součet k nákupu", overall(extra + next)) +
+              note(`Zatím platí ${overall(total)}`, "Změna se projeví až po potvrzení.", "warn"),
+            cta("L1", "Potvrdit změnu") + cta("P4", "Později", "plain"),
+            "P4",
+          );
+        }
+        case "R0":
+          return page(
+            "Doplnit zásoby",
+            hero("stock") +
+              text(
+                "Až něco koupíte opakovaně, odhadneme podle množství a času, kdy to bude znovu potřeba.",
+              ) +
+              cta("R2", "Prohledat nákupy", "plain"),
+            cta("L2", "Přidat ručně"),
+          );
+        case "R1":
+          return page(
+            "Doplnit zásoby",
+            text("Co už doma dochází?") +
+              section(
+                ...[
+                  ["milk", "Mléko", "Před 9 dny"],
+                  ["butter", "Máslo", "Před 3 týdny · 250 g"],
+                  ["eggs", "Vejce", "Před 8 dny · 10 ks"],
+                ].map(restockRow),
+              ),
+            cta("R2", `${icon("clock")}Minulé nákupy`, "plain"),
+          );
+        case "R2":
+          if (newHousehold && pastBuys.length > 0)
+            return page(
+              "Minulé nákupy",
+              field("Najít položku", "", "Hledat v nákupech") +
+                section(...pastBuys.map(([k, n, q]) => row(k, n, q, "+", "L2"))),
+              list(),
+              "R0",
+            );
+          if (newHousehold)
+            return page(
+              "Minulé nákupy",
+              hero("stock") + text("Zatím tu nejsou žádné nákupy."),
+              list(),
+              "R0",
+            );
+          return page(
+            "Minulé nákupy",
+            field("Najít položku", "", "Hledejte i skryté položky") +
+              section(
+                ...pastBuys.map(([k, n, q]) => row(k, n, q, "+", "L2")),
+                row("milk", "Mléko", "12 × 1 l · před 9 dny", "+", "L2"),
+                row("butter", "Máslo", "250 g · před 3 týdny", "+", "L2"),
+                row("onion", "Cibule", "1 kg · před měsícem", "+", "L2"),
+                row("onion", "Cibulka", "2 ks · skryto", "+", "L2"),
+              ) +
+              cta("R3", "Sloučit položky", "plain"),
+            "",
+            "R1",
+          );
+        case "R3":
+          return page(
+            "Sloučit položky?",
+            section(row("onion", "Cibule", "1 kg"), row("onion", "Cibulka", "2 ks")) +
+              field("Společný název", "Cibule") +
+              note(
+                "Spojí se historie a balení",
+                "Název se změní také v receptech Boršč a Varenyky. Kilogramy a kusy zůstanou oddělené.",
+                "warn",
+              ),
+            cta("R2", "Sloučit") + cta("R2", "Zrušit", "plain"),
+            "R2",
+          );
+        case "F1":
+          return page(
+            "Dokončit nákup?",
+            (remaining.length > 0
+              ? text("Nekoupené položky přeneseme na příští seznam. Co už nepotřebujete, odeberte.")
+              : text("Vše je v košíku.")) +
+              wait +
+              title("Koupeno") +
+              purchases +
+              note("Olena ještě nakupuje", "Svou část můžete dokončit už teď."),
+            cta("F2", "Dokončit za sebe"),
+            "L1",
+          );
+        case "F2":
+          return page(
+            "Máte hotovo",
+            hero("check") +
+              section(
+                member("F", "Filip", "Hotovo"),
+                member("O", "Olena", "Ještě nakupuje", "", "alt"),
+              ) +
+              text("Nákup se uzavře, až skončí i Olena."),
+            list() + cta("F3", "Ukončit za všechny", "plain"),
+          );
+        case "F3":
+          return page(
+            "Ukončit za všechny?",
+            note(
+              "Olena stále nakupuje",
+              "Nákup uzavřete i pro ni. Její pozdější změny se po připojení porovnají.",
+              "warn",
+            ) +
+              title(remaining.length > 0 ? "Přeneseme na další nákup" : "Vše je v košíku") +
+              wait,
+            cta("F4", "Ukončit za všechny") + cta("F2", "Zpět", "plain"),
+          );
+        case "F4":
+          return page(
+            "Nakoupeno",
+            (remaining.length === 0
+              ? note("Vše je nakoupené", "Na další nákup nezbývá nic přenést.", "good")
+              : note(
+                  "Příští seznam je připravený",
+                  "Zbývající položky najdete na dalším seznamu.",
+                  "good",
+                ) + wait) +
+              title("Co budeme vařit") +
+              dishesLeft,
+            cta("C1", "Začít vařit") +
+              cta(remaining.length > 0 ? "L1" : "L0", "Další nákup", "plain"),
+          );
+        case "C0":
+          return page(
+            "Všechno uvařeno",
+            hero("pot") + text("Po dalším nákupu se tu objeví vybraná jídla."),
+            cta("P1", "Vybrat další jídla"),
+          );
+        case "C1":
+          if (newHousehold && !firstClosed)
+            return page(
+              "Co vaříme",
+              hero("pot") + text("Po prvním nákupu se tu objeví vybraná jídla."),
+              cta("P1", "Vybrat jídla"),
+            );
+
+          return page(
+            "Co vaříme",
+            text("Každou várku můžete dokončit zvlášť.") +
+              dishesLeft +
+              cta("P1", `${icon("plus")}Naplánovat další jídla`, "plain"),
+          );
+        case "C2":
+          return page(
+            `${dishes[batch.dishIndex]} · ${batch.scale}`,
+            dish(batch.dishIndex) +
+              (batch.dishIndex === 0 && missingButter
+                ? note(
+                    "Chybí máslo",
+                    "Na příštím seznamu už je máslo. Po nákupu upozornění zmizí.",
+                    "warn",
+                    btn("dismiss", "Máslo už mám"),
+                  )
+                : "") +
+              (batch.factor
+                ? section(
+                    ...recipes[batch.dishIndex].map(([k, n, q]) =>
+                      row(
+                        k,
+                        n,
+                        "",
+                        q.replace(quantityPrefix, (v) =>
+                          String(Number(v.replace(",", ".")) * batch.factor).replace(".", ","),
+                        ),
+                      ),
+                    ),
+                  )
+                : section(
+                    row("potato", "Brambory", "", batch.potatoes),
+                    row("onion", "Cibule", "", batch.onion),
+                    selectedBatch === 1 ? row("", "Mouka", "", "600 g") : row("herb", "Kopr"),
+                  )),
+            cta("cooked", "Označit jako uvařené"),
+            "C1",
+          );
+        case "H1":
+          return page(
+            "Domácnost",
+            (offlineTrip
+              ? note(
+                  "Bez připojení",
+                  "Členství nelze změnit bez potvrzení serveru. Zkuste to znovu po připojení.",
+                  "warn",
+                )
+              : "") +
+              note(
+                "Nová žádost",
+                "Alex chce získat přístup.",
+                "good",
+                btn("H3", "Zobrazit žádost"),
+              ) +
+              section(
+                member("F", "Filip · vy", "Zakladatel"),
+                removed.has("Olena") ? "" : member("O", "Olena", "Pozval Filip", "H4", "alt"),
+                removed.has("Marta")
+                  ? ""
+                  : member(
+                      "M",
+                      "Marta",
+                      removed.has("Olena") ? "Pozval Filip" : "Pozvala Olena",
+                      "H4",
+                    ),
+              ) +
+              title("Pozvánky") +
+              text("jana@example.org · čeká na přihlášení") +
+              section(
+                row("stock", "Stav synchronizace", "", "", "S3"),
+                row("down", "Instalace aplikace", "", "", "A5"),
+                row("people", "Odhlásit se", "", "", "A1"),
+              ),
+            cta("H2", "Pozvat člena"),
+            "L1",
+          );
+        case "H2":
+          return page(
+            "Pozvat člena",
+            field("E-mail účtu Google", "", "jmeno@example.org") +
+              text("Zprávu neposíláme. Po přihlášení tímto účtem se člen přidá přímo pod vás.") +
+              note("Pozvání vyžaduje připojení", "Počkejte na potvrzení serveru."),
+            cta("H1", "Povolit přístup"),
+            "H1",
+          );
+        case "H3":
+          return page(
+            "Žádost o přístup",
+            member("A", "Alex", "alex@example.org") +
+              text(
+                "Po schválení se Alex přidá pod vás. Uvidí všechny nákupy a recepty a může zvát další členy.",
+              ) +
+              text("Po zamítnutí bude k přijetí potřeba pozvánka."),
+            cta("H1", "Schválit", "green") + cta("H1", "Zamítnout", "mild"),
+            "H1",
+          );
+        case "H4":
+          if (removingMarta)
+            return page(
+              "Odebrat přístup?",
+              member("M", "Marta", removed.has("Olena") ? "Pozval Filip" : "Pozvala Olena") +
+                note(
+                  "Marta nemá pod sebou další členy",
+                  "Zrušíme její nevyužité pozvánky. Po připojení odstraníme data domácnosti z jejích zařízení. Pro návrat bude potřebovat novou pozvánku.",
+                  "warn",
+                ),
+              cta("H1", "Odebrat Martu") + cta("H1", "Zrušit", "plain"),
+            );
+          return page(
+            "Odebrat přístup?",
+            member("O", "Olena", "Pozval Filip", "", "alt") +
+              note(
+                removed.has("Marta") ? "Olena nemá pod sebou další členy" : "Marta zůstane členkou",
+                removed.has("Marta")
+                  ? "Zrušíme její nevyužité pozvánky."
+                  : "Nově bude přímo pod vámi. Zrušíme také nevyužité pozvánky od Oleny.",
+                "warn",
+              ) +
+              text(
+                "Po připojení odstraníme data domácnosti ze zařízení Oleny. Pro návrat bude potřebovat novou pozvánku.",
+              ),
+            cta("H1", "Odebrat Olenu") + cta("H1", "Zrušit", "plain"),
+          );
+        case "S3":
+          return page(
+            "Synchronizace",
+            note(
+              "Změny jsou uložené v telefonu",
+              "Po připojení se odešlou automaticky. V nákupu můžete pokračovat.",
+              "good",
+            ) +
+              section(
+                row("camera", "Fotka receptu", "Čeká na odeslání"),
+                row("clock", "Ukončení nákupu", "Čeká na potvrzení", "", "S2"),
+              ) +
+              title("K rozhodnutí") +
+              section(
+                row("milk", "Stejný nákup?", "Mléko", "", "S4"),
+                row("stock", "Přenesené množství", "Mléko", "", "S5"),
+                row("list", "Dva seznamy", "Chléb", "", "S6"),
+                row("plan", "Změna v receptu", "Boršč", "", "S7"),
+              ),
+            list(),
+          );
+        case "S4":
+          return page(
+            "Jedna, nebo dvě láhve?",
+            text("Oba jste bez připojení označili mléko. Kolik jste ho opravdu koupili?") +
+              section(row("milk", "Filip", "10:43", "1 l"), row("milk", "Olena", "10:45", "1 l")) +
+              choices(
+                option("S8", "milk", "Jedna společná", "Celkem 1 l"),
+                option("S8", "milk", "Každý vlastní", "Celkem 2 l"),
+              ),
+            other,
+          );
+        case "S5":
+          return page(
+            "Kolik mléka zbývá?",
+            text(
+              "Olena koupila mléko před uzavřením nákupu. Přenesené množství jste mezitím změnili.",
+            ) +
+              section(
+                row("", "Přeneseno", "", "2 l"),
+                row("", "Pozdější úprava", "", "3 l"),
+                row("", "Olena koupila", "", "1 l"),
+              ) +
+              field("Ponechat z přenosu", "2 l") +
+              note("Nová položka zůstane", "Další 1 l na vaření zůstane na seznamu zvlášť."),
+            cta("S3", "Potvrdit") + other,
+          );
+        case "S6":
+          return page(
+            "Chléb na obou seznamech",
+            note(
+              "Ostatní položky jsme spojili",
+              "Zkontrolujte jen ty, které jste přidali oba.",
+              "good",
+            ) +
+              section(row("bread", "Filip", "", "1 ks"), row("bread", "Olena", "", "1 ks")) +
+              choices(
+                option("S3", "bread", "Jeden společný", "1 ks"),
+                option("S3", "bread", "Sečíst obě položky", "2 ks"),
+              ),
+            other,
+          );
+        case "S7":
+          return page(
+            "Kolik brambor do boršče?",
+            text("Původní množství bylo 500 g. Nová fotka už je uložená.") +
+              choices(
+                option("S3", "potato", "Vaše úprava", "750 g"),
+                option("S3", "potato", "Úprava od Oleny", "1 kg"),
+              ),
+            other,
+          );
+        case "S8":
+          if (decision)
+            return page(
+              "Nákup potvrzen",
+              hero("check") +
+                note(
+                  "Rozhodnutí uloženo",
+                  decision === 1
+                    ? "Jedna společná láhev, celkem 1 l."
+                    : "Dvě samostatné láhve, celkem 2 l.",
+                  "good",
+                ),
+              list(),
+            );
+          return page(
+            "Už je rozhodnuto",
+            hero("check") +
+              note(
+                "Olena potvrdila nákup dřív",
+                "V historii je jedna společná láhev mléka, celkem 1 l. Vaše volba už nic nezměnila.",
+                "good",
+              ),
+            list(),
+          );
+        case "U2":
+          return page(
+            "Скільки молока купили?",
+            row("milk", "Молоко", "У списку", "3 л") +
+              choices(
+                option("partial", "milk", "1 л", "Одна пляшка · залишиться 2 л"),
+                option("full", "milk", "12 × 1 л", "Ціла упаковка"),
+                option("U1", "plus", "Інша кількість"),
+              ),
+            cta("U1", "Назад", "plain"),
+          );
+        case "U3":
+          return page(
+            "Завершити покупки?",
+            text("Перенесемо решту до наступного списку. Видаліть те, що більше не потрібно.") +
+              section(
+                ...remaining.map((i) =>
+                  row(inventory[i][0], inventory[i][3], "", outstandingAmount(i, true)),
+                ),
+              ) +
+              note("Філіп ще купує", "Ви вже можете завершити свою частину."),
+            cta("U1", "Завершити для себе") + cta("U1", "Назад", "plain"),
+          );
+      }
+    }
+    function frame(width, id) {
+      const uk = id[0] === "U";
+      const pub = id[0] === "A";
+      const height = { 320: 640, 390: 844, 430: 932, 768: 1024, 1280: 832 }[width];
+      const nav = [
+        ["L1", "list", "Nákup", "Покупки"],
+        ["P1", "plan", "Plán", "План"],
+        ["R1", "stock", "Zásoby", "Запаси"],
+        ["C1", "pot", "Vaříme", "Страви"],
+        ["H1", "people", "Domácnost", "Родина"],
+      ];
+      const banner = `<header>${btn(uk ? "U1" : "L1", brand(uk))}${btn("H1", `<div class="avatars">${portrait("F")}${portrait("O", "alt")}${uk ? "Родина" : "Doma"}</div>`)}</header>`;
+      const navigation = `<nav>${nav.map(([to, k, n, u]) => `<button data-to="${uk && k === "list" ? "U1" : to}" class="${k === "people" ? "profile" : ""}"${to[0] === (uk || id[0] === "F" ? "L" : id[0]) ? ' aria-current="page"' : ""}>${icon(k)}${uk ? u : n}</button>`).join("")}</nav>`;
+      const aside = ["L0", "P0", "R0", "C0"].includes(id)
+        ? hero("logo") +
+          title("Kde začít?") +
+          choices(
+            option("L2", "plus", "Přidat položku"),
+            option("P8", "plan", "Nový recept"),
+            option("H2", "people", "Pozvat člena"),
+          )
+        : uk
+          ? title("Покупки разом") +
+            member("F", "Філіп", "У магазині") +
+            member("O", "Олена", "У магазині", "", "alt")
+          : title("Kdo nakupuje") +
+            section(
+              member(
+                "F",
+                "Filip",
+                newHousehold && done.length === 0
+                  ? "Plánuje nákup"
+                  : awaitingJoin
+                    ? "Zatím se nepřidal"
+                    : id === "F2" || id === "F3" || id === "F4"
+                      ? "Hotovo"
+                      : "Na nákupu",
+                "L8",
+              ),
+              sharedTrip && !removed.has("Olena")
+                ? member("O", "Olena", id === "F4" ? "Hotovo" : "Na nákupu", "L8", "alt")
+                : "",
+            ) +
+            title("Příští jídla") +
+            section(...[...meals].map((i) => meal(i, scaleText(i), "P2"))) +
+            cta("P4", "Upravit plán", "plain") +
+            btn("S3", `${icon("stock")} Synchronizace`, "back");
+      return `<div class="frame" lang="${uk ? "uk" : "cs"}" style="width:${width}px;--height:${height}px"><section class="screen ${pub ? "public" : ""}" ${height < 700 ? "data-short" : ""}>${pub ? "" : banner + navigation}<div class="main">${view(id)}</div>${pub ? "" : `<aside class="aside">${aside}</aside>`}</section><small></small></div>`;
+    }
+    function position() {
+      for (const el of document.querySelectorAll(".frame")) {
+        const scale = Math.min(
+          1,
+          (stage.clientWidth - 22) /
+            (size.value === "pair" && stage.clientWidth > 590 ? 780 : el.offsetWidth),
+        );
+        el.style.transform = `scale(${scale})`;
+        el.parentElement.style.width = `${el.offsetWidth * scale}px`;
+        el.parentElement.style.height = `${el.offsetHeight * scale}px`;
+        const pane = el.querySelector(".items");
+        if (pane)
+          pane.scrollTop =
+            current === "L7"
+              ? pane.scrollHeight
+              : pane.querySelector(".todo").offsetHeight - pane.clientHeight;
+        el.lastElementChild.textContent = `${el.offsetWidth} × ${el.firstElementChild.offsetHeight} px`;
+      }
+    }
+    function show(id, reset = true) {
+      if (!labels[id]) return;
+      if (reset) {
+        inventory.splice(0, inventory.length, ...originalInventory.map((entry) => [...entry]));
+        firstClosed = false;
+        previousAmounts.clear();
+        pastBuys.length = 0;
+        addSource = undefined;
+        packCount = 12;
+        newHousehold = ["L0", "A1", "A7", "P0", "P8"].includes(id);
+        awaitingJoin = id === "L8";
+        batches = newHousehold
+          ? []
+          : id.startsWith("C") || id === "F4"
+            ? [...sampleBatches]
+            : [sampleBatches[2]];
+        decision = 0;
+        adjustment = 4;
+        multiplier = 0.5;
+        scales.clear();
+        purchasedAmounts.clear();
+        dishes.length = sampleCount;
+        recipes.length = sampleCount;
+
+        tripItems = inventory.map((_, i) => i);
+        needMilk = id === "R1" ? 1 : 3;
+        if (["P1", "P5", "P7"].includes(id)) inventory[1][2] = "125 g";
+        selectedRecipe = 0;
+        removingMarta = false;
+        removed.clear();
+        offlineTrip = id === "S1" || id === "S2";
+        pendingClose = id === "S2";
+        sharedTrip = !["L9", "F5", "S2"].includes(id);
+        editIndex = id === "L5" ? 7 : 5;
+        const allBought = id === "L9" || id === "F5";
+        const finishing = ["F1", "F2", "F3", "F4", "U3"].includes(id);
+        done = allBought
+          ? inventory.map((_, i) => i)
+          : finishing
+            ? [0, 2, 3, 4, 5, 6, 8, 9]
+            : [8, 9];
+        if (["P4", "P6"].includes(id)) done = [];
+        milkLitres = allBought ? 3 : finishing || id === "L6" ? 1 : 0;
+        selectedBatch = 0;
+        if (newHousehold) {
+          sharedTrip = false;
+          tripItems = [];
+          done = [];
+          meals.clear();
+        }
+        if (id === "S2") {
+          tripItems = [1, 7];
+          needMilk = 2;
+          done = [];
+        }
+        cooked.clear();
+        missingButter = true;
+        miss = new Set([0, 2]);
+        meals = new Set(newHousehold ? [] : [4, 0, 2]);
+      }
+      current = id;
+      pick.value = id;
+      const widths = size.value === "pair" ? [320, 430] : [Number(size.value)];
+      stage.innerHTML = widths.map((w) => `<div class="canvas">${frame(w, id)}</div>`).join("");
+      const [n, a, b] = labels[id];
+      $("#notes").innerHTML = `<b>${id} · ${n}</b>${text(`${a} ${b}`)}`;
+      position();
+      try {
+        history.replaceState(null, "", `#${id}-${size.value}`);
+      } catch {
+        /* Embedded viewers may disallow history changes. */
+      }
+    }
+    function jump(step) {
+      show(order[(order.indexOf(current) + step + order.length) % order.length]);
+    }
+    $("#next").onclick = () => jump(1);
+    $("#prev").onclick = () => jump(-1);
+    pick.onchange = () => show(pick.value);
+    size.onchange = () => show(current, false);
+    window.addEventListener("resize", position);
+    let timer;
+    let held = false;
+    stage.addEventListener("pointerdown", (e) => {
+      held = false;
+      const item = e.target.closest(".grocery");
+      if (item && e.target.closest(".tick") && !item.closest(".bought"))
+        timer = setTimeout(() => {
+          held = true;
+          editIndex = Number(item.dataset.index);
+          show(current === "U1" ? "U2" : editIndex === 7 ? "L4" : "L5", false);
+        }, 550);
+    });
+    const cancelHold = () => clearTimeout(timer);
+    for (const type of ["pointerup", "pointercancel", "pointerleave"])
+      stage.addEventListener(type, cancelHold);
+    stage.addEventListener("input", (e) => {
+      const pane = e.target.closest(".main");
+      if (!pane) return;
+      if (current === "R2") {
+        for (const entry of pane.querySelectorAll(".row"))
+          entry.style.display = entry.textContent
+            .toLowerCase()
+            .includes(e.target.value.toLowerCase())
+            ? ""
+            : "none";
+      }
+      if (current === "L5" && editIndex === 7) {
+        const [count, amount, unit] = pane.querySelectorAll("input");
+        const total = Number(count.value) * Number(amount.value.replace(",", "."));
+        pane.querySelector(".box").firstElementChild.textContent =
+          `Celkem ${Number.isFinite(total) ? total : 0} ${unit.value}`;
+      }
+    });
+    stage.addEventListener("click", (e) => {
+      const button = e.target.closest("button[data-to]");
+      if (!button || held) return;
+      const to = button.dataset.to;
+      if (!canFinish() && finishScene.test(to)) return;
+      if (to === "join") {
+        awaitingJoin = false;
+        show(shoppingScene(), false);
+        return;
+      }
+      if (
+        !newHousehold &&
+        (current === "P5" || current === "P7") &&
+        to === "L1" &&
+        button.closest(".action")
+      )
+        addShortages(button.closest(".main"));
+      if (to === "L2") {
+        addSource = undefined;
+        if ((current === "R2" || current === "R1") && button.querySelector(".name")) {
+          const label = escaped(button.querySelector(".name").firstChild.textContent);
+          const quantity = escaped(
+            button.querySelector("small")?.textContent.split(" · ")[0] ?? "",
+          );
+          const [amount, ...unitParts] = quantity.split(" ");
+          addSource = [label, amount, unitParts.join(" ")];
+          if (current === "R1") addSource = [label, "", ""];
+        }
+      }
+      if (current === "S3" && to === "S2") {
+        show("S2", !pendingClose);
+        return;
+      }
+      if (current === "S4" && to === "S8") decision = button.textContent.includes("2 l") ? 2 : 1;
+      if (current === "P8" && to === "P1" && button.closest(".action")) {
+        const [nameInput, ...fields] = button.closest(".main").querySelectorAll("input");
+        if (!(nameInput.value.trim() && fields[0].value.trim())) return;
+        dishes.push(escaped(nameInput.value.trim()));
+        recipes.push([]);
+        for (let i = 0; i < fields.length; i += 3) {
+          const label = escaped(fields[i].value.trim());
+          if (label)
+            recipes
+              .at(-1)
+              .push([
+                "bag",
+                label,
+                escaped(`${fields[i + 1].value} ${fields[i + 2].value}`.trim()),
+              ]);
+        }
+      }
+      if (to === "ingredient") {
+        button.insertAdjacentHTML(
+          "beforebegin",
+          field("Název", "", "Začněte psát") +
+            pair(field("Množství", "", "Volitelné"), field("Jednotka", "", "Volitelná")),
+        );
+        return;
+      }
+      if (current === "P4" && to === "P6") {
+        adjustment = Number(button.dataset.recipe);
+        multiplier = { "½×": 0.5, "1×": 1, "2×": 2 }[button.textContent];
+        if (multiplier === (scales.get(adjustment) ?? 1)) return;
+        if (adjustment >= sampleCount) {
+          scales.set(adjustment, multiplier);
+          show("P4", false);
+          return;
+        }
+      }
+      if (newHousehold && to === "P5") miss.clear();
+      if (newHousehold && current === "P5" && to === "L1" && button.closest(".action")) {
+        const needs = customNeeds();
+        for (const i of miss) {
+          const [k, n, q] = needs[i];
+          addNeed(k, n, q);
+        }
+      }
+      if (current === "L2" && to === "L1" && button.closest(".action")) {
+        const [label, amount, unit] = [...button.closest(".main").querySelectorAll("input")].map(
+          (input) => escaped(input.value.trim()),
+        );
+        if (!label) return;
+        const quantity = `${amount} ${unit}`.trim();
+        addNeed("bag", label, quantity);
+      }
+      if (button.dataset.batch) selectedBatch = Number(button.dataset.batch);
+      if (to === "cooked") {
+        cooked.add(selectedBatch);
+        show(cooked.size === batches.length ? "C0" : "C1", false);
+        return;
+      }
+      if (to === "P2" && current !== "P3") {
+        const index = dishes.findIndex(
+          (n, i) =>
+            (!newHousehold || i >= sampleCount) && escaped(button.textContent).startsWith(n),
+        );
+        if (index !== -1) selectedRecipe = index;
+      }
+      if (current === "P2" && to === "P4") meals.add(selectedRecipe);
+      if (to === "H4") removingMarta = button.textContent.includes("Marta");
+      if (!offlineTrip && current === "H4" && button.textContent.startsWith("Odebrat "))
+        removed.add(removingMarta ? "Marta" : "Olena");
+      if (to === "L8") {
+        show(awaitingJoin ? "L8" : shoppingScene(), false);
+        return;
+      }
+      if (current === "P6" && to === "L1" && button.closest(".action")) {
+        const { index } = reviewQuantity();
+        const entered = button.closest(".main").querySelector("input").value.trim();
+        const bare = Number(entered.replace(",", "."));
+        const values = components(
+          Number.isFinite(bare) ? entered + (index === 7 ? " l" : " g") : entered,
+        );
+        if ([...values.values()].some((value) => !Number.isFinite(value))) return;
+        const confirmed = formatAmounts(values, values.size === 1 && entered.endsWith(" g"));
+        if (!confirmed || (index === 7 && (values.size !== 1 || !values.has("ml")))) return;
+        scales.set(adjustment, multiplier);
+        if (index !== 7 && done.includes(index) && !purchasedAmounts.has(index))
+          purchasedAmounts.set(index, inventory[index][2]);
+        if (index === 7) needMilk = values.get("ml") / 1000;
+        else inventory[index][2] = confirmed;
+        if (!tripItems.includes(index)) tripItems.push(index);
+        if (index === 7 && milkLitres < needMilk) done = done.filter((i) => i !== index);
+        if (index === 7 && milkLitres >= needMilk && !done.includes(index)) done.unshift(index);
+      }
+      if (to === "F4") {
+        firstClosed = true;
+        closeExamples();
+        missingButter = tripItems.includes(1) && !done.includes(1);
+        if (offlineTrip) {
+          pendingClose = true;
+          nextTrip();
+          show("S2", false);
+          return;
+        }
+      }
+      if (current === "F4") nextTrip();
+      if (to === "skip") {
+        button.parentElement.parentElement.remove();
+        return;
+      }
+      if (to === "dismiss") {
+        missingButter = false;
+        show("C2", false);
+        return;
+      }
+      if (to === "toggle") {
+        for (const pane of document.querySelectorAll(".items")) {
+          const end = pane.querySelector(".todo").offsetHeight - pane.clientHeight;
+          pane.scrollTop = pane.scrollTop > end + 1 ? end : pane.scrollHeight;
+        }
+        return;
+      }
+      if (to.startsWith("need") || to.startsWith("meal")) {
+        const set = to.startsWith("need") ? miss : meals;
+        const index = Number(to.slice(4));
+        if (set.has(index)) set.delete(index);
+        else set.add(index);
+        show(current, false);
+        return;
+      }
+      if (to === "partial") {
+        awaitingJoin = false;
+        milkLitres += 1;
+        if (milkLitres >= needMilk && !done.includes(7)) done.unshift(7);
+        show(
+          current === "U2" ? "U1" : offlineTrip || milkLitres >= needMilk ? shoppingScene() : "L6",
+          false,
+        );
+        return;
+      }
+      if (to === "unpartial") {
+        milkLitres = 0;
+        show(current === "U1" ? "U1" : shoppingScene(), false);
+        return;
+      }
+      if (to === "L5") {
+        editIndex = 7;
+        packCount = button.textContent.startsWith("2 ×") ? 2 : 12;
+      }
+      if (to === "L3" && button.closest(".grocery"))
+        editIndex = Number(button.closest(".grocery").dataset.index);
+      if (to.startsWith("tick") || to === "full") {
+        const index = to === "tickCustom" ? editIndex : to === "full" ? 7 : Number(to.slice(4));
+        if (index === 7 && to === "tick7") {
+          show(current === "U1" ? "U2" : "L4", false);
+          return;
+        }
+        if (index === 7) {
+          let litres = 12;
+          if (to === "tickCustom") {
+            const fields = button.closest(".main").querySelectorAll("input");
+            litres = Number(fields[0].value) * Number(fields[1].value.replace(",", "."));
+            if (!Number.isFinite(litres) || litres <= 0) return;
+          }
+          awaitingJoin = false;
+          milkLitres += litres;
+          if (milkLitres < needMilk) {
+            show(offlineTrip ? shoppingScene() : "L6", false);
+            return;
+          }
+        }
+        if (index !== 7 && (to === "tickCustom" || purchasedAmounts.has(index) || usualPack(index))) {
+          const quantity =
+            to === "tickCustom"
+              ? button.closest(".main").querySelector("input").value.trim()
+              : usualPack(index) || outstandingAmount(index);
+          if (quantity) {
+            if (!quantity.split(" + ").every((part) => measurement.test(part)) || !combineAmounts(quantity)) return;
+            const previous = purchasedAmounts.get(index);
+            if (previous) previousAmounts.set(index, previous);
+            const purchased = components(...(previous ? [previous, quantity] : [quantity]));
+            purchasedAmounts.set(index, formatAmounts(purchased, purchased.size === 1));
+          } else if (outstandingAmount(index)) return;
+        }
+        awaitingJoin = false;
+        if (!done.includes(index)) done.unshift(index);
+        show(current === "U2" ? "U1" : shoppingScene(), false);
+        return;
+      }
+      if (to.startsWith("undo")) {
+        const i = Number(to.slice(4));
+
+        if (previousAmounts.has(i)) {
+          purchasedAmounts.set(i, previousAmounts.get(i));
+          previousAmounts.delete(i);
+          show(shoppingScene(), false);
+          return;
+        }
+        purchasedAmounts.delete(i);
+        if (i === 7) milkLitres = 0;
+        done = done.filter((n) => n !== i);
+        show(current === "U1" ? "U1" : shoppingScene(), false);
+        return;
+      }
+      if (newHousehold && ((to === "P1" && dishes.length === sampleCount) || to === "R1")) {
+        show(to === "P1" ? "P0" : "R0", false);
+        return;
+      }
+      show(to === "L1" ? shoppingScene() : to, false);
+    });
+    const [start, viewport] = location.hash.slice(1).split("-");
+    if ([...size.options].some((o) => o.value === viewport)) size.value = viewport;
+    show(order.includes(start) ? start : "L1");
+  </script>
+</html>

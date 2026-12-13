@@ -1,0 +1,215 @@
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as Response from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
+import { Identity, type Viewer } from "../auth/identity";
+import { Household } from "../household/service";
+import { maxPhotoBytes, Photos } from "../photos/service";
+import { maxBatch, PushBody, Sync } from "../sync/service";
+import { type SyncSignal, SyncSignal as SyncSignalSchema } from "../sync/signal";
+import { ApiError, invalid, isApiError, signedOut } from "./errors";
+
+const noStore = { "cache-control": "no-store" };
+const json = <A extends object>(body: A, status = 200) =>
+  Response.jsonUnsafe(body, { status, headers: noStore });
+
+const nonEmpty = Schema.String.check(Schema.isMinLength(1));
+const MembershipQuery = Schema.Struct({ membership: nonEmpty });
+const Count = Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
+const PullQuery = Schema.Struct({
+  membership: nonEmpty,
+  cursor: Schema.optional(Count),
+  limit: Schema.optional(Count.check(Schema.isBetween({ minimum: 1, maximum: maxBatch }))),
+});
+const InviteBody = Schema.Struct({ membership: nonEmpty, email: Schema.String });
+const DecisionBody = Schema.Struct({
+  membership: nonEmpty,
+  decision: Schema.Literals(["approve", "decline"]),
+});
+const CursorEvent = Schema.fromJsonString(Schema.Struct({ cursor: Schema.Int }));
+const RevokedEvent = Schema.fromJsonString(Schema.Struct({ membership: Schema.String }));
+const isRevocation = Schema.is(SyncSignalSchema.members[1]);
+
+const query = <A, I extends Readonly<Record<string, string | ReadonlyArray<string> | undefined>>>(
+  schema: Schema.ConstraintCodec<A, I, never, unknown>,
+) => HttpServerRequest.schemaSearchParams(schema).pipe(Effect.mapError(() => invalid));
+
+const jsonBody = Effect.fn("jsonBody")(function* <A>(schema: Schema.ConstraintDecoder<A, never>) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const type = request.headers["content-type"] ?? "";
+  if (!Str.startsWith("application/json")(type)) return yield* invalid;
+  return yield* HttpServerRequest.schemaBodyJson(schema).pipe(Effect.mapError(() => invalid));
+});
+
+const param = (name: string) =>
+  HttpRouter.params.pipe(
+    Effect.flatMap((params) => Effect.fromNullishOr(params[name])),
+    Effect.mapError(() => invalid),
+  );
+
+const respond = <E, R>(effect: Effect.Effect<Response.HttpServerResponse, E, R>) =>
+  effect.pipe(
+    Effect.catchIf(
+      (error): error is E & ApiError => isApiError(error),
+      (error) => Effect.succeed(json(error.body, error.status)),
+    ),
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logError("request failed", cause), json({ error: "unavailable" }, 503)),
+    ),
+  );
+
+/** One server-sent event per signal for this membership. */
+const encodeEvent = Effect.fn("encodeEvent")(function* (signal: SyncSignal) {
+  if (isRevocation(signal)) {
+    const data = yield* Schema.encodeEffect(RevokedEvent)({ membership: signal.revoked });
+    return `event: revoked\ndata: ${data}\n\n`;
+  }
+  const data = yield* Schema.encodeEffect(CursorEvent)(signal);
+  return `event: cursor\ndata: ${data}\n\n`;
+});
+
+type Services = Identity | Household | Sync | Photos;
+
+const viewer = Effect.gen(function* () {
+  const identity = yield* Identity;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const web = yield* HttpServerRequest.toWeb(request).pipe(Effect.mapError(() => signedOut));
+  const found = yield* identity.viewer(web.headers);
+  return yield* Option.match(found, { onNone: () => signedOut, onSome: Effect.succeed });
+});
+
+const events = Effect.fn("events")(function* (me: Viewer) {
+  const household = yield* Household;
+  const sync = yield* Sync;
+  const { membership } = yield* query(MembershipQuery);
+  yield* household.requireMember(me, membership);
+  const body = sync.signals.pipe(
+    Stream.filter((signal) => !isRevocation(signal) || signal.revoked === membership),
+    Stream.mapEffect(encodeEvent),
+    Stream.merge(Stream.tick("20 seconds").pipe(Stream.map(() => ": ping\n\n"))),
+    Stream.takeUntil(Str.startsWith("event: revoked")),
+    Stream.catch(() => Stream.empty),
+    Stream.encodeText,
+  );
+  return Response.stream(body, {
+    contentType: "text/event-stream",
+    headers: { ...noStore, "x-accel-buffering": "no" },
+  });
+});
+
+const upload = Effect.fn("upload")(function* (me: Viewer) {
+  const photos = yield* Photos;
+  const { membership } = yield* query(MembershipQuery);
+  const id = yield* param("id");
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  if (Number(request.headers["content-length"] ?? "0") > maxPhotoBytes) {
+    return yield* ApiError.make({ status: 413, body: { error: "too-large" } });
+  }
+  const buffer = yield* request.arrayBuffer.pipe(Effect.mapError(() => invalid));
+  const [contentType = ""] = Str.split(";")(request.headers["content-type"] ?? "");
+  const stored = yield* photos.put(me, {
+    membership,
+    id,
+    contentType: Str.trim(contentType),
+    bytes: new Uint8Array(buffer),
+  });
+  return json({ id: stored.id, sha256: stored.sha256 }, stored.created ? 201 : 200);
+});
+
+const download = Effect.fn("download")(function* (me: Viewer) {
+  const photos = yield* Photos;
+  const id = yield* param("id");
+  const photo = yield* photos.get(me, id);
+  return Response.uint8Array(photo.bytes, {
+    contentType: photo.contentType,
+    headers: { "cache-control": "private, no-store" },
+  });
+});
+
+const householdStatus = Effect.fn("householdStatus")(function* (me: Viewer) {
+  const household = yield* Household;
+  const current = yield* household.status(me);
+  return json(current);
+});
+
+const members = Effect.fn("members")(function* (me: Viewer) {
+  const household = yield* Household;
+  const { membership } = yield* query(MembershipQuery);
+  const overview = yield* household.overview(me, membership);
+  return json(overview);
+});
+
+const invite = Effect.fn("invite")(function* (me: Viewer) {
+  const household = yield* Household;
+  const input = yield* jsonBody(InviteBody);
+  const invitation = yield* household.invite(me, input.membership, input.email);
+  return json(invitation, 201);
+});
+
+const decide = Effect.fn("decide")(function* (me: Viewer) {
+  const household = yield* Household;
+  const input = yield* jsonBody(DecisionBody);
+  const request = yield* param("id");
+  const outcome = yield* household.decide(me, {
+    membership: input.membership,
+    request,
+    decision: input.decision,
+  });
+  return json(outcome);
+});
+
+const remove = Effect.fn("remove")(function* (me: Viewer) {
+  const household = yield* Household;
+  const { membership } = yield* query(MembershipQuery);
+  const target = yield* param("target");
+  const removed = yield* household.remove(me, membership, target);
+  return json(removed);
+});
+
+const push = Effect.fn("push")(function* (me: Viewer) {
+  const sync = yield* Sync;
+  const input = yield* jsonBody(PushBody);
+  const result = yield* sync.push(me, input);
+  return json(result);
+});
+
+const pull = Effect.fn("pull")(function* (me: Viewer) {
+  const sync = yield* Sync;
+  const input = yield* query(PullQuery);
+  const page = yield* sync.pull(me, {
+    membership: input.membership,
+    cursor: input.cursor ?? 0,
+    limit: input.limit ?? maxBatch,
+  });
+  return json(page);
+});
+
+export const apiRoutes = Effect.map(Effect.context<Services>(), (services) => {
+  const route = <E, R>(
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    path: `/${string}`,
+    handler: (me: Viewer) => Effect.Effect<Response.HttpServerResponse, E, R>,
+  ) =>
+    HttpRouter.add(
+      method,
+      path,
+      viewer.pipe(Effect.flatMap(handler), Effect.provideContext(services), respond),
+    );
+  return Layer.mergeAll(
+    route("GET", "/api/household", householdStatus),
+    route("GET", "/api/household/members", members),
+    route("POST", "/api/household/invitations", invite),
+    route("POST", "/api/household/requests/:id", decide),
+    route("DELETE", "/api/household/members/:target", remove),
+    route("POST", "/api/sync/push", push),
+    route("GET", "/api/sync/pull", pull),
+    route("GET", "/api/sync/events", events),
+    route("PUT", "/api/photos/:id", upload),
+    route("GET", "/api/photos/:id", download),
+  );
+}).pipe(Layer.unwrap);

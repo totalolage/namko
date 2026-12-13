@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.effect.json",
+  "include": [
+    "lint/**/*.ts",
+    "formal/**/*.ts",
+    "apps/server/**/*.ts",
+    "apps/mobile/**/*.ts",
+    "apps/mobile/**/*.tsx",
+    "packages/**/*.ts",
+    "scripts/**/*.ts",
+    "knip.ts"
+  ],
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  }
+}

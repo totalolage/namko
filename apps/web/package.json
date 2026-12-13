@@ -1,0 +1,22 @@
+{
+  "name": "@namko/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
+    "typecheck": "bun --bun effect-tsgo tsc@7.1.0-beta -p tsconfig.json --runExternalCode"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@5f8b357",
+    "@namko/effect-ui-jsx": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "happy-dom": "21.0.4",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.8"
+  }
+}

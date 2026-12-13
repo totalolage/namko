@@ -1,0 +1,67 @@
+{
+  "version": "8",
+  "dialect": "postgres",
+  "id": "0842cbda-fd80-4a1a-baee-d590ee7a2705",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "ddl": [
+    {
+      "isRlsEnabled": false,
+      "name": "household_seed",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "true",
+      "generated": null,
+      "identity": null,
+      "name": "singleton",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "household_seed"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "email",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "household_seed"
+    },
+    {
+      "columns": [
+        "singleton"
+      ],
+      "nameExplicit": false,
+      "name": "household_seed_pkey",
+      "schema": "public",
+      "table": "household_seed",
+      "entityType": "pks"
+    },
+    {
+      "value": "\"singleton\"",
+      "name": "one_seed",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "household_seed"
+    },
+    {
+      "value": "length(trim(\"email\")) > 0",
+      "name": "nonempty_email",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "household_seed"
+    }
+  ],
+  "renames": []
+}

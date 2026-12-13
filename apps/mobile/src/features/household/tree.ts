@@ -1,0 +1,111 @@
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Str from "effect/String";
+import type { DecisionOutcome, Directory, Invitation, Member, RemoveOutcome } from "./api";
+
+/** A member placed in the invitation tree, with who invited them. */
+export interface TreeRow {
+  readonly member: Member;
+  readonly depth: number;
+  readonly parentName: string | undefined;
+  readonly me: boolean;
+}
+
+const byName = Order.mapInput(Order.String, (member: Member) => member.name);
+
+/** Root first, each member followed by the people they admitted. */
+export function memberTree(directory: Directory): TreeRow[] {
+  const names = new Map(Arr.map(directory.members, (m) => [m.membership, m.name] as const));
+  const rows: TreeRow[] = [];
+  const visit = (parent: string | null, depth: number) => {
+    const children = Arr.sort(
+      Arr.filter(directory.members, (m) => m.parent === parent),
+      byName,
+    );
+    for (const member of children) {
+      rows.push({
+        member,
+        depth,
+        parentName: member.parent === null ? undefined : names.get(member.parent),
+        me: member.membership === directory.me,
+      });
+      if (depth < directory.members.length) visit(member.membership, depth + 1);
+    }
+  };
+  visit(null, 0);
+  return rows;
+}
+
+/** What removing a member changes: their children move up and their invitations lapse (H4). */
+export interface RemovalPreview {
+  readonly member: Member;
+  readonly newParent: string | undefined;
+  readonly children: readonly Member[];
+  readonly invitations: readonly Invitation[];
+}
+
+export const removalPreview = (target: string) => (directory: Directory | undefined) => {
+  if (directory === undefined) return;
+  const member = Arr.findFirst(directory.members, (m) => m.membership === target);
+  if (member._tag === "None") return;
+  const parent = Arr.findFirst(directory.members, (m) => m.membership === member.value.parent);
+  return {
+    member: member.value,
+    newParent: parent._tag === "Some" ? parent.value.name : undefined,
+    children: Arr.filter(directory.members, (m) => m.parent === target),
+    invitations: Arr.filter(directory.invitations, (i) => i.inviter === target),
+  } satisfies RemovalPreview;
+};
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+/** Google addresses are compared trimmed and lowercased, as the server stores them. */
+export const normalizeEmail = (email: string) => Str.toLowerCase(Str.trim(email));
+
+export const validEmail = (email: string) => emailPattern.test(normalizeEmail(email));
+
+/** The request being decided, once the directory has loaded (H3). */
+export const findRequest = (id: string) => (directory: Directory | undefined) =>
+  Arr.findFirst(directory?.requests ?? [], (request) => request.id === id);
+
+const memberName = (directory: Directory | undefined) => (membership: string | null) =>
+  Arr.findFirst(directory?.members ?? [], (m) => m.membership === membership).pipe(
+    Option.match({ onNone: () => "Člen domácnosti", onSome: (m) => m.name }),
+  );
+
+const verbs = { approve: "žádost schválil(a)", decline: "žádost zamítl(a)" } as const;
+
+/** Our decision, or the one that was accepted first and stands (H3, H5). */
+export const decisionView = (outcome: DecisionOutcome) => (directory: Directory | undefined) => {
+  const { decision, by } = outcome.decided;
+  const body =
+    decision === "superseded"
+      ? "Mezitím se přidal(a) přes pozvánku."
+      : `${memberName(directory)(by)} ${verbs[decision]}.`;
+  return outcome.accepted
+    ? { title: "Hotovo", note: "Rozhodnutí uloženo", body }
+    : { title: "Žádost už je vyřízená", note: "Platí dřívější rozhodnutí", body };
+};
+
+const removeMessages = {
+  removed: "Přístup byl odebrán.",
+  gone: "Člen už byl odebrán.",
+  forbidden: "Tohoto člena odebrat nemůžete.",
+} satisfies Record<RemoveOutcome, string>;
+
+export const removalMessage = (outcome: RemoveOutcome) => removeMessages[outcome];
+
+/** What the removal changes, spelled out before it is confirmed (H4). */
+export const removalNote = (preview: RemovalPreview) => {
+  const lapse = `Zrušíme nevyužité pozvánky (${preview.invitations.length}). Po připojení odstraníme data domácnosti z jeho zařízení.`;
+  if (preview.children.length === 0) return { title: "Nemá pod sebou další členy", body: lapse };
+  const names = Arr.join(
+    Arr.map(preview.children, (child) => child.name),
+    ", ",
+  );
+  return {
+    title: "Členové pod ním zůstanou",
+    body: `${names} budou nově pod: ${preview.newParent ?? "kořen"}. ${lapse}`,
+  };
+};

@@ -1,0 +1,74 @@
+# Household meal planning and grocery shopping
+
+**Approved functional specification**
+
+Help the person coordinating household groceries pick meals for the week, check what’s missing at home and shop from a shared list that follows the household’s usual route through the store.
+
+## Start with an empty household
+
+Everyone in the household can edit recipes, pick meals and update the same live list from separate phones. The household supplies the vocabulary. The app starts without a predefined ingredient catalog, grocery categories, item-to-unit mappings, package sizes, shopping routes or restocking schedules.
+
+Suggest existing household items as people type. Let them create new items and merge duplicates later. Standard unit conversions are arithmetic. Any relationship between a package and its contents comes from household input and applies only to that item.
+
+## Plan the next shop
+
+A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name or include an amount and unit.
+
+Pick dishes for the next shop without assigning dates. Selecting a dish adds its usual batch immediately at **1×**. Change the multiplier to scale the ingredients for a smaller or larger batch.
+
+Start each kitchen check fresh. Group the selected recipes’ requirements by household item. Combine only quantities that convert exactly. For example, 500 g, 1 kg and 3 individual potatoes appear together as **1.5 kg + 3 potatoes**. Show an unmeasured ingredient once regardless of how many recipes or batches use it.
+
+Select only what’s missing and adjust how much to buy. Add the selected amount to any quantity already on the list. If the plan changes, flag only affected ingredients for review. Keep the shopping quantities unchanged until someone confirms. Propose replacing just the recipe contribution and allow the shopper to edit the resulting total.
+
+For example, adding 2 L for recipes to 1 L already listed gives 3 L. Halving the recipe batch proposes 2 L total. Confirming preserves the original 1 L and replaces the recipe contribution with 1 L.
+
+## Restock and add everyday items
+
+Start with recipes, restock suggestions or a typed item. All feed the same live list. Anyone can add an item at any time.
+
+- Make past purchases searchable even before there’s enough history to suggest a repeat purchase.
+- Learn from all repeated purchases, including recipe ingredients. Estimate when each item may run out using actual purchase quantities and the household’s intervals between purchases.
+- Let people choose what to replenish. Show the current quantity for items already listed and let people increase it.
+- Skip a suggestion for this trip and reconsider it next shop. **Never suggest** hides it across trips.
+
+## Shop from the bottom up
+
+Keep the bottommost unchecked item at the bottom of the screen. As items are checked, scroll the view so checked items fall below the fold. Shoppers can scroll back to undo a tick.
+
+Place items with no learned position at the bottom where they’re immediately visible. Let shoppers drag items into place for this trip. Keep the current order stable while shopping. Apply newly learned preferences to the next trip, including items carried over.
+
+Learn one shared household order from the relative order of actual ticks. Treat each participant’s sequence independently, even during the same trip. If one person picks bread before milk and another picks apples before eggs, learn those relationships without inferring an order between bread and apples.
+
+Give recent trips more weight while keeping the usual route resilient to occasional detours. Dragging alone teaches no preference. Undoing a tick discards that observation. If the item is checked again, only the final tick counts toward the route.
+
+## Record what was bought
+
+Keep the amount needed separate from the amount bought. A long press on the checkbox always lets a shopper choose a past size or enter a custom amount. When entering a package, specify its contents and optionally name it. A household can define a milk shortcut as **12 × 1 L** and call it a **12-pack**. That definition applies to milk only.
+
+- With no purchase preference yet, a normal tap records the planned amount when specified.
+- With one clear preference, a normal tap records the usual size. When it differs from the requirement, show both on the row, for example **1 L needed · 12 × 1 L usual**. Tapping records 12 L.
+- With multiple usual sizes, a normal tap opens a picker with household shortcuts and a custom amount option.
+- Record partial purchases and leave the outstanding amount unchecked. Buying 1 L against a 3 L requirement records 1 L and leaves 2 L to buy.
+
+### Acceptance examples for the quantity picker
+
+Learn from relative purchase frequency, giving recent purchases more weight. A size that leaves the picker remains available by long press. These examples describe milk purchases in chronological order.
+
+| Purchase history | Expected result on the next tap |
+| --- | --- |
+| One 12-pack, then one 2-pack | Offer both sizes. |
+| Four 12-packs, then one 2-pack | Record the 12-pack without opening the picker. |
+| Four 12-packs, then two 2-packs | Offer both sizes. |
+| Both sizes were usual, then the household consistently buys only 12-packs | Eventually return to recording the 12-pack without opening the picker. |
+
+## Finish the shop and cook
+
+Ticking an item or choosing **Join shop** makes someone a participant. Adding or editing list items alone does not. Each participant taps **Finish shop** separately. Close the trip once everyone has finished. If someone forgets, another participant can review the unchecked items and choose **Finish for everyone**.
+
+On closure, record the household’s purchases at the actual quantities bought. Carry unchecked items and remaining quantities forward unless removed. Move planned batches to **What we’re cooking** and flag missing ingredients until bought or dismissed.
+
+Keep uncooked batches visible alongside new ones while the household plans its next shop. Keep separate batches of the same dish distinct so each can be marked cooked independently.
+
+## Scope
+
+Platform, connectivity, architecture and exact weighting formulas remain open for technical design. Product naming and visual identity are separate decisions.
