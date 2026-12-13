@@ -62,13 +62,8 @@ function storage(net: ReturnType<typeof network>): CachesLike & { readonly names
     open,
     keys: () => Promise.resolve([...caches.keys()]),
     delete: (name: string) => Promise.resolve(caches.delete(name)),
-    match: (request: Request | string) => {
-      for (const entries of caches.values()) {
-        const hit = entries.get(path(request));
-        if (hit !== undefined) return Promise.resolve(hit.clone());
-      }
-      return Promise.resolve(undefined);
-    },
+    match: (request, options) =>
+      Promise.resolve(caches.get(options.cacheName)?.get(path(request))?.clone()),
     names: () => Arr.sort([...caches.keys()], Order.String),
   };
 }
@@ -113,18 +108,19 @@ describe("PWA service worker", () => {
     const net = network();
     const caches = storage(net);
     const env = { caches, fetch: net.fetch, origin };
-    const v1 = release(net, "v1", ["/app/entry-1.js", "/app/lazy-1.js"]);
+    const v1 = release(net, "v1", ["/app/entry-1.js", "/app/lazy-1.js", "/app/namko.svg"]);
     const first = worker({ env, build: v1 });
     await first.install();
     await first.activate();
     // A tab keeps running v1 while the server moves to v2 and drops v1's files.
     net.files.clear();
-    const v2 = release(net, "v2", ["/app/entry-2.js", "/app/lazy-2.js"]);
+    const v2 = release(net, "v2", ["/app/entry-2.js", "/app/lazy-2.js", "/app/namko.svg"]);
     const second = worker({ env, build: v2 });
     await second.install();
     await second.activate();
     expect(caches.names()).toEqual([cacheName(v1), cacheName(v2)]);
     net.offline();
+    expect(await (await second.respond(asset("/app/namko.svg"))).text()).toBe("v2:/app/namko.svg");
     expect(await (await second.respond(asset("/app/lazy-1.js"))).text()).toBe("v1:/app/lazy-1.js");
     expect(await (await second.respond(navigate("/app/"))).text()).toBe("<html>v2</html>");
     // The next release removes only the stale Namko cache, never other apps' caches.
@@ -154,6 +150,8 @@ describe("PWA service worker", () => {
     net.log.length = 0;
     await expect(worker({ env, build: broken }).install()).rejects.toThrow("404");
     expect(net.log).not.toContain("/app/");
+    net.files.delete("/app/entry-2.js");
+    expect((await first.respond(asset("/app/entry-2.js"))).status).toBe(404);
     expect(await (await first.respond(navigate("/app/"))).text()).toBe("<html>v1</html>");
     const v3 = release(net, "v3", ["/app/entry-3.js"]);
     const third = worker({ env, build: v3 });

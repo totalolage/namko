@@ -15,6 +15,8 @@ Track the [roadmap](../ROADMAP.md) here. A local check establishes only the beha
 ## Disposable rehearsals
 
 - Chromium added Молоко on desktop, reopened, purchased and undid it. The PWA loaded that list through a fresh browser context, lost connectivity, recorded another purchase, reloaded with the pending ID and uploaded it after reconnecting. The journey checks that the worker never caches private API responses.
+- Chromium rejected an incomplete worker install, reopened the old shell offline, then activated a complete build. An open tab could still fetch an old chunk while a reused URL returned the current asset.
+- A rendered household Compose deployment on loopback with isolated volumes and no Google credentials migrated PostgreSQL, promoted the rollback set, became ready and denied anonymous household access. The served APK digest matched the locally signed file.
 - A local x86-64 release build used disposable signing material. The packaged runtime matched the planned managed fingerprint. The container served the signed APK and update, then a JavaScript-only release, then a targeted rollback. Each promotion verified content hashes. These versions belong to a disposable history and have no public release tags.
 - Device installation was blocked by an emulator already in use. No device persistence, install, upgrade or rollback result is claimed.
 

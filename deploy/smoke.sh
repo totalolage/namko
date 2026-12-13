@@ -31,3 +31,4 @@ done
 curl -fsS "$origin/namko.svg" | cmp - assets/namko.svg
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$origin/api/ready")" = 404
 bun scripts/household-journey.mjs "$origin"
+bun test ./scripts/pwa-upgrade.test.mjs

@@ -21,7 +21,10 @@ export interface CachesLike {
   readonly open: (name: string) => Promise<CacheLike>;
   readonly keys: () => Promise<readonly string[]>;
   readonly delete: (name: string) => Promise<boolean>;
-  readonly match: (request: Request | string) => Promise<Response | undefined>;
+  readonly match: (
+    request: Request | string,
+    options: { cacheName: string },
+  ) => Promise<Response | undefined>;
 }
 
 interface WorkerEnv {
@@ -86,7 +89,7 @@ function retire(input: {
   const { env } = input.context;
   const stale = Arr.filter(input.older, (name) => name !== input.previous?.[0]);
   const next = (input.previous?.[1] ?? -1) + 1;
-  return stamp(input.context)(next).then(() =>
+  return stamp(input.context)(next, input.previous?.[0]).then(() =>
     each(
       stale,
       (name) => env.caches.delete(name),
@@ -105,23 +108,31 @@ const handles =
     return Str.startsWith(build.scope)(url.pathname) && !Str.startsWith("/api/")(url.pathname);
   };
 
-/**
- * Navigations get this build's cached shell, falling back to the network. Assets come
- * from any Namko build cache, so tabs on the previous build keep working. Network
- * responses are never written to the cache.
- */
+/** Prefer current assets. Only the last activated build can supply an old tab's lazy chunks. */
 const respond =
-  ({ env, build }: Context) =>
+  (context: Context) =>
   (request: Request): Promise<Response> => {
-    const cached =
-      request.mode === "navigate"
-        ? env.caches.open(cacheName(build)).then((cache) => cache.match(build.scope))
-        : env.caches.match(request);
-    return cached.then((hit) => hit ?? env.fetch(request));
+    const { env, build } = context;
+    const current = { cacheName: cacheName(build) };
+    const navigation = request.mode === "navigate";
+    return env.caches
+      .match(navigation ? build.scope : request, current)
+      .then((hit) => hit ?? (navigation ? env.fetch(request) : previousAsset(context, request)));
   };
+
+function previousAsset({ env, build }: Context, request: Request) {
+  return env.caches
+    .match(marker(build), { cacheName: cacheName(build) })
+    .then((record) => {
+      const previous = record?.headers.get(previousHeader);
+      return previous ? env.caches.match(request, { cacheName: previous }) : undefined;
+    })
+    .then((hit: Response | undefined) => hit ?? env.fetch(request));
+}
 
 // Activation order lives in each build's cache so stale builds can be told from the previous one.
 const marker = (build: Pick<Build, "scope">) => `${build.scope}__namko/activated`;
+const previousHeader = "x-namko-previous";
 const sequenceHeader = "x-namko-sequence";
 
 const readSequence =
@@ -134,9 +145,9 @@ const readSequence =
 
 const stamp =
   ({ env, build }: Context) =>
-  (sequence: number) =>
+  (sequence: number, previous: string | undefined) =>
     env.caches.open(cacheName(build)).then((cache) => {
-      const headers = { [sequenceHeader]: String(sequence) };
+      const headers = { [sequenceHeader]: String(sequence), [previousHeader]: previous ?? "" };
       return cache.put(marker(build), new Response(null, { headers }));
     });
 
