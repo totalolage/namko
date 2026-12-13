@@ -4,20 +4,22 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "build:server": "bun build apps/server/src/main.ts --target=bun --outfile=dist/namko.js",
+    "smoke:recovery": "bash deploy/check-recovery.sh",
+    "build:server": "bun run --cwd apps/web build:web && bun run --cwd apps/mobile build:mobile && bash deploy/package.sh",
     "dev": "bun run build:server && bash deploy/check-db.sh --dev",
     "smoke:deploy": "bash deploy/smoke.sh",
     "lint": "biome check --error-on-warnings . && bun scripts/biome-etsx.mjs check apps packages formal lint scripts && bun scripts/check-import-cycles.mjs apps packages formal scripts lint && bun scripts/check-ts-directives.mjs",
     "test": "bun test --timeout 30000 ./lint ./apps ./packages ./formal",
-    "typecheck": "effect-tsgo tsc -p tsconfig.json",
+    "typecheck": "bun --bun effect-tsgo tsc@7.1.0-beta -p tsconfig.json --runExternalCode",
     "verify:formal": "bun formal/run-formal.ts",
     "coverage": "bun test --coverage --coverage-reporter=lcov ./apps ./packages ./formal",
     "crapload": "bun node_modules/crapload/src/cli.ts --config crapload.config.json --no-coverage",
     "crapload:crap": "bun scripts/crapload-crap.ts",
     "knip:check": "knip",
-    "check": "turbo run build:web build:mobile smoke:deploy smoke:db lint typecheck knip:check crapload test crapload:crap verify:formal --concurrency=2",
+    "check": "turbo run build:web build:mobile smoke:deploy smoke:db smoke:recovery lint typecheck knip:check crapload test crapload:crap verify:formal --concurrency=2",
     "check:changed": "bun run check",
-    "smoke:db": "bash deploy/check-db.sh"
+    "smoke:db": "bash deploy/check-db.sh",
+    "package:server": "bash deploy/package.sh"
   },
   "devDependencies": {
     "@babel/parser": "8.1.5",
@@ -25,15 +27,16 @@
     "@biomejs/biome": "2.6.10",
     "@effect/language-service": "0.87.5",
     "@effect/platform-bun": "4.2.0",
-    "@effect/tsgo": "0.76.0",
-    "@types/bun": "1.4.5",
-    "effect": "4.2.0",
-    "turbo": "2.11.13",
-    "typescript": "7.0.2",
     "@effect/sql-sqlite-bun": "4.2.0",
+    "@effect/tsgo": "0.76.0",
+    "@namko/effect-ui-jsx": "workspace:*",
+    "@types/bun": "1.4.5",
     "crapload": "github:totalolage/crapload#82ac62f",
+    "effect": "4.2.0",
     "knip": "6.50.0",
-    "@namko/effect-ui-jsx": "workspace:*"
+    "playwright": "1.65.1",
+    "turbo": "2.11.13",
+    "typescript": "7.0.2"
   },
   "patchedDependencies": {
     "crapload@github:totalolage/crapload#82ac62f": "patches/crapload@github%3Atotalolage%2Fcrapload#82ac62f.patch"

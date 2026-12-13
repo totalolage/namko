@@ -7,9 +7,17 @@
     "packages/**/*.ts",
     "scripts/**/*.ts",
     "apps/**/*.tsx",
-    "knip.ts"
+    "knip.ts",
+    "apps/**/*.etsx"
   ],
   "compilerOptions": {
-    "jsx": "react-jsx"
-  }
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "contentMappers": [
+    {
+      "package": "@namko/effect-ui-jsx",
+      "extensions": [".etsx"]
+    }
+  ]
 }

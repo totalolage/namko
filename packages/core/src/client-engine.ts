@@ -1,0 +1,419 @@
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import type * as HttpClient from "effect/http/HttpClient";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Queue from "effect/Queue";
+import { eventsUrl, type Failure, household, pull, push, type Scoped, upload } from "./client-http";
+import { Mirror } from "./client-mirror";
+import type { ClientStore, StoreError } from "./client-store";
+import type { Operation } from "./operations";
+
+type ClientStatus = "loading" | "login" | "waiting" | "declined" | "removed" | "ready" | "error";
+
+export interface ClientState {
+  readonly status: ClientStatus;
+  readonly membership: string;
+  readonly operations: readonly Operation[];
+  readonly offline: boolean;
+  readonly pending: number;
+}
+
+type StreamEvent = "open" | "error" | "cursor" | "revoked";
+
+/** The part of the browser EventSource the client uses. */
+export interface EventSourceLike {
+  readonly addEventListener: (type: StreamEvent, listener: () => void) => void;
+  readonly close: () => void;
+}
+
+export type Signal = "sync" | "refresh" | "lost";
+type Http = HttpClient.HttpClient;
+
+/** The mutable state one client owns. Every step below reads and updates it. */
+export interface Engine {
+  readonly origin: string;
+  readonly pollMs: number;
+  readonly retryMs: number;
+  readonly openEvents: (url: string) => Option.Option<EventSourceLike>;
+  readonly openStore: Effect.Effect<ClientStore, StoreError>;
+  readonly listeners: Set<(state: ClientState) => void>;
+  state: ClientState;
+  store: Option.Option<ClientStore>;
+  mirror: Option.Option<Mirror>;
+  running: Option.Option<Fiber.Fiber<void>>;
+  again: boolean;
+  uploading: boolean;
+  stopped: boolean;
+  streaming: boolean;
+  source: Option.Option<EventSourceLike>;
+  signals: Option.Option<Queue.Queue<Signal>>;
+  timer: Option.Option<Fiber.Fiber<void>>;
+  worker: Option.Option<Fiber.Fiber<void>>;
+  /** Increments whenever a membership opens or closes, fencing off stale event streams. */
+  session: number;
+}
+
+/** Opens the remembered session offline, then checks access and syncs. */
+export const start = Effect.fn("Client.start")(
+  function* (engine: Engine) {
+    yield* stop(engine);
+    engine.stopped = false;
+    const queue = yield* Queue.unbounded<Signal>();
+    engine.signals = Option.some(queue);
+    const work = Effect.forever(
+      Queue.take(queue).pipe(Effect.flatMap((next) => Effect.ignore(handle(engine, next)))),
+    );
+    const worker = yield* Effect.forkDetach(work);
+    engine.worker = Option.some(worker);
+    const resumed = yield* Effect.result(resume(engine));
+    if (resumed._tag === "Failure") return yield* emit(engine, { status: "error" });
+    yield* sync(engine);
+  },
+  (effect, engine) => Effect.catchDefect(effect, () => emit(engine, { status: "error" })),
+);
+
+export const stop = Effect.fn("Client.stop")(function* (engine: Engine) {
+  engine.stopped = true;
+  engine.signals = Option.none();
+  yield* interrupt(engine.timer);
+  yield* interrupt(engine.worker);
+  yield* closeEvents(engine);
+});
+
+/** Concurrent calls join the running round, which then runs once more. */
+export function sync(engine: Engine): Effect.Effect<void, never, Http> {
+  return Effect.suspend(() =>
+    Option.match(engine.running, {
+      onSome: (fiber) => Effect.andThen(again(engine), Fiber.join(fiber)),
+      onNone: () =>
+        Effect.forkDetach(loop(engine), { startImmediately: false }).pipe(
+          Effect.tap((fiber) => track(engine, fiber)),
+          Effect.flatMap(Fiber.join),
+        ),
+    }),
+  );
+}
+
+/** Uploads queued photos one at a time, apart from journal sync. */
+export const drainPhotos = Effect.fn("Client.drainPhotos")(
+  function* (engine: Engine) {
+    if (engine.uploading || engine.stopped || engine.state.status !== "ready") return;
+    engine.uploading = true;
+    const scope = { origin: engine.origin, membership: engine.state.membership };
+    const target = yield* storage(engine);
+    for (const photo of yield* target.photos(scope.membership)) {
+      const result = yield* upload({ ...scope, photo });
+      if (result === "offline") return;
+      if (result === "login" || result === "stale") return yield* recheck(engine);
+      // A rejected photo can never upload, so it leaves the queue like a stored one.
+      if (result === "rejected") yield* Effect.logWarning("Photo rejected by the server", photo.id);
+      yield* target.removePhoto(photo.id);
+    }
+  },
+  (effect, engine) => Effect.ensuring(effect, release(engine)),
+);
+
+/** Publishes local edits to subscribers. */
+export function publish(engine: Engine) {
+  return emit(engine, {});
+}
+
+function emit(engine: Engine, change: Partial<ClientState>) {
+  return Effect.sync(() => {
+    engine.state = {
+      ...engine.state,
+      ...change,
+      operations: Option.match(engine.mirror, { onNone: () => [], onSome: (m) => m.operations() }),
+      pending: Option.match(engine.mirror, { onNone: () => 0, onSome: (m) => m.pending() }),
+    };
+    for (const listener of engine.listeners) listener(engine.state);
+  });
+}
+
+export function storage(engine: Engine) {
+  return Effect.suspend(() =>
+    Option.match(engine.store, {
+      onSome: Effect.succeed,
+      onNone: () => Effect.tap(engine.openStore, (store) => keep(engine, store)),
+    }),
+  );
+}
+
+function handle(engine: Engine, next: Signal) {
+  if (next === "sync") return sync(engine);
+  if (next === "refresh") return Effect.andThen(refresh(engine), sync(engine));
+  return schedule(engine, { ms: engine.pollMs, next: "sync" });
+}
+
+const resume = Effect.fn("Client.resume")(function* (engine: Engine) {
+  const remembered = yield* (yield* storage(engine)).session;
+  for (const membership of Option.toArray(remembered)) {
+    yield* use(engine, membership);
+    yield* emit(engine, { status: "ready", membership, offline: true });
+  }
+  yield* refresh(engine);
+});
+
+function loop(engine: Engine) {
+  return Effect.gen(function* () {
+    do {
+      engine.again = false;
+      yield* round(engine);
+    } while (engine.again);
+  }).pipe(
+    Effect.catchCause(() => retry(engine)),
+    Effect.ensuring(untrack(engine)),
+  );
+}
+
+const round = Effect.fn("Client.round")(function* (engine: Engine) {
+  const { status } = engine.state;
+  if (engine.stopped || (status !== "ready" && status !== "loading")) return;
+  for (const active of Option.toArray(engine.mirror)) {
+    const scope = { origin: engine.origin, membership: engine.state.membership };
+    const pushed = yield* pushAll(engine, scope, active);
+    const result = pushed === true ? yield* pullAll(engine, scope, active) : pushed;
+    if (!isCurrent(engine, active)) return;
+    if (result !== true) return yield* recover(engine, result);
+    yield* settle(engine, scope.membership);
+  }
+});
+
+const pushAll = Effect.fn("Client.pushAll")(function* (
+  engine: Engine,
+  scope: Scoped,
+  active: Mirror,
+) {
+  const target = yield* storage(engine);
+  for (let batch = active.outbox(); batch.length > 0; batch = active.outbox()) {
+    const result = yield* push({ ...scope, operations: batch });
+    if (result !== true) return result;
+    if (!isCurrent(engine, active)) return true;
+    yield* target.acknowledge(batch);
+    active.acknowledge(batch);
+    yield* emit(engine, { offline: false });
+  }
+  return true;
+});
+
+const pullAll = Effect.fn("Client.pullAll")(function* (
+  engine: Engine,
+  scope: Scoped,
+  active: Mirror,
+) {
+  const target = yield* storage(engine);
+  for (let more = true; more; ) {
+    const result = yield* pull({ ...scope, cursor: active.cursor });
+    if (Predicate.isString(result)) return result;
+    if (!isCurrent(engine, active)) return true;
+    yield* target.apply({ ...scope, operations: result.operations, cursor: result.cursor });
+    for (const operation of result.operations) active.put(operation, false);
+    more = result.more === true && result.cursor > active.cursor;
+    active.cursor = result.cursor;
+    yield* emit(engine, { offline: false });
+  }
+  return true;
+});
+
+/** Becomes ready, and remembered for offline start, only after a complete pull. */
+const settle = Effect.fn("Client.settle")(function* (engine: Engine, membership: string) {
+  if (engine.state.status !== "ready") yield* (yield* storage(engine)).remember(membership);
+  yield* emit(engine, { status: "ready", offline: false });
+  if (!engine.streaming) yield* schedule(engine, { ms: engine.pollMs, next: "sync" });
+  yield* Effect.forkDetach(drainPhotos(engine).pipe(Effect.ignore));
+});
+
+/** A stale membership rechecks access. Only a changed membership syncs again at once. */
+const recover = Effect.fn("Client.recover")(function* (engine: Engine, failure: Failure) {
+  const before = engine.state.membership;
+  if (failure === "login" || failure === "stale") yield* refresh(engine);
+  const { status, membership } = engine.state;
+  if (status !== "ready" && status !== "loading") return;
+  if (membership === before) return yield* retry(engine);
+  engine.again = true;
+});
+
+/** An unfinished first sync retries through the household check, a later one by syncing. */
+const retry = Effect.fn("Client.retry")(function* (engine: Engine) {
+  if (engine.state.status === "ready") {
+    yield* emit(engine, { offline: true });
+    return yield* schedule(engine, { ms: engine.retryMs, next: "sync" });
+  }
+  yield* emit(engine, { status: "error", offline: true });
+  yield* schedule(engine, { ms: engine.retryMs, next: "refresh" });
+});
+
+const recheck = Effect.fn("Client.recheck")(function* (engine: Engine) {
+  yield* refresh(engine);
+  signal(engine, "sync");
+});
+
+/** Applies the server's answer about this account. */
+const refresh = Effect.fn("Client.refresh")(function* (engine: Engine) {
+  const access = yield* household(engine.origin);
+  if (engine.stopped) return;
+  switch (access.kind) {
+    case "member":
+      return yield* admit(engine, access.membership);
+    case "offline":
+      return yield* unreachable(engine);
+    case "login":
+      yield* leave(engine, "release");
+      return yield* emit(engine, { status: "login", membership: "", offline: false });
+    default:
+      yield* leave(engine, "forget");
+      yield* emit(engine, { status: access.kind, membership: "", offline: false });
+      if (access.kind === "waiting")
+        yield* schedule(engine, { ms: engine.pollMs, next: "refresh" });
+  }
+});
+
+const unreachable = Effect.fn("Client.unreachable")(function* (engine: Engine) {
+  const status = engine.state.status === "ready" ? "ready" : "error";
+  yield* emit(engine, { status, offline: true });
+  yield* schedule(engine, { ms: engine.retryMs, next: "refresh" });
+});
+
+/** Opens the membership. Until its first pull completes it stays loading and never opens offline. */
+const admit = Effect.fn("Client.admit")(function* (engine: Engine, membership: string) {
+  const current = engine.state.membership;
+  if (membership !== current || Option.isNone(engine.mirror)) {
+    yield* leave(engine, current !== "" && membership !== current ? "forget" : "switch");
+    yield* use(engine, membership);
+  }
+  const remembered = yield* (yield* storage(engine)).session;
+  const status = Option.contains(remembered, membership) ? "ready" : "loading";
+  yield* emit(engine, { status, membership, offline: false });
+});
+
+const use = Effect.fn("Client.use")(function* (engine: Engine, membership: string) {
+  const journal = yield* (yield* storage(engine)).open(membership);
+  engine.session++;
+  engine.mirror = Option.some(new Mirror(journal));
+  yield* closeEvents(engine);
+  yield* connectEvents(engine, membership);
+});
+
+/** Ends the session. A confirmed sign-out keeps the journal but stops it opening offline. */
+const leave = Effect.fn("Client.leave")(function* (
+  engine: Engine,
+  end: "forget" | "release" | "switch",
+) {
+  const { membership } = engine.state;
+  engine.session++;
+  engine.mirror = Option.none();
+  yield* interrupt(engine.timer);
+  yield* closeEvents(engine);
+  const target = yield* storage(engine);
+  if (end === "release") yield* target.release;
+  if (end === "forget" && membership !== "") yield* target.forget(membership);
+});
+
+function connectEvents(engine: Engine, membership: string) {
+  return Effect.sync(() => {
+    if (engine.stopped) return;
+    engine.source = engine.openEvents(eventsUrl({ origin: engine.origin, membership }));
+    Option.map(engine.source, listen(engine, engine.session));
+  });
+}
+
+/** Listeners belong to one session generation, so a stale stream cannot steer a newer one. */
+function listen(engine: Engine, generation: number) {
+  const current = (react: () => void) => () => {
+    if (generation === engine.session) react();
+  };
+  return (open: EventSourceLike) => {
+    open.addEventListener(
+      "open",
+      current(() => opened(engine)),
+    );
+    open.addEventListener(
+      "cursor",
+      current(() => signal(engine, "sync")),
+    );
+    open.addEventListener(
+      "revoked",
+      current(() => signal(engine, "refresh")),
+    );
+    open.addEventListener(
+      "error",
+      current(() => dropped(engine)),
+    );
+  };
+}
+
+function opened(engine: Engine) {
+  engine.streaming = true;
+  signal(engine, "sync");
+}
+
+function dropped(engine: Engine) {
+  engine.streaming = false;
+  signal(engine, "lost");
+}
+
+function closeEvents(engine: Engine) {
+  return Effect.sync(() => {
+    for (const open of Option.toArray(engine.source)) open.close();
+    engine.source = Option.none();
+    engine.streaming = false;
+  });
+}
+
+interface Wake {
+  readonly ms: number;
+  readonly next: Signal;
+}
+
+/** Keeps one pending wake-up. A newer one replaces it. */
+const schedule = Effect.fn("Client.schedule")(function* (engine: Engine, wake: Wake) {
+  if (engine.stopped) return;
+  yield* interrupt(engine.timer);
+  const fiber = yield* Effect.forkDetach(
+    Effect.sleep(wake.ms).pipe(Effect.andThen(Effect.sync(() => signal(engine, wake.next)))),
+  );
+  engine.timer = Option.some(fiber);
+});
+
+function signal(engine: Engine, next: Signal) {
+  for (const queue of Option.toArray(engine.signals)) Queue.offerUnsafe(queue, next);
+}
+
+function interrupt(fiber: Option.Option<Fiber.Fiber<void>>) {
+  return Option.match(fiber, { onNone: () => Effect.void, onSome: Fiber.interrupt });
+}
+
+function isCurrent(engine: Engine, active: Mirror) {
+  return Option.contains(engine.mirror, active);
+}
+
+function again(engine: Engine) {
+  return Effect.sync(() => {
+    engine.again = true;
+  });
+}
+
+function track(engine: Engine, fiber: Fiber.Fiber<void>) {
+  return Effect.sync(() => {
+    engine.running = Option.some(fiber);
+  });
+}
+
+function untrack(engine: Engine) {
+  return Effect.sync(() => {
+    engine.running = Option.none();
+  });
+}
+
+function release(engine: Engine) {
+  return Effect.sync(() => {
+    engine.uploading = false;
+  });
+}
+
+function keep(engine: Engine, store: ClientStore) {
+  return Effect.sync(() => {
+    engine.store = Option.some(store);
+  });
+}

@@ -1,0 +1,444 @@
+import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Option from "effect/Option";
+import { type ClientOptions, type ClientState, createClient, seenBy } from "../src/client";
+import { openIndexedDbStore } from "../src/client-indexeddb";
+import { type ClientStore, createMemoryStore } from "../src/client-store";
+import type { Operation } from "../src/operations";
+import { createFakeIndexedDb, fakeKeyRange } from "./client-fake-indexeddb";
+import { createFakeServer, type FakeServer } from "./client-fake-server";
+import { ids, operation, theirs } from "./client-store-contract";
+
+const never = 1e9;
+const milk = { kind: "add", item: "milk", name: "Milk", unit: "l", amount: 3 } as const;
+let devices = 0;
+
+function device(
+  server: FakeServer,
+  store: ClientStore = createMemoryStore(),
+  extra: Partial<ClientOptions> = {},
+) {
+  let counter = 0;
+  const prefix = `d${++devices}`;
+  const client = createClient({
+    origin: "https://namko.test/",
+    platform: "pwa",
+    store: Effect.succeed(store),
+    events: () => Option.none(),
+    pollMs: never,
+    retryMs: never,
+    id: Effect.sync(() => `${prefix}-${++counter}`),
+    ...extra,
+  });
+  const states: ClientState[] = [];
+  client.subscribe((next) => states.push(next));
+  const run = <A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) =>
+    Effect.runPromise(effect.pipe(Effect.provideService(HttpClient.HttpClient, server.client)));
+  const exit = <A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) =>
+    Effect.runPromiseExit(effect.pipe(Effect.provideService(HttpClient.HttpClient, server.client)));
+  return {
+    client,
+    store,
+    states,
+    state: () => states.at(-1),
+    start: () => run(client.start),
+    sync: () => run(client.sync),
+    send: (intent: Parameters<typeof client.send>[0]) => run(client.send(intent)),
+    exit,
+    stop: () => Effect.runPromise(client.stop),
+  };
+}
+
+/** Waits up to a second for background work, then lets the assertion report the outcome. */
+const eventually = async (check: () => boolean | Promise<boolean>, tries = 200): Promise<void> => {
+  if (tries === 0 || (await check())) return;
+  await Bun.sleep(5);
+  return eventually(check, tries - 1);
+};
+
+const session = (store: ClientStore) => Effect.runPromise(store.session);
+const journal = (store: ClientStore, membership = "m1") =>
+  Effect.runPromise(store.open(membership));
+
+test("first sync pulls every page before the household is ready", async () => {
+  const server = createFakeServer();
+  server.log.push(operation("s1"), operation("s2"), operation("s3"));
+  const phone = device(server);
+  expect(phone.state()?.status).toBe("loading");
+  await phone.start();
+  expect(phone.state()).toMatchObject({ status: "ready", membership: "m1", offline: false });
+  expect(ids(phone.state()?.operations ?? [])).toEqual(["s1", "s2", "s3"]);
+  const opening = Arr.takeWhile(phone.states, (state) => state.status !== "ready");
+  expect(Arr.every(opening, (state) => state.status === "loading")).toBe(true);
+  expect(opening.length).toBeGreaterThan(0);
+  expect(await session(phone.store)).toEqual(Option.some("m1"));
+  await phone.stop();
+});
+
+test("an unfinished first sync never opens offline, even for an empty household", async () => {
+  const server = createFakeServer();
+  server.log.push(operation("a"), operation("b"), operation("c"));
+  server.faults.failPullFrom = 2;
+  const store = createMemoryStore();
+  const phone = device(server, store);
+  await phone.start();
+  expect(phone.state()).toMatchObject({ status: "error", offline: true });
+  expect(await session(store)).toEqual(Option.none());
+  expect((await journal(store)).cursor).toBe(2);
+  await phone.stop();
+
+  server.faults.offline = true;
+  const restarted = device(server, store);
+  await restarted.start();
+  expect(restarted.state()).toMatchObject({ status: "error", offline: true, operations: [] });
+  await restarted.stop();
+
+  server.faults.offline = false;
+  server.faults.failPullFrom = Number.POSITIVE_INFINITY;
+  await restarted.start();
+  expect(restarted.state()?.status).toBe("ready");
+  expect(ids(restarted.state()?.operations ?? [])).toEqual(["a", "b", "c"]);
+  await restarted.stop();
+
+  const empty = device(createFakeServer());
+  await empty.start();
+  expect(empty.state()).toMatchObject({ status: "ready", operations: [] });
+  expect(await session(empty.store)).toEqual(Option.some("m1"));
+  await empty.stop();
+});
+
+test("a lost push response retries the same IDs and the server keeps one copy", async () => {
+  const server = createFakeServer();
+  const phone = device(server);
+  await phone.start();
+  server.faults.offline = true;
+  await phone.send(milk);
+  await phone.sync();
+  server.faults.offline = false;
+  server.faults.dropPushResponse = true;
+  await phone.sync();
+  expect(phone.state()).toMatchObject({ pending: 1, offline: true });
+  expect(server.log.length).toBe(1);
+  await phone.sync();
+  expect(phone.state()).toMatchObject({ pending: 0, offline: false });
+  expect(server.log.length).toBe(1);
+  expect(server.log[0]).toMatchObject({ ...milk, v: 1, membership: "m1", trip: 0, seen: [] });
+  await phone.stop();
+});
+
+test("two devices converge in server order after an offline restart", async () => {
+  const server = createFakeServer();
+  const { factory } = createFakeIndexedDb();
+  const idb = () =>
+    Effect.runPromise(openIndexedDbStore({ name: "namko-pwa", factory, keyRange: fakeKeyRange }));
+  const first = device(server, await idb());
+  const second = device(server);
+  await first.start();
+  await second.start();
+  server.faults.offline = true;
+  await first.send(milk);
+  await first.send({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "p1" });
+  await second.send({ kind: "add", item: "bread", name: "Bread", unit: "", amount: null });
+  await first.stop();
+  await Effect.runPromise(first.store.close);
+
+  const restarted = device(server, await idb());
+  await restarted.start();
+  expect(restarted.state()).toMatchObject({ status: "ready", offline: true, pending: 2 });
+  const queued = ids(restarted.state()?.operations ?? []);
+  server.faults.offline = false;
+  await second.sync();
+  await restarted.sync();
+  await second.sync();
+  expect(restarted.state()?.pending).toBe(0);
+  expect(ids(restarted.state()?.operations ?? [])).toEqual(ids(server.log));
+  expect(ids(second.state()?.operations ?? [])).toEqual(ids(server.log));
+  expect(ids(server.log).slice(1)).toEqual(queued);
+  await restarted.stop();
+  await second.stop();
+});
+
+test("an interrupted pull resumes from the last applied page", async () => {
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const phone = device(server, store);
+  await phone.start();
+  server.log.push(operation("a"), operation("b"), operation("c"), operation("d"));
+  server.faults.failPullFrom = 2;
+  await phone.sync();
+  expect(phone.state()).toMatchObject({ status: "ready", offline: true });
+  expect(ids(phone.state()?.operations ?? [])).toEqual(["a", "b"]);
+  expect((await journal(store)).cursor).toBe(2);
+  server.faults.failPullFrom = Number.POSITIVE_INFINITY;
+  await phone.sync();
+  expect(ids(phone.state()?.operations ?? [])).toEqual(["a", "b", "c", "d"]);
+  expect((await journal(store)).cursor).toBe(4);
+  await phone.stop();
+});
+
+test("a new membership drops the old journal and its queued writes", async () => {
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const phone = device(server, store);
+  await phone.start();
+  server.faults.offline = true;
+  await phone.send(milk);
+  server.faults.offline = false;
+  server.active.delete("m1");
+  server.member("m2");
+  server.log.push(theirs("other"));
+  await phone.sync();
+  expect(phone.state()).toMatchObject({ status: "ready", membership: "m2", pending: 0 });
+  expect(ids(phone.state()?.operations ?? [])).toEqual(["other"]);
+  expect(Arr.some(server.log, (o) => o.membership === "m1")).toBe(false);
+  expect((await journal(store)).operations).toEqual([]);
+  expect(await session(store)).toEqual(Option.some("m2"));
+  await phone.stop();
+});
+
+test("a stale rejection with an unchanged membership retries later", async () => {
+  const server = createFakeServer();
+  const phone = device(server);
+  await phone.start();
+  server.active.delete("m1");
+  server.faults.offline = true;
+  await phone.send(milk);
+  server.faults.offline = false;
+  await phone.sync();
+  expect(phone.state()).toMatchObject({
+    status: "ready",
+    membership: "m1",
+    offline: true,
+    pending: 1,
+  });
+  await phone.stop();
+});
+
+test("removal clears local data and access refusals withhold the household", async () => {
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const phone = device(server, store);
+  await phone.start();
+  server.faults.offline = true;
+  await phone.send(milk);
+  server.faults.offline = false;
+  server.active.delete("m1");
+  server.refuse({ status: 200, body: { status: "removed" } });
+  await phone.sync();
+  expect(phone.state()).toMatchObject({
+    status: "removed",
+    membership: "",
+    operations: [],
+    pending: 0,
+  });
+  expect(await session(store)).toEqual(Option.none());
+  expect((await journal(store)).operations).toEqual([]);
+  const refused = await phone.exit(phone.client.send(milk));
+  expect(refused._tag).toBe("Failure");
+  server.refuse({ status: 200, body: { status: "waiting" } });
+  await phone.start();
+  expect(phone.state()?.status).toBe("waiting");
+  server.refuse({ status: 200, body: { status: "declined" } });
+  await phone.start();
+  expect(phone.state()?.status).toBe("declined");
+  server.refuse({ status: 500, body: "oops" });
+  await phone.start();
+  expect(phone.state()).toMatchObject({ status: "error", offline: true });
+  await phone.stop();
+});
+
+test("a confirmed sign-out keeps the journal but never reopens it offline", async () => {
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const phone = device(server, store);
+  await phone.start();
+  server.faults.offline = true;
+  await phone.send(milk);
+  server.faults.offline = false;
+  server.refuse({ status: 401, body: { status: "signed-out" } });
+  await phone.start();
+  expect(phone.state()).toMatchObject({ status: "login", operations: [] });
+  expect(await session(store)).toEqual(Option.none());
+  expect((await journal(store)).pending.length).toBe(1);
+  await phone.stop();
+
+  server.faults.offline = true;
+  const offline = device(server, store);
+  await offline.start();
+  expect(offline.state()).toMatchObject({ status: "error", operations: [] });
+  server.faults.offline = false;
+  server.member("m1");
+  await offline.start();
+  expect(offline.state()).toMatchObject({ status: "ready", pending: 0 });
+  expect(server.log.length).toBe(1);
+  await offline.stop();
+});
+
+test("an event stream from an earlier session cannot steer the new one", async () => {
+  const server = createFakeServer();
+  const phone = device(server, createMemoryStore(), { events: server.events });
+  await phone.start();
+  const [old] = server.sources;
+  server.active.delete("m1");
+  server.member("m2");
+  server.refuse({ status: 200, body: { status: "active", membership: "m2" } });
+  server.emit("revoked");
+  await Bun.sleep(5);
+  await phone.sync();
+  expect(phone.state()).toMatchObject({ status: "ready", membership: "m2" });
+  expect(server.sources.size).toBe(1);
+  server.refuse({ status: 200, body: { status: "removed" } });
+  old?.emit("revoked");
+  old?.emit("cursor");
+  await Bun.sleep(5);
+  expect(phone.state()).toMatchObject({ status: "ready", membership: "m2" });
+  await phone.stop();
+});
+
+test("android requires the SQLite store", async () => {
+  const server = createFakeServer();
+  const android = createClient({ origin: "https://namko.test", platform: "android" });
+  const states: string[] = [];
+  android.subscribe((state) => states.push(state.status));
+  await Effect.runPromise(
+    android.start.pipe(Effect.provideService(HttpClient.HttpClient, server.client)),
+  );
+  expect(states).toEqual(["loading", "error"]);
+  await Effect.runPromise(android.stop);
+});
+
+test("invalid intents and sends before the first sync are rejected", async () => {
+  const server = createFakeServer();
+  const phone = device(server);
+  expect((await phone.exit(phone.client.send(milk)))._tag).toBe("Failure");
+  await phone.start();
+  expect((await phone.exit(phone.client.send({ ...milk, item: "" })))._tag).toBe("Failure");
+  expect(phone.state()?.pending).toBe(0);
+  await phone.stop();
+});
+
+test("cursor events prompt a pull and stream errors fall back to polling", async () => {
+  const server = createFakeServer();
+  const phone = device(server, createMemoryStore(), { events: server.events, pollMs: 5 });
+  await phone.start();
+  server.emit("open");
+  server.log.push(operation("remote"));
+  server.emit("cursor");
+  await Bun.sleep(10);
+  await phone.sync();
+  expect(ids(phone.state()?.operations ?? [])).toEqual(["remote"]);
+  server.emit("error");
+  server.log.push(operation("polled"));
+  await eventually(() => phone.state()?.operations.length === 2);
+  expect(ids(phone.state()?.operations ?? [])).toEqual(["remote", "polled"]);
+  await phone.stop();
+  expect(server.sources.size).toBe(0);
+});
+
+test("photos upload apart from the journal, retry and drop permanent rejections", async () => {
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const phone = device(server, store);
+  await phone.start();
+  server.faults.photoStatus = 503;
+  const bytes = new Uint8Array([7, 8]);
+  const id = await phone.exit(phone.client.photo({ bytes, type: "image/jpeg" }));
+  const photo = id._tag === "Success" ? id.value : "";
+  await phone.send({ kind: "recipe", recipe: "r1", base: "", name: "Soup", photo });
+  await phone.sync();
+  await Bun.sleep(5);
+  expect(phone.state()?.pending).toBe(0);
+  expect((await Effect.runPromise(store.photos("m1"))).length).toBe(1);
+  server.faults.photoStatus = 201;
+  await phone.sync();
+  await eventually(async () => (await Effect.runPromise(store.photos("m1"))).length === 0);
+  expect(server.photos.get(photo)).toEqual({ type: "image/jpeg", bytes });
+  expect(await Effect.runPromise(store.photos("m1"))).toEqual([]);
+  server.faults.photoStatus = 422;
+  await phone.exit(phone.client.photo({ bytes, type: "image/png" }));
+  await eventually(async () => (await Effect.runPromise(store.photos("m1"))).length === 0);
+  expect(await Effect.runPromise(store.photos("m1"))).toEqual([]);
+  await phone.stop();
+});
+
+test("a photo upload for a stale membership rechecks access", async () => {
+  const server = createFakeServer();
+  const phone = device(server);
+  await phone.start();
+  server.faults.photoStatus = 403;
+  server.refuse({ status: 200, body: { status: "removed" } });
+  await phone.exit(phone.client.photo({ bytes: new Uint8Array([1]), type: "image/png" }));
+  await eventually(() => phone.state()?.status === "removed");
+  expect(phone.state()?.status).toBe("removed");
+  await phone.stop();
+});
+
+test("seen lists only the events each intent can race with", () => {
+  const base = { v: 1, membership: "m1", at: 1 } as const;
+  const history: Operation[] = [
+    { ...base, id: "a0", trip: 1, kind: "add", item: "milk", name: "Milk", unit: "l", amount: 1 },
+    {
+      ...base,
+      id: "a1",
+      trip: 1,
+      kind: "add",
+      item: "bread",
+      name: "Bread",
+      unit: "",
+      amount: null,
+    },
+    { ...base, id: "b0", trip: 0, kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "p0" },
+    { ...base, id: "b1", trip: 1, kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "p1" },
+    {
+      ...base,
+      id: "b2",
+      trip: 1,
+      kind: "buy",
+      item: "bread",
+      unit: "",
+      amount: null,
+      purchase: "p2",
+    },
+    { ...base, id: "j1", trip: 1, kind: "join" },
+    { ...base, id: "j0", trip: 0, kind: "join" },
+  ];
+  const quantity = { item: "milk", unit: "l", amount: 2 } as const;
+  const seen = (intent: Parameters<typeof seenBy>[0]["intent"]) =>
+    seenBy({ intent, operations: history, trip: 1 });
+  expect(seen({ kind: "add", name: "Milk", ...quantity })).toEqual({ seen: ["a0"] });
+  expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b1"] });
+  expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0"] });
+  expect(seen({ kind: "finish", everyone: false })).toEqual({ seen: ["b1", "b2", "j1"] });
+  expect(seen({ kind: "join" })).toEqual({});
+});
+
+test("browsers default to IndexedDB and a credentialed EventSource", async () => {
+  const server = createFakeServer();
+  const opened: string[] = [];
+  Reflect.set(
+    globalThis,
+    "EventSource",
+    function Source(url: string, init: { withCredentials: boolean }) {
+      opened.push(`${url} ${init.withCredentials}`);
+      return { addEventListener: Function.prototype, close: Function.prototype };
+    },
+  );
+  const { factory, databases } = createFakeIndexedDb();
+  Reflect.set(globalThis, "indexedDB", factory);
+  Reflect.set(globalThis, "IDBKeyRange", fakeKeyRange);
+  try {
+    const web = createClient({ origin: "https://namko.test", platform: "web", pollMs: never });
+    await Effect.runPromise(
+      web.start.pipe(Effect.provideService(HttpClient.HttpClient, server.client)),
+    );
+    await Effect.runPromise(web.stop);
+    expect(opened).toEqual(["https://namko.test/api/sync/events?membership=m1 true"]);
+    expect([...databases.keys()]).toEqual(["namko-web"]);
+  } finally {
+    Reflect.deleteProperty(globalThis, "EventSource");
+    Reflect.deleteProperty(globalThis, "indexedDB");
+    Reflect.deleteProperty(globalThis, "IDBKeyRange");
+  }
+});
