@@ -216,3 +216,26 @@ export const Form = <M = never>(props: FormProps<M>) => (
     {props.children}
   </form>
 );
+
+export const Brand = () => (
+  <span class="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-tomato">
+    <span aria-hidden="true" class="size-9 bg-logo bg-cover" />
+    Ňamko
+  </span>
+);
+
+/** The standalone install page (A5), reachable without signing in. */
+const installPath = "/?install=android";
+
+export const InstallLink = (props: { readonly class?: string }) => (
+  <a
+    href={installPath}
+    class={Html.classNames(
+      "inline-flex min-h-11 items-center gap-2 self-start rounded-full px-1 font-semibold text-leaf underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+      props.class,
+    )}
+  >
+    <span aria-hidden="true">↓</span>
+    Nainstalovat aplikaci pro Android
+  </a>
+);

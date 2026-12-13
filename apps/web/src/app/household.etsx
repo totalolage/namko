@@ -2,7 +2,7 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import type { Member, Members } from "../household";
-import { Button, Dialog, Field, Form, Notice } from "../ui/kit.etsx";
+import { Button, Dialog, Field, Form, InstallLink, Notice } from "../ui/kit.etsx";
 import { type AppMessage, Msg } from "./messages";
 import type { AppModel } from "./model";
 
@@ -189,6 +189,10 @@ export const HouseholdScreen = (props: ScreenProps): Out => {
             ))}
           </ul>
         )}
+      </section>
+      <section aria-label="Aplikace" class="flex flex-col gap-1">
+        <h3 class="font-bold">Aplikace</h3>
+        <InstallLink />
       </section>
       <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
         Odhlásit se

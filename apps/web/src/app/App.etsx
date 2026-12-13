@@ -1,7 +1,7 @@
 import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import { type Projection, projection, split } from "../present";
-import { Button, Notice } from "../ui/kit.etsx";
+import { Brand, Button, InstallLink, Notice } from "../ui/kit.etsx";
 import { AppDef } from "./def";
 import { HouseholdScreen } from "./household.etsx";
 import { ListScreen } from "./list.etsx";
@@ -21,13 +21,6 @@ const sections: ReadonlyArray<readonly [Section, string]> = [
   ["cooking", "Vaříme"],
   ["household", "Domácnost"],
 ];
-
-const Brand = () => (
-  <span class="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-tomato">
-    <span aria-hidden="true" class="size-9 bg-logo bg-cover" />
-    Ňamko
-  </span>
-);
 
 /** A full-screen state before household data may appear (A1–A4, A7). */
 type Out = View.Content<AppMessage>;
@@ -56,6 +49,7 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
           <Button variant="primary" onClick={Msg.ClickedSignIn()}>
             Pokračovat přes Google
           </Button>
+          <InstallLink />
         </main>
       );
     case "waiting":

@@ -2,18 +2,31 @@ import "./styles.css";
 import { Component } from "@effect/ui";
 import { BrowserHost } from "@effect/ui/html";
 import { components } from "./app/App.etsx";
-import { services, start } from "./entry";
+import { installServices, services, start, wantsInstall } from "./entry";
+import { components as install } from "./install/Install.etsx";
 
+const { origin, search } = globalThis.location;
 const standalone = globalThis.matchMedia?.("(display-mode: standalone)").matches === true;
 
-const App = components.App.pipe(
-  Component.provide(
-    services({
-      origin: globalThis.location.origin,
-      platform: standalone ? "pwa" : "web",
-      navigate: (url) => globalThis.location.assign(url),
-    }),
-  ),
-);
+// The install page mounts alone, so it works without sign-in and starts no sync.
+const page = wantsInstall(search)
+  ? BrowserHost.mount(
+      install.Install.pipe(Component.provide(installServices(origin))),
+      {},
+      document.body,
+    )
+  : BrowserHost.mount(
+      components.App.pipe(
+        Component.provide(
+          services({
+            origin,
+            platform: standalone ? "pwa" : "web",
+            navigate: (url) => globalThis.location.assign(url),
+          }),
+        ),
+      ),
+      {},
+      document.body,
+    );
 
-BrowserHost.mount(App, {}, document.body).pipe(start);
+page.pipe(start);

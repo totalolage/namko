@@ -34,6 +34,7 @@ const button = (name: string) => HtmlLocator.role("button", { name });
 const textbox = (name: string) => HtmlLocator.role("textbox", { name });
 const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 const heading = (name: string) => HtmlLocator.role("heading", { name });
+const installLink = HtmlLocator.role("link", { name: "Nainstalovat aplikaci pro Android" });
 
 /** Opens the app on a client state, as the sync engine would publish it. */
 const open = (state: ClientState) =>
@@ -81,6 +82,7 @@ describe("access (A1–A4, A7)", () => {
         Effect.gen(function* () {
           const s = yield* open({ ...ready([]), status: "login", membership: "" });
           s.expect(Locator.text("Seznam je prázdný")).toBeAbsent();
+          s.expect(installLink).toExist();
           s.click(button("Pokračovat přes Google"));
           performed(s, { _tag: "SignIn" });
         }),
@@ -543,6 +545,7 @@ describe("household (H1–H6)", () => {
         Effect.gen(function* () {
           const s = yield* household(ready([]));
           s.expect(Locator.text("Zakladatel")).toExist();
+          s.expect(installLink).toExist();
           s.click(button("Schválit Petr"));
           performed(s, { _tag: "Decide", request: "q1", decision: "approve" });
           s.expectHas(Perform);

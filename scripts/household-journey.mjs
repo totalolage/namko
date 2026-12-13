@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import { chromium } from "playwright";
 import { startHarness } from "../apps/server/test/harness.ts";
@@ -68,6 +69,46 @@ async function desktop() {
   await undone;
   await page.close();
 }
+async function androidInstall() {
+  const page = await visit("/", 390, 844);
+  const apk = Buffer.from("synthetic signed apk for the install journey");
+  const sha256 = createHash("sha256").update(apk).digest("hex");
+  const latest = `${origin}/api/mobile/releases/latest`;
+  await page.route(latest, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.getByRole("button", { name: "Domácnost", exact: true }).click();
+  await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
+  await page.waitForURL(`${origin}/?install=android`);
+  await page.getByText("Aplikace pro Android zatím na tomto serveru není vydaná.").waitFor();
+  await checkWidth(page);
+  await page.unroute(latest);
+  await page.route(latest, (route) =>
+    route.fulfill({
+      json: {
+        version: "9.9.9",
+        versionCode: 999,
+        apkUrl: `${origin}/api/mobile/releases/9.9.9/apk`,
+        apkSha256: sha256,
+        sizeBytes: apk.byteLength,
+        minSupportedVersionCode: 1,
+        minSupportedJsApiVersion: 1,
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Zkusit znovu" }).click();
+  await page.getByText(sha256, { exact: true }).waitFor();
+  await checkWidth(page);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Stáhnout APK" }).click(),
+  ]);
+  // Chromium downloads bypass request routing and this deployment publishes no APK, so check
+  // that the browser starts the same-origin download. Server tests cover the APK bytes.
+  const started = `${download.url()} ${download.suggestedFilename()}`;
+  if (started !== `${origin}/api/mobile/releases/9.9.9/apk namko-9.9.9.apk`)
+    throw new Error(`Unexpected APK download ${started}`);
+  await download.cancel();
+  await page.close();
+}
 async function installed() {
   const page = await visit("/app/", 390, 844);
   await page.getByText("Молоко", { exact: true }).first().waitFor();
@@ -113,6 +154,7 @@ async function installed() {
 }
 try {
   await desktop();
+  await androidInstall();
   await installed();
   if (errors.length > 0) throw new AggregateError(errors, "Unhandled client errors");
 } finally {
