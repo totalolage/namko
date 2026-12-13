@@ -18,6 +18,8 @@ Track the [roadmap](../ROADMAP.md) here. A local check establishes only the beha
 - Chromium rejected an incomplete worker install, reopened the old shell offline, then activated a complete build. An open tab could still fetch an old chunk while a reused URL returned the current asset.
 - A rendered household Compose deployment on loopback with isolated volumes and no Google credentials migrated PostgreSQL, promoted the rollback set, became ready and denied anonymous household access. The served APK digest matched the locally signed file.
 - A local x86-64 release build used disposable signing material. The packaged runtime matched the planned managed fingerprint. The container served the signed APK and update, then a JavaScript-only release, then a targeted rollback. Each promotion verified content hashes. These versions belong to a disposable history and have no public release tags.
+- At 320 CSS pixels, Chromium followed the signed-out website link to `/?install=android` and downloaded the disposable APK from the container. Its SHA-256 matched both the page and the signed file. The rehearsal supplied a 401 and mapped the metadata URL to loopback. It did not contact the public origin.
+- The mobile session tests exercise the production HTTP gate against a fixture server. A 426 blocked subsequent sync, allowed a fresh APK lookup and reached the fake installer. A missing compatible OTA also switched to native recovery.
 - Device installation was blocked by an emulator already in use. No device persistence, install, upgrade or rollback result is claimed.
 
 ## Implementation decisions
