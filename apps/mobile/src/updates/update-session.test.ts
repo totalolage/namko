@@ -1,0 +1,305 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Schedule from "effect/Schedule";
+import type { OtaFetchResult } from "./ota-update";
+import type { AppStateSource } from "./update-check";
+import { makeFakeUpdater, releaseOffer, startReleaseServer } from "./update-fixture";
+import { type ForkEffect, UpdateSession, type UpdateSessionEnvironment } from "./update-session";
+import { makeUpgradeStore } from "./upgrade-floors";
+
+const servers: Array<ReturnType<typeof startReleaseServer>> = [];
+afterEach(() => {
+  for (const server of servers.splice(0)) server.stop();
+});
+
+const waitFor = (condition: () => boolean, label: string) =>
+  Effect.runPromise(
+    Effect.sync(condition).pipe(
+      Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("5 millis") }),
+      Effect.timeoutOrElse({
+        duration: "2 seconds",
+        orElse: () => Effect.die(`Timed out waiting for ${label}`),
+      }),
+    ),
+  );
+
+const makeAppState = () => {
+  const listeners = new Set<(state: string) => void>();
+  const appState: AppStateSource = {
+    addEventListener: (_type, listener) => {
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+  };
+  return {
+    appState,
+    emit: (state: string) => {
+      for (const listener of listeners) listener(state);
+    },
+    listeners,
+  };
+};
+
+const makeFork = () => {
+  const fibers: Array<Fiber.Fiber<void>> = [];
+  const fork: ForkEffect = (effect) => {
+    const fiber = Effect.runFork(effect.pipe(Effect.provide(FetchHttpClient.layer)));
+    fibers.push(fiber);
+    return () => {
+      fiber.pipe(Fiber.interrupt, Effect.runFork);
+    };
+  };
+  return { fork, fibers };
+};
+
+const makeUpdates = (
+  options: {
+    readonly enabled?: boolean;
+    readonly check?: () => Promise<{ isAvailable: boolean; isRollBackToEmbedded: boolean }>;
+    readonly fetch?: () => Promise<OtaFetchResult>;
+  } = {},
+) => {
+  const log: string[] = [];
+  return {
+    log,
+    updates: {
+      isEnabled: options.enabled !== false,
+      isEmbeddedLaunch: true,
+      restartCount: 0,
+      checkForUpdateAsync: () => {
+        log.push("check");
+        return (
+          options.check?.() ?? Promise.resolve({ isAvailable: false, isRollBackToEmbedded: false })
+        );
+      },
+      fetchUpdateAsync: () => {
+        log.push("fetch");
+        return options.fetch?.() ?? Promise.resolve({ isNew: false, isRollBackToEmbedded: false });
+      },
+      reloadAsync: () => {
+        log.push("reload");
+        return Promise.resolve();
+      },
+    },
+  };
+};
+
+const newUpdate: OtaFetchResult = {
+  isNew: true,
+  isRollBackToEmbedded: false,
+  manifest: { id: "ota-7" },
+};
+
+const setup = (
+  options: {
+    readonly platform?: string;
+    readonly dev?: boolean;
+    readonly build?: string;
+    readonly installer?: string | null;
+    readonly updates?: ReturnType<typeof makeUpdates>;
+    readonly fake?: ReturnType<typeof makeFakeUpdater>;
+  } = {},
+) => {
+  const server = startReleaseServer();
+  servers.push(server);
+  let now = 1_000_000;
+  const appState = makeAppState();
+  const forks = makeFork();
+  const ota = options.updates ?? makeUpdates();
+  const fake = options.fake ?? makeFakeUpdater({ cached: true });
+  const store = makeUpgradeStore({ build: options.build ?? "4", jsApiVersion: 1 });
+  const opened: string[] = [];
+  const env: UpdateSessionEnvironment = {
+    platform: options.platform ?? "android",
+    dev: options.dev === true,
+    origin: server.origin,
+    updates: ota.updates,
+    appInfo: {
+      versionCode: options.build ?? "4",
+      installingPackageName: options.installer ?? null,
+    },
+    updater: fake.updater,
+    store,
+    appState: appState.appState,
+    now: () => now,
+    openUrl: (url) =>
+      Effect.sync(() => {
+        opened.push(url);
+      }),
+    fork: forks.fork,
+    launchTimeoutsMs: { check: 50, download: 30 },
+  };
+  const session = new UpdateSession(env);
+  return {
+    server,
+    session,
+    store,
+    ota,
+    fake,
+    appState,
+    opened,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+};
+
+describe("cold start", () => {
+  test("an offline launch opens the cached app", async () => {
+    const updates = makeUpdates({ check: () => Promise.reject(new Error("offline")) });
+    const { session, server } = setup({ updates });
+    expect(session.snapshot().gate).toBe("checking");
+    const stop = session.start();
+    await waitFor(() => session.snapshot().gate === "ready", "ready gate");
+    await waitFor(() => server.requests.length === 1, "release lookup");
+    expect(session.snapshot().prompt).toBeUndefined();
+    stop();
+  });
+
+  test("a slow download opens the app and offers the update later without reloading", async () => {
+    const download = Promise.withResolvers<OtaFetchResult>();
+    const updates = makeUpdates({
+      check: () => Promise.resolve({ isAvailable: true, isRollBackToEmbedded: false }),
+      fetch: () => download.promise,
+    });
+    const { session } = setup({ updates });
+    const stop = session.start();
+    await waitFor(() => session.snapshot().gate === "ready", "ready after timeout");
+    expect(session.snapshot().prompt).toBeUndefined();
+    download.resolve(newUpdate);
+    await waitFor(() => session.snapshot().prompt !== undefined, "late prompt");
+    expect(session.snapshot().prompt).toEqual({ kind: "ota-update", updateId: "ota-7" });
+    expect(updates.log).toEqual(["check", "fetch"]);
+
+    session.accept();
+    await waitFor(() => updates.log.includes("reload"), "reload on accept");
+    stop();
+  });
+
+  test("a quick download reloads once before the app opens", async () => {
+    const updates = makeUpdates({
+      check: () => Promise.resolve({ isAvailable: true, isRollBackToEmbedded: false }),
+      fetch: () => Promise.resolve(newUpdate),
+    });
+    const { session } = setup({ updates });
+    const stop = session.start();
+    await waitFor(() => updates.log.includes("reload"), "reload");
+    expect(Arr.filter(updates.log, (entry) => entry === "reload")).toHaveLength(1);
+    stop();
+  });
+
+  test.each([{ platform: "web" }, { dev: true }])("%o skips update work", async (options) => {
+    const { session, server, ota } = setup(options);
+    expect(session.snapshot().gate).toBe("ready");
+    const stop = session.start();
+    await Bun.sleep(20);
+    expect(server.requests).toEqual([]);
+    expect(ota.log).toEqual([]);
+    stop();
+  });
+});
+
+describe("required upgrades", () => {
+  test("a release floor blocks the app and installs the required APK", async () => {
+    const { session, server, fake } = setup();
+    server.publish({ ...releaseOffer(6), minSupportedVersionCode: 6 });
+    const stop = session.start();
+    await waitFor(() => session.snapshot().gate === "required", "required gate");
+    expect(session.snapshot().requirement?.reason).toBe("native");
+    expect(session.snapshot().fallbackUrl).toBeUndefined();
+    session.accept();
+    await waitFor(() => fake.log.includes("install /cache/updates/6.apk"), "install");
+    await waitFor(() => session.snapshot().activity.kind === "idle", "idle after install");
+    stop();
+  });
+
+  test("a failed required install offers a retry and the browser download", async () => {
+    const fake = makeFakeUpdater({ cached: true, installFails: true });
+    const { session, server, opened } = setup({ fake });
+    server.publish({ ...releaseOffer(6), minSupportedVersionCode: 6 });
+    const stop = session.start();
+    await waitFor(() => session.snapshot().gate === "required", "required gate");
+    session.accept();
+    await waitFor(() => session.snapshot().activity.kind === "error", "error");
+    // The fixture serves plain HTTP, so the APK link falls back to the website.
+    expect(session.snapshot().fallbackUrl).toBe(`${server.origin}/`);
+    session.openFallback();
+    await waitFor(() => opened.length === 1, "browser fallback");
+    stop();
+  });
+
+  test("a 426 requiring a newer JS API reloads into the OTA update once the launch settles", async () => {
+    let available = false;
+    const updates = makeUpdates({
+      check: () => Promise.resolve({ isAvailable: available, isRollBackToEmbedded: false }),
+      fetch: () => Promise.resolve(newUpdate),
+    });
+    const { session, store } = setup({ updates });
+    const stop = session.start();
+    await waitFor(() => session.snapshot().gate === "ready", "ready");
+    available = true;
+    store.report({ minSupportedVersionCode: 0, minSupportedJsApiVersion: 2 });
+    expect(session.snapshot().gate).toBe("updating");
+    await waitFor(() => updates.log.includes("reload"), "required reload");
+    store.report({ minSupportedVersionCode: 0, minSupportedJsApiVersion: 3 });
+    await Bun.sleep(20);
+    expect(Arr.filter(updates.log, (entry) => entry === "reload")).toHaveLength(1);
+    stop();
+  });
+});
+
+describe("optional updates", () => {
+  test("offers a verified cached APK, then remembers a dismissal for the session", async () => {
+    const fake = makeFakeUpdater({ cached: true, unmetered: true });
+    const { session, server, appState, advance } = setup({ fake });
+    server.publish(releaseOffer(5));
+    const stop = session.start();
+    await waitFor(() => session.snapshot().prompt?.kind === "native-release", "native prompt");
+    expect(fake.log).toEqual([]);
+    session.dismiss();
+    expect(session.snapshot().prompt).toBeUndefined();
+    advance(16 * 60 * 1000);
+    appState.emit("active");
+    await waitFor(() => server.requests.length === 2, "foreground check");
+    await Bun.sleep(20);
+    expect(session.snapshot().prompt).toBeUndefined();
+    stop();
+  });
+
+  test("an app managed by an updater gets no in-app APK banner", async () => {
+    const { session, server, fake } = setup({ installer: "org.fdroid.fdroid" });
+    server.publish(releaseOffer(5));
+    const stop = session.start();
+    await waitFor(() => server.requests.length === 1, "lookup");
+    await Bun.sleep(20);
+    expect(session.snapshot().prompt).toBeUndefined();
+    expect(fake.log).toEqual([]);
+    stop();
+  });
+
+  test("resumes the install when the user returns from granting permission", async () => {
+    const fake = makeFakeUpdater({ cached: true, canInstall: false });
+    const { session, server, appState } = setup({ fake });
+    server.publish(releaseOffer(5));
+    const stop = session.start();
+    await waitFor(() => session.snapshot().prompt !== undefined, "prompt");
+    session.accept();
+    await waitFor(() => session.snapshot().activity.kind === "permission", "permission");
+    expect(fake.log).toEqual(["settings"]);
+    fake.state.canInstall = true;
+    appState.emit("active");
+    await waitFor(() => fake.log.includes("install /cache/updates/5.apk"), "resumed install");
+    stop();
+  });
+
+  test("stopping the session removes its listeners", () => {
+    const { session, appState } = setup();
+    const stop = session.start();
+    expect(appState.listeners.size).toBe(2);
+    stop();
+    expect(appState.listeners.size).toBe(0);
+  });
+});

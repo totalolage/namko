@@ -32,7 +32,8 @@
             }
           ]
         }
-      ]
+      ],
+      "versionCode": 1
     },
     "web": {
       "bundler": "metro",
@@ -43,9 +44,16 @@
     },
     "updates": {
       "enabled": false,
-      "url": "https://namko.f8y.dev/api/mobile/updates/manifest"
+      "url": "https://namko.f8y.dev/api/mobile/updates/manifest",
+      "checkAutomatically": "ON_ERROR_RECOVERY",
+      "fallbackToCacheTimeout": 0
     },
-    "plugins": ["expo-router", "expo-secure-store", "expo-updates"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-updates",
+      "./plugins/with-android-apk-updater.cjs"
+    ],
     "experiments": {
       "baseUrl": "/app"
     }

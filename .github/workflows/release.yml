@@ -1,0 +1,262 @@
+# Builds and publishes a Namko release set. The contract is in deploy/release.md.
+name: Namko release
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run plans like auto and publishes nothing
+        type: choice
+        options: [dry-run, auto, apk, ota, rollback]
+        default: dry-run
+      runtime:
+        description: Runtime to roll back (rollback only; default is the latest APK's)
+        type: string
+        default: ""
+      min_version_code:
+        description: New native floor (empty keeps the current one)
+        type: string
+        default: ""
+      min_js_api_version:
+        description: New JS API floor (empty keeps the current one)
+        type: string
+        default: ""
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: namko-release
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/totalolage/namko
+  MODE: ${{ inputs.mode }}
+  ROLLBACK_RUNTIME: ${{ inputs.runtime }}
+  MIN_VERSION_CODE: ${{ inputs.min_version_code }}
+  MIN_JS_API_VERSION: ${{ inputs.min_js_api_version }}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.18.0"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: bun install --frozen-lockfile
+
+      - name: Prepare signing material
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPO_UPDATES_PRIVATE_KEY: ${{ secrets.EXPO_UPDATES_PRIVATE_KEY }}
+          EXPO_UPDATES_CERTIFICATE: ${{ secrets.EXPO_UPDATES_CERTIFICATE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$RUNNER_TEMP/keys"
+          mkdir -p "$keys" apps/mobile/certs
+          if [ "$MODE" = dry-run ]; then
+            # Ephemeral keys prove the pipeline without touching release identities.
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Namko dry run" \
+              -keyout "$keys/updates.pem" -out apps/mobile/certs/expo-updates.pem 2>/dev/null
+            keytool -genkeypair -keystore "$keys/release.jks" -storepass dryrun1 -keypass dryrun1 \
+              -alias dryrun -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Namko dry run" -noprompt
+            { echo "KS_PASS=dryrun1"; echo "KEY_PASS=dryrun1"; echo "KEY_ALIAS=dryrun"; } >> "$GITHUB_ENV"
+          else
+            missing=""
+            for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
+              ANDROID_KEY_PASSWORD EXPO_UPDATES_PRIVATE_KEY EXPO_UPDATES_CERTIFICATE; do
+              [ -n "${!name}" ] || missing="$missing $name"
+            done
+            if [ -n "$missing" ]; then
+              echo "::error::Missing release secrets:$missing. See deploy/release.md."
+              exit 1
+            fi
+            printf '%s\n' "$EXPO_UPDATES_PRIVATE_KEY" > "$keys/updates.pem"
+            printf '%s\n' "$EXPO_UPDATES_CERTIFICATE" > apps/mobile/certs/expo-updates.pem
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keys/release.jks"
+            echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
+            echo "::add-mask::$ANDROID_KEY_PASSWORD"
+            {
+              echo "KS_PASS=$ANDROID_KEYSTORE_PASSWORD"
+              echo "KEY_PASS=$ANDROID_KEY_PASSWORD"
+              echo "KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            } >> "$GITHUB_ENV"
+          fi
+          openssl x509 -in apps/mobile/certs/expo-updates.pem -pubkey -noout > "$keys/updates.pub.pem"
+          echo "KEYS=$keys" >> "$GITHUB_ENV"
+
+      # The certificate stays out of the repository; this runner copy enables signed OTA.
+      - name: Enable signed updates in the build config
+        working-directory: apps/mobile
+        run: |
+          jq '.expo.updates += {
+                enabled: true,
+                codeSigningCertificate: "./certs/expo-updates.pem",
+                codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" }
+              }' app.json > app.json.next
+          mv app.json.next app.json
+          echo "ORIGIN=$(jq -r .expo.extra.apiOrigin app.json)" >> "$GITHUB_ENV"
+
+      - name: Fetch the previous release set
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          previous="$RUNNER_TEMP/previous"
+          if docker manifest inspect "$IMAGE:latest" > /dev/null 2> "$RUNNER_TEMP/inspect.err"; then
+            docker pull -q "$IMAGE:latest"
+            id=$(docker create "$IMAGE:latest")
+            docker cp "$id:/app/release" "$previous"
+            docker rm "$id" > /dev/null
+            echo "PREVIOUS_ARGS=--previous $previous" >> "$GITHUB_ENV"
+            echo "PREVIOUS_DIR=$previous" >> "$GITHUB_ENV"
+          else
+            cat "$RUNNER_TEMP/inspect.err" >&2
+            # Only a package GitHub reports as absent is a first release; any other
+            # failure must not restart the sequence.
+            status=$(gh api -i "/users/$GITHUB_REPOSITORY_OWNER/packages/container/namko" 2>/dev/null |
+              head -n1 | awk '{print $2}' || true)
+            if [ "$status" = 404 ]; then
+              echo "No published release; planning the first one."
+            else
+              echo "::error::Cannot read $IMAGE:latest (package lookup returned ${status:-nothing})"
+              exit 1
+            fi
+          fi
+
+      - name: Plan
+        id: plan
+        run: |
+          set -euo pipefail
+          fingerprint=$(cd apps/mobile && bunx expo-updates runtimeversion:resolve --platform android | jq -r .runtimeVersion)
+          floors=()
+          [ -z "$MIN_VERSION_CODE" ] || floors+=(--min-version-code "$MIN_VERSION_CODE")
+          [ -z "$MIN_JS_API_VERSION" ] || floors+=(--min-js-api-version "$MIN_JS_API_VERSION")
+          rollback=()
+          [ -z "$ROLLBACK_RUNTIME" ] || rollback+=(--rollback-runtime "$ROLLBACK_RUNTIME")
+          # shellcheck disable=SC2086
+          bun scripts/release.ts plan --mode "$MODE" --fingerprint "$fingerprint" \
+            --app-json apps/mobile/app.json --out "$RUNNER_TEMP/plan.json" \
+            ${PREVIOUS_ARGS:-} "${floors[@]}" "${rollback[@]}"
+          plan="$RUNNER_TEMP/plan.json"
+          {
+            echo "kind=$(jq -r .kind "$plan")"
+            echo "apk=$(jq -r .apk "$plan")"
+            echo "publish=$(jq -r .publish "$plan")"
+            echo "version=$(jq -r .version "$plan")"
+            echo "sequence=$(jq -r .sequence "$plan")"
+            echo "runtime=$(jq -r .runtimeVersion "$plan")"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Plan" >> "$GITHUB_STEP_SUMMARY"
+          jq . "$plan" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Number the APK
+        if: steps.plan.outputs.apk == 'true'
+        working-directory: apps/mobile
+        run: |
+          jq --argjson code "${{ steps.plan.outputs.sequence }}" --arg version "${{ steps.plan.outputs.version }}" \
+            '.expo.android.versionCode = $code | .expo.version = $version' app.json > app.json.next
+          mv app.json.next app.json
+          runtime=$(bunx expo-updates runtimeversion:resolve --platform android | jq -r .runtimeVersion)
+          [ "$runtime" = "${{ steps.plan.outputs.runtime }}" ] || {
+            echo "::error::Version numbering changed the runtime to $runtime"
+            exit 1
+          }
+
+      # Builds both UIs, the server, migrate and release CLIs, and the Expo export.
+      - run: bun run build:server
+
+      - name: Build and sign the APK
+        if: steps.plan.outputs.apk == 'true'
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          # Prebuild switches Expo from managed to generic fingerprinting.
+          # Embed the managed fingerprint used to plan this release.
+          jq --arg runtime "${{ steps.plan.outputs.runtime }}" '.expo.runtimeVersion = $runtime' app.json > app.json.next
+          mv app.json.next app.json
+          bunx expo prebuild --platform android --no-install --skip-dependency-update react,react-native
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
+          unsigned=android/app/build/outputs/apk/release/app-release.apk
+          apk="$RUNNER_TEMP/namko-${{ steps.plan.outputs.version }}.apk"
+          "$tools/zipalign" -f -P 16 4 "$unsigned" "$apk"
+          "$tools/apksigner" sign --ks "$KEYS/release.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KS_PASS --key-pass env:KEY_PASS "$apk"
+          "$tools/apksigner" verify --print-certs "$apk"
+          badging=$("$tools/aapt2" dump badging "$apk" | sed -n '1p')
+          echo "$badging"
+          grep -q "name='net.kalny.namko' versionCode='${{ steps.plan.outputs.sequence }}'" <<<"$badging"
+          "$tools/aapt2" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
+          embedded=$(awk '/string\/expo_runtime_version$/ {getline; split($0,fields,"\""); print fields[2]; exit}' "$RUNNER_TEMP/resources.txt")
+          [ "$embedded" = "${{ steps.plan.outputs.runtime }}" ] || {
+            echo "::error::APK runtime $embedded differs from planned ${{ steps.plan.outputs.runtime }}"
+            exit 1
+          }
+          echo "APK_ARGS=--apk $apk" >> "$GITHUB_ENV"
+          echo "APK_FILE=$apk" >> "$GITHUB_ENV"
+
+      - name: Assemble the release set
+        run: |
+          set -euo pipefail
+          (cd apps/mobile && bunx expo config --type public --json) > "$RUNNER_TEMP/expo-config.json"
+          export_args=()
+          [ "${{ steps.plan.outputs.kind }}" = rollback ] ||
+            export_args=(--export apps/mobile/dist --expo-config "$RUNNER_TEMP/expo-config.json")
+          rm -rf dist/release
+          # shellcheck disable=SC2086
+          bun scripts/release.ts assemble --plan "$RUNNER_TEMP/plan.json" --out dist/release \
+            --private-key "$KEYS/updates.pem" --public-key "$KEYS/updates.pub.pem" \
+            --origin "$ORIGIN" --now "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+            ${PREVIOUS_ARGS:-} ${APK_ARGS:-} "${export_args[@]}"
+          bun scripts/release.ts verify --dir dist/release
+          rm -f "$KEYS/updates.pem" "$KEYS/release.jks"
+
+      - name: Build and check the image
+        run: |
+          set -euo pipefail
+          docker build -f deploy/Dockerfile -t "$IMAGE:${{ steps.plan.outputs.version }}" dist
+          bash scripts/release-smoke.sh "$IMAGE:${{ steps.plan.outputs.version }}" dist/release
+
+      - name: Package for TrueNAS
+        run: |
+          set -euo pipefail
+          version=${{ steps.plan.outputs.version }}
+          out="$RUNNER_TEMP/package"
+          mkdir -p "$out"
+          bun scripts/release.ts render-compose --template deploy/household.yaml \
+            --version "$version" > "$out/namko-$version.yaml"
+          cp dist/release/index.json "$out/release-index-$version.json"
+          [ -z "${APK_FILE:-}" ] || cp "$APK_FILE" "$out/"
+          (cd "$out" && sha256sum -- * > SHA256SUMS)
+          echo "PACKAGE=$out" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: namko-${{ steps.plan.outputs.version }}
+          path: ${{ env.PACKAGE }}
+          retention-days: 14
+
+      - name: Publish
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=${{ steps.plan.outputs.version }}
+          docker push "$IMAGE:$version"
+          docker tag "$IMAGE:$version" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+          gh release create "v$version" "$PACKAGE"/* --target "$GITHUB_SHA" \
+            --title "Ňamko $version" \
+            --notes "Mode ${MODE}, runtime ${{ steps.plan.outputs.runtime }}. Install with namko-$version.yaml; see deploy/release.md."

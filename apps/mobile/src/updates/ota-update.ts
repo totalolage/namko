@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-class MobileBridgeError extends Schema.TaggedError<
+export class MobileBridgeError extends Schema.TaggedError<
   MobileBridgeError,
   { readonly brand: unique symbol }
 >()("MobileBridgeError", {
@@ -76,7 +76,7 @@ export const findReadyUpdate = (updates: OtaUpdateSource): Effect.Effect<ReadyUp
     ),
   );
 
-class RequiredOtaUnavailable extends Schema.TaggedError<
+export class RequiredOtaUnavailable extends Schema.TaggedError<
   RequiredOtaUnavailable,
   { readonly brand: unique symbol }
 >()("RequiredOtaUnavailable", {}) {}
