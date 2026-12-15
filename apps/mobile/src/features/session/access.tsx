@@ -1,7 +1,9 @@
+import { Platform, ScrollView, View } from "react-native";
 import { Button } from "../../ui/button";
 import { Hero, Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
-import { Text } from "../../ui/text";
+import { Choice } from "../../ui/rows";
+import { Brand, Text } from "../../ui/text";
 import { api } from "./app-session";
 import type { Gate } from "./gate";
 import { retrySession, useRequest } from "./hooks";
@@ -24,26 +26,38 @@ function OtherAccount() {
 function SignIn() {
   const [state, run] = useRequest<void>();
   return (
-    <Page
-      footer={
-        <Button
+    <ScrollView
+      className="flex-1 bg-cream"
+      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center" }}
+    >
+      <View className="w-full max-w-120 gap-5 p-7">
+        <Text variant="heading">Co dnes uvaříme?</Text>
+        <View className="min-h-22.5 items-center justify-center">
+          <Brand large />
+        </View>
+        <Text>Přihlaste se přes Google a otevřete nákupní seznam své domácnosti.</Text>
+        {state._tag === "failed" && (
+          <Note
+            body="Zkontrolujte připojení a zkuste to znovu."
+            title="Přihlášení se nepodařilo"
+            tone="warn"
+          />
+        )}
+        <Choice
+          icon="people"
           disabled={state._tag === "pending"}
-          label="Pokračovat přes Google"
+          title="Pokračovat přes Google"
           onPress={() => run(signIn(api, openUrl))}
         />
-      }
-      title="Co dnes uvaříme?"
-    >
-      <Hero symbol="🍲" />
-      <Text>Přihlaste se přes Google a otevřete nákupní seznam své domácnosti.</Text>
-      {state._tag === "failed" && (
-        <Note
-          body="Zkontrolujte připojení a zkuste to znovu."
-          title="Přihlášení se nepodařilo"
-          tone="warn"
-        />
-      )}
-    </Page>
+        {Platform.OS === "web" && (
+          <Button
+            variant="link"
+            label="Nainstalovat aplikaci"
+            onPress={() => openUrl("/?install=android")}
+          />
+        )}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -59,7 +73,7 @@ function Waiting() {
       }
       title="Čekáme na schválení"
     >
-      <Hero symbol="⏳" />
+      <Hero symbol="clock" />
       <Text>Vaše žádost čeká na schválení členem domácnosti.</Text>
     </Page>
   );
@@ -69,7 +83,7 @@ function Waiting() {
 function Declined() {
   return (
     <Page footer={<OtherAccount />} title="Přístup nebyl schválen">
-      <Hero symbol="🔒" />
+      <Hero symbol="people" />
       <Text>
         Další přihlášení žádost neobnoví. Člen domácnosti vás může pozvat e-mailem účtu Google.
       </Text>
@@ -81,7 +95,7 @@ function Declined() {
 function Removed() {
   return (
     <Page footer={<OtherAccount />} title="Přístup byl odebrán">
-      <Hero symbol="🔒" />
+      <Hero symbol="people" />
       <Text>
         Data domácnosti jsme z tohoto zařízení odstranili. Neodeslané změny se nepřenesou. Pro
         návrat potřebujete novou pozvánku.
@@ -104,7 +118,7 @@ function FirstSync({ retry }: { readonly retry: boolean }) {
       }
       title="Načítáme domácnost"
     >
-      <Hero symbol="☁️" />
+      <Hero symbol="cloud" />
       <Text>
         {retry
           ? "Pro první načtení potřebujeme připojení. Zkontrolujte internet a zkuste to znovu."

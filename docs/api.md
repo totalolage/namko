@@ -155,7 +155,7 @@ Requires an active membership. Returns the bytes with their content type and `ca
 | `GOOGLE_CLIENT_ID` | With Google | Google OAuth client ID. Without it every household route answers 401. |
 | `GOOGLE_CLIENT_SECRET` | With Google | Google OAuth client secret. |
 | `PHOTO_DIR` | No | Photo byte directory. Defaults to `/data/photos`. Mount it on persistent storage. |
-| `ANDROID_SIGNING_SHA256` | No | APK signing fingerprint for `/.well-known/assetlinks.json`. |
+| `ANDROID_SIGNING_SHA256` | No | APK signing SHA-256 fingerprints for `/.well-known/assetlinks.json`, comma separated. Without a valid value Android does not verify `/app` links and opens them in the browser. |
 
 Apply `packages/db/drizzle` migrations before starting a new server version. Seed the root with `INSERT INTO household_seed (email) VALUES ('root@example.com')`.
 

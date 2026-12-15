@@ -69,7 +69,7 @@ export function ConflictScreen() {
         footer={<Button label="Zpět na seznam" onPress={() => router.navigate("/")} />}
         title="Už je rozhodnuto"
       >
-        <Hero symbol="✅" />
+        <Hero symbol="check" />
         <Note
           body={
             chosen === ""

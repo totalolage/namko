@@ -37,7 +37,7 @@ export function CookingScreen() {
         footer={<Button label="Vybrat další jídla" onPress={() => router.navigate("/plan")} />}
         title="Všechno uvařeno"
       >
-        <Hero symbol="🍲" />
+        <Hero symbol="pot" />
         <Text>Po dalším nákupu se tu objeví vybraná jídla.</Text>
       </Page>
     );

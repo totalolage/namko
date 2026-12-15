@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { Platform } from "react-native";
 import { beginAndroidSignIn, signOutAndroid } from "./android-handoff";
 import type { ApiConfig } from "./api";
@@ -9,7 +10,11 @@ export const signIn = Effect.fn("session.signIn")(function* (
   config: ApiConfig,
   open: (url: string) => void,
 ) {
-  if (Platform.OS !== "android") return yield* Browser.signIn(config, open);
+  if (Platform.OS !== "android") {
+    const location = Reflect.get(globalThis, "location");
+    const page = Schema.Struct({ pathname: Schema.String });
+    return yield* Browser.signIn(config, open, Schema.is(page)(location) ? location.pathname : "/");
+  }
   yield* beginAndroidSignIn({
     origin: config.origin,
     open: (url) => Effect.sync(() => open(url)),

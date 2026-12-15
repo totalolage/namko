@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { Icon, type SymbolName } from "./art";
 import { cn } from "./cn";
 
 export interface RowProps {
@@ -44,6 +45,8 @@ export function Row({ title, detail, end, onPress }: RowProps) {
 }
 
 export interface ChoiceProps {
+  readonly icon?: SymbolName;
+  readonly disabled?: boolean;
   readonly title: string;
   readonly detail?: string;
   readonly selected?: boolean;
@@ -51,27 +54,36 @@ export interface ChoiceProps {
 }
 
 /** One option among several, such as a package size or a conflict answer. */
-export function Choice({ title, detail = "", selected = false, onPress }: ChoiceProps) {
+export function Choice({
+  icon,
+  disabled = false,
+  title,
+  detail = "",
+  selected = false,
+  onPress,
+}: ChoiceProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      disabled={disabled}
+      accessibilityState={{ selected, disabled }}
       onPress={onPress}
       className={cn(
-        selected ? "border-leaf bg-sage" : "border-line bg-white",
-        "min-h-14 flex-row items-center gap-3 rounded-2xl border px-4 py-3",
+        selected ? "border-leaf bg-sage" : "border-outline bg-white",
+        "min-h-14.5 flex-row items-center gap-3 rounded-control border p-3",
       )}
     >
+      {icon && <Icon name={icon} />}
       <View className="flex-1 gap-0.5">
         <Text className="text-base font-semibold text-ink">{title}</Text>
         {detail !== "" && <Text className="text-sm text-muted">{detail}</Text>}
       </View>
-      <Text className="text-lg text-leaf">{selected ? "✓" : "›"}</Text>
+      <Icon name={selected ? "check" : "go"} />
     </Pressable>
   );
 }
 
 /** Groups rows or choices with even spacing. */
 export function Section({ children }: { readonly children: ReactNode }) {
-  return <View className="gap-2">{children}</View>;
+  return <View className="gap-2.5">{children}</View>;
 }

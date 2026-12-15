@@ -123,7 +123,7 @@ function Waiting({ view }: { readonly view: FinishView }) {
       }
       title="Máte hotovo"
     >
-      <Hero symbol="✅" />
+      <Hero symbol="check" />
       <Text>{`Nákup se uzavře, až skončí i ostatní (${view.others}).`}</Text>
     </Page>
   );

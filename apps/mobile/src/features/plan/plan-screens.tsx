@@ -76,7 +76,7 @@ export function PlanScreen() {
         footer={<Button label="Přidat recept" onPress={() => router.push("/recipe-edit")} />}
         title="Vaše recepty"
       >
-        <Hero symbol="🍲" />
+        <Hero symbol="pot" />
         <Text>Přidejte jídlo tak, jak ho běžně vaříte. Stačí název a suroviny.</Text>
       </Page>
     );

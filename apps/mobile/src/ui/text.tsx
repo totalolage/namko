@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { Text as NativeText } from "react-native";
 
 const variants = {
-  heading: "text-3xl font-extrabold tracking-tight text-ink",
+  heading: "text-heading leading-8 font-extrabold tracking-tight text-ink",
   title: "text-xl font-bold tracking-tight text-ink",
   body: "text-base leading-6 text-muted",
   strong: "text-base font-semibold text-ink",
   small: "text-sm text-muted",
-  brand: "text-3xl font-black italic text-tomato",
+
   amount: "text-right text-base font-semibold tabular-nums text-ink",
 } as const;
 
@@ -28,7 +28,4 @@ export function Text({ variant = "body", children }: TextProps) {
   );
 }
 
-/** The illustrated wordmark's text fallback. */
-export function Brand() {
-  return <Text variant="brand">Ňamko</Text>;
-}
+export { Wordmark as Brand } from "./art";

@@ -69,7 +69,9 @@ export function RestockScreen() {
     <Page
       footer={
         <>
-          <Button label="Minulé nákupy" onPress={() => router.push("/history")} variant="plain" />
+          {due.length > 0 && (
+            <Button label="Minulé nákupy" onPress={() => router.push("/history")} variant="plain" />
+          )}
           <Button label="Přidat ručně" onPress={() => router.push("/add")} />
         </>
       }
@@ -77,10 +79,15 @@ export function RestockScreen() {
     >
       {due.length === 0 ? (
         <>
-          <Hero symbol="📦" />
+          <Hero symbol="stock" />
           <Text>
             Až něco koupíte opakovaně, odhadneme podle množství a času, kdy to bude znovu potřeba.
           </Text>
+          <Button
+            label="Prohledat nákupy"
+            onPress={() => router.push("/history")}
+            variant="plain"
+          />
         </>
       ) : (
         <Text>Co už doma dochází?</Text>

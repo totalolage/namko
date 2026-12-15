@@ -2,6 +2,20 @@
 @import "uniwind";
 
 @theme {
+  --color-aside: #fafbf6;
+  --color-action: #c92314;
+  --color-apricot: #ffe5cb;
+  --color-mint: #d7eada;
+  --color-cocoa: #763a19;
+  --color-pine: #215332;
+  --color-selected: #ffe3d8;
+  --color-current-tab: #b32315;
+  --color-outline: #c9cfc5;
+  --radius-control: 14px;
+  --radius-hero: 22px;
+  --text-home: 13px;
+  --text-rail: 15px;
+  --text-heading: 28px;
   /* Brand surfaces from docs/design/flows.md#layout-decisions. */
   --color-cream: #fff8ea;
   --color-tomato: #d81308;

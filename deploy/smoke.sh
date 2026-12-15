@@ -19,7 +19,9 @@ origin="http://$("${compose[@]}" port namko 8080)"
 curl -fsS "$origin/api/health" |
   bun -e 'const body = await Bun.stdin.json(); if (body.service !== "namko" || body.status !== "ok") process.exit(1)'
 curl -fsS "$origin/" | cmp - dist/public/web/index.html
-curl -fsS "$origin/app/" | cmp - dist/public/app/index.html
+for page in /app/ /app/plan "/app/auth/android?state=s"; do
+  curl -fsS "$origin$page" | cmp - dist/public/app/index.html
+done
 curl -fsS "$origin/app/manifest.webmanifest" | cmp - dist/public/app/manifest.webmanifest
 for page in / /app/; do
   asset=$(curl -fsS "$origin$page" | grep -oE 'src="/[^"]+\.js"' | head -1 | cut -d'"' -f2)
