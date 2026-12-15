@@ -2,6 +2,10 @@
 
 This document covers the Android and Expo side of the [update policy](../TECHNICAL.md#app-updates) for milestones 1E and 5. The server routes and release workflow are in [deploy/release.md](../deploy/release.md).
 
+## Install from the website
+
+Open `/` and choose **Stáhnout pro Android**. When the server offers a signed APK, `/?install=android` shows the direct download, checksum and **Přidat do Obtainium**. The [Obtainium import link](https://wiki.obtainium.imranr.dev/deep_links/) configures the household server’s public `/api/mobile/releases/latest` feed. Obtainium reads the version from the APK URL. The page also lists the settings for manual entry. No third-party redirect or configured `obtainiumUrl` is required.
+
 ## Wiring
 
 Wrap the routes in the root layout with `UpdateGate` and pass the app's effect runner:

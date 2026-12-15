@@ -15,6 +15,8 @@ const LatestRelease = Schema.Struct({
 export const Offer = Schema.Struct({
   version: Schema.String,
   path: Schema.String,
+  /** This origin's public latest-release feed, which update trackers poll. */
+  feed: Schema.String,
   sha256: Schema.String,
   sizeBytes: Schema.Int,
 });
@@ -32,6 +34,7 @@ export type Availability = typeof Availability.Type;
 
 export const unavailable = (reason: Missing): Availability => ({ _tag: "Unavailable", reason });
 
+const latestPath = "/api/mobile/releases/latest";
 const decode = Schema.decodeUnknownOption(LatestRelease);
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -71,7 +74,10 @@ export const judge = ({
   const { version, apkUrl, apkSha256, sizeBytes } = release.value;
   const path = `/api/mobile/releases/${encodeURIComponent(version)}/apk`;
   return Option.exists(parse(apkUrl), (url) => exactly(url, origin, path))
-    ? { _tag: "Available", offer: { version, path, sha256: apkSha256, sizeBytes } }
+    ? {
+        _tag: "Available",
+        offer: { version, path, feed: `${origin}${latestPath}`, sha256: apkSha256, sizeBytes },
+      }
     : unavailable("invalid");
 };
 

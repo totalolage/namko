@@ -167,8 +167,24 @@ async function emptyShopping() {
   await direct.getByText("Doplnit zásoby", { exact: true }).waitFor();
   await direct.close();
 }
+async function landing() {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const requests = [];
+  page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+  await connect(page);
+  await page.goto(origin);
+  await page.getByText("Stojíme při Ukrajině", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Jeden nákup pro celou domácnost." }).waitFor();
+  await checkWidth(page);
+  if (requests.some((path) => path.startsWith("/api/")))
+    throw new Error("The landing page requested household or release data");
+  await page.getByRole("link", { name: "Otevřít aplikaci" }).click();
+  await page.waitForURL(`${origin}/app`);
+  await page.getByRole("tab", { name: "Nákup" }).waitFor();
+  await page.close();
+}
 async function desktop() {
-  const page = await visit("/", 1280, 800);
+  const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
   await input.fill("Молоко");
   await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
@@ -186,16 +202,19 @@ async function desktop() {
   await page.getByText("Vrátit", { exact: true }).first().click();
   await buy.waitFor();
   await undone;
+  await page.getByRole("button", { name: "Domácnost", exact: true }).click();
+  await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
+  await page.waitForURL(`${origin}/?install=android`);
   await page.close();
 }
 async function androidInstall() {
-  const page = await visit("/", 390, 844);
+  const page = await visit("/", 320, 740);
   const apk = Buffer.from("synthetic signed apk for the install journey");
   const sha256 = createHash("sha256").update(apk).digest("hex");
   const latest = `${origin}/api/mobile/releases/latest`;
   await page.route(latest, (route) => route.fulfill({ status: 404, body: "" }));
-  await page.getByRole("button", { name: "Domácnost", exact: true }).click();
-  await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
+  await checkWidth(page);
+  await page.getByRole("link", { name: "Stáhnout pro Android" }).click();
   await page.waitForURL(`${origin}/?install=android`);
   await page.getByText("Aplikace pro Android zatím na tomto serveru není vydaná.").waitFor();
   await checkWidth(page);
@@ -215,6 +234,9 @@ async function androidInstall() {
   );
   await page.getByRole("button", { name: "Zkusit znovu" }).click();
   await page.getByText(sha256, { exact: true }).waitFor();
+  const setup = await page.getByRole("link", { name: "Přidat do Obtainium" }).getAttribute("href");
+  if (!(setup?.startsWith("obtainium://app/") && decodeURIComponent(setup).includes(latest)))
+    throw new Error("Missing Obtainium setup for this server");
   await checkWidth(page);
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -226,6 +248,8 @@ async function androidInstall() {
   if (started !== `${origin}/api/mobile/releases/9.9.9/apk namko-9.9.9.apk`)
     throw new Error(`Unexpected APK download ${started}`);
   await download.cancel();
+  await page.getByRole("link", { name: "Pokračovat na webu" }).click();
+  await page.waitForURL(`${origin}/app`);
   await page.close();
 }
 async function installed() {
@@ -273,6 +297,7 @@ async function installed() {
 }
 try {
   await emptyShopping();
+  await landing();
   await desktop();
   await androidInstall();
   await installed();

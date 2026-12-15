@@ -7,5 +7,5 @@ const server = "http://127.0.0.1:8080";
 export default defineConfig({
   plugins: [effectUiJsx(), tailwindcss()],
   // The page reaches sync, sign-in, household and photo routes on the same origin.
-  server: { proxy: { "/api": server, "/namko.svg": server } },
+  server: { proxy: { "/app": server, "/api": server, "/namko.svg": server } },
 });

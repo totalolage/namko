@@ -8,7 +8,7 @@ The registered origin is `https://namko.f8y.dev`. Pangolin routes it to the LAN 
 
 ## Prepare a release
 
-Use the [signed release workflow](release.md). Verify the release checksums and GHCR digest. Arrange private registry pull access on TrueNAS. In Apps, install via YAML with the rendered household Compose file from that release. Confirm all Ňamko services use the same release. Pin their image to the verified digest. Preserve the app name and volume identities across upgrades. The server serves the desktop UI at `/`, the PWA at `/app/` and the [household API](../docs/api.md). The mobile release routes stay available when an API minimum is raised.
+Use the [signed release workflow](release.md). Verify the release checksums and GHCR digest. Arrange private registry pull access on TrueNAS. In Apps, install via YAML with the rendered household Compose file from that release. Confirm all Ňamko services use the same release. Pin their image to the verified digest. Preserve the app name and volume identities across upgrades. The server serves the landing page at `/`, the installable app at `/app`, the APK and Obtainium setup at `/?install=android`, the desktop client at `/?desktop=1` and the [household API](../docs/api.md). The mobile release routes stay available when an API minimum is raised.
 
 Before installation, replace the example pool path under `/mnt/tank/namko/config` with the actual restricted dataset. Use separate operator-managed environment files outside the source tree. Make them readable only by the deployment service.
 
