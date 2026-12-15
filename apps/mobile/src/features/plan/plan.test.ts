@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import { setLocale } from "../../locale";
 import type { Intent, Need, Recipe } from "../core";
 import { household, ids } from "../operations-fixture";
 import {
@@ -226,5 +227,35 @@ describe("recipe editor (P3, P8)", () => {
     });
     const sent = recipeChanges(created);
     expect(sent.ok && sent.value).toHaveLength(1);
+  });
+});
+
+describe("Ukrainian copy", () => {
+  afterEach(() => setLocale("cs"));
+
+  test("recipe and kitchen errors name the household's ingredient untranslated", () => {
+    setLocale("uk");
+    expect(recipeTitle(undefined)).toBe("Новий рецепт");
+    const home = household();
+    home.send("f", { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 });
+    const recipe = saveRecipe(home, "Mléčná rýže", [{ name: "Mléko", amount: "2", unit: "l" }]);
+    expect(recipeTitle(recipe)).toBe("Редагувати рецепт");
+    const draft = recipeDraft(recipe);
+    expect(
+      recipeIntent({ recipe, draft: { ...draft, name: "" }, catalog: new Map(), id: ids() }),
+    ).toEqual({ ok: false, error: "Введіть назву страви." });
+    const bad = { ...draft, ingredients: [{ ...emptyIngredient, name: "Sůl", amount: "x" }] };
+    expect(recipeIntent({ recipe, draft: bad, catalog: new Map(), id: ids() })).toEqual({
+      ok: false,
+      error: "Кількість для «Sůl» має бути числом.",
+    });
+    home.send("f", selectIntent(ids("b"))(recipe));
+    const need = milkOf(home.list().kitchen);
+    expect(needDetail(need)).toBe("У списку 1 l");
+    expect(checkIntent("x")(need)).toEqual({
+      ok: false,
+      error: "Кількість для «Mléko» має бути числом.",
+    });
+    expect(reviewIntent("x")(need).ok).toBe(false);
   });
 });

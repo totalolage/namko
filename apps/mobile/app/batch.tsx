@@ -1,1 +1,4 @@
-export { BatchScreen as default } from "../src/features/cooking/cooking-screens";
+import { BatchScreen } from "../src/features/cooking/cooking-screens";
+import { localized } from "../src/features/language/localized";
+
+export default localized(BatchScreen);

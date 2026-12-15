@@ -123,7 +123,7 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
           Effect.catchTag(effect, "HouseholdError", (error) =>
             Effect.succeed(
               action._tag === "Photo"
-                ? AppMessage.FailedPhoto({ detail: error.detail })
+                ? AppMessage.FailedPhoto({ reason: error.reason })
                 : AppMessage.FailedAction({
                     action: action._tag,
                     reason: error.reason,

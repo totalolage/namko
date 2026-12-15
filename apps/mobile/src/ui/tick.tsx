@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { t } from "../locale";
 import { Icon } from "./art";
 import { cn } from "./cn";
 
@@ -15,7 +16,10 @@ export function Tick({ checked, label, onPress, onLongPress }: TickProps) {
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={label}
-      accessibilityHint="Podržením zvolíte balení nebo jiné množství"
+      accessibilityHint={t(
+        "Podržením zvolíte balení nebo jiné množství",
+        "Утримайте, щоб вибрати упаковку або іншу кількість",
+      )}
       accessibilityState={{ checked }}
       delayLongPress={400}
       hitSlop={8}

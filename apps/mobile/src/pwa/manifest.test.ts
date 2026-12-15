@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { expo } from "../../app.json" with { type: "json" };
-import { brandSurface, headLinks, patchWebShell, pwaAssets, webManifest } from "./manifest";
+import { android } from "../../locales/uk.json" with { type: "json" };
+import {
+  brandSurface,
+  headLinks,
+  type ManifestInput,
+  patchWebShell,
+  pwaAssets,
+  webManifest,
+} from "./manifest";
 import { precacheAssets } from "./precache";
 
 const mobileRoot = new URL("../../", import.meta.url);
@@ -71,7 +79,25 @@ describe("PWA manifest and web shell icons", () => {
     expect(patched).toContain(
       '<link rel="apple-touch-icon" sizes="180x180" href="/app/apple-touch-icon.png">',
     );
-    expect(patched).toContain('<link rel="manifest" href="/app/manifest.webmanifest">');
+    expect(patched).toContain('<link rel="manifest" href="/app/cs.webmanifest">');
+  });
+
+  test("Ukrainian shell and manifest share the same app identity", () => {
+    const input = {
+      base: "/app/",
+      name: "Нямко",
+      locale: "uk",
+    } satisfies ManifestInput;
+    expect(expo.locales.uk).toBe("./locales/uk.json");
+    expect(android.app_name).toBe(input.name);
+    const shell = patchWebShell(input)(
+      '<html lang="en"><head><title>Ňamko</title></head><body><noscript>Enable JS</noscript></body></html>',
+    );
+    expect(shell).toContain('<html lang="uk">');
+    expect(shell).toContain("<title>Нямко</title>");
+    expect(shell).toContain('href="/app/uk.webmanifest"');
+    expect(shell).toContain("увімкніть JavaScript");
+    expect(webManifest(input)).toMatchObject({ lang: "uk", name: "Нямко", id: "/app/" });
   });
 
   test("precaches every copied PWA icon and uses only server-served extensions", async () => {

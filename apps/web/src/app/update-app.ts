@@ -1,22 +1,39 @@
 import * as Str from "effect/String";
 import type { Refusal } from "../household";
+import { t } from "../locale";
+import { chooseLanguage } from "../ui/language";
 import { AppDef } from "./def";
 import { perform } from "./update-list";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
 
-const refusals: Readonly<Record<Refusal, string>> = {
-  offline: "Tohle vyžaduje připojení k serveru. Zkuste to znovu po připojení.",
-  invalid: "Zadejte platnou e-mailovou adresu Google.",
-  duplicate: "Tahle adresa už je členem domácnosti nebo už je pozvaná.",
-  decided: "O žádosti už rozhodl někdo jiný.",
-  forbidden: "Odebrat můžete jen členy, které jste pozvali vy nebo vaši pozvaní.",
-  stale: "Vaše členství se změnilo. Načítám znovu.",
-  rejected: "Server požadavek odmítl.",
-};
+const refusals = (): Readonly<Record<Refusal, string>> => ({
+  offline: t(
+    "Tohle vyžaduje připojení k serveru. Zkuste to znovu po připojení.",
+    "Для цього потрібне з’єднання із сервером. Спробуйте ще раз після підключення.",
+  ),
+  invalid: t(
+    "Zadejte platnou e-mailovou adresu Google.",
+    "Введіть дійсну адресу електронної пошти Google.",
+  ),
+  duplicate: t(
+    "Tahle adresa už je členem domácnosti nebo už je pozvaná.",
+    "Ця адреса вже належить учасникові домівки або вже запрошена.",
+  ),
+  decided: t("O žádosti už rozhodl někdo jiný.", "Про цей запит уже вирішив хтось інший."),
+  forbidden: t(
+    "Odebrat můžete jen členy, které jste pozvali vy nebo vaši pozvaní.",
+    "Вилучати можна лише учасників, яких запросили ви або ваші запрошені.",
+  ),
+  stale: t(
+    "Vaše členství se změnilo. Načítám znovu.",
+    "Ваше членство змінилося. Завантажую знову.",
+  ),
+  rejected: t("Server požadavek odmítl.", "Сервер відхилив запит."),
+});
 
 const failedAction = AppDef.update("FailedAction", ($, { action, reason }) => {
-  const text = refusals[reason];
+  const text = refusals()[reason];
   if (action === "Invite") return $.evolve({ inviteError: text });
   if (action === "Decide" || action === "Remove")
     return $.evolve({ notice: text, removal: null }).run(loadMembers);
@@ -41,8 +58,8 @@ const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const submittedInvite = AppDef.update("SubmittedInvite", ($) => {
   const email = Str.toLowerCase(Str.trim($.model.inviteEmail));
-  if (!emailShape.test(email)) return $.evolve({ inviteError: refusals.invalid });
-  if ($.model.client.offline) return $.evolve({ inviteError: refusals.offline });
+  if (!emailShape.test(email)) return $.evolve({ inviteError: refusals().invalid });
+  if ($.model.client.offline) return $.evolve({ inviteError: refusals().offline });
   return $.evolve({ inviteError: null }).run(perform({ _tag: "Invite", email }));
 });
 
@@ -70,13 +87,16 @@ export const appUpdates = {
   ClickedRetry: AppDef.update("ClickedRetry", ($) => $.run(perform({ _tag: "Sync" }))),
   ClickedSignIn: AppDef.update("ClickedSignIn", ($) => $.run(perform({ _tag: "SignIn" }))),
   ClickedSignOut: AppDef.update("ClickedSignOut", ($) => $.run(perform({ _tag: "SignOut" }))),
+  ChoseLanguage: AppDef.update("ChoseLanguage", ($, { language }) =>
+    $.run(chooseLanguage(language)),
+  ),
   UpdatedInviteEmail: AppDef.update("UpdatedInviteEmail", ($, { email }) =>
     $.evolve({ inviteEmail: email, inviteError: null }),
   ),
   SubmittedInvite: submittedInvite,
   ClickedDecide: AppDef.update("ClickedDecide", ($, { request, decision }) =>
     $.model.client.offline
-      ? $.evolve({ notice: refusals.offline })
+      ? $.evolve({ notice: refusals().offline })
       : $.run(perform({ _tag: "Decide", request, decision })),
   ),
   ClickedRemove: AppDef.update("ClickedRemove", ($, { membership, name }) =>
@@ -85,7 +105,7 @@ export const appUpdates = {
   ConfirmedRemove: AppDef.update("ConfirmedRemove", ($) => {
     const removal = $.model.removal;
     if (removal === null) return $.model;
-    if ($.model.client.offline) return $.evolve({ notice: refusals.offline, removal: null });
+    if ($.model.client.offline) return $.evolve({ notice: refusals().offline, removal: null });
     return $.run(perform({ _tag: "Remove", target: removal.membership }));
   }),
   CancelledRemove: AppDef.update("CancelledRemove", ($) => $.evolve({ removal: null })),

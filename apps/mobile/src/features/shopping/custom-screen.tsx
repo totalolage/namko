@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Page, Pair } from "../../ui/layout";
@@ -31,8 +32,11 @@ function total(draft: ReturnType<ReturnType<typeof packageDraft>>) {
   const result = packageTotal(draft);
   if (!result.ok) return result.error;
   return result.value === null
-    ? "Bez množství"
-    : `Celkem ${formatQuantity({ amount: result.value, unit: draft.unit })}`;
+    ? t("Bez množství", "Без кількості")
+    : t(
+        `Celkem ${formatQuantity({ amount: result.value, unit: draft.unit })}`,
+        `Разом ${formatQuantity({ amount: result.value, unit: draft.unit })}`,
+      );
 }
 
 type Size = Parameters<typeof packageDraft>[0];
@@ -43,38 +47,41 @@ function Package({ row, size }: { readonly row: Row; readonly size: Size }) {
   const save = () => submit(customPurchase({ row, draft, id: freshId }));
   return (
     <Page
-      footer={<Button label="Potvrdit nákup" onPress={save} />}
+      footer={<Button label={t("Potvrdit nákup", "Підтвердити покупку")} onPress={save} />}
       onBack={router.back}
-      title="Vlastní balení"
+      title={t("Vlastní balení", "Власна упаковка")}
     >
       <Pair>
         <Field
           keyboard="number"
-          label="Počet"
+          label={t("Počet", "Кількість")}
           onChangeText={(count) => setDraft({ ...draft, count })}
           value={draft.count}
         />
         <Field
           keyboard="decimal"
-          label="Obsah"
+          label={t("Obsah", "Вміст")}
           onChangeText={(contents) => setDraft({ ...draft, contents })}
-          placeholder="Volitelný"
+          placeholder={t("Volitelný", "Необов’язково")}
           value={draft.contents}
         />
         <Field
-          label="Jednotka"
+          label={t("Jednotka", "Одиниця")}
           onChangeText={(unit) => setDraft({ ...draft, unit })}
           value={draft.unit}
         />
       </Pair>
       <Field
-        label="Název balení"
+        label={t("Název balení", "Назва упаковки")}
         onChangeText={(label) => setDraft({ ...draft, label })}
-        placeholder="Volitelné, např. Karton"
+        placeholder={t("Volitelné, např. Karton", "Необов’язково, напр., Коробка")}
         value={draft.label}
       />
       <Note
-        body={`Balení si zapamatujeme jen pro tuto položku: ${row.name}.`}
+        body={t(
+          `Balení si zapamatujeme jen pro tuto položku: ${row.name}.`,
+          `Упаковку запам’ятаємо лише для цього товару: ${row.name}.`,
+        )}
         title={total(draft)}
         tone="good"
       />
@@ -94,6 +101,12 @@ export function CustomScreen() {
   }>();
   const { list } = useHousehold();
   const row = findRow({ item: param(params.item), unit: param(params.unit) })(list.rows);
-  if (Option.isNone(row)) return <Page onBack={router.back} title="Položka už není na seznamu" />;
+  if (Option.isNone(row))
+    return (
+      <Page
+        onBack={router.back}
+        title={t("Položka už není na seznamu", "Товару вже немає у списку")}
+      />
+    );
   return <Package row={row.value} size={olderSize(params)} />;
 }

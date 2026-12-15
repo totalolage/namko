@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import { Window } from "happy-dom";
 import { Perform } from "../src/app/perform";
 import { Household, HouseholdError, type Intent } from "../src/household";
+import { ChooseLanguage } from "../src/ui/language";
 import { load } from "./etsx";
 import { op, ready } from "./fixtures";
 
@@ -54,7 +55,9 @@ const household = Layer.succeed(
 );
 
 const App = components.App.pipe(
-  Component.provide(Perform.layer.pipe(Layer.provideMerge(household))),
+  Component.provide(
+    Layer.merge(Perform.layer.pipe(Layer.provideMerge(household)), ChooseLanguage.layer),
+  ),
 );
 
 test("a native checkbox records the purchase and leaves the tick to the store", async () => {

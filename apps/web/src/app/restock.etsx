@@ -1,8 +1,9 @@
 import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import { t } from "../locale";
 import type { Projection } from "../present";
-import { amountText, pastBuys, sizeText } from "../present";
+import { amountText, languageTag, pastBuys, sizeText } from "../present";
 import { Button, Dialog, Field, Notice } from "../ui/kit.etsx";
 import { type AppMessage, Msg } from "./messages";
 import type { AppModel } from "./model";
@@ -30,17 +31,20 @@ const MergeChoice = (props: {
   readonly shop: ScreenProps["shop"];
   readonly model: ScreenProps["model"];
 }) => {
+  const order = new Intl.Collator(languageTag());
   const items = Arr.sort(
     [...props.shop.catalog.entries()],
-    (a: readonly [string, string], b: readonly [string, string]) =>
-      a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0,
+    (a: readonly [string, string], b: readonly [string, string]) => {
+      const compared = order.compare(a[1], b[1]);
+      return compared < 0 ? -1 : compared > 0 ? 1 : 0;
+    },
   );
   const selected = props.model.merge?.[props.side];
   const selectedName = selected === undefined ? undefined : props.shop.catalog.get(selected);
   return (
     <fieldset class="flex flex-col gap-1">
       <legend class="font-bold">
-        {props.side === "from" ? "Duplikát" : "Zůstane"}{" "}
+        {props.side === "from" ? t("Duplikát", "Дублікат") : t("Zůstane", "Залишиться")}
         {selectedName === undefined ? "" : `: ${selectedName}`}
       </legend>
       <div class="flex flex-wrap gap-1">
@@ -68,7 +72,7 @@ const affectedRecipes = (props: ScreenProps) => {
           Arr.some(r.ingredients, (i) => i.item === merge.from),
         );
   return affected.length === 0
-    ? "žádné"
+    ? t("žádné", "жодних")
     : Arr.join(
         Arr.map(affected, (r) => r.name),
         ", ",
@@ -80,25 +84,33 @@ const MergeDialog = (props: ScreenProps) => {
   const into = merge === null ? undefined : props.shop.catalog.get(merge.into);
   const ready = from !== undefined && into !== undefined && merge?.from !== merge?.into;
   return (
-    <Dialog open={merge !== null} title="Sloučit položky" onClose={Msg.ClosedMerge()}>
+    <Dialog
+      open={merge !== null}
+      title={t("Sloučit položky", "Об’єднати товари")}
+      onClose={Msg.ClosedMerge()}
+    >
       <p class="text-sm text-muted">
-        Vyberte duplikát a položku, která zůstane. Historie i recepty se převedou.
+        {t(
+          "Vyberte duplikát a položku, která zůstane. Historie i recepty se převedou.",
+          "Виберіть дублікат і товар, який залишиться. Історію та рецепти буде перенесено.",
+        )}
       </p>
       <MergeChoice side="from" model={props.model} shop={props.shop} />
       <MergeChoice side="into" model={props.model} shop={props.shop} />
       {ready && (
         <Notice tone="info">
-          {`${from} se sloučí do ${into}. Dotčené recepty: ${affectedRecipes(
-            props,
-          )}. Různé jednotky zůstanou oddělené.`}
+          {t(
+            `${from} se sloučí do ${into}. Dotčené recepty: ${affectedRecipes(props)}. Různé jednotky zůstanou oddělené.`,
+            `${from} буде об’єднано з ${into}. Зачеплені рецепти: ${affectedRecipes(props)}. Різні одиниці залишаться окремо.`,
+          )}
         </Notice>
       )}
       <div class="flex justify-end gap-2">
         <Button variant="quiet" onClick={Msg.ClosedMerge()}>
-          Zrušit
+          {t("Zrušit", "Скасувати")}
         </Button>
         <Button variant="primary" disabled={!ready} onClick={Msg.ConfirmedMerge()}>
-          Sloučit
+          {t("Sloučit", "Об’єднати")}
         </Button>
       </div>
     </Dialog>
@@ -109,15 +121,17 @@ export const RestockScreen = (props: ScreenProps): Out => {
   const history = pastBuys({ shop: props.shop, text: props.model.historyQuery });
   return (
     <section
-      aria-label="Co dochází"
+      aria-label={t("Co dochází", "Що закінчується")}
       class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
     >
-      <section aria-label="Návrhy" class="flex flex-col gap-2">
-        <h2 class="text-xl font-extrabold tracking-tight">Co dochází</h2>
+      <section aria-label={t("Návrhy", "Пропозиції")} class="flex flex-col gap-2">
+        <h2 class="text-xl font-extrabold tracking-tight">{t("Co dochází", "Що закінчується")}</h2>
         {props.shop.restock.length === 0 && (
           <Notice tone="info">
-            Návrhy se naučí z opakovaných nákupů podle množství a doby mezi nimi. Zatím přidávejte
-            ručně nebo z historie níže.
+            {t(
+              "Návrhy se naučí z opakovaných nákupů podle množství a doby mezi nimi. Zatím přidávejte ručně nebo z historie níže.",
+              "Пропозиції навчаться з повторних покупок за кількістю та часом між ними. Поки що додавайте вручну або з історії нижче.",
+            )}
           </Notice>
         )}
         <ul class="flex flex-col gap-2">
@@ -133,7 +147,10 @@ export const RestockScreen = (props: ScreenProps): Out => {
                   <span class="tabular-nums text-muted">
                     {current === undefined
                       ? amountText(row)
-                      : `Na seznamu ${amountText({ amount: current.amount, unit: current.unit })}`}
+                      : t(
+                          `Na seznamu ${amountText({ amount: current.amount, unit: current.unit })}`,
+                          `У списку ${amountText({ amount: current.amount, unit: current.unit })}`,
+                        )}
                   </span>
                 </div>
                 <div class="flex flex-wrap gap-1">
@@ -147,20 +164,22 @@ export const RestockScreen = (props: ScreenProps): Out => {
                       amount: row.amount,
                     })}
                   >
-                    {current === undefined ? "Přidat" : `Přidat ${amountText(row)}`}
+                    {current === undefined
+                      ? t("Přidat", "Додати")
+                      : t(`Přidat ${amountText(row)}`, `Додати ${amountText(row)}`)}
                   </Button>
                   <Button
                     size="compact"
                     onClick={Msg.ClickedSkip({ item: row.item, forever: false })}
                   >
-                    Tentokrát ne
+                    {t("Tentokrát ne", "Цього разу ні")}
                   </Button>
                   <Button
                     size="compact"
                     variant="quiet"
                     onClick={Msg.ClickedSkip({ item: row.item, forever: true })}
                   >
-                    Nikdy nenavrhovat
+                    {t("Nikdy nenavrhovat", "Ніколи не пропонувати")}
                   </Button>
                 </div>
               </li>
@@ -168,34 +187,38 @@ export const RestockScreen = (props: ScreenProps): Out => {
           })}
         </ul>
       </section>
-      <section aria-label="Dřívější nákupy" class="flex flex-col gap-2">
+      <section aria-label={t("Dřívější nákupy", "Попередні покупки")} class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xl font-extrabold tracking-tight">Dřívější nákupy</h2>
+          <h2 class="text-xl font-extrabold tracking-tight">
+            {t("Dřívější nákupy", "Попередні покупки")}
+          </h2>
           {props.shop.catalog.size > 1 && (
             <Button size="compact" variant="quiet" onClick={Msg.ClickedMerge()}>
-              Sloučit duplikáty
+              {t("Sloučit duplikáty", "Об’єднати дублікати")}
             </Button>
           )}
         </div>
         <Field
-          label="Hledat v historii"
+          label={t("Hledat v historii", "Шукати в історії")}
           type="search"
           value={props.model.historyQuery}
           onInput={(query) => Msg.UpdatedHistorySearch({ query })}
         />
-        {props.shop.purchases.length === 0 && <p class="text-muted">Zatím žádné nákupy.</p>}
+        {props.shop.purchases.length === 0 && (
+          <p class="text-muted">{t("Zatím žádné nákupy.", "Поки немає покупок.")}</p>
+        )}
         <ul class="flex flex-col gap-2">
           {Arr.map(history, ({ buy, name }) => (
             <li key={buy.purchase} class="flex items-center gap-3 rounded-2xl bg-white p-3">
               <div class="flex grow flex-col">
                 <span class="font-semibold">{name}</span>
                 <span class="text-sm tabular-nums text-muted">
-                  {sizeText(buy) || "bez množství"}
+                  {sizeText(buy) || t("bez množství", "без кількості")}
                 </span>
               </div>
               <Button
                 size="compact"
-                label={`Znovu přidat ${name}`}
+                label={t(`Znovu přidat ${name}`, `Додати знову ${name}`)}
                 onClick={Msg.ClickedReAdd({
                   item: buy.item,
                   name,

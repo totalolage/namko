@@ -1,27 +1,35 @@
+import { t } from "../locale";
 import type { UpgradeRequired } from "./app-version";
 import type { UpdateActivity } from "./update-activity";
 import type { UpdatePrompt } from "./update-prompt";
 
-/** Czech update copy. Unsent changes survive every path, so the screens say so. */
+/** Update copy in the active language. Unsent changes survive every path, so the screens say so. */
 export const updateCopy = {
-  updating: "Aktualizuji…",
-  install: "Aktualizovat",
-  retry: "Zkusit znovu",
-  later: "Teď ne",
-  browser: "Stáhnout v prohlížeči",
-  keptWork: "Neodeslané změny zůstanou v telefonu.",
+  updating: () => t("Aktualizuji…", "Оновлюємо…"),
+  install: () => t("Aktualizovat", "Оновити"),
+  retry: () => t("Zkusit znovu", "Спробувати ще раз"),
+  later: () => t("Teď ne", "Не зараз"),
+  browser: () => t("Stáhnout v prohlížeči", "Завантажити в браузері"),
+  keptWork: () =>
+    t("Neodeslané změny zůstanou v telefonu.", "Ненадіслані зміни залишаться в телефоні."),
 } as const;
 
 export const activityMessage = (activity: UpdateActivity): string | undefined => {
   switch (activity.kind) {
     case "downloading":
-      return `Stahuji aktualizaci… ${Math.round(activity.fraction * 100)} %`;
+      return `${t("Stahuji aktualizaci…", "Завантажуємо оновлення…")} ${Math.round(activity.fraction * 100)} %`;
     case "working":
-      return updateCopy.updating;
+      return updateCopy.updating();
     case "permission":
-      return "Povolte Ňamku instalaci aplikací v nastavení a vraťte se zpět.";
+      return t(
+        "Povolte Ňamku instalaci aplikací v nastavení a vraťte se zpět.",
+        "У налаштуваннях дозвольте Нямко встановлювати застосунки й поверніться назад.",
+      );
     case "error":
-      return "Aktualizace se nezdařila. Zkontrolujte připojení a zkuste to znovu.";
+      return t(
+        "Aktualizace se nezdařila. Zkontrolujte připojení a zkuste to znovu.",
+        "Оновлення не вдалося. Перевірте з'єднання і спробуйте ще раз.",
+      );
     case "idle":
       return undefined;
   }
@@ -29,20 +37,26 @@ export const activityMessage = (activity: UpdateActivity): string | undefined =>
 
 export const requiredTitle = (requirement: UpgradeRequired): string =>
   requirement.reason === "native"
-    ? "Je potřeba nainstalovat novou verzi"
-    : "Je potřeba stáhnout aktualizaci";
+    ? t("Je potřeba nainstalovat novou verzi", "Потрібно встановити нову версію")
+    : t("Je potřeba stáhnout aktualizaci", "Потрібно завантажити оновлення");
 
 export const requiredAction = (activity: UpdateActivity): string =>
-  activity.kind === "error" ? updateCopy.retry : updateCopy.install;
+  activity.kind === "error" ? updateCopy.retry() : updateCopy.install();
 
 export const bannerMessage = (prompt: UpdatePrompt): string => {
   switch (prompt.kind) {
     case "native-release":
-      return `Je k dispozici Ňamko ${prompt.version}.`;
+      return t(`Je k dispozici Ňamko ${prompt.version}.`, `Доступне Нямко ${prompt.version}.`);
     case "ota-update":
-      return "Aktualizace je připravená. Projeví se po restartu.";
+      return t(
+        "Aktualizace je připravená. Projeví se po restartu.",
+        "Оновлення готове. Застосується після перезапуску.",
+      );
     case "roll-back":
-      return "Je připravená opravená verze. Projeví se po restartu.";
+      return t(
+        "Je připravená opravená verze. Projeví se po restartu.",
+        "Виправлена версія готова. Застосується після перезапуску.",
+      );
   }
 };
 

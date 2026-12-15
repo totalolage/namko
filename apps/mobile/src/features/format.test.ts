@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { setLocale } from "../locale";
 import { formatPurchase, formatQuantity, matchesQuery, parseAmount, searchKey } from "./format";
 
 describe("quantities", () => {
@@ -33,5 +34,17 @@ describe("quantities", () => {
     expect(matchesQuery("mle")("Mléko")).toBe(true);
     expect(matchesQuery("")("Chléb")).toBe(true);
     expect(matchesQuery("rýž")("Chléb")).toBe(false);
+  });
+});
+
+describe("Ukrainian quantities", () => {
+  afterEach(() => setLocale("cs"));
+
+  test("use the active language's decimal comma and grouping", () => {
+    setLocale("uk");
+    expect(formatQuantity({ amount: 1.5, unit: "kg" })).toBe("1,5 kg");
+    expect(Str.replaceAll(/\s/gu, " ")(formatQuantity({ amount: 1500, unit: "g" }))).toBe(
+      "1 500 g",
+    );
   });
 });

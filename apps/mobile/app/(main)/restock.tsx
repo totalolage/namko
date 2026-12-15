@@ -1,1 +1,4 @@
-export { RestockScreen as default } from "../../src/features/restock/restock-screens";
+import { localized } from "../../src/features/language/localized";
+import { RestockScreen } from "../../src/features/restock/restock-screens";
+
+export default localized(RestockScreen);

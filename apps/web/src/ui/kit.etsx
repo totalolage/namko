@@ -1,12 +1,16 @@
 import type { View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import * as Arr from "effect/Array";
+import { languages } from "../../../../packages/core/src/locale";
+import { locale, t } from "../locale";
+import type { Language } from "./language";
 
 type Child<M> = View.Input<M>;
 
 export interface ButtonProps<M> {
   readonly key?: string;
   readonly variant?: "primary" | "leaf" | "secondary" | "quiet" | "danger";
-  readonly size?: "regular" | "compact";
+  readonly size?: "regular" | "compact" | "tab";
   readonly type?: "button" | "submit";
   readonly onClick?: M;
   readonly disabled?: boolean;
@@ -27,6 +31,8 @@ const variants = {
 const sizes = {
   regular: "min-h-11 px-4 py-2",
   compact: "min-h-11 min-w-11 px-2 py-1",
+  // Five tabs share a 320px phone, so long words hyphenate or break rather than overflow.
+  tab: "min-h-11 min-w-0 px-1 py-1 text-xs hyphens-auto wrap-anywhere sm:px-2 sm:text-base",
 } as const;
 
 export const Button = <M = never>(props: ButtonProps<M>) => (
@@ -220,7 +226,7 @@ export const Form = <M = never>(props: FormProps<M>) => (
 export const Brand = () => (
   <span class="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-tomato">
     <span aria-hidden="true" class="size-9 bg-logo bg-cover" />
-    Ňamko
+    {t("Ňamko", "Нямко")}
   </span>
 );
 
@@ -236,6 +242,35 @@ export const InstallLink = (props: { readonly class?: string }) => (
     )}
   >
     <span aria-hidden="true">↓</span>
-    Nainstalovat aplikaci pro Android
+    {t("Nainstalovat aplikaci pro Android", "Установити застосунок для Android")}
   </a>
+);
+
+export interface LanguageChoiceProps<M> {
+  readonly onChoose: (language: Language) => M;
+  readonly class?: string;
+}
+
+/** Each option is named in its own language, and the active one is pressed. */
+export const LanguageChoice = <M = never>(props: LanguageChoiceProps<M>) => (
+  <fieldset
+    aria-label={t("Jazyk", "Мова")}
+    class={Html.classNames("flex flex-wrap items-center gap-1", props.class)}
+  >
+    {Arr.map(languages, ([language, name]) => (
+      <button
+        key={language}
+        type="button"
+        lang={language}
+        aria-pressed={language === locale ? "true" : "false"}
+        class={Html.classNames(
+          "inline-flex min-h-11 items-center justify-center rounded-full px-3 py-1 text-sm font-semibold hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+          language === locale ? "bg-leaf text-white" : "bg-transparent text-ink ring-1 ring-line",
+        )}
+        on:click={props.onChoose(language)}
+      >
+        {name}
+      </button>
+    ))}
+  </fieldset>
 );

@@ -2,6 +2,8 @@
 
 The web UI and PWA use Better Auth's session cookie. The Android app signs in through the browser and keeps its own bearer session in SecureStore. The two sessions are separate rows in Better Auth's `session` table. Signing out on one does not sign out the other.
 
+The return page uses the browser’s saved language or its `Accept-Language` header. The Android app keeps its own language preference.
+
 ## Flow
 
 1. The app creates a random `state` and an RFC 7636 verifier. It stores both in SecureStore and opens `GET /api/auth/android/start?state&challenge` in the browser. The challenge is the S256 hash of the verifier.
@@ -40,4 +42,3 @@ Run `bun test apps/server/test/android-handoff.test.ts apps/server/test/google.t
 - Android requests use the fetch credential mode `omit`. Verify cookie behavior on a release build.
 - Offline sign-out leaves the server session valid until it expires.
 - Start and code rows that are never used expire but are not deleted by this plugin. I did not check whether Better Auth's own cleanup removes expired verification rows.
-- The return page has fixed Czech text. Move it to the translation keys when the server has them.

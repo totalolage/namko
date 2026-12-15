@@ -8,6 +8,7 @@ import type * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { requestLocale } from "../../../../packages/core/src/locale";
 import {
   type AppReturn,
   appLinkUrl,
@@ -36,9 +37,6 @@ import {
 } from "./android-protocol";
 
 const handoffCookie = "android_handoff";
-const failedMessage = "Přihlášení se nepodařilo. Vraťte se do aplikace Ňamko a zkuste to znovu.";
-const doneMessage = "Přihlášení je dokončené. Pokračujte v aplikaci Ňamko.";
-
 /** Better Auth or its database rejected a call. The client sees a 500. */
 class HandoffStoreError extends Schema.TaggedError<
   HandoffStoreError,
@@ -147,7 +145,11 @@ const toApp = (c: GenericEndpointContext, packageName: string, result: AppReturn
       appLink: appLinkUrl({ origin: new URL(c.context.baseURL).origin, result }),
       packageName,
     }),
-    message: result.kind === "code" ? doneMessage : failedMessage,
+    success: result.kind === "code",
+    locale: requestLocale({
+      cookie: c.headers?.get("cookie") ?? "",
+      languages: c.headers?.get("accept-language") ?? "",
+    }),
   });
 
 /**

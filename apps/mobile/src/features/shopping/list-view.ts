@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import { t } from "../../locale";
 import type { Buy, List, Row } from "../core";
 import { formatPurchase, formatQuantity } from "../format";
 
@@ -56,12 +57,13 @@ export const rowDetail = (basket: readonly Buy[]) => (row: Row) => {
   const bought = Arr.filter(basket, (buy) => buy.item === row.item && buy.unit === row.unit);
   if (bought.length > 0) {
     const sum = Arr.reduce(bought, 0, (total, buy) => total + (buy.amount ?? 0));
-    return `${formatQuantity({ amount: sum, unit: row.unit })} v košíku`;
+    const quantity = formatQuantity({ amount: sum, unit: row.unit });
+    return t(`${quantity} v košíku`, `${quantity} у кошику`);
   }
   const [usual] = row.usual;
-  if (row.usual.length > 1) return "Vybrat balení";
+  if (row.usual.length > 1) return t("Vybrat balení", "Вибрати упаковку");
   if (usual === undefined) return "";
-  return `Obvykle ${formatPurchase(usual)}`;
+  return t(`Obvykle ${formatPurchase(usual)}`, `Зазвичай ${formatPurchase(usual)}`);
 };
 
 /** Progress as a fraction for the track. */

@@ -16,6 +16,7 @@
     "deploy/**",
     "scripts/**",
     "apps/mobile/plugins/**",
+    "apps/mobile/locales/**",
     "apps/mobile/certs/**"
   ],
   "tasks": {

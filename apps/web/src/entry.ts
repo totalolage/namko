@@ -4,14 +4,15 @@ import { Perform } from "./app/perform";
 import { CheckRelease } from "./install/Install.etsx";
 import { householdLayer, type Place } from "./local/household";
 import { releasesLayer } from "./local/release";
+import { ChooseLanguage } from "./ui/language";
 
 /** The browser composition root: page commands run against the local household adapter. */
 export const services = (place: Place) =>
-  Perform.layer.pipe(Layer.provideMerge(householdLayer(place)));
+  Layer.merge(Perform.layer.pipe(Layer.provideMerge(householdLayer(place))), ChooseLanguage.layer);
 
 /** The install page needs only this origin's public release lookup, never a household session. */
 export const installServices = (origin: string) =>
-  CheckRelease.layer.pipe(Layer.provide(releasesLayer(origin)));
+  Layer.merge(CheckRelease.layer.pipe(Layer.provide(releasesLayer(origin))), ChooseLanguage.layer);
 
 export { wantsInstall } from "./page";
 

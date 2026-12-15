@@ -3,6 +3,7 @@ import * as Str from "effect/String";
 import { router, usePathname } from "expo-router";
 import { type ReactNode, useEffect } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
+import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
 import { hasRail, sectionFor } from "../../ui/navigation";
 import { Choice, Section } from "../../ui/rows";
@@ -42,43 +43,49 @@ function Aside() {
               <View className="min-h-36 items-center justify-center rounded-hero bg-cream">
                 <Brand large />
               </View>
-              <Text variant="title">Kde začít?</Text>
+              <Text variant="title">{t("Kde začít?", "З чого почати?")}</Text>
               <Section>
                 <Choice
                   icon="plus"
-                  title="Přidat položku"
+                  title={t("Přidat položku", "Додати товар")}
                   onPress={() => router.navigate("/add")}
                 />
                 <Choice
                   icon="plan"
-                  title="Nový recept"
+                  title={t("Nový recept", "Новий рецепт")}
                   onPress={() => router.navigate("/recipe-edit")}
                 />
                 <Choice
                   icon="people"
-                  title="Pozvat člena"
+                  title={t("Pozvat člena", "Запросити члена")}
                   onPress={() => router.navigate("/invite")}
                 />
               </Section>
             </>
           ) : (
             <>
-              <Text variant="title">Nákup</Text>
-              <Progress label={`Koupeno ${view.done} z ${view.total}`} value={progress(view)} />
+              <Text variant="title">{t("Nákup", "Покупки")}</Text>
+              <Progress
+                label={t(
+                  `Koupeno ${view.done} z ${view.total}`,
+                  `Куплено ${view.done} з ${view.total}`,
+                )}
+                value={progress(view)}
+              />
               <Section>
                 <Choice
                   icon="people"
-                  title="Domácnost"
+                  title={t("Domácnost", "Домівка")}
                   onPress={() => router.navigate("/household")}
                 />
                 <Choice
                   icon="plan"
-                  title="Upravit plán"
+                  title={t("Upravit plán", "Змінити план")}
                   onPress={() => router.navigate("/meals")}
                 />
                 <Choice
                   icon="stock"
-                  title="Synchronizace"
+                  title={t("Synchronizace", "Синхронізація")}
                   onPress={() => router.navigate("/sync")}
                 />
               </Section>

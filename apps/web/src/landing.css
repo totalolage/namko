@@ -242,3 +242,38 @@
     }
   }
 }
+
+.landing nav,
+.landing button:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+.landing button:not([hidden]) {
+  gap: 0.4rem;
+  padding-inline: 0.9rem;
+  min-block-size: 2.8rem;
+  border-radius: 100vw;
+  background: var(--color-sage);
+  cursor: pointer;
+  font-weight: 800;
+}
+.landing button:hover {
+  color: var(--color-cream);
+  background: var(--color-leaf);
+}
+@media (width < 33rem) {
+  .landing header a {
+    display: none;
+  }
+  .landing .actions a {
+    flex-basis: 100%;
+    padding-inline: 0.6rem;
+    font-size: 1rem;
+    text-align: center;
+  }
+  .landing button:not([hidden]) {
+    font-size: 0.9rem;
+    padding-inline: 0.65rem;
+  }
+}

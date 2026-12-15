@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import { t } from "../../locale";
 import type { DecisionOutcome, Directory, Invitation, Member, RemoveOutcome } from "./api";
 
 /** A member placed in the invitation tree, with who invited them. */
@@ -71,41 +72,56 @@ export const findRequest = (id: string) => (directory: Directory | undefined) =>
 
 const memberName = (directory: Directory | undefined) => (membership: string | null) =>
   Arr.findFirst(directory?.members ?? [], (m) => m.membership === membership).pipe(
-    Option.match({ onNone: () => "Člen domácnosti", onSome: (m) => m.name }),
+    Option.match({ onNone: () => t("Člen domácnosti", "Член домівки"), onSome: (m) => m.name }),
   );
 
-const verbs = { approve: "žádost schválil(a)", decline: "žádost zamítl(a)" } as const;
+const verbs = {
+  approve: () => t("žádost schválil(a)", "схвалив(ла) запит"),
+  decline: () => t("žádost zamítl(a)", "відхилив(ла) запит"),
+} as const;
 
 /** Our decision, or the one that was accepted first and stands (H3, H5). */
 export const decisionView = (outcome: DecisionOutcome) => (directory: Directory | undefined) => {
   const { decision, by } = outcome.decided;
   const body =
     decision === "superseded"
-      ? "Mezitím se přidal(a) přes pozvánku."
-      : `${memberName(directory)(by)} ${verbs[decision]}.`;
+      ? t("Mezitím se přidal(a) přes pozvánku.", "Тим часом приєднався(лася) за запрошенням.")
+      : `${memberName(directory)(by)} ${verbs[decision]()}.`;
   return outcome.accepted
-    ? { title: "Hotovo", note: "Rozhodnutí uloženo", body }
-    : { title: "Žádost už je vyřízená", note: "Platí dřívější rozhodnutí", body };
+    ? { title: t("Hotovo", "Готово"), note: t("Rozhodnutí uloženo", "Рішення збережено"), body }
+    : {
+        title: t("Žádost už je vyřízená", "Запит уже розглянуто"),
+        note: t("Platí dřívější rozhodnutí", "Діє попереднє рішення"),
+        body,
+      };
 };
 
 const removeMessages = {
-  removed: "Přístup byl odebrán.",
-  gone: "Člen už byl odebrán.",
-  forbidden: "Tohoto člena odebrat nemůžete.",
-} satisfies Record<RemoveOutcome, string>;
+  removed: () => t("Přístup byl odebrán.", "Доступ скасовано."),
+  gone: () => t("Člen už byl odebrán.", "Цього члена вже видалено."),
+  forbidden: () => t("Tohoto člena odebrat nemůžete.", "Ви не можете видалити цього члена."),
+} satisfies Record<RemoveOutcome, () => string>;
 
-export const removalMessage = (outcome: RemoveOutcome) => removeMessages[outcome];
+export const removalMessage = (outcome: RemoveOutcome) => removeMessages[outcome]();
 
 /** What the removal changes, spelled out before it is confirmed (H4). */
 export const removalNote = (preview: RemovalPreview) => {
-  const lapse = `Zrušíme nevyužité pozvánky (${preview.invitations.length}). Po připojení odstraníme data domácnosti z jeho zařízení.`;
-  if (preview.children.length === 0) return { title: "Nemá pod sebou další členy", body: lapse };
+  const count = preview.invitations.length;
+  const lapse = t(
+    `Zrušíme nevyužité pozvánky (${count}). Po připojení odstraníme data domácnosti z jeho zařízení.`,
+    `Скасуємо невикористані запрошення (${count}). Після підключення видалимо дані домівки з його пристрою.`,
+  );
+  if (preview.children.length === 0)
+    return { title: t("Nemá pod sebou další členy", "Під ним немає інших членів"), body: lapse };
   const names = Arr.join(
     Arr.map(preview.children, (child) => child.name),
     ", ",
   );
   return {
-    title: "Členové pod ním zůstanou",
-    body: `${names} budou nově pod: ${preview.newParent ?? "kořen"}. ${lapse}`,
+    title: t("Členové pod ním zůstanou", "Члени під ним залишаться"),
+    body: t(
+      `${names} budou nově pod: ${preview.newParent ?? "kořen"}. ${lapse}`,
+      `${names} тепер будуть під: ${preview.newParent ?? "корінь"}. ${lapse}`,
+    ),
   };
 };

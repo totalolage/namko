@@ -2,9 +2,11 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import { t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
+import { amountError } from "./kitchen";
 
 /** A dish in the collection with the batches selected for the next shop (P1). */
 export interface Dish {
@@ -100,7 +102,7 @@ function ingredient(
 ): Checked<Ingredient> {
   const name = Str.trim(draft.name);
   const amount = parseAmount(draft.amount);
-  if (Option.isNone(amount)) return { ok: false, error: `Množství u „${name}“ musí být číslo.` };
+  if (Option.isNone(amount)) return { ok: false, error: amountError(name) };
   const known = Arr.findFirst(Array.from(catalog), ([, n]) => searchKey(n) === searchKey(name));
   const item =
     draft.item ??
@@ -133,7 +135,7 @@ export function recipeIntent(input: {
 }): Checked<Option.Option<RecipeIntent>> {
   const { recipe, draft, catalog, id } = input;
   const name = Str.trim(draft.name);
-  if (name === "") return { ok: false, error: "Zadejte název jídla." };
+  if (name === "") return { ok: false, error: t("Zadejte název jídla.", "Введіть назву страви.") };
   const filled = Arr.filter(draft.ingredients, (i) => Str.trim(i.name) !== "");
   const parsed = Arr.map(filled, (i) => ingredient(i, catalog, id));
   const failure = Arr.findFirst(parsed, (p) => !p.ok);
@@ -171,4 +173,6 @@ export const withIngredient =
   });
 
 export const recipeTitle = (recipe: Recipe | undefined) =>
-  recipe === undefined ? "Nový recept" : "Upravit recept";
+  recipe === undefined
+    ? t("Nový recept", "Новий рецепт")
+    : t("Upravit recept", "Редагувати рецепт");

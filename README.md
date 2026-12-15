@@ -18,6 +18,12 @@ Both wordmarks use playful, forward-slanting red lettering. The final **o** doub
 
 Created in [T3 Code](https://t3.codes).
 
+## Language
+
+The website, Android download page, desktop client, PWA and browser sign-in return use the highest-ranked supported language in `Accept-Language` on first visit. Regional tags such as `uk-UA` and `cs-CZ` work. Czech is the fallback. The server sends localized HTML before JavaScript runs.
+
+Choose **Čeština** or **Українська** on the website, at sign-in or in household settings. The browser remembers the choice for a year in a first-party `namko-locale` cookie shared by all pages on that origin. The installed PWA reads it even when the cached shell is in the other language. Android starts from the device locale and remembers its own choice on the device. Changing language leaves household data and sync history untouched.
+
 ## Development
 
 Use Bun 1.4.2, Java 17 and Docker Compose v2.24.4 or newer. Run `bun install --frozen-lockfile` and `bun run check`. Install Chromium with `bunx playwright install chromium` before running the browser checks. See [formal checks](formal/README.md) for the model bounds.

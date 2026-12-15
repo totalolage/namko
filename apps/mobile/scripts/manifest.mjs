@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFile, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { expo } from "../app.json" with { type: "json" };
+import { android } from "../locales/uk.json" with { type: "json" };
 import { patchWebShell, pwaAssets, webManifest } from "../src/pwa/manifest.ts";
 import { precacheAssets } from "../src/pwa/precache.ts";
 
@@ -10,37 +11,45 @@ const html = await readFile("dist/index.html", "utf8");
 if (!(html.includes(`src="${base}_expo/`) && html.includes("</head>")))
   throw new Error("Missing Expo web shell or unexpected asset base");
 
-const manifest = webManifest({ base, name: expo.name });
 // Expo emits favicon.ico from web.favicon, but the app server only serves SVG/PNG icons.
 await rm("dist/favicon.ico", { force: true });
 await Promise.all(
   pwaAssets.map(({ source, output: file }) => copyFile(source, join("dist", file))),
 );
-await writeFile("dist/manifest.webmanifest", JSON.stringify(manifest));
-await writeFile("dist/index.html", patchWebShell({ base, name: expo.name })(html));
-
-const output = JSON.parse(await readFile("dist/manifest.webmanifest", "utf8"));
-const shell = await readFile("dist/index.html", "utf8");
-if (
-  output.id !== "/app/" ||
-  output.start_url !== "/app/" ||
-  output.scope !== "/app/" ||
-  output.lang !== "cs" ||
-  !Array.isArray(output.icons) ||
-  output.icons.length < 5
-)
-  throw new Error("The generated manifest must launch the Czech PWA within /app/ with icons");
-if (
-  !(
-    shell.includes('<html lang="cs">') &&
-    shell.includes('rel="manifest" href="/app/manifest.webmanifest"') &&
-    shell.includes('rel="icon" href="/app/namko.svg"') &&
-    shell.includes('rel="icon" href="/app/favicon.png"') &&
-    shell.includes('rel="apple-touch-icon" sizes="180x180" href="/app/apple-touch-icon.png"') &&
-    !shell.includes("favicon.ico")
+async function writeLocale(locale, name) {
+  const input = { base, name, locale };
+  const manifestFile = `dist/${locale}.webmanifest`;
+  const shellFile = locale === "cs" ? "dist/index.html" : "dist/uk.html";
+  await writeFile(manifestFile, JSON.stringify(webManifest(input)));
+  await writeFile(shellFile, patchWebShell(input)(html));
+  const output = JSON.parse(await readFile(manifestFile, "utf8"));
+  const shell = await readFile(shellFile, "utf8");
+  if (
+    output.id !== "/app/" ||
+    output.start_url !== "/app/" ||
+    output.scope !== "/app/" ||
+    output.lang !== locale ||
+    output.name !== name ||
+    !Array.isArray(output.icons) ||
+    output.icons.length < 5
   )
-)
-  throw new Error("Missing Czech document language, icon links or PWA manifest link");
+    throw new Error("The generated manifest must launch the localized PWA within /app/ with icons");
+  if (
+    !(
+      shell.includes(`<html lang="${locale}">`) &&
+      shell.includes(`<title>${name}</title>`) &&
+      shell.includes(`rel="manifest" href="/app/${locale}.webmanifest"`) &&
+      shell.includes('rel="icon" href="/app/namko.svg"') &&
+      shell.includes('rel="icon" href="/app/favicon.png"') &&
+      shell.includes('rel="apple-touch-icon" sizes="180x180" href="/app/apple-touch-icon.png"') &&
+      !shell.includes("favicon.ico")
+    )
+  )
+    throw new Error("Missing localized document language, icon links or PWA manifest link");
+}
+await Promise.all([writeLocale("cs", expo.name), writeLocale("uk", android.app_name)]);
+// Keep the original negotiated URL available for previously installed PWAs.
+await copyFile("dist/cs.webmanifest", "dist/manifest.webmanifest");
 
 // The PWA worker precaches this exact build. Its version is the digest of every
 // precached file and the shell, so any change installs as a new, complete build.

@@ -1,4 +1,5 @@
 import Svg, { Path } from "react-native-svg";
+import { locale, t } from "../locale";
 
 const tomato = "#d81308";
 const sprout = "#105529";
@@ -52,22 +53,41 @@ export function Icon({
     </Svg>
   );
 }
-export function Wordmark({ large = false }: { readonly large?: boolean }) {
+// The Czech "ňam" and the Ukrainian "Ням" share the closing "ko" and its sprout.
+function WordmarkStart() {
+  if (locale() === "uk")
+    return (
+      <>
+        <Path
+          fillRule="evenodd"
+          d="M5 9h15l-4 14h12l4-14h14l-9 35H23l4-14H14l-3 14H-2zm62 35H55l2-10-9 10H36l12-12c-12-9 4-18 13-16h13zm-6-21q-12 0-7 6h6z"
+        />
+        <Path d="M68 44l9-28h11l3 13 10-13h12l-5 28H97l3-14-10 12h-5l-2-12-4 14z" />
+      </>
+    );
   return (
-    <Svg
-      accessibilityLabel="Ňamko"
-      accessibilityRole="image"
-      width={large ? 185 : 109}
-      height={large ? 55 : 38}
-      viewBox="-3 -2 174 51"
-      fill={tomato}
-    >
+    <>
       <Path d="M5 44Q0 45 4 38L11 14Q7 6 18 8Q22 8 24 13L31 28L35 13Q32 6 43 8Q47 8 44 14L36 42Q28 48 24 39L17 23L13 40Q12 45 5 44M15 2l4-2 5 4 6-4 4 2-10 7Z" />
       <Path
         fillRule="evenodd"
         d="M44 21Q55 11 67 18C74 23 62 35 68 39Q68 46 56 44L54 41Q38 50 38 38C38 28 54 28 57 23Q56 19 51 24Q42 29 44 21M54 31C47 33 47 42 53 36Z"
       />
       <Path d="M66 44L73 19Q76 14 84 17L84 21Q94 11 99 20Q116 9 112 27L108 38Q110 47 96 44L100 26Q97 22 94 32L90 44H79L84 26Q81 22 78 32L75 44Z" />
+    </>
+  );
+}
+
+export function Wordmark({ large = false }: { readonly large?: boolean }) {
+  return (
+    <Svg
+      accessibilityLabel={t("Ňamko", "Нямко")}
+      accessibilityRole="image"
+      width={large ? 185 : 109}
+      height={large ? 55 : 38}
+      viewBox="-3 -2 174 51"
+      fill={tomato}
+    >
+      <WordmarkStart />
       <Path d="M108 44L117 10Q130 3 128 12L123 28L136 16Q149 15 140 23L131 29L137 38Q144 44 129 44L121 34L118 44Z" />
       <Path
         fillRule="evenodd"

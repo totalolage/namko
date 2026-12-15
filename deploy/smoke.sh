@@ -23,6 +23,11 @@ for page in /app/ /app/plan "/app/auth/android?state=s"; do
   curl -fsS "$origin$page" | cmp - dist/public/app/index.html
 done
 curl -fsS "$origin/app/manifest.webmanifest" | cmp - dist/public/app/manifest.webmanifest
+for pair in "/ web/uk.html" "/app/plan app/uk.html" "/app/manifest.webmanifest app/uk.webmanifest"; do
+  read -r path file <<< "$pair"
+  curl -fsS -H 'Accept-Language: en, cs;q=0.4, uk-UA;q=0.8' "$origin$path" | cmp - "dist/public/$file"
+done
+curl -fsS -H 'Accept-Language: uk' -b 'namko-locale=cs' "$origin/" | cmp - dist/public/web/index.html
 for page in / /app/; do
   asset=$(curl -fsS "$origin$page" | grep -oE 'src="/[^"]+\.js"' | head -1 | cut -d'"' -f2)
   curl -fsS "$origin$asset" -o /dev/null

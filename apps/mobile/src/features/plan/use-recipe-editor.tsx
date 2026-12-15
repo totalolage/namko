@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useState } from "react";
+import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
 import { Button } from "../../ui/button";
 import type { Intent, Recipe } from "../core";
@@ -12,18 +13,22 @@ import { selectedPhoto, withPhoto } from "./photo";
 import { type RecipeDraft, recipeChanges, recipeIntent } from "./plan";
 
 type Photo = NonNullable<ReturnType<typeof selectedPhoto>>;
-const invalid = "Vyberte fotku JPG, PNG, WebP nebo HEIC do 10 MB.";
+const invalid = () =>
+  t(
+    "Vyberte fotku JPG, PNG, WebP nebo HEIC do 10 MB.",
+    "Виберіть фото JPG, PNG, WebP або HEIC до 10 МБ.",
+  );
 function select(setPhoto: (photo: Photo) => void, fail: (message: string) => void) {
   ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.85 })
     .then((result) => {
       if (result.canceled) return;
       const asset = result.assets[0];
       const photo = asset === undefined ? undefined : selectedPhoto(asset);
-      if (photo === undefined) return fail(invalid);
+      if (photo === undefined) return fail(invalid());
       setPhoto(photo);
       fail("");
     })
-    .catch(() => fail(invalid));
+    .catch(() => fail(invalid()));
 }
 
 const record = Effect.fn("recipe.save")(function* (input: {
@@ -60,7 +65,7 @@ function saveDraft(
         onSuccess: () => router.back(),
         onFailure: () => {
           setPending(false);
-          setError("Recept se nepodařilo uložit.");
+          setError(t("Recept se nepodařilo uložit.", "Не вдалося зберегти рецепт."));
         },
       }),
     ),
@@ -83,7 +88,11 @@ export function useRecipeEditor({
   const picker = (
     <Button
       disabled={pending}
-      label={photo === undefined ? "Vybrat fotku" : "Změnit vybranou fotku"}
+      label={
+        photo === undefined
+          ? t("Vybrat fotku", "Вибрати фото")
+          : t("Změnit vybranou fotku", "Змінити вибране фото")
+      }
       variant="plain"
       onPress={() => select(setPhoto, setError)}
     />

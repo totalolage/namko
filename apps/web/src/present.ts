@@ -3,7 +3,9 @@ import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
+import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
 import type { Operation } from "../../../packages/core/src/operations";
+import { locale, t } from "./locale";
 
 export type { Buy, Row } from "../../../packages/core/src/list";
 
@@ -14,8 +16,33 @@ export type Recipe = Projection["recipes"][number];
 
 export const projection = (operations: readonly Operation[]): Projection => project(operations);
 
-const decimal = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 3 });
-const lower = Str.toLocaleLowerCase("cs");
+// Formatting reads the locale on each call, so text always follows the active language.
+/** The active language's BCP 47 tag. */
+export const languageTag = () => tagOf(locale);
+
+/** A plain number in the active language's notation. */
+export const numberText = quantityFormatter(() => locale);
+const lower = (text: string) => Str.toLocaleLowerCase(locale)(text);
+
+/** Plural forms keyed by CLDR category. `other` covers any category left out. */
+export type Forms = Readonly<Partial<Record<Intl.LDMLPluralRule, string>>> & {
+  readonly other: string;
+};
+const rules = {
+  cs: new Intl.PluralRules(tagOf("cs")),
+  uk: new Intl.PluralRules(tagOf("uk")),
+} as const;
+
+/** A count with its paired Czech and Ukrainian plural forms; `#` stands for the formatted number. */
+export const plural = (counted: {
+  readonly count: number;
+  readonly cs: Forms;
+  readonly uk: Forms;
+}) => {
+  const forms = locale === "uk" ? counted.uk : counted.cs;
+  const form = forms[rules[locale].select(counted.count)] ?? forms.other;
+  return Str.replaceAll("#", numberText(counted.count))(form);
+};
 
 /** Case-insensitive search text. */
 export const fold = (text: string) => lower(Str.trim(text));
@@ -28,7 +55,7 @@ interface Quantity {
 /** An unmeasured amount has no text, so a plain name always reads on its own. */
 export const amountText = ({ amount, unit }: Quantity) => {
   if (amount === null) return "";
-  return unit === "" ? decimal.format(amount) : `${decimal.format(amount)} ${unit}`;
+  return unit === "" ? numberText(amount) : `${numberText(amount)} ${unit}`;
 };
 
 export const sizeText = (buy: Pick<Buy, "amount" | "unit" | "label">) => {
@@ -61,7 +88,9 @@ export const rowDetail = (row: Row) => {
   const [usual, competing] = row.usual;
   if (usual === undefined || competing !== undefined || usual.amount === row.due) return need;
   const size = sizeText(usual);
-  return need === "" ? `${size} obvykle` : `${need} zbývá · ${size} obvykle`;
+  return need === ""
+    ? t(`${size} obvykle`, `${size} зазвичай`)
+    : t(`${need} zbývá · ${size} obvykle`, `${need} залишилося · ${size} зазвичай`);
 };
 
 export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
@@ -183,7 +212,7 @@ export const suggest = (input: {
   const rank = (name: string) => (Str.startsWith(query)(lower(name)) ? 0 : 1);
   type Match = readonly [string, string];
   const byRank = Order.mapInput(Order.Number, (match: Match) => rank(match[1]));
-  const byName: Order.Order<Match> = (a, b) => Str.localeCompare(b[1], ["cs"])(a[1]);
+  const byName: Order.Order<Match> = (a, b) => Str.localeCompare(b[1], [languageTag()])(a[1]);
   const ordered = Arr.sort(matches, Order.combine(byRank, byName));
   return Arr.map(Arr.take(ordered, 6), ([item, name]) => ({ item, name }));
 };
@@ -238,4 +267,4 @@ export const pendingClosure = (input: {
 export const multipliers = [0.5, 1, 1.5, 2, 3] as const;
 
 export const multiplierText = (multiplier: number) =>
-  multiplier === 0.5 ? "½×" : `${decimal.format(multiplier)}×`;
+  multiplier === 0.5 ? "½×" : `${numberText(multiplier)}×`;

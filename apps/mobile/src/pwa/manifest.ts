@@ -1,5 +1,8 @@
 import * as Arr from "effect/Array";
+import * as Fn from "effect/Function";
 import * as Str from "effect/String";
+
+import { type Locale, translate } from "../../../../packages/core/src/locale";
 
 export const brandSurface = "#fff8ea";
 
@@ -22,15 +25,16 @@ export const pwaAssets: readonly PwaAsset[] = [
 export interface ManifestInput {
   readonly base: string;
   readonly name: string;
+  readonly locale?: Locale;
 }
 
-export const webManifest = ({ base, name }: ManifestInput) => ({
+export const webManifest = ({ base, name, locale = "cs" }: ManifestInput) => ({
   id: base,
   start_url: base,
   scope: base,
   name,
   short_name: name,
-  lang: "cs",
+  lang: locale,
   display: "standalone",
   theme_color: brandSurface,
   background_color: brandSurface,
@@ -55,7 +59,7 @@ export const webManifest = ({ base, name }: ManifestInput) => ({
 
 const expoFaviconTag = /<link\s+rel="icon"\s+href="[^"]*favicon\.ico"\s*\/?>/gu;
 
-export const headLinks = ({ base, name }: ManifestInput) =>
+export const headLinks = ({ base, name, locale = "cs" }: ManifestInput) =>
   Arr.join(
     [
       `<meta name="theme-color" content="${brandSurface}">`,
@@ -64,14 +68,28 @@ export const headLinks = ({ base, name }: ManifestInput) =>
       `<link rel="icon" href="${base}namko.svg" type="image/svg+xml">`,
       `<link rel="icon" href="${base}favicon.png" sizes="48x48" type="image/png">`,
       `<link rel="apple-touch-icon" sizes="180x180" href="${base}apple-touch-icon.png">`,
-      `<link rel="manifest" href="${base}manifest.webmanifest">`,
+      `<link rel="manifest" href="${base}${locale}.webmanifest">`,
     ],
     "",
   );
 
-/** Rewrites the Expo web shell for the Czech PWA and replaces `.ico` with server-backed icon links. */
-export const patchWebShell = (input: ManifestInput) => (html: string) =>
-  Str.replace(
-    "</head>",
-    `${headLinks(input)}</head>`,
-  )(Str.replace('<html lang="en">', '<html lang="cs">')(Str.replace(expoFaviconTag, "")(html)));
+const titleTag = /<title>[^<]*<\/title>/u;
+const noScript = /<noscript>[^<]*<\/noscript>/u;
+
+/** Localize the Expo shell before first paint and use server-backed icons. */
+export const patchWebShell = (input: ManifestInput) => (html: string) => {
+  const locale = input.locale ?? "cs";
+  const enable = translate(
+    locale,
+    "Pro spuštění aplikace povolte JavaScript.",
+    "Щоб запустити застосунок, увімкніть JavaScript.",
+  );
+  return Fn.pipe(
+    html,
+    Str.replace(expoFaviconTag, ""),
+    Str.replace('<html lang="en">', `<html lang="${locale}">`),
+    Str.replace(titleTag, `<title>${input.name}</title>`),
+    Str.replace(noScript, `<noscript>${enable}</noscript>`),
+    Str.replace("</head>", `${headLinks(input)}</head>`),
+  );
+};

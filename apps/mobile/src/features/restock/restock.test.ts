@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import { setLocale } from "../../locale";
 import { household } from "../operations-fixture";
 import {
   mergeIntent,
@@ -10,6 +11,8 @@ import {
   skipIntent,
   suggestions,
 } from "./restock";
+
+afterEach(() => setLocale("cs"));
 
 test("history is searchable after one trip and re-adding prefills the last size (R0–R2)", () => {
   const home = household();
@@ -71,4 +74,19 @@ test("merge picks the duplicate first, then the surviving item", () => {
   expect(Arr.map(second.candidates, ([item]) => item)).toEqual(["onion", "leek"]);
   expect(second).toMatchObject({ kept: "Cibule", ready: true });
   expect(mergeView({ duplicate: "gone", survivor: "" })(catalog).prompt).toBe("Sloučit „gone“ do:");
+});
+
+test("merge prompts follow the active language and keep household names", () => {
+  setLocale("uk");
+  const catalog = new Map([
+    ["onion-2", "Cibule červená"],
+    ["onion", "Cibule"],
+  ]);
+  expect(mergeView({ duplicate: "", survivor: "" })(catalog).prompt).toBe(
+    "Виберіть товар-дублікат.",
+  );
+  expect(mergeView({ duplicate: "onion-2", survivor: "onion" })(catalog)).toMatchObject({
+    prompt: "Об’єднати «Cibule červená» з:",
+    kept: "Cibule",
+  });
 });

@@ -30,6 +30,8 @@ export interface ButtonProps {
   readonly size?: keyof typeof sizes;
   readonly disabled?: boolean;
   readonly accessibilityLabel?: string;
+  /** A leading icon, drawn in the label's colour. */
+  readonly icon?: "plus";
 }
 
 /** A labelled action. Disabled actions stay visible and announce their state. */
@@ -40,6 +42,7 @@ export function Button({
   size = "full",
   disabled = false,
   accessibilityLabel,
+  icon,
 }: ButtonProps) {
   return (
     <Pressable
@@ -54,14 +57,14 @@ export function Button({
         "flex-row items-center justify-center gap-2 rounded-control disabled:opacity-50",
       )}
     >
-      {label === "+ Přidat položku" && <Icon name="plus" color="white" />}
+      {icon !== undefined && <Icon name={icon} color="white" />}
       <Text
         className={cn(
           labels[variant],
           size === "fit" ? "text-sm font-bold" : "text-base font-bold",
         )}
       >
-        {label === "+ Přidat položku" ? "Přidat položku" : label}
+        {label}
       </Text>
     </Pressable>
   );

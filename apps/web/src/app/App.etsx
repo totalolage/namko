@@ -1,7 +1,8 @@
 import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
-import { type Projection, projection, split } from "../present";
-import { Brand, Button, InstallLink, Notice } from "../ui/kit.etsx";
+import { t } from "../locale";
+import { numberText, type Projection, projection, split } from "../present";
+import { Brand, Button, InstallLink, LanguageChoice, Notice } from "../ui/kit.etsx";
 import { AppDef } from "./def";
 import { HouseholdScreen } from "./household.etsx";
 import { ListScreen } from "./list.etsx";
@@ -14,20 +15,23 @@ import { appUpdates } from "./update-app";
 import { listUpdates } from "./update-list";
 import { mealUpdates } from "./update-meals";
 
-const sections: ReadonlyArray<readonly [Section, string]> = [
-  ["list", "Seznam"],
-  ["plan", "Plán"],
-  ["restock", "Dochází"],
-  ["cooking", "Vaříme"],
-  ["household", "Domácnost"],
+const sections = (): ReadonlyArray<readonly [Section, string]> => [
+  ["list", t("Seznam", "Список")],
+  ["plan", t("Plán", "План")],
+  ["restock", t("Dochází", "Запаси")],
+  ["cooking", t("Vaříme", "Готуємо")],
+  ["household", t("Domácnost", "Домівка")],
 ];
 
 /** A full-screen state before household data may appear (A1–A4, A7). */
 type Out = View.Content<AppMessage>;
 
+const Languages = () => <LanguageChoice onChoose={(language) => Msg.ChoseLanguage({ language })} />;
+
 const Gate = (props: { readonly title: string; readonly text: string }) => (
   <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
     <Brand />
+    <Languages />
     <h1 class="text-4xl font-extrabold tracking-tight">{props.title}</h1>
     <p class="max-w-md text-lg">{props.text}</p>
   </main>
@@ -41,13 +45,19 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
       return (
         <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
           <Brand />
-          <h1 class="text-4xl font-extrabold tracking-tight">Společný nákup pro celou domácnost</h1>
+          <Languages />
+          <h1 class="text-4xl font-extrabold tracking-tight">
+            {t("Společný nákup pro celou domácnost", "Спільні покупки для всієї домівки")}
+          </h1>
           <p class="max-w-md text-lg">
-            Přihlaste se účtem Google, který domácnost zná nebo pozvala.
+            {t(
+              "Přihlaste se účtem Google, který domácnost zná nebo pozvala.",
+              "Увійдіть з обліковим записом Google, який домівка знає або запросила.",
+            )}
           </p>
           {props.model.notice !== null && <Notice tone="error">{props.model.notice}</Notice>}
           <Button variant="primary" onClick={Msg.ClickedSignIn()}>
-            Pokračovat přes Google
+            {t("Pokračovat přes Google", "Продовжити через Google")}
           </Button>
           <InstallLink />
         </main>
@@ -56,16 +66,22 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
       return (
         <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
           <Brand />
-          <h1 class="text-4xl font-extrabold tracking-tight">Čekáte na schválení</h1>
+          <Languages />
+          <h1 class="text-4xl font-extrabold tracking-tight">
+            {t("Čekáte na schválení", "Очікуєте схвалення")}
+          </h1>
           <p class="max-w-md text-lg">
-            Člen domácnosti musí vaši žádost schválit. Do té doby nic z domácnosti neuvidíte.
+            {t(
+              "Člen domácnosti musí vaši žádost schválit. Do té doby nic z domácnosti neuvidíte.",
+              "Хтось із домівки має схвалити ваш запит. Доти ви нічого з домівки не побачите.",
+            )}
           </p>
           <div class="flex flex-wrap gap-2">
             <Button variant="leaf" onClick={Msg.ClickedRetry()}>
-              Zkontrolovat znovu
+              {t("Zkontrolovat znovu", "Перевірити ще раз")}
             </Button>
             <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
-              Přihlásit jiný účet
+              {otherAccount()}
             </Button>
           </div>
         </main>
@@ -74,12 +90,18 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
       return (
         <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
           <Brand />
-          <h1 class="text-4xl font-extrabold tracking-tight">Přístup zamítnut</h1>
+          <Languages />
+          <h1 class="text-4xl font-extrabold tracking-tight">
+            {t("Přístup zamítnut", "Доступ відхилено")}
+          </h1>
           <p class="max-w-md text-lg">
-            Domácnost vaši žádost odmítla. Přístup můžete získat jen novou pozvánkou od člena.
+            {t(
+              "Domácnost vaši žádost odmítla. Přístup můžete získat jen novou pozvánkou od člena.",
+              "Домівка відхилила ваш запит. Отримати доступ можна лише за новим запрошенням від учасника.",
+            )}
           </p>
           <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
-            Přihlásit jiný účet
+            {otherAccount()}
           </Button>
         </main>
       );
@@ -87,13 +109,18 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
       return (
         <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
           <Brand />
-          <h1 class="text-4xl font-extrabold tracking-tight">Přístup odebrán</h1>
+          <Languages />
+          <h1 class="text-4xl font-extrabold tracking-tight">
+            {t("Přístup odebrán", "Доступ скасовано")}
+          </h1>
           <p class="max-w-md text-lg">
-            Byli jste z domácnosti odebráni. Data z tohoto zařízení byla smazána. Vrátit se můžete
-            jen s novou pozvánkou.
+            {t(
+              "Byli jste z domácnosti odebráni. Data z tohoto zařízení byla smazána. Vrátit se můžete jen s novou pozvánkou.",
+              "Вас вилучено з домівки. Дані з цього пристрою видалено. Повернутися можна лише за новим запрошенням.",
+            )}
           </p>
           <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
-            Přihlásit jiný účet
+            {otherAccount()}
           </Button>
         </main>
       );
@@ -101,18 +128,35 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
       return (
         <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
           <Brand />
-          <h1 class="text-4xl font-extrabold tracking-tight">První synchronizace se nepovedla</h1>
+          <Languages />
+          <h1 class="text-4xl font-extrabold tracking-tight">
+            {t("První synchronizace se nepovedla", "Перша синхронізація не вдалася")}
+          </h1>
           <p class="max-w-md text-lg">
-            {offline ? "Server teď není dostupný." : "Data se nepodařilo načíst."} Zkuste to znovu.
+            {offline
+              ? t(
+                  "Server teď není dostupný. Zkuste to znovu.",
+                  "Сервер зараз недоступний. Спробуйте ще раз.",
+                )
+              : t(
+                  "Data se nepodařilo načíst. Zkuste to znovu.",
+                  "Не вдалося завантажити дані. Спробуйте ще раз.",
+                )}
           </p>
           <Button variant="leaf" onClick={Msg.ClickedRetry()}>
-            Zkusit znovu
+            {t("Zkusit znovu", "Спробувати ще раз")}
           </Button>
         </main>
       );
     default:
       return (
-        <Gate title="Načítám domácnost…" text="Stahuji data pro první použití na tomto zařízení." />
+        <Gate
+          title={t("Načítám domácnost…", "Завантажую домівку…")}
+          text={t(
+            "Stahuji data pro první použití na tomto zařízení.",
+            "Завантажую дані для першого використання на цьому пристрої.",
+          )}
+        />
       );
   }
 };
@@ -120,14 +164,14 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
 /** One navigation: a bottom bar on phones and a rail from tablet width. */
 const Navigation = (props: { readonly model: AppModel }) => (
   <nav
-    aria-label="Sekce"
+    aria-label={t("Sekce", "Розділи")}
     class="grid grid-cols-5 border-t border-line bg-white lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-3"
   >
-    {Arr.map(sections, ([section, title]) => (
+    {Arr.map(sections(), ([section, title]) => (
       <Button
         key={section}
         variant={props.model.section === section ? "leaf" : "quiet"}
-        size="compact"
+        size="tab"
         current={props.model.section === section}
         onClick={Msg.SelectedSection({ section })}
       >
@@ -143,11 +187,16 @@ const SyncStatus = (props: { readonly model: AppModel }) => {
   return (
     <div role="status" class="flex items-center gap-2 bg-sage px-4 py-1 text-sm">
       <span class="grow">
-        {offline ? "Offline. " : ""}
-        {pending > 0 ? `Čeká na odeslání: ${pending}` : "Vše uloženo v zařízení."}
+        {offline ? t("Offline. ", "Офлайн. ") : ""}
+        {pending > 0
+          ? t(
+              `Čeká na odeslání: ${numberText(pending)}`,
+              `Очікує надсилання: ${numberText(pending)}`,
+            )
+          : t("Vše uloženo v zařízení.", "Усе збережено на пристрої.")}
       </span>
       <Button size="compact" variant="quiet" onClick={Msg.ClickedRetry()}>
-        Synchronizovat
+        {t("Synchronizovat", "Синхронізувати")}
       </Button>
     </div>
   );
@@ -157,21 +206,31 @@ const Context = (props: { readonly model: AppModel; readonly shop: Projection })
   const { outstanding, bought } = split(props.shop.rows);
   return (
     <aside
-      aria-label="Podrobnosti nákupu"
+      aria-label={t("Podrobnosti nákupu", "Деталі покупок")}
       class="hidden flex-col gap-4 overflow-y-auto p-4 lg:col-start-3 lg:row-start-2 xl:flex"
     >
       <section class="flex flex-col gap-1 rounded-2xl bg-white p-4">
-        <h2 class="font-bold">Nákup</h2>
-        <p class="tabular-nums">{`Zbývá ${outstanding.length}, koupeno ${bought.length}`}</p>
+        <h2 class="font-bold">{t("Nákup", "Покупки")}</h2>
+        <p class="tabular-nums">
+          {t(
+            `Zbývá ${numberText(outstanding.length)}, koupeno ${numberText(bought.length)}`,
+            `Залишилося ${numberText(outstanding.length)}, куплено ${numberText(bought.length)}`,
+          )}
+        </p>
         <p class="text-sm text-muted">
           {props.shop.participants.length === 0
-            ? "Nikdo nenakupuje."
-            : `Nakupující: ${props.shop.participants.length}`}
+            ? t("Nikdo nenakupuje.", "Ніхто не купує.")
+            : t(
+                `Nakupující: ${numberText(props.shop.participants.length)}`,
+                `Покупців: ${numberText(props.shop.participants.length)}`,
+              )}
         </p>
       </section>
       <section class="flex flex-col gap-1 rounded-2xl bg-white p-4">
-        <h2 class="font-bold">Jídla</h2>
-        {props.shop.plan.length === 0 && <p class="text-muted">Nic naplánováno.</p>}
+        <h2 class="font-bold">{t("Jídla", "Страви")}</h2>
+        {props.shop.plan.length === 0 && (
+          <p class="text-muted">{t("Nic naplánováno.", "Нічого не заплановано.")}</p>
+        )}
         <ul>
           {Arr.map(props.shop.plan, (batch) => (
             <li key={batch.batch}>{batch.name}</li>
@@ -197,13 +256,15 @@ const Screen = (props: { readonly model: AppModel; readonly shop: Projection }):
   }
 };
 
-const titles: Readonly<Record<Section, string>> = {
-  list: "Nákup",
-  plan: "Plán jídel",
-  restock: "Co dochází",
-  cooking: "Co vaříme",
-  household: "Domácnost",
-};
+const titles = (): Readonly<Record<Section, string>> => ({
+  list: t("Nákup", "Покупки"),
+  plan: t("Plán jídel", "План страв"),
+  restock: t("Co dochází", "Що закінчується"),
+  cooking: t("Co vaříme", "Що готуємо"),
+  household: t("Domácnost", "Домівка"),
+});
+
+const otherAccount = () => t("Přihlásit jiný účet", "Увійти з іншим обліковим записом");
 
 const Household = (props: { readonly model: AppModel }): Out => {
   const shop = projection(props.model.client.operations);
@@ -211,8 +272,8 @@ const Household = (props: { readonly model: AppModel }): Out => {
     <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
       <header class="flex items-center gap-3 px-4 pt-3 lg:col-span-3">
         <Brand />
-        <h1 class="grow text-3xl font-extrabold tracking-tight lg:text-center">
-          {titles[props.model.section]}
+        <h1 class="min-w-0 grow text-2xl font-extrabold tracking-tight hyphens-auto wrap-break-word sm:text-3xl lg:text-center">
+          {titles()[props.model.section]}
         </h1>
       </header>
       <main class="flex min-h-0 flex-col lg:col-start-2 lg:row-start-2">
@@ -221,7 +282,7 @@ const Household = (props: { readonly model: AppModel }): Out => {
           <Notice tone="error" class="mx-4 mt-2 flex items-center gap-2">
             <span class="grow">{props.model.notice}</span>
             <Button size="compact" variant="quiet" onClick={Msg.DismissedNotice()}>
-              Zavřít
+              {t("Zavřít", "Закрити")}
             </Button>
           </Notice>
         )}

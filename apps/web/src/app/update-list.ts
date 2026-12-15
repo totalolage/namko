@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import type { Intent } from "../household";
+import { t } from "../locale";
 import {
   amountInput,
   itemNamed,
@@ -19,6 +20,9 @@ import { Perform } from "./perform";
 export const perform = (action: Action) => Perform.make({ action });
 export const record = (intent: Intent) => perform({ _tag: "Record", intent });
 
+export const invalidAmount = () =>
+  t("Množství musí být nezáporné číslo.", "Кількість має бути невід’ємним числом.");
+
 const findRow = (input: {
   readonly rows: readonly Row[];
   readonly item: string;
@@ -31,9 +35,10 @@ const findRow = (input: {
 const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
   const { draft, client } = $.model;
   const name = Str.trim(draft.name);
-  if (name === "") return $.evolve({ draftError: "Zadejte název položky." });
+  if (name === "")
+    return $.evolve({ draftError: t("Zadejte název položky.", "Введіть назву товару.") });
   const amount = parseAmount(draft.amount);
-  if (amount === "invalid") return $.evolve({ draftError: "Množství musí být nezáporné číslo." });
+  if (amount === "invalid") return $.evolve({ draftError: invalidAmount() });
   const item = draft.item ?? itemNamed({ catalog: projection(client.operations).catalog, name });
   return $.evolve({ draft: emptyDraft, draftError: null }).run(
     perform({
@@ -57,7 +62,7 @@ const submittedRowAmount = AppDef.update("SubmittedRowAmount", ($) => {
   const row = $.model.row;
   if (row === null) return $.model;
   const amount = parseAmount(row.amount);
-  if (amount === "invalid") return $.evolve({ notice: "Množství musí být nezáporné číslo." });
+  if (amount === "invalid") return $.evolve({ notice: invalidAmount() });
   return $.evolve({ row: null }).run(
     record({ kind: "set", item: row.item, unit: row.unit, amount }),
   );
@@ -96,7 +101,12 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   const count = parseAmount(custom.count);
   const size = parseAmount(custom.size);
   if (count === "invalid" || size === "invalid" || count === 0)
-    return $.evolve({ pickerError: "Počet a obsah balení musí být kladná čísla." });
+    return $.evolve({
+      pickerError: t(
+        "Počet a obsah balení musí být kladná čísla.",
+        "Кількість упаковок і вміст мають бути додатними числами.",
+      ),
+    });
   const packs = count ?? 1;
   const unit = size === null ? "" : Str.trim(custom.unit);
   const amount = size === null ? null : Number((packs * size).toFixed(6));

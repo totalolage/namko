@@ -19,6 +19,7 @@ import "./etsx";
 
 // .etsx modules load only after the test transform is registered.
 const { components, CheckRelease, InstallMessage } = await import("../src/install/Install.etsx");
+const { ChooseLanguage } = await import("../src/ui/language");
 const { installServices, wantsInstall } = await import("../src/entry");
 
 const origin = "https://namko.example";
@@ -282,6 +283,29 @@ describe("install page (A5, A8)", () => {
         }),
       ),
     ).resolves.toBeUndefined());
+
+  test("offers both languages, each named in itself, and switches to Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(components.Install, {});
+          s.resolve(CheckRelease, InstallMessage.CheckedRelease({ availability: available }));
+          const language = (name: string) =>
+            Locator.inside(
+              HtmlLocator.role("group", { name: "Jazyk" }),
+              HtmlLocator.role("button", { name }),
+            );
+          s.expect(language("Čeština")).toHaveAttribute("aria-pressed", "true");
+          s.expect(language("Čeština")).toHaveAttribute("lang", "cs");
+          s.expect(language("Українська")).toHaveAttribute("aria-pressed", "false");
+          s.expect(language("Українська")).toHaveAttribute("lang", "uk");
+          s.click(language("Українська"));
+          s.expectHas(ChooseLanguage);
+          expect(s.pending.at(-1)?.command.args).toEqual({ language: "uk" });
+          s.resolve(ChooseLanguage, undefined);
+        }),
+      ),
+    ).resolves.toBeUndefined());
 });
 
 // The real DOM host and lookup against a synthetic release server.
@@ -351,6 +375,6 @@ test("the browser page reports an unpublished release with a retry", async () =>
     expect(body.querySelector("a[download]")).toBeNull();
     expect(body.querySelector('a[href^="obtainium:"]')).toBeNull();
     expect(body.textContent).toContain("není vydaná");
-    expect(body.querySelector("button")?.textContent).toBe("Zkusit znovu");
+    expect(body.querySelector("button:not([lang])")?.textContent).toBe("Zkusit znovu");
   });
 });

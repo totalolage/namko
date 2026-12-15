@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Page } from "../../ui/layout";
@@ -44,20 +45,20 @@ export function AddScreen() {
   };
   return (
     <Page
-      footer={<Button label="Přidat na seznam" onPress={save} />}
+      footer={<Button label={t("Přidat na seznam", "Додати до списку")} onPress={save} />}
       onBack={router.back}
-      title="Přidat položku"
+      title={t("Přidat položku", "Додати товар")}
     >
       <Field
         autoFocus
-        label="Název"
+        label={t("Název", "Назва")}
         onChangeText={(name) => choose(undefined, name)}
         onSubmit={save}
-        placeholder="Např. jogurt"
+        placeholder={t("Např. jogurt", "Напр., йогурт")}
         value={draft.name}
       />
       <Matches choose={choose} matches={pendingMatches({ chosen, draft })(list.catalog)} />
-      <AmountFields draft={draft} onChange={setDraft} unitHint="Např. l" />
+      <AmountFields draft={draft} onChange={setDraft} unitHint={t("Např. l", "Напр., л")} />
       {error !== "" && <Note title={error} tone="warn" />}
     </Page>
   );

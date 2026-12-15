@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Page } from "../../ui/layout";
 import { Choice, Row as Line, Section } from "../../ui/rows";
@@ -43,28 +44,41 @@ function Sizes({ row }: { readonly row: Row }) {
   );
   return (
     <Page
-      footer={<Button label="Zpět na seznam" onPress={router.back} variant="plain" />}
+      footer={
+        <Button
+          label={t("Zpět na seznam", "Назад до списку")}
+          onPress={router.back}
+          variant="plain"
+        />
+      }
       onBack={router.back}
-      title={`Kolik berete: ${row.name}?`}
+      title={t(`Kolik berete: ${row.name}?`, `Скільки берете: ${row.name}?`)}
     >
-      <Line detail="Na seznamu" end={rowAmount(row)} title={row.name} />
+      <Line detail={t("Na seznamu", "У списку")} end={rowAmount(row)} title={row.name} />
       <Section>
         {Arr.map(options.usual, choice)}
         {options.planned !== undefined && choice(options.planned)}
-        <Choice onPress={() => custom(row)} title="Jiné množství" />
+        <Choice onPress={() => custom(row)} title={t("Jiné množství", "Інша кількість")} />
       </Section>
-      {options.older.length > 0 && <Text variant="title">Dřívější balení</Text>}
+      {options.older.length > 0 && (
+        <Text variant="title">{t("Dřívější balení", "Попередні упаковки")}</Text>
+      )}
       <Section>
         {Arr.map(options.older, (option) => (
           <Choice
-            detail="Upravit množství"
+            detail={t("Upravit množství", "Змінити кількість")}
             key={option.key}
             onPress={() => custom(row, option.intent)}
             title={option.title}
           />
         ))}
       </Section>
-      <Text variant="small">Podržením kolečka otevřete množství u každé položky.</Text>
+      <Text variant="small">
+        {t(
+          "Podržením kolečka otevřete množství u každé položky.",
+          "Утримуйте кружечок, щоб вибрати кількість для будь-якого товару.",
+        )}
+      </Text>
     </Page>
   );
 }
@@ -74,6 +88,12 @@ export function BuyScreen() {
   const params = useLocalSearchParams<{ item?: string; unit?: string }>();
   const { list } = useHousehold();
   const row = findRow({ item: param(params.item), unit: param(params.unit) })(list.rows);
-  if (Option.isNone(row)) return <Page onBack={router.back} title="Položka už není na seznamu" />;
+  if (Option.isNone(row))
+    return (
+      <Page
+        onBack={router.back}
+        title={t("Položka už není na seznamu", "Товару вже немає у списку")}
+      />
+    );
   return <Sizes row={row.value} />;
 }

@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { t } from "../../locale";
 import type { Buy, Intent, Row } from "../core";
 import { formatNumber, formatPurchase, formatQuantity, parseAmount } from "../format";
 
@@ -47,7 +48,12 @@ export const tap =
 function remainder(row: Row, size: Pick<Buy, "amount" | "unit">) {
   if (row.due === null || size.amount === null || size.unit !== row.unit) return "";
   const left = row.due - size.amount;
-  return left > 0 ? `zbývá ${formatQuantity({ amount: left, unit: row.unit })}` : "";
+  return left > 0
+    ? t(
+        `zbývá ${formatQuantity({ amount: left, unit: row.unit })}`,
+        `залишається ${formatQuantity({ amount: left, unit: row.unit })}`,
+      )
+    : "";
 }
 
 function choice(row: Row, size: Buy, id: () => string): PurchaseChoice {
@@ -78,8 +84,10 @@ export const purchaseOptions =
     const planned = {
       key: "planned",
       title:
-        row.due === null ? "Bez množství" : formatQuantity({ amount: row.due, unit: row.unit }),
-      detail: "Podle seznamu",
+        row.due === null
+          ? t("Bez množství", "Без кількості")
+          : formatQuantity({ amount: row.due, unit: row.unit }),
+      detail: t("Podle seznamu", "За списком"),
       intent: buy(row, { amount: row.due, unit: row.unit }, id()),
     };
     return { planned: row.due === 0 ? undefined : planned, usual, older };
@@ -123,9 +131,13 @@ export type Checked<A> =
 export function packageTotal(draft: PackageDraft): Checked<number | null> {
   const count = Number(draft.count);
   if (!Number.isInteger(count) || count < 1)
-    return { ok: false, error: "Počet musí být celé číslo." };
+    return {
+      ok: false,
+      error: t("Počet musí být celé číslo.", "Кількість має бути цілим числом."),
+    };
   const contents = parseAmount(draft.contents);
-  if (Option.isNone(contents)) return { ok: false, error: "Obsah musí být číslo." };
+  if (Option.isNone(contents))
+    return { ok: false, error: t("Obsah musí být číslo.", "Вміст має бути числом.") };
   const value = contents.value;
   return { ok: true, value: value === null ? null : Number((value * count).toFixed(9)) };
 }

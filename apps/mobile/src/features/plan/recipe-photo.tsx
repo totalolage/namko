@@ -3,6 +3,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as HttpClient from "effect/http/HttpClient";
 import { useEffect, useState } from "react";
 import { Image } from "react-native";
+import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
 import { Text } from "../../ui/text";
 import { api } from "../session/app-session";
@@ -29,8 +30,14 @@ export function RecipePhoto({ id }: { readonly id: string }) {
     [id],
   );
   return uri === "" ? (
-    <Text variant="small">Fotka bude dostupná po synchronizaci.</Text>
+    <Text variant="small">
+      {t("Fotka bude dostupná po synchronizaci.", "Фото буде доступне після синхронізації.")}
+    </Text>
   ) : (
-    <Image source={{ uri }} className="h-48 w-full rounded-2xl" />
+    <Image
+      accessibilityLabel={t("Fotka receptu", "Фото рецепта")}
+      className="h-48 w-full rounded-2xl"
+      source={{ uri }}
+    />
   );
 }
