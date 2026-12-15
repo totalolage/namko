@@ -18,7 +18,7 @@ import {
   numberText,
   rowKey,
 } from "../present";
-import { Button, Combobox, Dialog, Field, FileField, Form, Notice, Photo } from "../ui/kit.etsx";
+import { Button, Combobox, Dialog, Field, Form, Notice, Photo } from "../ui/kit.etsx";
 import {
   type AppMessage,
   type DraftIngredient,
@@ -26,14 +26,13 @@ import {
   Msg,
 } from "./messages";
 import type { AppModel } from "./model";
+import { photoUrl, RecipePhoto } from "./recipe-photo.etsx";
 
 type Out = View.Content<AppMessage>;
 interface ScreenProps {
   readonly model: AppModel;
   readonly shop: Projection;
 }
-
-const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
 
 const cancel = () => t("Zrušit", "Скасувати");
 const ingredientsLabel = () => t("Suroviny", "Інгредієнти");
@@ -236,23 +235,7 @@ const RecipeEditor = (props: ScreenProps) => {
           value={editor?.name ?? ""}
           onInput={(name) => Msg.UpdatedRecipeName({ name })}
         />
-        <FileField
-          label={t("Fotka (nepovinná)", "Фото (необов’язково)")}
-          onPick={(files) => Msg.PickedPhoto({ files })}
-        />
-        {editor?.uploading === true && (
-          <p class="text-sm text-muted">
-            {t("Fotka se ukládá do fronty…", "Фото додається до черги…")}
-          </p>
-        )}
-        {editor !== null && editor.photo !== "" && !editor.uploading && (
-          <p class="text-sm text-muted">
-            {t(
-              "Fotka je připravená a nahraje se na pozadí.",
-              "Фото готове й завантажиться у фоновому режимі.",
-            )}
-          </p>
-        )}
+        {editor !== null && <RecipePhoto editor={editor} />}
         <fieldset class="flex flex-col gap-2">
           <legend class="font-bold">{ingredientsLabel()}</legend>
           {Arr.map(lines, (line, index) => (

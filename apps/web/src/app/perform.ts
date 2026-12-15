@@ -89,10 +89,6 @@ const online = (
 ): Effect.Effect<AppMessage, HouseholdError> => {
   const done = AppMessage.SucceededAction({ action: action._tag });
   switch (action._tag) {
-    case "Photo":
-      return Effect.map(household.photo(action.file), (photo) =>
-        AppMessage.UploadedPhoto({ photo }),
-      );
     case "Sync":
       return Effect.as(household.sync, done);
     case "SignIn":
@@ -133,13 +129,11 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
         (effect, { action }) =>
           Effect.catchTag(effect, "HouseholdError", (error) =>
             Effect.succeed(
-              action._tag === "Photo"
-                ? AppMessage.FailedPhoto({ reason: error.reason })
-                : AppMessage.FailedAction({
-                    action: action._tag,
-                    reason: error.reason,
-                    detail: error.detail,
-                  }),
+              AppMessage.FailedAction({
+                action: action._tag,
+                reason: error.reason,
+                detail: error.detail,
+              }),
             ),
           ),
       );

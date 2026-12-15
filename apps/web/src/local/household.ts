@@ -12,7 +12,15 @@ import {
   clientHttp,
   createClient,
 } from "../../../../packages/core/src/client";
-import { Household, HouseholdError, Members, type Refusal } from "../household";
+import {
+  type Dish,
+  GenerationError,
+  type GenerationRefusal,
+  Household,
+  HouseholdError,
+  Members,
+  type Refusal,
+} from "../household";
 
 /** The household origin and how the app was opened. Supplied by the browser entry. */
 export interface Place {
@@ -52,6 +60,33 @@ const checked = (response: HttpClientResponse.HttpClientResponse) =>
           ),
         ),
       );
+
+/** Maps a photo generation response status to what the editor explains. */
+export const generationRefusal = (status: number): GenerationRefusal => {
+  if (status === 400) return "invalid";
+  if (status === 401 || status === 403) return "stale";
+  if (status === 429) return "busy";
+  if (status === 503) return "unconfigured";
+  return "failed";
+};
+
+const generationFailure = (reason: GenerationRefusal, detail: string) =>
+  GenerationError.make({ reason, detail });
+
+/** Reads generated JPEG bytes; any other answer is a refusal with no retry. */
+const generatedBytes = (response: HttpClientResponse.HttpClientResponse) =>
+  response.status === 200
+    ? response.arrayBuffer.pipe(
+        Effect.mapBoth({
+          onFailure: () => generationFailure("offline", "The photo download broke off"),
+          onSuccess: (buffer) => new Uint8Array(buffer),
+        }),
+        Effect.filterOrFail(
+          (bytes) => bytes.length > 0,
+          () => generationFailure("failed", "The server sent no photo"),
+        ),
+      )
+    : Effect.fail(generationFailure(generationRefusal(response.status), `HTTP ${response.status}`));
 
 type Sender = (
   build: (membership: string) => HttpClientRequest.HttpClientRequest,
@@ -139,6 +174,41 @@ function account(context: {
   };
 }
 
+/** Photo generation is online-only and, like uploads, acts as the active membership. */
+function generation(context: {
+  readonly membership: Effect.Effect<string, HouseholdError>;
+  readonly http: HttpClient.HttpClient;
+  readonly url: Address;
+  readonly resync: Effect.Effect<void>;
+}): Pick<Services, "generatePhoto"> {
+  const { http, url } = context;
+  const scope = Effect.mapError(context.membership, () =>
+    generationFailure("stale", "No active household"),
+  );
+  const post = (body: Dish & { readonly membership: string }) =>
+    http
+      .execute(
+        HttpClientRequest.post(url("/api/photos/generate")).pipe(
+          HttpClientRequest.bodyJsonUnsafe(body),
+        ),
+      )
+      .pipe(
+        Effect.mapError(() => generationFailure("offline", "The household server is unreachable")),
+      );
+  return {
+    generatePhoto: Effect.fn("Household.generatePhoto")(
+      function* (dish: Dish) {
+        const membership = yield* scope;
+        const response = yield* post({ membership, ...dish });
+        return yield* generatedBytes(response);
+      },
+      Effect.tapError((error) =>
+        context.resync.pipe(Effect.when(Effect.succeed(error.reason === "stale"))),
+      ),
+    ),
+  };
+}
+
 function journal(
   client: Client,
   http: HttpClient.HttpClient,
@@ -213,8 +283,8 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     Effect.forkScoped,
   );
   const url = (path: string) => `${place.origin}${path}`;
-
   return Household.of({
+    ...generation({ membership, http, url, resync: provideHttp(client.sync) }),
     ...directory(request, url),
     ...account({ place, client, http, url }),
     ...journal(client, http),

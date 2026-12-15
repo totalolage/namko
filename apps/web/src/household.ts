@@ -72,6 +72,32 @@ export class HouseholdError extends Schema.TaggedError<
   detail: Schema.String,
 }) {}
 
+/** Why the server did not generate a dish photo (docs/api.md, `POST /api/photos/generate`). */
+export const GenerationRefusal = Schema.Literals([
+  "offline",
+  "stale",
+  "invalid",
+  "unconfigured",
+  "busy",
+  "failed",
+]);
+export type GenerationRefusal = typeof GenerationRefusal.Type;
+
+export class GenerationError extends Schema.TaggedError<
+  GenerationError,
+  { readonly brand: unique symbol }
+>()("GenerationError", {
+  reason: GenerationRefusal,
+  detail: Schema.String,
+}) {}
+
+/** What a photo generation sends to the server and, through it, to OpenAI. Nothing else. */
+export const Dish = Schema.Struct({
+  name: Schema.String,
+  ingredients: Schema.Array(Schema.String),
+});
+export type Dish = typeof Dish.Type;
+
 export const Decision = Schema.Literals(["approve", "decline"]);
 export type Decision = typeof Decision.Type;
 
@@ -83,6 +109,8 @@ export class Household extends Context.Service<
     send: (intent: Intent) => Effect.Effect<void, HouseholdError>;
     readonly sync: Effect.Effect<void>;
     photo: (file: File) => Effect.Effect<string, HouseholdError>;
+    /** Online only, as the active membership. Resolves to the generated JPEG bytes. */
+    generatePhoto: (dish: Dish) => Effect.Effect<Uint8Array<ArrayBuffer>, GenerationError>;
     readonly signIn: Effect.Effect<void, HouseholdError>;
     readonly signOut: Effect.Effect<void, HouseholdError>;
     /** Household management is online-only and acts as the active membership. */

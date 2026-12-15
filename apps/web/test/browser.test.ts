@@ -9,7 +9,8 @@ import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { Window } from "happy-dom";
 import { Perform } from "../src/app/perform";
-import { Household, HouseholdError, type Intent } from "../src/household";
+import { PhotoWork } from "../src/app/photo";
+import { GenerationError, Household, HouseholdError, type Intent } from "../src/household";
 import { ChooseLanguage } from "../src/ui/language";
 import { load } from "./etsx";
 import { op, ready } from "./fixtures";
@@ -49,6 +50,8 @@ const household = Layer.succeed(
       }),
     sync: Effect.void,
     photo: () => Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+    generatePhoto: () =>
+      Effect.fail(GenerationError.make({ reason: "offline", detail: "offline" })),
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -60,7 +63,10 @@ const household = Layer.succeed(
 
 const App = components.App.pipe(
   Component.provide(
-    Layer.merge(Perform.layer.pipe(Layer.provideMerge(household)), ChooseLanguage.layer),
+    Layer.merge(
+      Perform.layer.pipe(Layer.merge(PhotoWork.layer), Layer.provideMerge(household)),
+      ChooseLanguage.layer,
+    ),
   ),
 );
 

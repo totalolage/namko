@@ -78,6 +78,8 @@ const attributes = [
   "aria-describedby",
   "aria-activedescendant",
   "aria-autocomplete",
+  "aria-busy",
+  "aria-haspopup",
   "aria-current",
   "aria-checked",
   "aria-pressed",
@@ -94,7 +96,7 @@ type Attributes = { readonly [N in (typeof attributes)[number]]?: string | undef
 const flags = ["disabled", "hidden", "required", "autofocus", "multiple"] as const;
 type Flags = { readonly [N in (typeof flags)[number]]?: boolean | undefined };
 
-interface Controls<K extends string, N> {
+interface Controls<M, K extends string, N> {
   readonly class?: string | false | null | undefined;
   readonly key?: string | undefined;
   readonly tabIndex?: string | undefined;
@@ -105,13 +107,13 @@ interface Controls<K extends string, N> {
   readonly selected?: K extends "option" ? boolean | undefined : never;
   readonly open?: K extends "details" | "dialog" ? boolean | undefined : never;
   readonly modal?: K extends "dialog" ? boolean | undefined : never;
-  // A silent mount that works with the committed node, such as scrolling it into view.
-  readonly mount?: Mount.Issued<Component.Noop, never, N> | undefined;
+  // Work with the committed node, such as scrolling it into view; it may report messages.
+  readonly mount?: Mount.Issued<M | Component.Noop, never, N, never> | undefined;
 }
 
 export type Props<M, K extends string, N = unknown> = Attributes &
   Flags &
-  Controls<K, N> &
+  Controls<M, K, N> &
   Handlers<M, K>;
 
 // A handler for any payload fits `never`, so every tag's typed handlers share one builder.
