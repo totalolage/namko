@@ -25,6 +25,9 @@ export DATABASE_URL
 bun run --cwd packages/db db:migrate
 bun run --cwd packages/db db:migrate
 test "$(curl -fsS "$origin/api/ready")" = ready
+# Exercise the bundled auth handler on the production read-only filesystem.
+curl -fsS "$origin/api/auth/get-session" | jq -e '. == null' >/dev/null
+test "$(docker inspect --format "{{.RestartCount}}" "$("${compose[@]}" ps -q namko)")" = 0
 if [[ ${1:-} == --dev ]]; then
   echo "Disposable Namko API at $origin. Stop with Ctrl+C to discard this temporary database."
   env -u DATABASE_URL -u NAMKO_LOCAL_PASSWORD bun run --cwd apps/web dev --host 127.0.0.1 --strictPort

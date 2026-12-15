@@ -2,7 +2,12 @@ services:
   namko:
     image: ${NAMKO_TEST_IMAGE:?Run the deployment smoke script}
     pull_policy: never
+    read_only: true
     environment:
+      BETTER_AUTH_URL: http://localhost:8080
+      GOOGLE_CLIENT_ID: local-test.invalid
+      GOOGLE_CLIENT_SECRET: local-test-only
+      BETTER_AUTH_SECRET: ${NAMKO_LOCAL_PASSWORD:?Run the deployment smoke script}
       DATABASE_URL: postgres://namko:${NAMKO_LOCAL_PASSWORD:?Run the deployment smoke script}@db:5432/namko
     ports:
       - "127.0.0.1:${NAMKO_API_PORT:-0}:8080"
