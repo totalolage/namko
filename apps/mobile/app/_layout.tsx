@@ -1,3 +1,4 @@
+import { SectionView } from "../src/features/session/section-pane";
 import { hasRail } from "../src/ui/navigation";
 import "../global.css";
 import { Stack } from "expo-router";
@@ -39,10 +40,11 @@ export default function RootLayout() {
           <SessionGate>
             <HouseholdShell>
               <Stack
+                screenLayout={({ children }) => <SectionView>{children}</SectionView>}
                 screenOptions={{
                   headerShown: false,
+                  contentStyle: { backgroundColor: "#fffefa" },
                   animation: rail ? "none" : "default",
-                  gestureEnabled: !rail,
                 }}
               />
             </HouseholdShell>

@@ -6,12 +6,12 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 import { Header, Nav, Progress } from "../../ui/layout";
 import { hasRail, sectionFor } from "../../ui/navigation";
 import { Choice, Section } from "../../ui/rows";
-import { SectionPane } from "../../ui/section-pane";
 import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
 import { listView, progress } from "../shopping/list-view";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest } from "./hooks";
+import { SectionPane } from "./section-pane";
 
 function useInitials() {
   const { membership, snapshot } = useHousehold();
