@@ -114,7 +114,7 @@ function account(context: {
     signIn: http
       .execute(
         HttpClientRequest.post(url("/api/auth/sign-in/social")).pipe(
-          HttpClientRequest.bodyJsonUnsafe({ provider: "google", callbackURL: "/" }),
+          HttpClientRequest.bodyJsonUnsafe({ provider: "google", callbackURL: "/?desktop=1" }),
         ),
       )
       .pipe(

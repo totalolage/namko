@@ -30,6 +30,6 @@ Run `bun run check:changed` to include the Expo Android and web bundle exports. 
 
 ## Local desktop and database
 
-Run `bun run dev` from the root with Docker running. It creates a disposable PostgreSQL 17 database and an Effect API on loopback, runs the Drizzle migration twice to test replay, checks readiness, then starts the Effect UI desktop client at [localhost:5173](http://127.0.0.1:5173). Stop with Ctrl+C. Cleanup removes only that run’s temporary database and container image. Use this environment for test data only.
+Run `bun run dev` from the root with Docker running. It creates a disposable PostgreSQL 17 database and an Effect API on loopback, runs the Drizzle migration twice to test replay, checks readiness, then serves the landing page at [localhost:5173](http://127.0.0.1:5173). Open [/app](http://127.0.0.1:5173/app) for the installable app or [/?desktop=1](http://127.0.0.1:5173/?desktop=1) for the Effect UI desktop client. Stop with Ctrl+C. Cleanup removes only that run’s temporary database and container image. Use this environment for test data only.
 
 The API exposes [liveness](http://127.0.0.1:8080/api/health) and [database readiness](http://127.0.0.1:8080/api/ready). Readiness checks that the seed table is accessible. An empty table is valid before setup. Without a database the application omits household routes and readiness. The seed table grants no access until the matching verified Google account signs in. See [deployment instructions](deploy/README.md) for private runtime provisioning.

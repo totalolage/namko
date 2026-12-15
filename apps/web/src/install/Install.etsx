@@ -1,8 +1,10 @@
 import { Command, UiSchema, type View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Brand, Button, Notice } from "../ui/kit.etsx";
+import { obtainium, versionGroup, versionPattern } from "./obtainium";
 import { Availability, type Missing, type Offer, Releases } from "./release";
 
 export const InstallMessage = UiSchema.TaggedEnum({
@@ -51,27 +53,89 @@ const megabytes = (size: number) => `${bytes.format(size / 1_000_000)} MB`;
 
 type Out = View.Content<InstallMessage>;
 
+const action =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 py-2 font-semibold hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+const Setting = (props: { readonly label: string; readonly value: string }) => (
+  <li>
+    {props.label}:{" "}
+    <code class="break-all rounded bg-cream px-1 font-mono text-sm">{props.value}</code>
+  </li>
+);
+
+/** One tap imports the tracked app; the same values can be entered by hand. */
+const Obtainium = (props: {
+  readonly feed: string;
+  readonly setup: { readonly link: string; readonly linkFilter: string };
+}) => {
+  const { feed, setup } = props;
+  return (
+    <section aria-labelledby="obtainium" class="flex flex-col gap-3 rounded-3xl bg-white p-4">
+      <h2 id="obtainium" class="text-xl font-extrabold tracking-tight">
+        Aktualizace přes Obtainium
+      </h2>
+      <p>
+        Obtainium bude nové verze hlídat přímo na serveru vaší domácnosti a nabídne jejich
+        instalaci.
+      </p>
+      <a href={setup.link} class={Html.classNames(action, "bg-leaf text-white")}>
+        Přidat do Obtainium
+      </a>
+      <p class="text-sm text-muted">
+        Obtainium před přidáním ukáže nastavení k potvrzení. Pokud odkaz nic neotevře, nainstalujte
+        Obtainium z{" "}
+        <a
+          href="https://obtainium.imranr.dev/"
+          rel="noreferrer"
+          class="underline focus-visible:outline-3 focus-visible:outline-focus"
+        >
+          obtainium.imranr.dev
+        </a>{" "}
+        nebo ho nastavte ručně.
+      </p>
+      <h3 class="font-extrabold">Ruční nastavení</h3>
+      <ol class="flex list-decimal flex-col gap-1 pl-6">
+        <li>V Obtainium zvolte Přidat aplikaci.</li>
+        <Setting label="Zdrojová adresa URL aplikace" value={feed} />
+        <Setting
+          label="Vlastní filtr odkazů APK podle regulárního výrazu"
+          value={setup.linkFilter}
+        />
+        <Setting label="Extrakce verze pomocí RegEx" value={versionPattern} />
+        <Setting label="Odpovídá použité skupině" value={versionGroup} />
+        <li>Potvrďte Přidat.</li>
+      </ol>
+    </section>
+  );
+};
+
 const Download = (props: { readonly offer: Offer }) => (
-  <section aria-label="Podepsané APK" class="flex flex-col gap-3 rounded-3xl bg-white p-4">
-    <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-      <dt class="text-muted">Verze</dt>
-      <dd class="font-semibold tabular-nums">{props.offer.version}</dd>
-      <dt class="text-muted">Velikost</dt>
-      <dd class="tabular-nums">{megabytes(props.offer.sizeBytes)}</dd>
-      <dt class="text-muted">SHA-256</dt>
-      <dd>
-        <code class="break-all font-mono text-sm">{props.offer.sha256}</code>
-      </dd>
-    </dl>
-    <a
-      href={props.offer.path}
-      download={`namko-${props.offer.version}.apk`}
-      class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-tomato px-4 py-2 font-semibold text-white hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-    >
-      <span aria-hidden="true">↓</span>
-      Stáhnout APK
-    </a>
-  </section>
+  <div class="flex flex-col gap-5">
+    <section aria-label="Podepsané APK" class="flex flex-col gap-3 rounded-3xl bg-white p-4">
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+        <dt class="text-muted">Verze</dt>
+        <dd class="font-semibold tabular-nums">{props.offer.version}</dd>
+        <dt class="text-muted">Velikost</dt>
+        <dd class="tabular-nums">{megabytes(props.offer.sizeBytes)}</dd>
+        <dt class="text-muted">SHA-256</dt>
+        <dd>
+          <code class="break-all font-mono text-sm">{props.offer.sha256}</code>
+        </dd>
+      </dl>
+      <a
+        href={props.offer.path}
+        download={`namko-${props.offer.version}.apk`}
+        class={Html.classNames(action, "bg-tomato text-white")}
+      >
+        <span aria-hidden="true">↓</span>
+        Stáhnout APK
+      </a>
+    </section>
+    {Option.match(obtainium(props.offer.feed), {
+      onNone: () => null,
+      onSome: (setup) => <Obtainium feed={props.offer.feed} setup={setup} />,
+    })}
+  </div>
 );
 
 const Release = (props: {
@@ -138,10 +202,7 @@ const InstallNoDeps = InstallDef.make({
         </h2>
         <p>V nabídce prohlížeče vyberte Přidat na plochu nebo Nainstalovat aplikaci.</p>
       </section>
-      <a
-        href="/"
-        class="inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-4 py-2 font-semibold text-ink hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-      >
+      <a href="/app" class={Html.classNames(action, "bg-sage text-ink")}>
         Pokračovat na webu
       </a>
     </main>

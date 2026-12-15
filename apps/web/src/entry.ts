@@ -13,8 +13,6 @@ export const services = (place: Place) =>
 export const installServices = (origin: string) =>
   CheckRelease.layer.pipe(Layer.provide(releasesLayer(origin)));
 
-/** Whether the page was opened as the standalone Android install page. */
-export const wantsInstall = (search: string) =>
-  new URLSearchParams(search).get("install") === "android";
+export { wantsInstall } from "./page";
 
 export const start = (app: Layer.Layer<never>) => app.pipe(Layer.launch, Effect.runFork);
