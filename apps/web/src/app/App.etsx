@@ -137,22 +137,6 @@ const Navigation = (props: { readonly model: AppModel }) => (
   </nav>
 );
 
-const SyncStatus = (props: { readonly model: AppModel }) => {
-  const { offline, pending } = props.model.client;
-  if (!offline && pending === 0) return false;
-  return (
-    <div role="status" class="flex items-center gap-2 bg-sage px-4 py-1 text-sm">
-      <span class="grow">
-        {offline ? "Offline. " : ""}
-        {pending > 0 ? `Čeká na odeslání: ${pending}` : "Vše uloženo v zařízení."}
-      </span>
-      <Button size="compact" variant="quiet" onClick={Msg.ClickedRetry()}>
-        Synchronizovat
-      </Button>
-    </div>
-  );
-};
-
 const Context = (props: { readonly model: AppModel; readonly shop: Projection }) => {
   const { outstanding, bought } = split(props.shop.rows);
   return (
@@ -216,7 +200,6 @@ const Household = (props: { readonly model: AppModel }): Out => {
         </h1>
       </header>
       <main class="flex min-h-0 flex-col lg:col-start-2 lg:row-start-2">
-        <SyncStatus model={props.model} />
         {props.model.notice !== null && (
           <Notice tone="error" class="mx-4 mt-2 flex items-center gap-2">
             <span class="grow">{props.model.notice}</span>

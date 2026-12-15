@@ -60,7 +60,7 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
     },
     snapshot: () => snapshot,
     start,
-    /** A first sync retry (A7) or a manual recheck (A2, S3). */
+    /** A first sync retry (A7) or an access recheck (A2). */
     retry: Effect.suspend(() => (port === undefined ? start : port.sync)),
     record: (intent: Intent) => connect.pipe(Effect.flatMap((client) => client.send(intent))),
     photo: (input: Parameters<ClientPort<E, R>["photo"]>[0]) =>

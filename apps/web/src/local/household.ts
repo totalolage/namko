@@ -19,6 +19,8 @@ export interface Place {
   readonly origin: string;
   readonly platform: "web" | "pwa";
   readonly navigate: (url: string) => void;
+  /** Emits when the browser regains a connection, so queued work uploads without waiting. */
+  readonly reconnects: Stream.Stream<unknown>;
 }
 
 const ErrorBody = Schema.Struct({
@@ -204,6 +206,11 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     Effect.tapError((error) =>
       provideHttp(client.sync).pipe(Effect.when(Effect.succeed(error.reason === "stale"))),
     ),
+  );
+  yield* place.reconnects.pipe(
+    Stream.filter(() => latest?.status === "ready"),
+    Stream.runForEach(() => provideHttp(client.sync)),
+    Effect.forkScoped,
   );
   const url = (path: string) => `${place.origin}${path}`;
 

@@ -29,7 +29,7 @@ export function RecipePhoto({ id }: { readonly id: string }) {
     [id],
   );
   return uri === "" ? (
-    <Text variant="small">Fotka bude dostupná po synchronizaci.</Text>
+    <Text variant="small">Fotka zatím není k dispozici.</Text>
   ) : (
     <Image source={{ uri }} className="h-48 w-full rounded-2xl" />
   );

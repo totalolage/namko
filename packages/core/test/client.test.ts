@@ -339,6 +339,23 @@ test("invalid intents and sends before the first sync are rejected", async () =>
   await phone.stop();
 });
 
+test("stream errors cannot postpone a queued upload retry", async () => {
+  const server = createFakeServer();
+  const phone = device(server, createMemoryStore(), { events: server.events, retryMs: 40 });
+  await phone.start();
+  server.faults.offline = true;
+  await phone.send(milk);
+  await phone.sync();
+  expect(phone.state()).toMatchObject({ offline: true, pending: 1 });
+  server.emit("error");
+  server.emit("error");
+  server.faults.offline = false;
+  await eventually(() => phone.state()?.pending === 0);
+  await phone.stop();
+  expect(phone.state()).toMatchObject({ offline: false, pending: 0 });
+  expect(server.log).toHaveLength(1);
+});
+
 test("cursor events prompt a pull and stream errors fall back to polling", async () => {
   const server = createFakeServer();
   const phone = device(server, createMemoryStore(), { events: server.events, pollMs: 5 });

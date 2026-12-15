@@ -12,9 +12,9 @@ test("the full rail dictates entry direction even when skipping sections", () =>
 });
 
 test("nested routes belong to the same section on entry and back", () => {
-  expect(sectionFor("/sync")).toBe("/household");
+  expect(sectionFor("/sync")).toBe("/");
   expect(entryDirection({ from: "/recipe", to: "/meals" })).toBe(0);
-  expect(entryDirection({ from: "/sync", to: "/batch" })).toBe(-1);
+  expect(entryDirection({ from: "/remove", to: "/batch" })).toBe(-1);
   expect(entryDirection({ from: "/history", to: "/invite" })).toBe(1);
   expect(entryDirection({ from: "/add", to: "/recipe-edit" })).toBe(1);
   expect(entryDirection({ from: "/auth/android", to: "/plan" })).toBe(0);

@@ -1,5 +1,6 @@
 import { Component } from "@effect/ui";
 import { BrowserHost } from "@effect/ui/html";
+import * as Stream from "effect/Stream";
 import { components } from "./app/App.etsx";
 import { installServices, services, start, wantsInstall } from "./entry";
 import { components as install } from "./install/Install.etsx";
@@ -21,6 +22,7 @@ const page = wantsInstall(search)
             origin,
             platform: standalone ? "pwa" : "web",
             navigate: (url) => globalThis.location.assign(url),
+            reconnects: Stream.fromEventListener(globalThis, "online"),
           }),
         ),
       ),

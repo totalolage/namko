@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import { createClient } from "../../../packages/core/src/client";
 import { createMemoryStore } from "../../../packages/core/src/client-store";
 import { makeHousehold } from "../src/local/household";
@@ -32,13 +36,26 @@ const transport = FetchHttpClient.layer.pipe(
     ),
   ),
 );
+const pulls = () => Arr.filter(visits, Str.startsWith("/api/sync/pull")).length;
+const pulledAfter = (before: number) =>
+  Effect.suspend(() => (pulls() > before ? Effect.void : Effect.fail("not yet"))).pipe(
+    Effect.retry(Schedule.spaced("5 millis")),
+    Effect.timeout("3 seconds"),
+  );
+
 test("the browser adapter scopes member actions and closes the local session on sign-out", () =>
   Effect.gen(function* () {
     const navigated: string[] = [];
+    const online = yield* Queue.unbounded<void>();
     const store = createMemoryStore();
     const client = createClient({ origin, platform: "web", store: Effect.succeed(store) });
     const home = yield* makeHousehold(
-      { origin, platform: "web", navigate: (url) => navigated.push(url) },
+      {
+        origin,
+        platform: "web",
+        navigate: (url) => navigated.push(url),
+        reconnects: Stream.fromQueue(online),
+      },
       client,
     );
     yield* home.states.pipe(
@@ -46,6 +63,10 @@ test("the browser adapter scopes member actions and closes the local session on 
       Stream.runHead,
       Effect.timeout("3 seconds"),
     );
+    // Regaining a connection catches up at once instead of waiting for the retry timer.
+    const before = pulls();
+    yield* Queue.offer(online, undefined);
+    yield* pulledAfter(before);
     const members = yield* home.members;
     expect(members).toEqual(directory);
     yield* home.invite("someone@example.invalid");

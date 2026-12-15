@@ -8,43 +8,23 @@ import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import { param } from "../params";
-import { retrySession, useHousehold, useSend } from "../session/hooks";
-import { pendingLabel, resolveIntent, syncView } from "./sync";
+import { useHousehold, useSend } from "../session/hooks";
+import { resolveIntent } from "./sync";
 
-/** S3: pending work and decisions. Unrelated shopping never waits for them. */
+/** S3: only decisions that need a household member. */
 export function SyncScreen() {
-  const { list, snapshot } = useHousehold();
-  const view = syncView(snapshot.client)(list);
+  const { list } = useHousehold();
   return (
     <Page
       footer={
-        <>
-          <Button label="Synchronizovat teď" onPress={retrySession} variant="plain" />
-          <Button label="Zpět na seznam" onPress={() => router.navigate("/")} variant="plain" />
-        </>
+        <Button label="Zpět na seznam" onPress={() => router.navigate("/")} variant="plain" />
       }
       onBack={router.back}
-      title="Synchronizace"
+      title="K rozhodnutí"
     >
-      <Note
-        body={
-          view.offline
-            ? "Po připojení se odešlou automaticky. V nákupu můžete pokračovat."
-            : "Server má všechny potvrzené změny."
-        }
-        title={pendingLabel(view.pending)}
-        tone={view.offline ? "warn" : "good"}
-      />
-      {view.pendingClosure && (
-        <Note
-          body="Nový seznam už můžete používat."
-          title="Ukončení nákupu čeká na potvrzení"
-          tone="warn"
-        />
-      )}
-      {view.conflicts.length > 0 && <Text variant="title">K rozhodnutí</Text>}
+      {list.conflicts.length === 0 && <Text>Vše je vyřešeno.</Text>}
       <Section>
-        {Arr.map(view.conflicts, (conflict) => (
+        {Arr.map(list.conflicts, (conflict) => (
           <Row
             key={conflict.id}
             onPress={() => router.push({ pathname: "/conflict", params: { id: conflict.id } })}

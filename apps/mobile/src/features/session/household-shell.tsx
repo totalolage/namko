@@ -76,11 +76,6 @@ function Aside() {
                   title="Upravit plán"
                   onPress={() => router.navigate("/meals")}
                 />
-                <Choice
-                  icon="stock"
-                  title="Synchronizace"
-                  onPress={() => router.navigate("/sync")}
-                />
               </Section>
             </>
           )}
