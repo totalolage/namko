@@ -8,6 +8,77 @@ import { dishProblem } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
 
+/** The recipe photo tile, what it is busy with, and the dialog it opens. */
+export const RecipePhoto = (props: { readonly editor: RecipeDraft }): Out => {
+  const { editor } = props;
+  const { picture } = editor;
+  const src = photoSource(editor);
+  const status = workText(picture.work);
+  return (
+    <div class="flex flex-col gap-1 text-sm">
+      <span class="font-semibold text-ink">{t("Fotka (nepovinná)", "Фото (необов’язково)")}</span>
+      <PhotoTile
+        src={src}
+        label={
+          src === ""
+            ? t("Přidat fotku jídla", "Додати фото страви")
+            : t("Změnit fotku jídla", "Змінити фото страви")
+        }
+        status={status}
+        onClick={Msg.ClickedPhoto()}
+      />
+      <PhotoStatus picture={picture} status={status} />
+      {picture.error !== null && <Notice tone="error">{picture.error}</Notice>}
+      <Dialog
+        open={picture.panel !== "closed"}
+        title={t("Fotka jídla", "Фото страви")}
+        onClose={Msg.ClosedPhotoPanel()}
+      >
+        {picture.panel !== "closed" && <PhotoPanel editor={editor} />}
+      </Dialog>
+    </div>
+  );
+};
+
+const photoSource = ({ picture, photo }: RecipeDraft) => {
+  if (picture.preview !== "") return picture.preview;
+  return photo === "" ? "" : photoUrl(photo);
+};
+
+const PhotoStatus = ({
+  picture,
+  status,
+}: {
+  readonly picture: PhotoDraft;
+  readonly status: string | null;
+}): Out => (
+  <div class="flex items-center justify-between gap-2 text-muted">
+    <p role="status">
+      {status ??
+        (picture.preview === ""
+          ? ""
+          : t(
+              "Fotka je připravená a nahraje se na pozadí.",
+              "Фото готове й завантажиться у фоновому режимі.",
+            ))}
+    </p>
+    {status !== null && (
+      <Button
+        size="compact"
+        variant="quiet"
+        label={
+          picture.work === "generating"
+            ? t("Zrušit generování obrázku", "Скасувати створення зображення")
+            : t("Zrušit ukládání fotky", "Скасувати збереження фото")
+        }
+        onClick={Msg.ClickedCancelPhotoWork()}
+      >
+        {t("Zrušit", "Скасувати")}
+      </Button>
+    )}
+  </div>
+);
+
 export const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
 
 const back = () => t("Zpět", "Назад");
@@ -143,61 +214,4 @@ const PhotoPanel = (props: { readonly editor: RecipeDraft }): Out => {
   if (panel === "camera") return <Camera picture={props.editor.picture} />;
   if (panel === "consent") return <Consent editor={props.editor} />;
   return <Choices />;
-};
-
-/** The recipe photo tile, what it is busy with, and the dialog it opens. */
-export const RecipePhoto = (props: { readonly editor: RecipeDraft }): Out => {
-  const { editor } = props;
-  const { picture } = editor;
-  const saved = editor.photo === "" ? "" : photoUrl(editor.photo);
-  const src = picture.preview === "" ? saved : picture.preview;
-  const status = workText(picture.work);
-  return (
-    <div class="flex flex-col gap-1 text-sm">
-      <span class="font-semibold text-ink">{t("Fotka (nepovinná)", "Фото (необов’язково)")}</span>
-      <PhotoTile
-        src={src}
-        label={
-          src === ""
-            ? t("Přidat fotku jídla", "Додати фото страви")
-            : t("Změnit fotku jídla", "Змінити фото страви")
-        }
-        status={status}
-        onClick={Msg.ClickedPhoto()}
-      />
-      <div class="flex items-center justify-between gap-2 text-muted">
-        <p role="status">
-          {status ??
-            (picture.preview === ""
-              ? ""
-              : t(
-                  "Fotka je připravená a nahraje se na pozadí.",
-                  "Фото готове й завантажиться у фоновому режимі.",
-                ))}
-        </p>
-        {status !== null && (
-          <Button
-            size="compact"
-            variant="quiet"
-            label={
-              picture.work === "generating"
-                ? t("Zrušit generování obrázku", "Скасувати створення зображення")
-                : t("Zrušit ukládání fotky", "Скасувати збереження фото")
-            }
-            onClick={Msg.ClickedCancelPhotoWork()}
-          >
-            {t("Zrušit", "Скасувати")}
-          </Button>
-        )}
-      </div>
-      {picture.error !== null && <Notice tone="error">{picture.error}</Notice>}
-      <Dialog
-        open={picture.panel !== "closed"}
-        title={t("Fotka jídla", "Фото страви")}
-        onClose={Msg.ClosedPhotoPanel()}
-      >
-        {picture.panel !== "closed" && <PhotoPanel editor={editor} />}
-      </Dialog>
-    </div>
-  );
 };
