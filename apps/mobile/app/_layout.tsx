@@ -1,7 +1,8 @@
+import { hasRail } from "../src/ui/navigation";
 import "../global.css";
 import { Stack } from "expo-router";
 import { type ReactNode, useEffect } from "react";
-import { Platform, StatusBar, View } from "react-native";
+import { Platform, StatusBar, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { HouseholdShell } from "../src/features/session/household-shell";
 import { SessionGate } from "../src/features/session/session-gate";
@@ -28,6 +29,7 @@ function Insets({ children }: { readonly children: ReactNode }) {
 }
 
 export default function RootLayout() {
+  const rail = hasRail(useWindowDimensions().width);
   useEffect(installWorker, []);
   return (
     <SafeAreaProvider>
@@ -36,7 +38,13 @@ export default function RootLayout() {
         <Updates>
           <SessionGate>
             <HouseholdShell>
-              <Stack screenOptions={{ headerShown: false }} />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: rail ? "none" : "default",
+                  gestureEnabled: !rail,
+                }}
+              />
             </HouseholdShell>
           </SessionGate>
         </Updates>

@@ -11,6 +11,37 @@ const household = await startHarness(seed);
 const shopper = household.as(seed);
 const browser = await chromium.launch();
 const errors = [];
+async function railJourney(page) {
+  const pane = page.getByTestId("section-pane");
+  await pane.evaluate((node) => {
+    const capture = () => {
+      const matrix = new DOMMatrix(getComputedStyle(node).transform);
+      if (matrix.m42 !== 0) node.dataset.entry = String(Math.sign(matrix.m42));
+      if (matrix.m41 !== 0) node.dataset.horizontal = "true";
+    };
+    new MutationObserver(capture).observe(node, { attributes: true, attributeFilter: ["style"] });
+  });
+  for (const [name, direction] of [
+    ["Plán", 1],
+    ["Vaříme", 1],
+    ["Domácnost", 1],
+    ["Zásoby", -1],
+    ["Nákup", -1],
+  ]) {
+    await page.getByRole("tab", { name }).click();
+    await page.getByRole("tab", { name, selected: true }).waitFor();
+    await page.waitForFunction((sign) => {
+      const node = document.querySelector('[data-testid="section-pane"]');
+      return (
+        node?.dataset.entry === String(sign) &&
+        new DOMMatrix(getComputedStyle(node).transform).m42 === 0
+      );
+    }, direction);
+    if (await pane.getAttribute("data-horizontal")) throw new Error("Rail moved sideways");
+    await pane.evaluate((node) => node.removeAttribute("data-entry"));
+  }
+}
+
 async function connect(page) {
   await page.route(`${origin}/api/**`, async (route) => {
     const req = route.request();
@@ -99,6 +130,18 @@ async function emptyShopping() {
     const heading = document.querySelector('[role="heading"]')?.getBoundingClientRect();
     return heading && heading.left > 200 && heading.width > 600 && heading.right < 925;
   });
+  await railJourney(page);
+  await page.setViewportSize({ width: 820, height: 850 });
+  await railJourney(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("tab", { name: "Domácnost" }).click();
+  await page.getByRole("tab", { name: "Domácnost", selected: true }).waitFor();
+  await page.getByRole("tab", { name: "Nákup" }).click();
+  await page.getByRole("tab", { name: "Nákup", selected: true }).waitFor();
+  if (await page.getByTestId("section-pane").getAttribute("data-entry")) {
+    throw new Error("Section moved with reduced motion enabled");
+  }
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "+ Přidat položku", exact: true }).click();
   await page.getByPlaceholder("Např. jogurt").waitFor();
