@@ -251,7 +251,7 @@ jobs:
           rm -f "$KEYS/updates.pem" "$KEYS/release.jks"
 
       - name: Reclaim Android intermediates before Docker packaging
-        if: steps.plan.outputs.kind == 'apk'
+        if: steps.plan.outputs.apk == 'true'
         run: |
           set -euo pipefail
           # The verified release set is in dist and the signed APK is in RUNNER_TEMP.
