@@ -9,6 +9,7 @@ import { betterAuthLayer } from "./auth/better-auth";
 import { Identity } from "./auth/identity";
 import { Household } from "./household/service";
 import { apiRoutes } from "./http/api";
+import { Generation } from "./photos/generation";
 import { PhotoFiles, Photos } from "./photos/service";
 import { Sync } from "./sync/service";
 
@@ -34,6 +35,7 @@ const identity = Config.String("GOOGLE_CLIENT_ID").pipe(
 );
 
 const live = householdApi.pipe(
+  Layer.provide(Generation.layer),
   Layer.provide(identity),
   Layer.provide(
     Layer.mergeAll(pgNotifications, pgAuthDatabase, PhotoFiles.layer).pipe(

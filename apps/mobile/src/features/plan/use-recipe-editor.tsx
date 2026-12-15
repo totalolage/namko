@@ -1,35 +1,17 @@
 import * as Effect from "effect/Effect";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useState } from "react";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
-import { Button } from "../../ui/button";
 import type { Intent, Recipe } from "../core";
 import { freshId } from "../ids";
 import { host } from "../session/app-session";
 import { useHousehold } from "../session/hooks";
-import { selectedPhoto, withPhoto } from "./photo";
+import { type Photo, withPhoto } from "./photo";
+import { photoBusy } from "./photo-choice";
+import { PhotoField } from "./photo-field";
 import { type RecipeDraft, recipeChanges, recipeIntent } from "./plan";
-
-type Photo = NonNullable<ReturnType<typeof selectedPhoto>>;
-const invalid = () =>
-  t(
-    "Vyberte fotku JPG, PNG, WebP nebo HEIC do 10 MB.",
-    "Виберіть фото JPG, PNG, WebP або HEIC до 10 МБ.",
-  );
-function select(setPhoto: (photo: Photo) => void, fail: (message: string) => void) {
-  ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.85 })
-    .then((result) => {
-      if (result.canceled) return;
-      const asset = result.assets[0];
-      const photo = asset === undefined ? undefined : selectedPhoto(asset);
-      if (photo === undefined) return fail(invalid());
-      setPhoto(photo);
-      fail("");
-    })
-    .catch(() => fail(invalid()));
-}
+import { usePhotoChoice } from "./use-photo-choice";
 
 const record = Effect.fn("recipe.save")(function* (input: {
   readonly recipe: Recipe | undefined;
@@ -79,23 +61,15 @@ export function useRecipeEditor({
   readonly recipe: Recipe | undefined;
   readonly draft: RecipeDraft;
 }) {
-  const { list } = useHousehold();
+  const { list, membership } = useHousehold();
   const [photo, setPhoto] = useState<Photo>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const choice = usePhotoChoice({ membership, draft, onPhoto: setPhoto });
   const save = () =>
     saveDraft({ recipe, draft, catalog: list.catalog, photo }, setPending, setError);
   const picker = (
-    <Button
-      disabled={pending}
-      label={
-        photo === undefined
-          ? t("Vybrat fotku", "Вибрати фото")
-          : t("Změnit vybranou fotku", "Змінити вибране фото")
-      }
-      variant="plain"
-      onPress={() => select(setPhoto, setError)}
-    />
+    <PhotoField choice={choice} current={recipe?.photo ?? ""} disabled={pending} photo={photo} />
   );
-  return { save, error, pending, picker };
+  return { save, error, pending: photoBusy(choice.step) ? true : pending, picker };
 }

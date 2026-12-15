@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { Identity, type Viewer } from "../auth/identity";
 import { Household } from "../household/service";
+import { Generation, GenerationBody } from "../photos/generation";
 import { maxPhotoBytes, Photos } from "../photos/service";
 import { maxBatch, PushBody, Sync } from "../sync/service";
 import { type SyncSignal, SyncSignal as SyncSignalSchema } from "../sync/signal";
@@ -73,7 +74,7 @@ const encodeEvent = Effect.fn("encodeEvent")(function* (signal: SyncSignal) {
   return `event: cursor\ndata: ${data}\n\n`;
 });
 
-type Services = Identity | Household | Sync | Photos;
+type Services = Identity | Household | Sync | Photos | Generation;
 
 const viewer = Effect.gen(function* () {
   const identity = yield* Identity;
@@ -119,6 +120,15 @@ const upload = Effect.fn("upload")(function* (me: Viewer) {
     bytes: new Uint8Array(buffer),
   });
   return json({ id: stored.id, sha256: stored.sha256 }, stored.created ? 201 : 200);
+});
+
+const generate = Effect.fn("generate")(function* (me: Viewer) {
+  const household = yield* Household;
+  const generator = yield* Generation;
+  const { membership, name, ingredients } = yield* jsonBody(GenerationBody);
+  yield* household.requireMember(me, membership);
+  const bytes = yield* generator.generate({ name, ingredients });
+  return Response.uint8Array(bytes, { contentType: "image/jpeg", headers: noStore });
 });
 
 const download = Effect.fn("download")(function* (me: Viewer) {
@@ -209,6 +219,7 @@ export const apiRoutes = Effect.map(Effect.context<Services>(), (services) => {
     route("POST", "/api/sync/push", push),
     route("GET", "/api/sync/pull", pull),
     route("GET", "/api/sync/events", events),
+    route("POST", "/api/photos/generate", generate),
     route("PUT", "/api/photos/:id", upload),
     route("GET", "/api/photos/:id", download),
   );

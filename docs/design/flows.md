@@ -92,7 +92,7 @@ Use the screen picker to inspect a branch directly. The arrows step through all 
 
 ## Layout decisions
 
-Use tomato red #D81308 for the wordmark and primary action, leaf #14573B for the next purchase and successful actions, cream #FFF8EA for the brand surface, ink #222820 for text, sage #E5F3DD for the active row and white #FFFFFF for writing space. Use the phone's system sans with a large, heavy left-aligned title, tabular quantities and a separate illustrated wordmark. Icons reinforce words. A plain name always works without a picture.
+Use tomato red #D81308 for the wordmark and primary action, leaf #14573B for the next purchase and successful actions, cream #FFF8EA for the brand surface, ink #222820 for text, sage #E5F3DD for the active row and white #FFFFFF for writing space. Use the phone's system sans with a bold title centered at the top, tabular quantities and a separate illustrated wordmark. On detail screens, keep Back on the left in the title row. Reserve equal space on the right so the title stays centered, and wrap long titles. Icons reinforce words. A plain name always works without a picture.
 
 ```
 Compact and regular phone          Tablet and desktop
@@ -108,6 +108,10 @@ List   Plan   Restock   Cooking
 A conventional top-down checklist would put the next tap out of thumb reach. Instead, anchor the pending list to the bottom of its scroll area and put checked rows just beyond it. Keep the whole row readable at 320 px. At 768 px move navigation to a rail and make recipe browsing denser. At desktop width keep a bounded reading column with context alongside it. Give dialogs their own focused screen in this review so their longest content is inspectable at every size.
 
 The gallery is a navigable storyboard. Its sample states can be visited independently. It uses fixed examples for authentication, quantities, decisions, uploads, downloads and sync. No server, personal data or device permissions are involved.
+
+Use a wide rectangle with a centered gray camera outline for an empty recipe photo. Tap to take a photo, choose an image or generate an illustration. Show the selected image in the same space. Generation is optional and online only. Explain which recipe names will go to OpenAI before sending anything. Keep the existing photo on cancellation or failure.
+
+For generated illustrations, show one homemade serving in white ceramic with a leaf-green rim on a plain cream background. Use hand-painted gouache, natural food colors and a small grounding shadow. Avoid text, people and props. Check that the food reads at thumbnail size and survives a center crop.
 
 ## Walkthrough checks
 

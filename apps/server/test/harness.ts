@@ -21,6 +21,7 @@ import * as Str from "effect/String";
 import * as SqlClient from "effect/sql/SqlClient";
 import { householdApi } from "../src/app";
 import { Identity, type Viewer } from "../src/auth/identity";
+import { Generation } from "../src/photos/generation";
 import { PhotoFiles } from "../src/photos/service";
 
 const Json = Schema.fromJsonString(Schema.Json);
@@ -93,7 +94,10 @@ export const decode =
   (body: Schema.Json) =>
     Schema.decodeEffect(schema)(body).pipe(Effect.orDie);
 
-const makeHarness = Effect.fn("makeHarness")(function* (seed: string | undefined) {
+const makeHarness = Effect.fn("makeHarness")(function* (
+  seed: string | undefined,
+  generation: Layer.Layer<Generation>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const services = yield* Effect.context<FileSystem.FileSystem>();
   const photos = yield* fs.makeTempDirectory({ prefix: "namko-photos-" });
@@ -107,6 +111,7 @@ const makeHarness = Effect.fn("makeHarness")(function* (seed: string | undefined
   // A real Bun server: long-lived event streams need its fiber scheduling.
   const server = ManagedRuntime.make(
     householdApi.pipe(
+      Layer.provide(generation),
       Layer.provide(headerIdentity),
       Layer.provide(Layer.succeedContext(context)),
       (app) => HttpRouter.serve(app, { disableLogger: true, disableListenLog: true }),
@@ -181,8 +186,17 @@ const makeHarness = Effect.fn("makeHarness")(function* (seed: string | undefined
   } satisfies Harness;
 });
 
+export const startWithGeneration = ({
+  seed,
+  generation,
+}: {
+  seed: string | undefined;
+  generation: Layer.Layer<Generation>;
+}): Promise<Harness> =>
+  makeHarness(seed, generation).pipe(Effect.provide(BunServices.layer), Effect.runPromise);
+
 export const startHarness = (seed?: string): Promise<Harness> =>
-  makeHarness(seed).pipe(Effect.provide(BunServices.layer), Effect.runPromise);
+  startWithGeneration({ seed, generation: Generation.off });
 
 /** Runs a test body written as an Effect. */
 export const run = (body: Effect.Effect<void>) => () => Effect.runPromise(body);

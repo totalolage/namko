@@ -29,7 +29,7 @@ export function Pair({ children }: { readonly children: ReactNode }) {
 
 export interface PageProps {
   readonly title: string;
-  readonly onBack?: () => void;
+  readonly onBack?: (() => void) | undefined;
   readonly footer?: ReactNode;
   readonly children?: ReactNode;
 }
@@ -41,7 +41,41 @@ function pageMetrics(width: number) {
   return { padding: 20, gap: 17, footer: "px-5 py-3" };
 }
 
-/** A focused screen: back link, large title, scrollable body and bottom actions. */
+/** Equal side insets keep the title centered independently of the back label. */
+function PageHeader({ title, onBack }: PageProps) {
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 380;
+  const inset = compact ? 44 : 76;
+  const back = t("Zpět", "Назад");
+  return (
+    <View className="min-h-11 flex-row items-center">
+      {onBack !== undefined && (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={back}
+          onPress={onBack}
+          className="min-h-11 flex-row gap-1 items-center"
+          style={{ width: inset }}
+        >
+          <Icon name="back" color={leaf} />
+          {!compact && <Text className="text-base font-semibold text-leaf">{back}</Text>}
+        </Pressable>
+      )}
+      <Text
+        accessibilityRole="header"
+        className="flex-1 text-center font-extrabold tracking-tight text-ink"
+        style={{
+          fontSize: width >= 600 ? 26 : 20,
+          lineHeight: width >= 600 ? 34 : 26,
+          marginRight: onBack !== undefined ? inset : 0,
+        }}
+      >
+        {title}
+      </Text>
+    </View>
+  );
+}
+
 export function Page({ title, onBack, footer, children }: PageProps) {
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
@@ -52,23 +86,7 @@ export function Page({ title, onBack, footer, children }: PageProps) {
         contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
       >
-        {onBack !== undefined && (
-          <Pressable
-            accessibilityRole="link"
-            onPress={onBack}
-            className="min-h-11 flex-row gap-1 items-center self-start"
-          >
-            <Icon name="back" color={leaf} />
-            <Text className="text-base font-semibold text-leaf">{t("Zpět", "Назад")}</Text>
-          </Pressable>
-        )}
-        <Text
-          accessibilityRole="header"
-          className="font-extrabold tracking-tight text-ink"
-          style={{ fontSize: Math.min(36, Math.max(26, width * 0.07)) }}
-        >
-          {title}
-        </Text>
+        <PageHeader title={title} onBack={onBack} />
         {children}
       </ScrollView>
       {footer !== undefined && (
