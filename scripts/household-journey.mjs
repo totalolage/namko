@@ -88,6 +88,25 @@ async function checkWidth(page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     throw new Error("Horizontal overflow");
 }
+async function planRecipe(page) {
+  await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
+  await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
+  await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
+  await page.getByRole("button", { name: "Uložit recept" }).click();
+  const title = page.getByText("Bramboráky", { exact: true });
+  const select = page.getByRole("button", { name: "Vybrat Bramboráky" });
+  await title.waitFor();
+  await select.click();
+  await page.getByText("Vybráno · 1×", { exact: true }).waitFor();
+  const rightEdge = (node) => node.getBoundingClientRect().right;
+  const search = page.getByLabel("Hledat recept", { exact: true });
+  if (Math.abs((await search.evaluate(rightEdge)) - (await select.evaluate(rightEdge))) > 1)
+    throw new Error("Recipe row does not fill the space beside the selection button");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await checkWidth(page);
+  await title.click();
+  await page.getByRole("button", { name: "Upravit", exact: true }).waitFor();
+}
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844);
   const title = page.getByText("První nákup", { exact: true });
@@ -161,6 +180,7 @@ async function emptyShopping() {
   }
   await page.reload();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
+  await planRecipe(page);
   await page.close();
   const direct = await visit("/app/restock", 390, 844);
   await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();

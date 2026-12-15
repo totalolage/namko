@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
@@ -41,19 +42,21 @@ function DishChoice({ dish }: { readonly dish: Dish }) {
   const selected = dish.batches.length > 0;
   return (
     <Pair>
-      <Choice
-        detail={
-          selected
-            ? `${t("Vybráno", "Вибрано")} · ${Arr.join(
-                Arr.map(dish.batches, (b) => formatMultiplier(b.multiplier)),
-                " + ",
-              )}`
-            : ""
-        }
-        onPress={() => openRecipe(dish.recipe)}
-        selected={selected}
-        title={dish.recipe.name}
-      />
+      <View className="grow basis-44">
+        <Choice
+          detail={
+            selected
+              ? `${t("Vybráno", "Вибрано")} · ${Arr.join(
+                  Arr.map(dish.batches, (b) => formatMultiplier(b.multiplier)),
+                  " + ",
+                )}`
+              : ""
+          }
+          onPress={() => openRecipe(dish.recipe)}
+          selected={selected}
+          title={dish.recipe.name}
+        />
+      </View>
       <Button
         accessibilityLabel={t(`Vybrat ${dish.recipe.name}`, `Вибрати ${dish.recipe.name}`)}
         label={t("+ Vybrat", "+ Вибрати")}
