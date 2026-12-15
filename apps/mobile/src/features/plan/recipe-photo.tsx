@@ -30,9 +30,7 @@ export function RecipePhoto({ id }: { readonly id: string }) {
     [id],
   );
   return uri === "" ? (
-    <Text variant="small">
-      {t("Fotka bude dostupná po synchronizaci.", "Фото буде доступне після синхронізації.")}
-    </Text>
+    <Text variant="small">{t("Fotka zatím není k dispozici.", "Фото поки недоступне.")}</Text>
   ) : (
     <Image
       accessibilityLabel={t("Fotka receptu", "Фото рецепта")}

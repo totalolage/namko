@@ -5,7 +5,7 @@ import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Button } from "../../ui/button";
 import { GroceryRow } from "../../ui/grocery";
-import { Hero, Page, Pair, Progress, Stack } from "../../ui/layout";
+import { Hero, Page, Progress, Stack } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -76,23 +76,13 @@ function Notices({
           body={t("Na nový seznam už můžete přidávat.", "До нового списку вже можна додавати.")}
           title={t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
           tone="warn"
-        >
-          <Button
-            label={t("Zobrazit změny", "Показати зміни")}
-            onPress={() => router.push("/sync")}
-            size="fit"
-            variant="link"
-          />
-        </Note>
+        />
       )}
-      {sync.offline && !sync.pendingClosure && (
-        <Note
-          body={t(
-            "Nákup zůstává v telefonu. Změny odešleme po připojení.",
-            "Покупка зберігається в телефоні. Зміни надішлемо після підключення.",
-          )}
-          title={t("Bez připojení", "Немає з’єднання")}
-          tone="warn"
+      {sync.conflicts.length > 0 && (
+        <Button
+          label={t("K rozhodnutí", "Потрібне рішення")}
+          onPress={() => router.push("/sync")}
+          variant="plain"
         />
       )}
       {failed && (
@@ -238,7 +228,14 @@ export function ListScreen() {
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
   const sync = syncView(snapshot.client)(list);
-  if (view.empty && !sync.pendingClosure && list.purchases.length === 0) return <EmptyList />;
+  if (
+    view.empty &&
+    !sync.pendingClosure &&
+    sync.conflicts.length === 0 &&
+    !snapshot.failed &&
+    list.purchases.length === 0
+  )
+    return <EmptyList />;
   return (
     <View className="flex-1 bg-paper">
       <ListTop failed={snapshot.failed} sync={sync} view={view} />
@@ -248,25 +245,11 @@ export function ListScreen() {
         todo={<Todo view={view} />}
       />
       <View className="border-t border-line px-5 py-3">
-        <Pair>
-          <View className="flex-1">
-            <Button
-              icon="plus"
-              label={t("Přidat položku", "Додати товар")}
-              onPress={() => router.push("/add")}
-            />
-          </View>
-          <Button
-            accessibilityLabel={t(
-              `Synchronizace, čeká ${snapshot.client.pending}`,
-              `Синхронізація, очікує ${snapshot.client.pending}`,
-            )}
-            label={snapshot.client.pending > 0 ? `⟳ ${snapshot.client.pending}` : "⟳"}
-            onPress={() => router.push("/sync")}
-            size="fit"
-            variant="plain"
-          />
-        </Pair>
+        <Button
+          icon="plus"
+          label={t("Přidat položku", "Додати товар")}
+          onPress={() => router.push("/add")}
+        />
       </View>
     </View>
   );

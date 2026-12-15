@@ -153,10 +153,6 @@ export function HouseholdScreen() {
       {(offline || state._tag === "failed") && <OfflineNote />}
       {state._tag === "done" && <DirectoryView directory={state.value} />}
       <Section>
-        <Row
-          onPress={() => router.push("/sync")}
-          title={t("Stav synchronizace", "Стан синхронізації")}
-        />
         <Row onPress={() => leave(signOut(api))} title={t("Odhlásit se", "Вийти")} />
       </Section>
       <Text variant="title">Jazyk · Мова</Text>

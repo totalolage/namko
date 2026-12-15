@@ -10,59 +10,27 @@ import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import { param } from "../params";
-import { retrySession, useHousehold, useSend } from "../session/hooks";
-import { pendingLabel, resolveIntent, settledMessage, syncView } from "./sync";
+import { useHousehold, useSend } from "../session/hooks";
+import { resolveIntent, settledMessage } from "./sync";
 
-/** S3: pending work and decisions. Unrelated shopping never waits for them. */
+/** S3: only decisions that need a household member. */
 export function SyncScreen() {
-  const { list, snapshot } = useHousehold();
-  const view = syncView(snapshot.client)(list);
+  const { list } = useHousehold();
   return (
     <Page
       footer={
-        <>
-          <Button
-            label={t("Synchronizovat teď", "Синхронізувати зараз")}
-            onPress={retrySession}
-            variant="plain"
-          />
-          <Button
-            label={t("Zpět na seznam", "Назад до списку")}
-            onPress={() => router.navigate("/")}
-            variant="plain"
-          />
-        </>
+        <Button
+          label={t("Zpět na seznam", "Назад до списку")}
+          onPress={() => router.navigate("/")}
+          variant="plain"
+        />
       }
       onBack={router.back}
-      title={t("Synchronizace", "Синхронізація")}
+      title={t("K rozhodnutí", "Потрібне рішення")}
     >
-      <Note
-        body={
-          view.offline
-            ? t(
-                "Po připojení se odešlou automaticky. V nákupu můžete pokračovat.",
-                "Після підключення зміни надішлються автоматично. Можете продовжувати покупки.",
-              )
-            : t("Server má všechny potvrzené změny.", "Сервер має всі підтверджені зміни.")
-        }
-        title={pendingLabel(view.pending)}
-        tone={view.offline ? "warn" : "good"}
-      />
-      {view.pendingClosure && (
-        <Note
-          body={t("Nový seznam už můžete používat.", "Новим списком уже можна користуватися.")}
-          title={t(
-            "Ukončení nákupu čeká na potvrzení",
-            "Завершення покупок очікує на підтвердження",
-          )}
-          tone="warn"
-        />
-      )}
-      {view.conflicts.length > 0 && (
-        <Text variant="title">{t("K rozhodnutí", "Потрібне рішення")}</Text>
-      )}
+      {list.conflicts.length === 0 && <Text>{t("Vše je vyřešeno.", "Усе вирішено.")}</Text>}
       <Section>
-        {Arr.map(view.conflicts, (conflict) => (
+        {Arr.map(list.conflicts, (conflict) => (
           <Row
             key={conflict.id}
             onPress={() => router.push({ pathname: "/conflict", params: { id: conflict.id } })}

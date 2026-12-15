@@ -26,6 +26,7 @@ const alreadyMember = /už je členem/;
 const martaMoves = /Pod Filip přejdou: Marta/;
 const janaInvitation = /jana@example.com/;
 const needsConnection = /vyžaduje připojení/;
+const pendingClose = "Uzavření nákupu čeká na připojení.";
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
@@ -223,13 +224,19 @@ describe("shared list (L0–L3, S1)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("shows offline status and pending work (S1)", () =>
+  test("syncs out of sight offline and names only a pending closure (S1, S2)", () =>
     expect(
       run(
         Effect.gen(function* () {
-          const s = yield* open({ ...ready([milk]), offline: true, pending: 2 });
+          const operations = [milk, op({ kind: "join" }), op({ kind: "finish", everyone: false })];
+          const s = yield* open({ ...ready(operations), offline: true, pending: 2 });
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.expect(Locator.text("Offline. Čeká na odeslání: 2")).toExist();
+          s.expect(Locator.text(pendingClose)).toExist();
+          s.expect(Locator.text("Offline")).toBeAbsent();
+          s.expect(Locator.text("Čeká na odeslání")).toBeAbsent();
+          s.expect(button("Synchronizovat")).toBeAbsent();
+          s.subscription("client", Msg.ChangedClient({ state: ready(operations) }));
+          s.expect(Locator.text(pendingClose)).toBeAbsent();
         }),
       ),
     ).resolves.toBeUndefined());

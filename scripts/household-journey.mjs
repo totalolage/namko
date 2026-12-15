@@ -11,6 +11,7 @@ const household = await startHarness(seed);
 const shopper = household.as(seed);
 const browser = await chromium.launch();
 const errors = [];
+const pendingCount = /^Synchronizace, čeká/;
 async function railJourney(page) {
   const pane = page.getByTestId("section-pane");
   await pane.evaluate((node) => {
@@ -83,6 +84,22 @@ async function visit(path, width, height) {
   await connect(page);
   await page.goto(origin + path);
   return page;
+}
+function pushed(page, kind, text = "") {
+  return page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/sync/push") &&
+      response.ok() &&
+      response.request().postData()?.includes(`"kind":"${kind}"`) === true &&
+      response.request().postData()?.includes(text) === true,
+  );
+}
+// Sync is transparent: no pending counts, offline banners or manual sync controls.
+async function checkQuietSync(page) {
+  for (const text of ["Synchronizovat", "Čeká na odeslání", "Bez připojení", "Offline"])
+    if ((await page.getByText(text).count()) > 0) throw new Error(`Routine sync UI: ${text}`);
+  if ((await page.getByLabel(pendingCount).count()) > 0)
+    throw new Error("Routine sync UI: pending count");
 }
 async function checkWidth(page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
@@ -291,6 +308,18 @@ async function desktop() {
   await page.getByText("Vrátit", { exact: true }).first().click();
   await buy.waitFor();
   await undone;
+  // Record offline, then reconnect without reloading or asking: the client uploads by itself.
+  await page.unrouteAll({ behavior: "wait" });
+  await page.context().setOffline(true);
+  await input.fill("Chléb");
+  await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+  await page.getByLabel("Koupit Chléb", { exact: true }).waitFor();
+  await checkQuietSync(page);
+  const added = pushed(page, "add", "Chléb");
+  await connect(page);
+  await page.context().setOffline(false);
+  await added;
+  await checkQuietSync(page);
   await page.getByRole("button", { name: "Domácnost", exact: true }).click();
   await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
   await page.waitForURL(`${origin}/?install=android`);
@@ -356,6 +385,16 @@ async function installed() {
   const page = await visit("/app/", 390, 844);
   await page.getByText("Молоко", { exact: true }).first().waitFor();
   await checkWidth(page);
+  // The last unchecked row stays near the thumb with space before the basket.
+  await page.waitForFunction(() => {
+    const rows = document.querySelectorAll('[role="checkbox"][aria-label^="Koupeno "]');
+    const row = rows[rows.length - 1]?.parentElement?.getBoundingClientRect();
+    const list = document.querySelector('[aria-label="Položky"]')?.getBoundingClientRect();
+    const add = document.querySelector('[aria-label="Přidat položku"]')?.getBoundingClientRect();
+    if (!(row && list && add)) return false;
+    const gap = list.bottom - row.bottom;
+    return gap >= 8 && gap <= 20 && add.width >= list.width - 48;
+  });
   await page
     .waitForFunction(() => navigator.serviceWorker.controller !== null)
     .catch(async (error) => {
@@ -365,6 +404,13 @@ async function installed() {
       }));
       throw new AggregateError([error, ...errors], JSON.stringify(diagnostic));
     });
+  // With the stream down and nothing queued, only the online listener prompts a fresh pull.
+  const catchUp = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/sync/pull",
+    { timeout: 3000 },
+  );
+  await page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+  await catchUp;
   await page.unrouteAll({ behavior: "wait" });
   await page.context().setOffline(true);
   await page.reload();
@@ -374,18 +420,14 @@ async function installed() {
   await undo.waitFor();
   await page.reload();
   await undo.waitFor();
-  await page.getByLabel("Synchronizace, čeká 1", { exact: true }).waitFor();
-  const uploaded = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/sync/push") &&
-      response.ok() &&
-      response.request().postData()?.includes('"kind":"buy"'),
-  );
+  await checkQuietSync(page);
+  // Reconnect without reloading or tapping anything: the queued purchase uploads by itself.
+  const uploaded = pushed(page, "buy");
   await connect(page);
   await page.context().setOffline(false);
-  await page.reload();
   await uploaded;
-  await page.getByLabel("Synchronizace, čeká 0", { exact: true }).waitFor();
+  await checkQuietSync(page);
+  await page.reload();
   await undo.waitFor();
   const privateCache = await page.evaluate(async () => {
     const lists = await Promise.all(
