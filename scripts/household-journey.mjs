@@ -14,12 +14,19 @@ const errors = [];
 async function railJourney(page) {
   const pane = page.getByTestId("section-pane");
   await pane.evaluate((node) => {
+    if (getComputedStyle(node).overflow !== "hidden") throw new Error("Unclipped rail content");
     const capture = () => {
-      const matrix = new DOMMatrix(getComputedStyle(node).transform);
+      const view = node.querySelector('[data-testid="section-view"]');
+      if (!view) return;
+      const matrix = new DOMMatrix(getComputedStyle(view).transform);
       if (matrix.m42 !== 0) node.dataset.entry = String(Math.sign(matrix.m42));
       if (matrix.m41 !== 0) node.dataset.horizontal = "true";
     };
-    new MutationObserver(capture).observe(node, { attributes: true, attributeFilter: ["style"] });
+    new MutationObserver(capture).observe(node, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style"],
+    });
   });
   for (const [name, direction] of [
     ["Plán", 1],
@@ -34,7 +41,9 @@ async function railJourney(page) {
       const node = document.querySelector('[data-testid="section-pane"]');
       return (
         node?.dataset.entry === String(sign) &&
-        new DOMMatrix(getComputedStyle(node).transform).m42 === 0
+        new DOMMatrix(
+          getComputedStyle(node.querySelector('[data-testid="section-view"]')).transform,
+        ).m42 === 0
       );
     }, direction);
     if (await pane.getAttribute("data-horizontal")) throw new Error("Rail moved sideways");
@@ -147,6 +156,9 @@ async function emptyShopping() {
   await page.getByPlaceholder("Např. jogurt").waitFor();
   await page.getByRole("tab", { name: "Plán" }).click();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
+  if (await page.getByTestId("section-pane").getAttribute("data-entry")) {
+    throw new Error("Phone tabs used a rail transition");
+  }
   await page.reload();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   await page.close();
