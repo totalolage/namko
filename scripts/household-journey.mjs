@@ -124,14 +124,26 @@ async function planRecipe(page) {
   await checkWidth(page);
   await title.click();
   await page.getByRole("button", { name: "Upravit", exact: true }).click();
-  const field = page.getByLabel("Surovina", { exact: true });
-  await field.fill("");
+  await page.getByRole("button", { name: "+ Další surovina" }).click();
+  const names = page.getByLabel("Surovina", { exact: true });
+  const field = names.nth(1);
+  const amount = page.getByLabel("Množství", { exact: true }).nth(1);
+  const unit = page.getByLabel("Jednotka", { exact: true }).nth(1);
+  await amount.fill("500");
+  await unit.fill("g");
+  await field.click();
   const potato = page.getByRole("button", { name: "Brambory", exact: true });
   await potato.waitFor();
   await field.fill("bram");
   await potato.click();
   if ((await field.inputValue()) !== "Brambory") throw new Error("Ingredient lookup failed");
   await potato.waitFor({ state: "hidden" });
+  if ((await amount.inputValue()) !== "500" || (await unit.inputValue()) !== "g")
+    throw new Error("Selecting an ingredient changed the quantity");
+  await field.fill("Sůl");
+  await page.getByRole("button", { name: "+ Přidat „Sůl“" }).click();
+  if ((await names.first().inputValue()) !== "Brambory" || (await field.inputValue()) !== "Sůl")
+    throw new Error("Ingredient selection changed the wrong row");
 }
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844);
@@ -298,6 +310,25 @@ async function languages() {
   await checkWidth(page);
   await page.close();
 }
+async function desktopIngredients() {
+  const page = await visit("/?desktop=1", 1280, 800);
+  await page.getByRole("button", { name: "Plán", exact: true }).click();
+  await page.getByRole("button", { name: "+ Nový recept" }).click();
+  const field = page.getByRole("combobox", { name: "Surovina" });
+  await field.click();
+  const potato = page.getByRole("option", { name: "Brambory", exact: true });
+  await potato.waitFor();
+  await field.pressSequentially("bram");
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await potato.waitFor({ state: "hidden" });
+  if ((await field.inputValue()) !== "Brambory") throw new Error("Keyboard lookup failed");
+  await field.fill("Sůl");
+  await page.getByRole("option", { name: "Sůl" }).click();
+  if ((await field.inputValue()) !== "Sůl") throw new Error("New ingredient lost");
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
+  await page.close();
+}
 async function desktop() {
   const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
@@ -457,6 +488,7 @@ try {
   await ukrainianFirstVisit();
   await emptyShopping();
   await landing();
+  await desktopIngredients();
   await desktop();
   await languages();
   await androidInstall();
