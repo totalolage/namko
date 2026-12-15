@@ -76,9 +76,12 @@ const attributes = [
   "aria-label",
   "aria-labelledby",
   "aria-describedby",
+  "aria-activedescendant",
+  "aria-autocomplete",
   "aria-current",
   "aria-checked",
   "aria-pressed",
+  "aria-selected",
   "aria-expanded",
   "aria-controls",
   "aria-hidden",
@@ -94,6 +97,7 @@ type Flags = { readonly [N in (typeof flags)[number]]?: boolean | undefined };
 interface Controls<K extends string, N> {
   readonly class?: string | false | null | undefined;
   readonly key?: string | undefined;
+  readonly tabIndex?: string | undefined;
   // Events whose default the host cancels when the handler produces a message.
   readonly prevent?: ReadonlyArray<EventName> | undefined;
   readonly value?: K extends "input" | "textarea" | "select" ? string | undefined : never;
@@ -123,7 +127,9 @@ const withHandlers = <M, K extends string, N>(element: Builder<M, N>, props: Pro
   });
 
 const withAttributes = <M, K extends string, N>(element: Builder<M, N>, props: Props<M, K, N>) => {
-  const named = Arr.reduce(attributes, element, (current, name) => current.attr(name, props[name]));
+  const named = Arr.reduce(attributes, element, (current, name) =>
+    current.attr(name, name === "tabindex" ? (props.tabIndex ?? props.tabindex) : props[name]),
+  );
   return Arr.reduce(flags, named, (current, flag) => {
     const value = props[flag];
     return value === undefined ? current : current.attr(flag, value ? "" : undefined);

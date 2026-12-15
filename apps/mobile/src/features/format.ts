@@ -1,5 +1,6 @@
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
 import { quantityFormatter } from "../../../../packages/core/src/locale";
 import { locale } from "../locale";
 
@@ -36,9 +37,7 @@ export function parseAmount(text: string): Option.Option<number | null> {
   return Number.isFinite(value) && value >= 0 && value <= 1e9 ? Option.some(value) : Option.none();
 }
 
-/** Lowercases and strips diacritics so "mle" finds "Mléko". */
-export const searchKey = (text: string) =>
-  Str.toLowerCase(Str.replace(/\p{Diacritic}/gu, "")(Str.normalize("NFD")(Str.trim(text))));
+export { searchKey } from "../../../../packages/core/src/ingredient-lookup";
 
 /** Whether a name matches a search query. An empty query matches everything. */
 export const matchesQuery = (query: string) => (name: string) =>

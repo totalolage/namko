@@ -12,3 +12,13 @@ export const RevealNext = Mount.make(
       Effect.sync(() => node.scrollIntoView?.({ block: "end", behavior: "instant" })),
     ).pipe(Effect.as(Component.noop)),
 );
+
+/** The combobox keeps focus in its input, so the browser won't scroll the active option for us. */
+export const RevealOption = Mount.make(
+  "RevealOption",
+  { args: { key: Schema.String } },
+  (node: Partial<Pick<HTMLElement, "scrollIntoView">>, _args, changes) =>
+    Stream.runForEach(changes, () =>
+      Effect.sync(() => node.scrollIntoView?.({ block: "nearest", behavior: "instant" })),
+    ).pipe(Effect.as(Component.noop)),
+);

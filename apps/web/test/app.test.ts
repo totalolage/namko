@@ -15,7 +15,7 @@ import { by, op, ready } from "./fixtures";
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
 const { Perform } = await import("../src/app/perform");
-const { RevealNext } = await import("../src/ui/reveal.etsx");
+const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { ChooseLanguage } = await import("../src/ui/language");
 
 const carriesMilk = /Přejde do dalšího nákupu.*Mléko 3 l/s;
@@ -36,6 +36,8 @@ const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.runPromise);
 const button = (name: string) => HtmlLocator.role("button", { name });
 const textbox = (name: string) => HtmlLocator.role("textbox", { name });
+const combobox = (name: string) => HtmlLocator.role("combobox", { name });
+const option = (name: string) => HtmlLocator.role("option", { name });
 const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 const heading = (name: string) => HtmlLocator.role("heading", { name });
 const installLink = HtmlLocator.role("link", { name: "Nainstalovat aplikaci pro Android" });
@@ -401,7 +403,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           ).toExist();
           s.click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Bramboráky")
-            .type(textbox("Surovina"), "Brambory")
+            .type(combobox("Surovina"), "Brambory")
             .type(textbox("Množství"), "1")
             .type(textbox("Jednotka"), "kg")
             .click(button("Uložit recept"));
@@ -412,6 +414,107 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
             name: "Bramboráky",
             photo: null,
             ingredients: [{ item: "", name: "Brambory", unit: "kg", amount: 1 }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  const ingredient = combobox("Surovina");
+  const household = HtmlLocator.role("listbox", { name: "Položky domácnosti" });
+  /** Opens a new recipe named Lívance on a household that knows milk and bread. */
+  const newRecipe = Effect.map(open(ready([milk, bread])), (s) =>
+    s
+      .expectMount(RevealNext({ key: "bread//2/0" }))
+      .click(button("Plán"))
+      .click(button("+ Nový recept"))
+      .type(textbox("Název jídla"), "Lívance"),
+  );
+
+  test("ingredient lookup shows household items on focus and picks one by identity (P0)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.type(textbox("Množství"), "2").type(textbox("Jednotka"), "l");
+          s.expect(ingredient).toHaveAttribute("aria-expanded", "false");
+          s.focus(ingredient);
+          s.expect(ingredient).toHaveAttribute("aria-expanded", "true");
+          s.expect(option("Chléb")).toExist();
+          s.expect(option("Mléko")).toExist();
+          s.type(ingredient, "ml");
+          s.expect(option("Chléb")).toBeAbsent();
+          s.expect(option("+ Nová položka „ml“")).toExist();
+          s.click(option("Mléko"));
+          s.expect(household).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Mléko");
+          s.expect(textbox("Množství")).toHaveValue("2");
+          s.expect(textbox("Jednotka")).toHaveValue("l");
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 2 }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("ingredient lookup works from the keyboard and Escape keeps the editor open", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.focus(ingredient).type(ingredient, "mlé").keydown(ingredient, "ArrowDown");
+          s.expectMount(RevealOption({ key: "milk" }));
+          s.expect(ingredient).toHaveAttribute("aria-activedescendant", "ingredient-0-option-0");
+          s.expect(option("Mléko")).toHaveAttribute("aria-selected", "true");
+          s.keydown(ingredient, "Escape");
+          s.expect(household).toBeAbsent();
+          s.expect(dialog("Nový recept")).toExist();
+          s.keydown(ingredient, "ArrowUp");
+          s.expectMount(RevealOption({ key: "" }));
+          s.expect(option("+ Nová položka „mlé“")).toHaveAttribute("aria-selected", "true");
+          s.keydown(ingredient, "ArrowDown");
+          s.expectMount(RevealOption({ key: "milk" }));
+          s.keydown(ingredient, "Enter");
+          s.expect(household).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Mléko");
+          // A typed exact name offers no duplicate and saves as that household item.
+          s.type(ingredient, "chleb");
+          s.expect(option("Chléb")).toExist();
+          s.expect(option("+ Nová položka „chleb“")).toBeAbsent();
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [{ item: "bread", name: "Chléb", unit: "", amount: null }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a new ingredient is offered explicitly and created only when the recipe is saved", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.type(ingredient, "  Koriandr ").click(option("+ Nová položka „Koriandr“"));
+          s.expect(ingredient).toHaveValue("Koriandr");
+          s.expect(Locator.text("Nová položka domácnosti, vznikne po uložení receptu.")).toExist();
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [{ item: "", name: "Koriandr", unit: "", amount: null }],
           });
         }),
       ),

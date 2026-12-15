@@ -12,14 +12,19 @@ import {
   defaultShare,
   fold,
   groupNeeds,
+  lookup,
   multipliers,
   multiplierText,
   numberText,
   rowKey,
-  suggest,
 } from "../present";
-import { Button, Dialog, Field, FileField, Form, Notice, Photo } from "../ui/kit.etsx";
-import { type AppMessage, Msg } from "./messages";
+import { Button, Combobox, Dialog, Field, FileField, Form, Notice, Photo } from "../ui/kit.etsx";
+import {
+  type AppMessage,
+  type DraftIngredient,
+  type IngredientLookup as IngredientLookupState,
+  Msg,
+} from "./messages";
 import type { AppModel } from "./model";
 
 type Out = View.Content<AppMessage>;
@@ -147,6 +152,67 @@ const RecipeDetail = (props: ScreenProps) => {
   );
 };
 
+/** Household items for an ingredient line, plus an explicit new item for unmatched text. */
+const lookupOptions = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly catalog: Projection["catalog"];
+}) => {
+  const { index } = props;
+  const found = lookup({ catalog: props.catalog, text: props.line.name });
+  const matches = Arr.map(found.matches, (match) => ({
+    key: match.item,
+    label: match.name,
+    onPick: Msg.PickedIngredient({ index, item: match.item, name: match.name }),
+  }));
+  const create = found.create;
+  return create === null
+    ? matches
+    : [
+        ...matches,
+        {
+          key: "",
+          label: t(`+ Nová položka „${create}“`, `+ Новий товар «${create}»`),
+          onPick: Msg.PickedIngredient({ index, item: "", name: create }),
+          kind: "create" as const,
+        },
+      ];
+};
+
+const IngredientLookup = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lookup: IngredientLookupState | null;
+  readonly catalog: Projection["catalog"];
+}) => {
+  const { line, index } = props;
+  const open = props.lookup?.line === index;
+  const fresh = line.item === "" && Str.trim(line.name) !== "";
+  return (
+    <Combobox
+      id={`ingredient-${index}`}
+      label={t("Surovina", "Інгредієнт")}
+      listLabel={t("Položky domácnosti", "Товари домівки")}
+      value={line.name}
+      open={open}
+      active={open ? (props.lookup?.active ?? -1) : -1}
+      options={lookupOptions(props)}
+      onInput={(value) => Msg.UpdatedIngredient({ index, field: "name", value })}
+      onOpen={(active) => Msg.OpenedIngredientLookup({ index, active })}
+      onClose={Msg.ClosedIngredientLookup()}
+      hint={
+        fresh && !open
+          ? t(
+              "Nová položka domácnosti, vznikne po uložení receptu.",
+              "Новий товар домівки, з’явиться після збереження рецепта.",
+            )
+          : undefined
+      }
+      class="basis-full grow sm:basis-0"
+    />
+  );
+};
+
 const RecipeEditor = (props: ScreenProps) => {
   const editor = props.model.editor;
   const lines = editor?.ingredients ?? [];
@@ -190,52 +256,35 @@ const RecipeEditor = (props: ScreenProps) => {
         <fieldset class="flex flex-col gap-2">
           <legend class="font-bold">{ingredientsLabel()}</legend>
           {Arr.map(lines, (line, index) => (
-            <div key={String(index)} class="flex flex-col gap-1">
-              <div class="flex flex-wrap items-end gap-2 sm:flex-nowrap">
-                <Field
-                  label={t("Surovina", "Інгредієнт")}
-                  value={line.name}
-                  onInput={(value) => Msg.UpdatedIngredient({ index, field: "name", value })}
-                  class="basis-full grow sm:basis-0"
-                />
-                <Field
-                  label={t("Množství", "Кількість")}
-                  mode="decimal"
-                  value={line.amount}
-                  onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
-                  class="w-20"
-                />
-                <Field
-                  label={t("Jednotka", "Одиниця")}
-                  value={line.unit}
-                  onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
-                  class="w-20"
-                />
-                <Button
-                  size="compact"
-                  variant="quiet"
-                  label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
-                  onClick={Msg.ClickedRemoveIngredient({ index })}
-                >
-                  <span aria-hidden="true">×</span>
-                </Button>
-              </div>
-              {line.item === "" && Str.trim(line.name) !== "" && (
-                <div class="flex flex-wrap items-center gap-1 text-sm">
-                  {Arr.map(suggest({ catalog: props.shop.catalog, text: line.name }), (match) => (
-                    <Button
-                      key={match.item}
-                      size="compact"
-                      onClick={Msg.UpdatedIngredient({ index, field: "name", value: match.name })}
-                    >
-                      {match.name}
-                    </Button>
-                  ))}
-                  <span class="text-muted">
-                    {t("Nová položka domácnosti", "Новий товар домівки")}
-                  </span>
-                </div>
-              )}
+            <div key={String(index)} class="flex flex-wrap items-start gap-2 sm:flex-nowrap">
+              <IngredientLookup
+                line={line}
+                index={index}
+                lookup={editor?.lookup ?? null}
+                catalog={props.shop.catalog}
+              />
+              <Field
+                label={t("Množství", "Кількість")}
+                mode="decimal"
+                value={line.amount}
+                onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
+                class="w-20"
+              />
+              <Field
+                label={t("Jednotka", "Одиниця")}
+                value={line.unit}
+                onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
+                class="w-20"
+              />
+              <Button
+                size="compact"
+                variant="quiet"
+                label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
+                onClick={Msg.ClickedRemoveIngredient({ index })}
+                class="mt-6"
+              >
+                <span aria-hidden="true">×</span>
+              </Button>
             </div>
           ))}
           <Button variant="quiet" onClick={Msg.ClickedAddIngredient()}>

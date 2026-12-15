@@ -4,6 +4,7 @@ import * as Arr from "effect/Array";
 import { languages } from "../../../../packages/core/src/locale";
 import { locale, t } from "../locale";
 import type { Language } from "./language";
+import { RevealOption } from "./reveal.etsx";
 
 type Child<M> = View.Input<M>;
 
@@ -94,6 +95,129 @@ export const Field = <M = never>(props: FieldProps<M>) => (
     )}
   </div>
 );
+
+interface ComboboxOption<M> {
+  readonly key: string;
+  readonly label: string;
+  readonly onPick: M;
+  /** `create` offers something new rather than an existing match. */
+  readonly kind?: "match" | "create";
+}
+
+export interface ComboboxProps<M> {
+  /** Prefix for the listbox and option ids; unique on the page. */
+  readonly id: string;
+  readonly label: string;
+  readonly listLabel: string;
+  readonly value: string;
+  /** Whether the Model shows the options; nothing shows without options. */
+  readonly open: boolean;
+  /** The highlighted option, -1 for none. */
+  readonly active: number;
+  readonly options: ReadonlyArray<ComboboxOption<M>>;
+  readonly onInput: (value: string) => M;
+  /** Shows the options with `active` highlighted. */
+  readonly onOpen: (active: number) => M;
+  readonly onClose: M;
+  readonly hint?: string;
+  readonly class?: string;
+}
+
+const cycle = (input: { readonly from: number; readonly by: number; readonly count: number }) =>
+  (input.from + input.by + input.count) % input.count;
+
+/** Arrows move the highlight, Enter picks it and Escape closes the options, or nothing. */
+const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
+  const count = props.options.length;
+  const shown = props.open && count > 0;
+  if (count === 0 || key.composing) return undefined;
+  switch (key.key) {
+    case "ArrowDown":
+      return props.onOpen(shown ? cycle({ from: props.active, by: 1, count }) : 0);
+    case "ArrowUp":
+      return props.onOpen(
+        shown && props.active >= 0 ? cycle({ from: props.active, by: -1, count }) : count - 1,
+      );
+    case "Enter":
+      return shown ? props.options[props.active]?.onPick : undefined;
+    case "Escape":
+      return shown ? props.onClose : undefined;
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * A text field with a list of options (WAI-ARIA combobox, list autocomplete). Focus stays in the
+ * field while arrows highlight an option; a tap focuses the option, so the list stays open for it.
+ */
+export const Combobox = <M = never>(props: ComboboxProps<M>) => {
+  const shown = props.open && props.options.length > 0;
+  const list = `${props.id}-options`;
+  const option = (index: number) => `${props.id}-option-${index}`;
+  const hint = props.hint === undefined ? undefined : `${props.id}-hint`;
+  return (
+    <div
+      class={Html.classNames("relative flex min-w-0 flex-col gap-1 text-sm", props.class)}
+      on:focusout={({ within }: Html.FocusOutPayload) =>
+        shown && !within ? props.onClose : undefined
+      }
+    >
+      <label class="flex min-w-0 flex-col gap-1 font-semibold text-ink">
+        <span>{props.label}</span>
+        <input
+          type="text"
+          role="combobox"
+          autocomplete="off"
+          aria-autocomplete="list"
+          aria-expanded={shown ? "true" : "false"}
+          aria-controls={list}
+          aria-activedescendant={shown && props.active >= 0 ? option(props.active) : undefined}
+          aria-describedby={hint}
+          value={props.value}
+          prevent={["keydown"]}
+          class="min-h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal text-ink focus-visible:outline-3 focus-visible:outline-focus"
+          on:focus={props.onOpen(-1)}
+          on:click={shown ? undefined : props.onOpen(-1)}
+          on:keydown={(key: Html.KeyPayload) => comboboxKey(props, key)}
+          on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
+        />
+      </label>
+      {shown && (
+        <div
+          id={list}
+          role="listbox"
+          aria-label={props.listLabel}
+          class="absolute inset-x-0 top-full z-10 mt-1 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg"
+        >
+          {Arr.map(props.options, (choice, index) => (
+            <div
+              key={choice.key}
+              mount={index === props.active ? RevealOption({ key: choice.key }) : undefined}
+              id={option(index)}
+              role="option"
+              aria-selected={index === props.active ? "true" : "false"}
+              tabIndex="-1"
+              class={Html.classNames(
+                "flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg px-3 text-base hover:bg-sage",
+                index === props.active && "bg-sage",
+                choice.kind === "create" ? "font-semibold text-leaf" : "font-normal text-ink",
+              )}
+              on:click={choice.onPick}
+            >
+              {choice.label}
+            </div>
+          ))}
+        </div>
+      )}
+      {hint !== undefined && (
+        <span id={hint} class="text-muted">
+          {props.hint}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export interface FileFieldProps<M> {
   readonly label: string;

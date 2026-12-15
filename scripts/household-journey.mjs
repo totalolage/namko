@@ -320,6 +320,12 @@ async function desktopIngredients() {
   await potato.waitFor();
   await field.pressSequentially("bram");
   await field.press("ArrowDown");
+  if (
+    (await potato.getAttribute("aria-selected")) !== "true" ||
+    (await potato.getAttribute("tabindex")) !== "-1" ||
+    (await field.getAttribute("aria-activedescendant")) !== (await potato.getAttribute("id"))
+  )
+    throw new Error("Keyboard highlight is missing from the ingredient list");
   await field.press("Enter");
   await potato.waitFor({ state: "hidden" });
   if ((await field.inputValue()) !== "Brambory") throw new Error("Keyboard lookup failed");

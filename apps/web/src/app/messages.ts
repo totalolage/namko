@@ -17,6 +17,10 @@ export const DraftIngredient = Schema.Struct({
 });
 export type DraftIngredient = typeof DraftIngredient.Type;
 
+/** The open ingredient lookup: which line it serves and its highlighted option, -1 for none. */
+export const IngredientLookup = Schema.Struct({ line: Schema.Int, active: Schema.Int });
+export type IngredientLookup = typeof IngredientLookup.Type;
+
 export const RecipeDraft = Schema.Struct({
   recipe: Schema.String,
   base: Schema.String,
@@ -24,6 +28,7 @@ export const RecipeDraft = Schema.Struct({
   photo: Schema.String,
   ingredients: Schema.Array(DraftIngredient),
   uploading: Schema.Boolean,
+  lookup: Schema.NullOr(IngredientLookup),
 });
 export type RecipeDraft = typeof RecipeDraft.Type;
 
@@ -155,6 +160,9 @@ export const AppMessage = UiSchema.TaggedEnum({
     field: Schema.Literals(["name", "amount", "unit"]),
     value: Schema.String,
   },
+  OpenedIngredientLookup: { index: Schema.Int, active: Schema.Int },
+  ClosedIngredientLookup: {},
+  PickedIngredient: { index: Schema.Int, item: Schema.String, name: Schema.String },
   ClickedAddIngredient: {},
   ClickedRemoveIngredient: { index: Schema.Int },
   PickedPhoto: { files: Schema.Array(Schema.instanceOf(File)) },

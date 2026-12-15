@@ -2,6 +2,10 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import {
+  ingredientLookup,
+  ingredientNamed,
+} from "../../../../../packages/core/src/ingredient-lookup";
 import { t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
@@ -96,19 +100,8 @@ export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
 }
 
 export const ingredientOptions = (query: string) => (catalog: ReadonlyMap<string, string>) => {
-  const name = Str.trim(query);
-  const key = searchKey(name);
-  const exact: { item: string; name: string }[] = [];
-  const partial: { item: string; name: string }[] = [];
-  for (const [item, label] of catalog) {
-    const candidate = searchKey(label);
-    if (candidate === key) exact.push({ item, name: label });
-    else if (Str.includes(key)(candidate)) partial.push({ item, name: label });
-  }
-  return {
-    choices: Arr.take([...exact, ...partial], 5),
-    create: name !== "" && exact.length === 0 ? name : undefined,
-  };
+  const { matches, create } = ingredientLookup(query)(catalog);
+  return { choices: Arr.take(matches, 5), create: create ?? undefined };
 };
 
 function ingredient(
@@ -119,13 +112,7 @@ function ingredient(
   const name = Str.trim(draft.name);
   const amount = parseAmount(draft.amount);
   if (Option.isNone(amount)) return { ok: false, error: amountError(name) };
-  const known = Arr.findFirst(Array.from(catalog), ([, n]) => searchKey(n) === searchKey(name));
-  const item =
-    draft.item ??
-    known.pipe(
-      Option.map(([k]) => k),
-      Option.getOrElse(id),
-    );
+  const item = draft.item ?? ingredientNamed(name)(catalog) ?? id();
   const unit = amount.value === null ? "" : Str.trim(draft.unit);
   const label = catalog.get(item) ?? name;
   catalog.set(item, label);

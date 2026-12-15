@@ -20,6 +20,7 @@ const globals = [
   "HTMLElement",
   "Event",
   "MouseEvent",
+  "FocusEvent",
   "HTMLInputElement",
   "MutationObserver",
 ];
@@ -82,4 +83,60 @@ test("a native checkbox records the purchase and leaves the tick to the store", 
     Effect.runPromise,
   );
   expect(sent).toMatchObject([{ kind: "buy", item: "milk", unit: "l", amount: 3 }]);
+});
+
+test("the ingredient lookup stays open for a tapped option and closes when focus leaves", async () => {
+  const body = document.body;
+  body.replaceChildren();
+  const find = (selector: string) => {
+    const found = body.querySelector(selector);
+    return found instanceof HTMLElement ? found : undefined;
+  };
+  const press = (name: string) =>
+    Array.from(body.querySelectorAll("button"))
+      .find((button) => button.textContent?.trim() === name)
+      ?.click();
+  const field = () => {
+    const input = find('input[role="combobox"]');
+    return input instanceof HTMLInputElement ? input : undefined;
+  };
+  const settle = Effect.sleep("20 millis");
+  await BrowserHost.mount(App, {}, body).pipe(
+    Layer.build,
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("+ Nový recept"))),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => field()?.focus())),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(field()?.getAttribute("aria-expanded")).toBe("true");
+        // A tap focuses the option before its click, which must not close the list.
+        find('[role="option"]')?.focus();
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => find('[role="option"]')?.click())),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(field()?.value).toBe("Mléko");
+        expect(find('[role="listbox"]')).toBeUndefined();
+        field()?.focus();
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(find('[role="listbox"]')).toBeDefined();
+        find('input[inputmode="decimal"]')?.focus();
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => expect(find('[role="listbox"]')).toBeUndefined())),
+    Effect.scoped,
+    Effect.runPromise,
+  );
 });

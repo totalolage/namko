@@ -183,6 +183,26 @@ describe("Ukrainian shopping", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("the ingredient lookup offers a new household item in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("План")).click(button("+ Новий рецепт"));
+          const ingredient = HtmlLocator.role("combobox", { name: "Інгредієнт" });
+          s.focus(ingredient);
+          s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toExist();
+          s.type(ingredient, "Кріп").click(
+            HtmlLocator.role("option", { name: "+ Новий товар «Кріп»" }),
+          );
+          s.expect(
+            Locator.text("Новий товар домівки, з’явиться після збереження рецепта."),
+          ).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("conflict choices show Ukrainian labels but record the stored choice", () =>
     expect(
       run(
