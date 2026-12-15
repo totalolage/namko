@@ -11,4 +11,4 @@ USER bun
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD ["bun", "-e", "const r = await fetch('http://127.0.0.1:8080/api/health'); if (!r.ok || (await r.json()).status !== 'ok') process.exit(1)"]
-CMD ["bun", "/app/namko.js"]
+CMD ["bun", "--no-install", "/app/namko.js"]

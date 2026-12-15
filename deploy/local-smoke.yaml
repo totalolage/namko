@@ -2,6 +2,7 @@ services:
   namko:
     image: ${NAMKO_TEST_IMAGE:?Run the deployment smoke script}
     pull_policy: never
+    read_only: true
     environment:
       DATABASE_URL: postgres://namko:${NAMKO_LOCAL_PASSWORD:?Run the deployment smoke script}@db:5432/namko
     ports:
