@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Icon, type SymbolName } from "./art";
 import { cn } from "./cn";
+import { hasRail, tabs } from "./navigation";
 import { Brand } from "./text";
 
 const leaf = "#14573b";
@@ -34,7 +35,7 @@ export interface PageProps {
 
 function pageMetrics(width: number) {
   if (width >= 1050) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
-  if (width >= 700) return { padding: 28, gap: 22, footer: "px-7 py-3" };
+  if (hasRail(width)) return { padding: 28, gap: 22, footer: "px-7 py-3" };
   if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 py-2" };
   return { padding: 20, gap: 17, footer: "px-5 py-3" };
 }
@@ -138,13 +139,6 @@ export function Header({
     </View>
   );
 }
-const tabs = [
-  { key: "/", label: "Nákup", symbol: "list" },
-  { key: "/plan", label: "Plán", symbol: "plan" },
-  { key: "/restock", label: "Zásoby", symbol: "stock" },
-  { key: "/cooking", label: "Vaříme", symbol: "pot" },
-  { key: "/household", label: "Domácnost", symbol: "people" },
-] as const;
 interface NavProps {
   readonly current: string;
   readonly onNavigate: (key: (typeof tabs)[number]["key"]) => void;

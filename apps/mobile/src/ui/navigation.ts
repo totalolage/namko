@@ -1,0 +1,35 @@
+import * as Arr from "effect/Array";
+
+export const hasRail = (width: number) => width >= 700;
+
+export const tabs = [
+  { key: "/", label: "Nákup", symbol: "list" },
+  { key: "/plan", label: "Plán", symbol: "plan" },
+  { key: "/restock", label: "Zásoby", symbol: "stock" },
+  { key: "/cooking", label: "Vaříme", symbol: "pot" },
+  { key: "/household", label: "Domácnost", symbol: "people" },
+] as const;
+
+const sections = new Map([
+  ...Arr.map(
+    ["/recipe", "/recipe-edit", "/meals", "/review", "/kitchen"],
+    (path) => [path, "/plan"] as const,
+  ),
+  ...Arr.map(["/history", "/merge"], (path) => [path, "/restock"] as const),
+  ...Arr.map(["/request", "/invite", "/remove", "/sync"], (path) => [path, "/household"] as const),
+  ...Arr.map(
+    ["/add", "/item", "/buy", "/custom", "/finish", "/conflict"],
+    (path) => [path, "/"] as const,
+  ),
+  ["/batch", "/cooking"] as const,
+]);
+
+export const sectionFor = (path: string) => sections.get(path) ?? path;
+
+const positions = new Map<string, number>(Arr.map(tabs, (tab, index) => [tab.key, index] as const));
+
+export const entryDirection = ({ from, to }: { readonly from: string; readonly to: string }) => {
+  const start = positions.get(sectionFor(from));
+  const end = positions.get(sectionFor(to));
+  return start === undefined || end === undefined ? 0 : Math.sign(end - start);
+};

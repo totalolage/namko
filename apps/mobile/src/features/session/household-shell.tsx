@@ -4,7 +4,9 @@ import { router, usePathname } from "expo-router";
 import { type ReactNode, useEffect } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { Header, Nav, Progress } from "../../ui/layout";
+import { hasRail, sectionFor } from "../../ui/navigation";
 import { Choice, Section } from "../../ui/rows";
+import { SectionPane } from "../../ui/section-pane";
 import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
 import { listView, progress } from "../shopping/list-view";
@@ -87,24 +89,11 @@ function Aside() {
     </View>
   );
 }
-const sections = new Map([
-  ...Arr.map(
-    ["/recipe", "/recipe-edit", "/meals", "/review", "/kitchen"],
-    (path) => [path, "/plan"] as const,
-  ),
-  ...Arr.map(["/history", "/merge"], (path) => [path, "/restock"] as const),
-  ...Arr.map(["/request", "/invite", "/remove"], (path) => [path, "/household"] as const),
-  ...Arr.map(
-    ["/add", "/item", "/buy", "/custom", "/finish", "/conflict"],
-    (path) => [path, "/"] as const,
-  ),
-  ["/batch", "/cooking"] as const,
-]);
 export function HouseholdShell({ children }: { readonly children: ReactNode }) {
   const path = usePathname();
-  const current = sections.get(path) ?? path;
+  const current = sectionFor(path);
   const { width } = useWindowDimensions();
-  const rail = width >= 700;
+  const rail = hasRail(width);
   const initials = useInitials();
   const nav = <Nav current={current} rail={rail} onNavigate={(key) => router.navigate(key)} />;
   return (
@@ -116,7 +105,9 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
       />
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
-        <View className="min-h-0 flex-1">{children}</View>
+        <SectionPane current={current} rail={rail}>
+          {children}
+        </SectionPane>
         {width >= 1050 && <Aside />}
         {!rail && nav}
       </View>
