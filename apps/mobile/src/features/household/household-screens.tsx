@@ -215,7 +215,7 @@ function Decided(props: {
   const view = decisionView(props.outcome)(props.people);
   return (
     <Page footer={<Button label="Zpět do domácnosti" onPress={router.back} />} title={view.title}>
-      <Hero symbol="✅" />
+      <Hero symbol="check" />
       <Note body={view.body} title={view.note} tone="good" />
     </Page>
   );

@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 import { cn } from "./cn";
+import { Food } from "./food";
 import { Tick } from "./tick";
 
 export interface GroceryRowProps {
@@ -28,10 +29,11 @@ export function GroceryRow({
   return (
     <View
       className={cn(
-        next ? "-mx-5 bg-sage px-5" : "border-b border-line",
-        "min-h-16 flex-row items-center gap-3 py-2.5",
+        next ? "-mx-2 mt-1 min-h-18.5 rounded-2xl bg-sage px-2" : "min-h-15.5 border-b border-line",
+        "flex-row items-center gap-2.5 py-1.5",
       )}
     >
+      <Food name={name} />
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Upravit položku"
@@ -41,7 +43,7 @@ export function GroceryRow({
         <Text
           className={cn(
             checked ? "text-muted line-through" : "text-ink",
-            "text-base font-semibold",
+            next ? "text-lg font-extrabold text-leaf" : "text-base font-semibold",
           )}
         >
           {name}

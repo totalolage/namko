@@ -1,8 +1,11 @@
 import * as Arr from "effect/Array";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Icon, type SymbolName } from "./art";
+import { cn } from "./cn";
 import { Brand } from "./text";
+
+const leaf = "#14573b";
 
 const gaps = { sm: "gap-2", md: "gap-4", lg: "gap-6" } as const;
 
@@ -31,11 +34,15 @@ export interface PageProps {
 
 /** A focused screen: back link, large title, scrollable body and bottom actions. */
 export function Page({ title, onBack, footer, children }: PageProps) {
+  const { width } = useWindowDimensions();
+  const compact = width <= 365;
+  const wide = width >= 700;
+  const padding = wide ? (width >= 1050 ? 34 : 28) : compact ? 14 : 20;
   return (
-    <SafeAreaView className="flex-1 bg-paper" edges={["top", "bottom"]}>
+    <View className="flex-1 bg-paper">
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-4 p-5"
+        contentContainerStyle={{ gap: wide ? 22 : compact ? 13 : 17, padding }}
         keyboardShouldPersistTaps="handled"
       >
         {onBack !== undefined && (
@@ -49,99 +56,144 @@ export function Page({ title, onBack, footer, children }: PageProps) {
         )}
         <Text
           accessibilityRole="header"
-          className="text-3xl font-extrabold tracking-tight text-ink"
+          className="font-extrabold tracking-tight text-ink"
+          style={{ fontSize: Math.min(36, Math.max(26, width * 0.07)) }}
         >
           {title}
         </Text>
         {children}
       </ScrollView>
       {footer !== undefined && (
-        <View className="gap-2.5 border-t border-line bg-paper px-5 py-3">{footer}</View>
+        <View
+          className={cn(
+            "gap-2.5 border-t border-line bg-paper",
+            compact ? "px-3.5 py-2" : wide ? "px-7 py-3" : "px-5 py-3",
+          )}
+        >
+          {footer}
+        </View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
 /** A large centred mark for empty and access states. */
-export function Hero({ symbol }: { readonly symbol: string }) {
+export function Hero({ symbol }: { readonly symbol: SymbolName }) {
   return (
-    <View className="items-center py-6">
-      <Text accessibilityElementsHidden className="text-6xl" importantForAccessibility="no">
-        {symbol}
-      </Text>
+    <View className="min-h-36 items-center justify-center rounded-hero bg-cream">
+      <Icon name={symbol} size={66} color={leaf} />
     </View>
   );
 }
 
-/** Brand header with the household entry, as in the gallery's compact layout. */
-export function Header({ onHousehold }: { readonly onHousehold: () => void }) {
+export function Header({
+  onHousehold,
+  onHome,
+  initials,
+}: {
+  readonly onHousehold: () => void;
+  readonly onHome: () => void;
+  readonly initials: readonly string[];
+}) {
+  const { height, width } = useWindowDimensions();
   return (
-    <View className="flex-row items-center justify-between bg-cream px-5 py-2.5">
-      <Brand />
+    <View
+      className={cn(
+        "flex-row items-center justify-between bg-cream",
+        height < 700 ? "py-1" : "py-2.5",
+        width <= 365 ? "px-3.5" : "px-5",
+      )}
+    >
       <Pressable
+        accessibilityLabel="Ňamko"
         accessibilityRole="button"
-        onPress={onHousehold}
+        onPress={onHome}
         className="min-h-11 justify-center"
       >
-        <Text className="text-base font-semibold text-leaf">Domácnost</Text>
+        <Brand />
+      </Pressable>
+      <Pressable
+        accessibilityLabel="Domácnost"
+        accessibilityRole="button"
+        onPress={onHousehold}
+        className="min-h-11 flex-row items-center"
+      >
+        {initials.length === 0 && <Icon name="people" color={leaf} />}
+        {Arr.map(initials, (letter, index) => (
+          <View
+            key={index === 0 ? "first" : "second"}
+            className={cn(
+              "size-9.5 items-center justify-center rounded-full border-2 border-cream",
+              index === 0 ? "bg-apricot" : "-ml-2 bg-mint",
+            )}
+          >
+            <Text className={cn("text-sm font-bold", index === 0 ? "text-cocoa" : "text-pine")}>
+              {letter}
+            </Text>
+          </View>
+        ))}
+        <Text className="ml-2 text-home font-bold text-leaf">Doma</Text>
       </Pressable>
     </View>
   );
 }
-
-interface NavItem {
-  readonly key: string;
-  readonly label: string;
-  readonly symbol: string;
-}
-
-export interface NavProps {
-  readonly items: readonly NavItem[];
+const tabs = [
+  { key: "/", label: "Nákup", symbol: "list" },
+  { key: "/plan", label: "Plán", symbol: "plan" },
+  { key: "/restock", label: "Zásoby", symbol: "stock" },
+  { key: "/cooking", label: "Vaříme", symbol: "pot" },
+  { key: "/household", label: "Domácnost", symbol: "people" },
+] as const;
+interface NavProps {
   readonly current: string;
-  readonly onNavigate: (key: string) => void;
+  readonly onNavigate: (key: (typeof tabs)[number]["key"]) => void;
+  readonly rail: boolean;
 }
-
-function NavButton({
-  item,
-  current,
-  onNavigate,
-}: {
-  readonly item: NavItem;
-  readonly current: boolean;
-  readonly onNavigate: (key: string) => void;
-}) {
+export function Nav({ current, onNavigate, rail }: NavProps) {
+  const desktop = useWindowDimensions().width >= 1050;
   return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: current }}
-      onPress={() => onNavigate(item.key)}
-      className="min-h-12 flex-1 items-center justify-center gap-1 py-1.5"
-    >
-      <Text className={current ? "text-lg text-tomato" : "text-lg text-muted"}>{item.symbol}</Text>
-      <Text className={current ? "text-xs font-bold text-tomato" : "text-xs text-muted"}>
-        {item.label}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Bottom navigation between list, plan, restock and cooking. */
-export function Nav({ items, current, onNavigate }: NavProps) {
-  return (
-    <SafeAreaView
+    <View
       accessibilityRole="tablist"
-      className="flex-row border-t border-line bg-white px-1"
-      edges={["bottom"]}
+      className={
+        rail
+          ? cn("gap-2 bg-cream py-5.5", desktop ? "w-52.5 px-4.5" : "w-48.5 px-2.5")
+          : "flex-row items-center gap-0.5 border-t border-line bg-white px-1 pb-1.5 pt-1"
+      }
     >
-      {Arr.map(items, (item) => (
-        <NavButton
-          current={item.key === current}
-          item={item}
-          key={item.key}
-          onNavigate={onNavigate}
-        />
-      ))}
-    </SafeAreaView>
+      {Arr.map(tabs, (item) => {
+        const selected = current === item.key;
+        if (!rail && item.key === "/household") return null;
+        return (
+          <Pressable
+            key={item.key}
+            accessibilityRole="tab"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            onPress={() => onNavigate(item.key)}
+            className={cn(
+              "items-center",
+              rail
+                ? "min-h-12 flex-row gap-2.5 rounded-control p-3"
+                : "min-h-13.5 flex-1 justify-center gap-1 py-2",
+              rail && selected && "bg-selected",
+              rail && item.key === "/household" && "mt-auto",
+            )}
+          >
+            <Icon name={item.symbol} active={selected} color={selected ? "#b32315" : "#596358"} />
+            <Text
+              className={cn(
+                "font-bold",
+                rail ? "text-rail" : "text-xs",
+                selected ? "text-current-tab" : "text-muted",
+              )}
+            >
+              {item.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

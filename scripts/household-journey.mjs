@@ -48,6 +48,61 @@ async function checkWidth(page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     throw new Error("Horizontal overflow");
 }
+async function emptyShopping() {
+  const page = await visit("/app/", 390, 844);
+  const title = page.getByText("První nákup", { exact: true });
+  await title.waitFor();
+  await page.getByText("Přidat první recept", { exact: true }).waitFor();
+  await page.getByText("Doplnit zásoby", { exact: true }).waitFor();
+  for (const [width, height] of [
+    [390, 844],
+    [320, 640],
+    [430, 932],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(
+      ([w, h]) => {
+        const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+        const button = document
+          .querySelector('[aria-label="+ Přidat položku"]')
+          ?.getBoundingClientRect();
+        const heading = document.querySelector('[role="heading"]')?.getBoundingClientRect();
+        if (
+          !(button && heading) ||
+          heading.height < 24 ||
+          heading.top < 40 ||
+          heading.bottom > button.top ||
+          button.height < 44 ||
+          button.bottom < h - 95 ||
+          tabs.length !== 4
+        )
+          return false;
+        return tabs.every((tab, i) => {
+          const box = tab.getBoundingClientRect();
+          return (
+            tab.querySelector("svg") &&
+            box.top >= button.bottom &&
+            box.bottom <= h &&
+            box.bottom > h - 15 &&
+            box.height >= 44 &&
+            Math.abs(box.left + box.width / 2 - (w * (i + 0.5)) / 4) < 8
+          );
+        });
+      },
+      [width, height],
+    );
+    await checkWidth(page);
+  }
+  await page.getByRole("tab", { name: "Plán" }).click();
+  await page.getByText("Vaše recepty", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByText("Vaše recepty", { exact: true }).waitFor();
+  await page.close();
+  const direct = await visit("/app/restock", 390, 844);
+  await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();
+  await direct.getByText("Doplnit zásoby", { exact: true }).waitFor();
+  await direct.close();
+}
 async function desktop() {
   const page = await visit("/", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
@@ -153,6 +208,7 @@ async function installed() {
   if (privateCache) throw new Error("Private API response in CacheStorage");
 }
 try {
+  await emptyShopping();
   await desktop();
   await androidInstall();
   await installed();

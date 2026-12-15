@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { destination } from "../linking/destination";
 import { type ApiConfig, decodeReply, json, send } from "./api";
 
 const Redirect = Schema.Struct({ url: Schema.String });
@@ -11,13 +12,15 @@ const Redirect = Schema.Struct({ url: Schema.String });
 export const signIn = Effect.fn("namko.auth.signIn")(function* (
   config: ApiConfig,
   open: (url: string) => void,
+  pathname = "/",
 ) {
+  const section = destination({ url: pathname, origin: config.origin });
   const reply = yield* send(
     config,
     json({
       method: "POST",
       path: "/api/auth/sign-in/social",
-      body: { provider: "google", callbackURL: "/app" },
+      body: { provider: "google", callbackURL: section === "/" ? "/app" : `/app${section}` },
     }),
   );
   const { url } = yield* decodeReply(Schema.decodeUnknownEffect(Redirect))(reply);

@@ -1,4 +1,5 @@
-import { Pressable, Text } from "react-native";
+import { Pressable, View } from "react-native";
+import { Icon } from "./art";
 import { cn } from "./cn";
 
 export interface TickProps {
@@ -20,12 +21,16 @@ export function Tick({ checked, label, onPress, onLongPress }: TickProps) {
       hitSlop={8}
       onLongPress={onLongPress}
       onPress={onPress}
-      className={cn(
-        checked ? "bg-leaf" : "bg-white",
-        "size-11 items-center justify-center rounded-full border-2 border-leaf",
-      )}
+      className="size-11 items-center justify-center"
     >
-      <Text className="text-lg font-bold text-white">{checked ? "✓" : ""}</Text>
+      <View
+        className={cn(
+          checked ? "bg-leaf border-leaf" : "bg-white border-outline",
+          "size-7 items-center justify-center rounded-full border-2",
+        )}
+      >
+        {checked && <Icon name="check" size={20} color="white" />}
+      </View>
     </Pressable>
   );
 }

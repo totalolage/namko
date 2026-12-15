@@ -1,0 +1,79 @@
+import Svg, { Path } from "react-native-svg";
+
+const tomato = "#d81308";
+const sprout = "#105529";
+
+// Approved line art and Czech wordmark from docs/design/screens.html.
+const paths = {
+  list: "M4 5h16v16H4z M9 3v4m6-4v4M8 11l1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3",
+  plan: "M5 5h13a2 2 0 0 1 2 2v14H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12M3 18q0-2 3-2h14M8 6v5l2-1 2 1V6",
+  stock: "M3 8h13l-3-3m3 3-3 3M21 16H8l3 3m-3-3 3-3M4 12v4M20 8v4",
+  pot: "M4 10h16v6q0 4-4 4H8q-4 0-4-4zM2 12h2m16 0h2M3 7l17-2M9 4l4-.5M8 1v1",
+  people:
+    "M15 21v-2a6 6 0 0 0-12 0v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m7-7a4 4 0 0 1 0 7m2 4q4 1 4 7",
+  check: "M4 12l5 5L20 6",
+  plus: "M12 4v16M4 12h16",
+  back: "M14 5l-7 7 7 7",
+  go: "M9 5l7 7-7 7",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l4 2",
+  cloud: "M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2q6 6 0 8H6M4 3l16 18",
+  down: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  bag: "M4 8h16l1 13H3zM8 9V7a4 4 0 0 1 8 0v2",
+  close: "M6 6l12 12M6 18 18 6",
+  up: "M6 14l6-6 6 6",
+  more: "M5 10v3m7-3v3m7-3v3",
+  camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+};
+export type SymbolName = keyof typeof paths;
+export function Icon({
+  name,
+  size = 22,
+  color = "#222820",
+  active = false,
+}: {
+  readonly name: SymbolName;
+  readonly size?: number;
+  readonly color?: string;
+  readonly active?: boolean;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={active ? 2.5 : 1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessible={false}
+    >
+      <Path d={paths[name]} />
+    </Svg>
+  );
+}
+export function Wordmark({ large = false }: { readonly large?: boolean }) {
+  return (
+    <Svg
+      accessibilityLabel="Ňamko"
+      accessibilityRole="image"
+      width={large ? 185 : 109}
+      height={large ? 55 : 38}
+      viewBox="-3 -2 174 51"
+      fill={tomato}
+    >
+      <Path d="M5 44Q0 45 4 38L11 14Q7 6 18 8Q22 8 24 13L31 28L35 13Q32 6 43 8Q47 8 44 14L36 42Q28 48 24 39L17 23L13 40Q12 45 5 44M15 2l4-2 5 4 6-4 4 2-10 7Z" />
+      <Path
+        fillRule="evenodd"
+        d="M44 21Q55 11 67 18C74 23 62 35 68 39Q68 46 56 44L54 41Q38 50 38 38C38 28 54 28 57 23Q56 19 51 24Q42 29 44 21M54 31C47 33 47 42 53 36Z"
+      />
+      <Path d="M66 44L73 19Q76 14 84 17L84 21Q94 11 99 20Q116 9 112 27L108 38Q110 47 96 44L100 26Q97 22 94 32L90 44H79L84 26Q81 22 78 32L75 44Z" />
+      <Path d="M108 44L117 10Q130 3 128 12L123 28L136 16Q149 15 140 23L131 29L137 38Q144 44 129 44L121 34L118 44Z" />
+      <Path
+        fillRule="evenodd"
+        d="M154 16C135 14 127 45 148 45C167 46 175 15 154 16M153 23C148 23 144 36 149 36C154 36 158 23 153 23"
+      />
+      <Path fill={sprout} d="M153 18C152 1 161 7 168 1C168 14 157 12 153 18" />
+    </Svg>
+  );
+}

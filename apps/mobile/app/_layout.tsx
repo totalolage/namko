@@ -1,8 +1,9 @@
 import "../global.css";
 import { Stack } from "expo-router";
 import { type ReactNode, useEffect } from "react";
-import { Platform } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Platform, StatusBar, View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { HouseholdShell } from "../src/features/session/household-shell";
 import { SessionGate } from "../src/features/session/session-gate";
 import { installWorker } from "../src/pwa/install";
 import { fork } from "../src/runtime/request-intent";
@@ -14,15 +15,32 @@ function Updates({ children }: { readonly children: ReactNode }) {
   return <UpdateGate fork={fork}>{children}</UpdateGate>;
 }
 
+function Insets({ children }: { readonly children: ReactNode }) {
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  return (
+    <View
+      className="flex-1 bg-cream"
+      style={{ paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}
+    >
+      {children}
+    </View>
+  );
+}
+
 export default function RootLayout() {
   useEffect(installWorker, []);
   return (
     <SafeAreaProvider>
-      <Updates>
-        <SessionGate>
-          <Stack screenOptions={{ headerShown: false }} />
-        </SessionGate>
-      </Updates>
+      <StatusBar barStyle="dark-content" />
+      <Insets>
+        <Updates>
+          <SessionGate>
+            <HouseholdShell>
+              <Stack screenOptions={{ headerShown: false }} />
+            </HouseholdShell>
+          </SessionGate>
+        </Updates>
+      </Insets>
     </SafeAreaProvider>
   );
 }

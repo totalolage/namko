@@ -4,7 +4,7 @@ import * as BunServices from "@effect/platform-bun/BunServices";
 import * as Arr from "effect/Array";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import { routes } from "../src/routes";
+import { publicFile, routes } from "../src/routes";
 
 test("the deployment exposes health and icon and restricts public file routes", async () => {
   const server = HttpRouter.toWebHandler(
@@ -34,4 +34,33 @@ test("the deployment exposes health and icon and restricts public file routes", 
   } finally {
     await server.dispose();
   }
+});
+
+test("PWA screens and App Link fallbacks load the PWA shell, files keep their own routes", () => {
+  for (const path of [
+    "/app",
+    "/app/",
+    "/app/plan",
+    "/app/restock/",
+    "/app/cooking?tab=1",
+    "/app/auth/android?state=s&code=c",
+    "/app/recipe-edit",
+  ])
+    expect(publicFile(path)).toBe("app/index.html");
+  expect(publicFile("/")).toBe("web/index.html");
+  expect(publicFile("/app/sw.js")).toBe("app/sw.js");
+  expect(publicFile("/app/manifest.webmanifest")).toBe("app/manifest.webmanifest");
+  expect(publicFile("/app/assets/0123456789abcdef0123456789abcdef")).toBe(
+    "app/assets/0123456789abcdef0123456789abcdef",
+  );
+  for (const path of [
+    "/app/__namko/activated",
+    "/app/_expo",
+    "/app/assets",
+    "/app/%2fhidden",
+    "/app/../web",
+    "/application",
+    "/plan",
+  ])
+    expect(publicFile(path)).not.toBe("app/index.html");
 });

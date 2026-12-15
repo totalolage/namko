@@ -1,33 +1,23 @@
 import { createHash } from "node:crypto";
-import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { expo } from "../app.json" with { type: "json" };
+import { patchWebShell, pwaAssets, webManifest } from "../src/pwa/manifest.ts";
 import { precacheAssets } from "../src/pwa/precache.ts";
 
 const base = `${expo.experiments.baseUrl}/`;
 const html = await readFile("dist/index.html", "utf8");
 if (!(html.includes(`src="${base}_expo/`) && html.includes("</head>")))
   throw new Error("Missing Expo web shell or unexpected asset base");
-const manifest = {
-  id: base,
-  start_url: base,
-  scope: base,
-  name: expo.name,
-  short_name: expo.name,
-  lang: "cs",
-  display: "standalone",
-  theme_color: "#fff8ea",
-  background_color: "#fff8ea",
-  icons: [{ src: `${base}namko.svg`, type: "image/svg+xml", sizes: "any" }],
-};
-await copyFile("../../assets/namko.svg", "dist/namko.svg");
-await writeFile("dist/manifest.webmanifest", JSON.stringify(manifest));
-await writeFile(
-  "dist/index.html",
-  html
-    .replace('<html lang="en">', '<html lang="cs">')
-    .replace("</head>", `<link rel="manifest" href="${base}manifest.webmanifest"></head>`),
+
+const manifest = webManifest({ base, name: expo.name });
+// Expo emits favicon.ico from web.favicon, but the app server only serves SVG/PNG icons.
+await rm("dist/favicon.ico", { force: true });
+await Promise.all(
+  pwaAssets.map(({ source, output: file }) => copyFile(source, join("dist", file))),
 );
+await writeFile("dist/manifest.webmanifest", JSON.stringify(manifest));
+await writeFile("dist/index.html", patchWebShell({ base, name: expo.name })(html));
 
 const output = JSON.parse(await readFile("dist/manifest.webmanifest", "utf8"));
 const shell = await readFile("dist/index.html", "utf8");
@@ -35,16 +25,22 @@ if (
   output.id !== "/app/" ||
   output.start_url !== "/app/" ||
   output.scope !== "/app/" ||
-  output.lang !== "cs"
+  output.lang !== "cs" ||
+  !Array.isArray(output.icons) ||
+  output.icons.length < 5
 )
-  throw new Error("The generated manifest must launch the Czech PWA within /app/");
+  throw new Error("The generated manifest must launch the Czech PWA within /app/ with icons");
 if (
   !(
     shell.includes('<html lang="cs">') &&
-    shell.includes('rel="manifest" href="/app/manifest.webmanifest"')
+    shell.includes('rel="manifest" href="/app/manifest.webmanifest"') &&
+    shell.includes('rel="icon" href="/app/namko.svg"') &&
+    shell.includes('rel="icon" href="/app/favicon.png"') &&
+    shell.includes('rel="apple-touch-icon" sizes="180x180" href="/app/apple-touch-icon.png"') &&
+    !shell.includes("favicon.ico")
   )
 )
-  throw new Error("Missing Czech document language or PWA manifest link");
+  throw new Error("Missing Czech document language, icon links or PWA manifest link");
 
 // The PWA worker precaches this exact build. Its version is the digest of every
 // precached file and the shell, so any change installs as a new, complete build.
@@ -53,6 +49,10 @@ const files = entries
   .filter((entry) => entry.isFile())
   .map((entry) => relative("dist", join(entry.parentPath, entry.name)));
 const assets = precacheAssets(base)(files);
+for (const { output: file } of pwaAssets) {
+  if (!assets.includes(`${base}${file}`))
+    throw new Error(`Missing PWA icon in precache list: ${file}`);
+}
 const digest = createHash("sha256");
 const hashed = [...assets.map((url) => decodeURI(url.slice(base.length))), "index.html"];
 const contents = await Promise.all(hashed.map((file) => readFile(join("dist", file))));

@@ -32,10 +32,15 @@ const types = new Map([
 const pathOnly = /^[^?]*/;
 const publicPath = /^\/(?:assets|app)\/[a-zA-Z0-9_@+./-]+$/;
 const extension = /\.([a-z0-9]+)$/;
-function publicFile(url: string) {
+// Extensionless paths in the PWA scope are its screens, such as App Link fallbacks. Build
+// output (`assets`, `_expo`) and worker records (`__namko`) are never screens.
+const appScreen =
+  /^\/app(?:\/(?!assets(?:\/|$))[a-zA-Z0-9-][a-zA-Z0-9_-]*(?:\/[a-zA-Z0-9_-]+)*)?\/?$/;
+/** The file under `public/` that answers a GET, if any. */
+export function publicFile(url: string) {
   const path = pathOnly.exec(url)?.[0] ?? "";
   if (path === "/") return "web/index.html";
-  if (path === "/app/" || path === "/app") return "app/index.html";
+  if (appScreen.test(path)) return "app/index.html";
   if (!publicPath.test(path) || Str.includes(path, "..")) return;
   return Str.startsWith(path, "/app/") ? Str.slice(path, 1) : `web${path}`;
 }

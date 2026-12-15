@@ -1,8 +1,9 @@
 import { Pressable, Text } from "react-native";
+import { Icon } from "./art";
 import { cn } from "./cn";
 
 const surfaces = {
-  primary: "bg-tomato",
+  primary: "bg-action",
   plain: "bg-soft",
   mild: "bg-mild",
   go: "bg-leaf",
@@ -50,10 +51,18 @@ export function Button({
       className={cn(
         sizes[size],
         surfaces[variant],
-        "flex-row items-center justify-center rounded-2xl disabled:opacity-50",
+        "flex-row items-center justify-center gap-2 rounded-control disabled:opacity-50",
       )}
     >
-      <Text className={cn(labels[variant], "text-base font-bold")}>{label}</Text>
+      {label === "+ Přidat položku" && <Icon name="plus" color="white" />}
+      <Text
+        className={cn(
+          labels[variant],
+          size === "fit" ? "text-sm font-bold" : "text-base font-bold",
+        )}
+      >
+        {label === "+ Přidat položku" ? "Přidat položku" : label}
+      </Text>
     </Pressable>
   );
 }

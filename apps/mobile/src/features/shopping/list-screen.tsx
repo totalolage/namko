@@ -29,11 +29,11 @@ function EmptyList() {
       footer={<Button label="+ Přidat položku" onPress={() => router.push("/add")} />}
       title="První nákup"
     >
-      <Hero symbol="🛍️" />
+      <Hero symbol="bag" />
       <Text>Co doma chybí? Začněte jednou položkou nebo vyberte jídla na příští dny.</Text>
       <Section>
-        <Choice onPress={() => router.navigate("/plan")} title="Naplánovat jídla" />
-        <Choice onPress={() => router.navigate("/restock")} title="Doplnit zásoby" />
+        <Choice onPress={() => router.navigate("/plan")} icon="plan" title="Přidat první recept" />
+        <Choice onPress={() => router.navigate("/restock")} icon="stock" title="Doplnit zásoby" />
       </Section>
     </Page>
   );
@@ -132,7 +132,7 @@ function Todo({ view }: { readonly view: ListView }) {
   if (view.everythingBought)
     return (
       <Stack>
-        <Hero symbol="🧺" />
+        <Hero symbol="bag" />
         <Text variant="title">Vše je v košíku</Text>
         <Button label="Dokončit nákup" onPress={() => router.push("/finish")} />
       </Stack>

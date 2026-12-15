@@ -10,7 +10,7 @@ const origin = "https://namko.f8y.dev";
 
 test("the manifest and Android app links use the same origin and leave OAuth in the browser", () => {
   expect(expo.extra.apiOrigin).toBe(origin);
-  expect(expo.updates.url).toBe(origin + "/api/mobile/updates/manifest");
+  expect(expo.updates.url).toBe(`${origin}/api/mobile/updates/manifest`);
   expect(expo.experiments.baseUrl).toBe("/app");
   expect(expo.android.intentFilters).toEqual([
     {
@@ -32,7 +32,7 @@ test("Android association needs a configured signing certificate", async () => {
     );
     const server = HttpRouter.toWebHandler(app, { disableLogger: true });
     try {
-      const response = await server.handler(new Request(origin + "/.well-known/assetlinks.json"));
+      const response = await server.handler(new Request(`${origin}/.well-known/assetlinks.json`));
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toContain("application/json");
       return await response.json();
@@ -42,7 +42,16 @@ test("Android association needs a configured signing certificate", async () => {
   };
   expect(await readLinks({})).toEqual([]);
   expect(await readLinks({ ANDROID_SIGNING_SHA256: "invalid" })).toEqual([]);
-  const fingerprint = Str.repeat("AB:", 31) + "CD";
+  const second = `${Str.repeat("01:", 31)}EF`;
+  expect(
+    await readLinks({ ANDROID_SIGNING_SHA256: `${Str.repeat("AB:", 31)}CD, invalid` }),
+  ).toEqual([]);
+  expect(
+    await readLinks({ ANDROID_SIGNING_SHA256: ` ${Str.repeat("ab:", 31)}cd ,${second}` }),
+  ).toMatchObject([
+    { target: { sha256_cert_fingerprints: [`${Str.repeat("AB:", 31)}CD`, second] } },
+  ]);
+  const fingerprint = `${Str.repeat("AB:", 31)}CD`;
   expect(await readLinks({ ANDROID_SIGNING_SHA256: fingerprint })).toEqual([
     {
       relation: ["delegate_permission/common.handle_all_urls"],
