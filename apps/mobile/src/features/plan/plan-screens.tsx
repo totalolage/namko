@@ -23,6 +23,7 @@ import {
   emptyIngredient,
   formatMultiplier,
   type IngredientDraft,
+  ingredientOptions,
   multipliers,
   type RecipeDraft,
   recipeDraft,
@@ -197,10 +198,38 @@ export function RecipeScreen() {
   );
 }
 
+function IngredientChoices(props: {
+  readonly query: string;
+  readonly choose: (name: string, item?: string) => void;
+}) {
+  const { list } = useHousehold();
+  const { choices, create } = ingredientOptions(props.query)(list.catalog);
+  return (
+    <>
+      {Arr.map(choices, ({ item, name }) => (
+        <Choice key={item} title={name} onPress={() => props.choose(name, item)} />
+      ))}
+      {create !== undefined && (
+        <Button
+          label={t(`+ Přidat „${create}“`, `+ Додати «${create}»`)}
+          variant="plain"
+          onPress={() => props.choose(create)}
+        />
+      )}
+    </>
+  );
+}
+
 function IngredientFields({
   draft,
   onChange,
+  open,
+  show,
+  close,
 }: {
+  readonly open: boolean;
+  readonly show: () => void;
+  readonly close: () => void;
   readonly draft: IngredientDraft;
   readonly onChange: (next: IngredientDraft) => void;
 }) {
@@ -208,20 +237,35 @@ function IngredientFields({
     <Section>
       <Field
         label={t("Surovina", "Інгредієнт")}
-        onChangeText={(name) => onChange({ ...draft, name, item: undefined })}
-        placeholder={t("Začněte psát", "Почніть писати")}
+        onFocus={show}
+        onChangeText={(name) => {
+          show();
+          onChange({ ...draft, name, item: undefined });
+        }}
+        placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
         value={draft.name}
       />
+      {open && (
+        <IngredientChoices
+          query={draft.name}
+          choose={(name, item) => {
+            onChange({ ...draft, item, name });
+            close();
+          }}
+        />
+      )}
       <Pair>
         <Field
           keyboard="decimal"
           label={t("Množství", "Кількість")}
+          onFocus={close}
           onChangeText={(amount) => onChange({ ...draft, amount })}
           placeholder={t("Volitelné", "Необов’язково")}
           value={draft.amount}
         />
         <Field
           label={t("Jednotka", "Одиниця")}
+          onFocus={close}
           onChangeText={(unit) => onChange({ ...draft, unit })}
           placeholder={t("Volitelná", "Необов’язково")}
           value={draft.unit}
@@ -232,21 +276,34 @@ function IngredientFields({
 }
 
 function IngredientList(props: {
+  readonly active: number | undefined;
+  readonly activate: (index: number | undefined) => void;
   readonly draft: RecipeDraft;
   readonly onChange: (draft: RecipeDraft) => void;
 }) {
-  const { draft, onChange } = props;
+  const { draft, onChange, active, activate } = props;
+  const close = () => activate(undefined);
   const update = (index: number) => (next: IngredientDraft) =>
     onChange(withIngredient({ index, next })(draft));
   return (
     <>
       <Text variant="title">{t("Suroviny", "Інгредієнти")}</Text>
       {Arr.map(draft.ingredients, (ingredient, index) => (
-        <IngredientFields draft={ingredient} key={String(index)} onChange={update(index)} />
+        <IngredientFields
+          open={active === index}
+          show={() => activate(index)}
+          close={close}
+          draft={ingredient}
+          key={String(index)}
+          onChange={update(index)}
+        />
       ))}
       <Button
         label={t("+ Další surovina", "+ Ще інгредієнт")}
-        onPress={() => update(draft.ingredients.length)(emptyIngredient)}
+        onPress={() => {
+          close();
+          update(draft.ingredients.length)(emptyIngredient);
+        }}
         variant="plain"
       />
     </>
@@ -254,6 +311,7 @@ function IngredientList(props: {
 }
 
 function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
+  const [active, activate] = useState<number>();
   const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(recipe));
   const { save, error, pending, picker } = useRecipeEditor({ recipe, draft });
   return (
@@ -266,12 +324,13 @@ function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
     >
       <Field
         label={t("Název jídla", "Назва страви")}
+        onFocus={() => activate(undefined)}
         onChangeText={(name) => setDraft({ ...draft, name })}
         placeholder={t("Např. Bramboráky", "Напр., Деруни")}
         value={draft.name}
       />
       {picker}
-      <IngredientList draft={draft} onChange={setDraft} />
+      <IngredientList active={active} activate={activate} draft={draft} onChange={setDraft} />
       <ErrorNote error={error} />
     </Page>
   );

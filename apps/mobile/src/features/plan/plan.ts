@@ -95,9 +95,25 @@ export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
   };
 }
 
+export const ingredientOptions = (query: string) => (catalog: ReadonlyMap<string, string>) => {
+  const name = Str.trim(query);
+  const key = searchKey(name);
+  const exact: { item: string; name: string }[] = [];
+  const partial: { item: string; name: string }[] = [];
+  for (const [item, label] of catalog) {
+    const candidate = searchKey(label);
+    if (candidate === key) exact.push({ item, name: label });
+    else if (Str.includes(key)(candidate)) partial.push({ item, name: label });
+  }
+  return {
+    choices: Arr.take([...exact, ...partial], 5),
+    create: name !== "" && exact.length === 0 ? name : undefined,
+  };
+};
+
 function ingredient(
   draft: IngredientDraft,
-  catalog: ReadonlyMap<string, string>,
+  catalog: Map<string, string>,
   id: () => string,
 ): Checked<Ingredient> {
   const name = Str.trim(draft.name);
@@ -111,7 +127,9 @@ function ingredient(
       Option.getOrElse(id),
     );
   const unit = amount.value === null ? "" : Str.trim(draft.unit);
-  return { ok: true, value: { item, name, amount: amount.value, unit } };
+  const label = catalog.get(item) ?? name;
+  catalog.set(item, label);
+  return { ok: true, value: { item, name: label, amount: amount.value, unit } };
 }
 
 const sameIngredients = (a: readonly Ingredient[], b: readonly Ingredient[]) =>
@@ -137,7 +155,9 @@ export function recipeIntent(input: {
   const name = Str.trim(draft.name);
   if (name === "") return { ok: false, error: t("Zadejte název jídla.", "Введіть назву страви.") };
   const filled = Arr.filter(draft.ingredients, (i) => Str.trim(i.name) !== "");
-  const parsed = Arr.map(filled, (i) => ingredient(i, catalog, id));
+  // Later rows can reuse an item introduced earlier in this draft.
+  const items = new Map(catalog);
+  const parsed = Arr.map(filled, (i) => ingredient(i, items, id));
   const failure = Arr.findFirst(parsed, (p) => !p.ok);
   if (Option.isSome(failure) && !failure.value.ok) return failure.value;
   const ingredients = Arr.flatMap(parsed, (p) => (p.ok ? [p.value] : []));

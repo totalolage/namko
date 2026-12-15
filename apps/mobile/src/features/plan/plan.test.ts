@@ -23,6 +23,7 @@ import {
   dishes,
   emptyIngredient,
   formatMultiplier,
+  ingredientOptions,
   recipeChanges,
   recipeDraft,
   recipeIntent,
@@ -76,6 +77,42 @@ describe("recipes (P0–P3, P8)", () => {
       ),
     ).toEqual(["Bramboráky"]);
     expect(dishes({ recipes: home.list().recipes, plan: [], query: "rýže" })).toEqual([]);
+  });
+
+  test("lookup offers household names and keeps exact matches ahead of partial results", () => {
+    const catalog = new Map<string, string>(
+      Arr.map(Arr.range(1, 6), (n) => [String(n), `Mléko ${n}`] as const),
+    );
+    catalog.set("milk", "Mléko");
+    expect(ingredientOptions(" ")(catalog).choices).toHaveLength(5);
+    expect(ingredientOptions(" ")(catalog).create).toBeUndefined();
+    const exact = ingredientOptions(" MLEKO ")(catalog);
+    expect(exact.choices[0]).toEqual({ item: "milk", name: "Mléko" });
+    expect(exact.create).toBeUndefined();
+    expect(ingredientOptions("eko 2")(catalog).choices).toEqual([{ item: "2", name: "Mléko 2" }]);
+    expect(ingredientOptions(" Sůl ")(catalog)).toEqual({ choices: [], create: "Sůl" });
+  });
+
+  test("saving respects the chosen ID, canonical spelling and new items shared by draft rows", () => {
+    const catalog = new Map([
+      ["a", "Mléko"],
+      ["b", "Mléko"],
+    ]);
+    const ingredients = [
+      { item: "b", name: "Mléko", amount: "2", unit: "l" },
+      { ...emptyIngredient, name: "mleko" },
+      { ...emptyIngredient, name: "Sůl" },
+      { ...emptyIngredient, name: "sul", amount: "2", unit: "g" },
+    ];
+    const draft = { name: "Kaše", ingredients };
+    const saved = Option.getOrThrow(
+      ok(recipeIntent({ recipe: undefined, draft, catalog, id: ids() })),
+    );
+    const lines = must(saved.ingredients);
+    expect(lines[0]).toEqual({ item: "b", name: "Mléko", amount: 2, unit: "l" });
+    expect(lines[1]).toMatchObject({ item: "a", name: "Mléko" });
+    expect(lines[3]).toMatchObject({ item: must(lines[2]).item, name: "Sůl" });
+    expect(catalog.size).toBe(2);
   });
 
   test("edits submit only changed fields from their base version", () => {

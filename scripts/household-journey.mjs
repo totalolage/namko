@@ -109,6 +109,7 @@ async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
   await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
+  await page.getByRole("button", { name: "+ Přidat „Brambory“" }).click();
   await page.getByRole("button", { name: "Uložit recept" }).click();
   const title = page.getByText("Bramboráky", { exact: true });
   const select = page.getByRole("button", { name: "Vybrat Bramboráky" });
@@ -122,7 +123,15 @@ async function planRecipe(page) {
   await page.setViewportSize({ width: 320, height: 640 });
   await checkWidth(page);
   await title.click();
-  await page.getByRole("button", { name: "Upravit", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Upravit", exact: true }).click();
+  const field = page.getByLabel("Surovina", { exact: true });
+  await field.fill("");
+  const potato = page.getByRole("button", { name: "Brambory", exact: true });
+  await potato.waitFor();
+  await field.fill("bram");
+  await potato.click();
+  if ((await field.inputValue()) !== "Brambory") throw new Error("Ingredient lookup failed");
+  await potato.waitFor({ state: "hidden" });
 }
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844);
