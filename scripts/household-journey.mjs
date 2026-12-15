@@ -304,6 +304,13 @@ async function installed() {
       }));
       throw new AggregateError([error, ...errors], JSON.stringify(diagnostic));
     });
+  // With the stream down and nothing queued, only the online listener prompts a fresh pull.
+  const catchUp = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/sync/pull",
+    { timeout: 3000 },
+  );
+  await page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+  await catchUp;
   await page.unrouteAll({ behavior: "wait" });
   await page.context().setOffline(true);
   await page.reload();
