@@ -314,6 +314,18 @@ async function languages() {
   await checkWidth(page);
   await page.close();
 }
+async function checkIngredientChoices(page) {
+  const visible = await page.getByRole("option").evaluateAll(
+    (nodes) =>
+      nodes.every((node) => {
+        const box = node.getBoundingClientRect();
+        return [box.top + 2, box.bottom - 2].every((y) =>
+          node.contains(document.elementFromPoint(box.x + box.width / 2, y)),
+        );
+      }) && nodes.length >= 5,
+  );
+  if (!visible) throw new Error("Recipe dialog clipped the ingredient choices");
+}
 async function desktopIngredients() {
   const page = await visit("/?desktop=1", 1280, 800);
   await page.getByRole("button", { name: "Plán", exact: true }).click();
@@ -322,14 +334,7 @@ async function desktopIngredients() {
   await field.click();
   const potato = page.getByRole("option", { name: "Brambory", exact: true });
   await potato.waitFor();
-  const visible = await page.getByRole("option").evaluateAll(
-    (nodes) =>
-      nodes.every((node) => {
-        const box = node.getBoundingClientRect();
-        return node.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 2));
-      }) && nodes.length >= 5,
-  );
-  if (!visible) throw new Error("Recipe dialog clipped the ingredient choices");
+  await checkIngredientChoices(page);
   await field.pressSequentially("bram");
   await field.press("ArrowDown");
   if (
@@ -353,6 +358,12 @@ async function desktopIngredients() {
   await page.getByRole("button", { name: "Odebrat surovinu Sůl" }).click();
   await page.getByRole("listbox").waitFor({ state: "hidden" });
   if ((await field.count()) !== 1) throw new Error("Removing an ingredient failed");
+  await page.setViewportSize({ width: 1280, height: 600 });
+  for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "+ Další surovina" }).click();
+  await field.first().evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await field.first().click();
+  await potato.waitFor();
+  await checkIngredientChoices(page);
   await page.close();
 }
 async function desktop() {

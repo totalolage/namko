@@ -148,12 +148,14 @@ const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
   }
 };
 
+const optionId = (id: string, index: number) => `${id}-option-${index}`;
+
 const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<ComboboxOption<M>>) =>
   Arr.map(options, (choice, index) => (
     <div
       key={choice.key}
       mount={index === props.active ? RevealOption({ key: choice.key }) : undefined}
-      id={`${props.id}-option-${index}`}
+      id={optionId(props.id, index)}
       role="option"
       aria-selected={index === props.active ? "true" : "false"}
       tabIndex="-1"
@@ -178,7 +180,6 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
   const options = props.open ? props.options() : [];
   const shown = options.length > 0;
   const list = `${props.id}-options`;
-  const option = (index: number) => `${props.id}-option-${index}`;
   const hint = props.hint === undefined ? undefined : `${props.id}-hint`;
   return (
     <div
@@ -196,7 +197,9 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
           aria-autocomplete="list"
           aria-expanded={shown ? "true" : "false"}
           aria-controls={list}
-          aria-activedescendant={shown && props.active >= 0 ? option(props.active) : undefined}
+          aria-activedescendant={
+            shown && props.active >= 0 ? optionId(props.id, props.active) : undefined
+          }
           aria-describedby={hint}
           value={props.value}
           prevent={["keydown"]}
@@ -210,6 +213,7 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
       {shown && (
         <div
           id={list}
+          mount={RevealOption({ key: list })}
           role="listbox"
           aria-label={props.listLabel}
           class="absolute inset-x-0 bottom-full z-10 mb-1 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg"

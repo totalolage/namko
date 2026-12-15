@@ -404,6 +404,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Bramboráky")
             .type(combobox("Surovina"), "Brambory")
+            .expectMount(RevealOption({ key: "ingredient-0-options" }))
             .type(textbox("Množství"), "1")
             .type(textbox("Jednotka"), "kg")
             .click(button("Uložit recept"));
@@ -438,6 +439,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.type(textbox("Množství"), "2").type(textbox("Jednotka"), "l");
           s.expect(ingredient).toHaveAttribute("aria-expanded", "false");
           s.focus(ingredient);
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expect(ingredient).toHaveAttribute("aria-expanded", "true");
           s.expect(option("Chléb")).toExist();
           s.expect(option("Mléko")).toExist();
@@ -467,7 +469,9 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* newRecipe;
-          s.focus(ingredient).type(ingredient, "mlé").keydown(ingredient, "ArrowDown");
+          s.focus(ingredient);
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.type(ingredient, "mlé").keydown(ingredient, "ArrowDown");
           s.expectMount(RevealOption({ key: "milk" }));
           s.expect(ingredient).toHaveAttribute("aria-activedescendant", "ingredient-0-option-0");
           s.expect(option("Mléko")).toHaveAttribute("aria-selected", "true");
@@ -475,6 +479,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(household).toBeAbsent();
           s.expect(dialog("Nový recept")).toExist();
           s.keydown(ingredient, "ArrowUp");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expectMount(RevealOption({ key: "" }));
           s.expect(option("+ Nová položka „mlé“")).toHaveAttribute("aria-selected", "true");
           s.keydown(ingredient, "ArrowDown");
@@ -484,6 +489,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(ingredient).toHaveValue("Mléko");
           // A typed exact name offers no duplicate and saves as that household item.
           s.type(ingredient, "chleb");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expect(option("Chléb")).toExist();
           s.expect(option("+ Nová položka „chleb“")).toBeAbsent();
           s.click(button("Uložit recept"));
@@ -504,7 +510,9 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* newRecipe;
-          s.type(ingredient, "  Koriandr ").click(option("+ Nová položka „Koriandr“"));
+          s.type(ingredient, "  Koriandr ");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(option("+ Nová položka „Koriandr“"));
           s.expect(ingredient).toHaveValue("Koriandr");
           s.expect(Locator.text("Nová položka domácnosti, vznikne po uložení receptu.")).toExist();
           s.click(button("Uložit recept"));

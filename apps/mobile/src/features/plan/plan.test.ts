@@ -270,6 +270,16 @@ describe("recipe editor (P3, P8)", () => {
 describe("Ukrainian copy", () => {
   afterEach(() => setLocale("cs"));
 
+  test("ingredient prefixes and infixes use Ukrainian alphabetical order", () => {
+    setLocale("uk");
+    const names = ["Їжа", "Іриска", "Єнот", "Ґудзик", "Гречка"];
+    const catalog = new Map(Arr.map(names, (name) => [name, name] as const));
+    const ordered = (text: string) =>
+      Arr.map(ingredientOptions(text)(catalog).choices, (i) => i.name);
+    expect(ordered("")).toEqual(["Гречка", "Ґудзик", "Єнот", "Іриска", "Їжа"]);
+    expect(ordered("а")).toEqual(["Гречка", "Іриска", "Їжа"]);
+  });
+
   test("recipe and kitchen errors name the household's ingredient untranslated", () => {
     setLocale("uk");
     expect(recipeTitle(undefined)).toBe("Новий рецепт");
