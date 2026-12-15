@@ -396,8 +396,9 @@ async function installed() {
   if (privateCache) throw new Error("Private API response in CacheStorage");
 }
 try {
-  await emptyShopping();
+  // The Czech journey adds a recipe to the shared household.
   await ukrainianFirstVisit();
+  await emptyShopping();
   await landing();
   await desktop();
   await languages();
