@@ -59,6 +59,13 @@ jobs:
             echo "::error::Publish from the default branch. Rollback also accepts a published version tag."
             exit 1
           fi
+      - name: Make room for Gradle and the previous release image
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -euo pipefail
+          # Neither preinstalled SDK is used by this Android and Bun job.
+          sudo rm -rf -- /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h .
       - uses: actions/setup-node@v4
         with:
           node-version: "24.18.0"
@@ -242,6 +249,14 @@ jobs:
             ${PREVIOUS_ARGS:-} ${APK_ARGS:-} "${export_args[@]}"
           bun scripts/release.ts verify --dir dist/release
           rm -f "$KEYS/updates.pem" "$KEYS/release.jks"
+
+      - name: Reclaim Android intermediates before Docker packaging
+        if: steps.plan.outputs.kind == 'apk'
+        run: |
+          set -euo pipefail
+          # The verified release set is in dist and the signed APK is in RUNNER_TEMP.
+          rm -rf -- apps/mobile/android/app/build apps/mobile/android/app/.cxx
+          df -h .
 
       - name: Build and check the image
         run: |
