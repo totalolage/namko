@@ -3,6 +3,7 @@ import * as Arr from "effect/Array";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import OpenAI from "openai";
 import { Generation, generateImage, limited } from "../src/photos/generation";
 import { run, startWithGeneration } from "./harness";
 
@@ -99,4 +100,22 @@ test("an absent or blank server key disables generation without contacting OpenA
     );
     expect(result.status).toBe(503);
   }
+});
+
+test("a provider limit returns a single busy response and releases the active slot", async () => {
+  const rejection = new OpenAI.APIError(429, {}, "provider detail", new Headers());
+  let attempts = 0;
+  const draw = limited((input) =>
+    generateImage(input, () => {
+      attempts += 1;
+      return attempts === 1
+        ? Promise.reject(rejection)
+        : Promise.resolve({ data: [{ b64_json: "/9j/2Q==" }] });
+    }),
+  );
+  const error = await draw(dish).pipe(Effect.flip, Effect.runPromise);
+  expect(error.status).toBe(429);
+  expect(error.body).toEqual({ error: "generation-busy" });
+  expect(attempts).toBe(1);
+  expect(await Effect.runPromise(draw(dish))).toEqual(jpeg);
 });
