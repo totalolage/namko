@@ -13,7 +13,7 @@ import {
 } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { fork } from "../../runtime/request-intent";
-import { entryDirection } from "../../ui/navigation";
+import { sectionEntry } from "../../ui/navigation";
 
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(true);
@@ -69,20 +69,46 @@ export function SectionPane({
 
 // Android keeps the outgoing fragment visible while mounting its replacement.
 // Give each screen its own offset so only the destination can move.
-export function SectionView({ children }: { readonly children: ReactNode }) {
+interface ScreenNavigation {
+  readonly addListener: (event: "transitionEnd", listener: () => void) => () => void;
+}
+
+function useAppeared(navigation: ScreenNavigation) {
+  const [appeared, setAppeared] = useState<boolean>(Platform.OS !== "android");
+  useLayoutEffect(() => {
+    if (appeared) return;
+    const show = () => setAppeared(true);
+    const unsubscribe = navigation.addListener("transitionEnd", show);
+    // Initial routes can be mounted without a transition event.
+    const cancel = fork(Effect.sleep("600 millis").pipe(Effect.map(show)));
+    return () => {
+      cancel();
+      unsubscribe();
+    };
+  }, [navigation, appeared]);
+  return appeared;
+}
+
+export function SectionView({
+  children,
+  navigation,
+}: {
+  readonly children: ReactNode;
+  readonly navigation: ScreenNavigation;
+}) {
   const focused = useIsFocused();
   const transition = useContext(Transition);
+  const appeared = useAppeared(navigation);
   const [offset] = useState(() => new Animated.Value(0));
   useLayoutEffect(() => {
-    if (!focused || transition === undefined) {
-      offset.setValue(0);
-      return;
-    }
+    if (transition === undefined) return;
     const { last, current, enabled } = transition;
-    const direction = entryDirection({ from: last.current, to: current });
+    const entry = sectionEntry({ from: last.current, to: current, focused, enabled, appeared });
+    offset.setValue(entry.offset);
+    if (!entry.ready) return;
     last.current = current;
-    return animateEntry(offset, enabled ? direction : 0);
-  }, [transition, focused, offset]);
+    if (entry.offset !== 0) return animateEntry(offset);
+  }, [transition, focused, offset, appeared]);
   return (
     <Animated.View
       testID={focused ? "section-view" : undefined}
@@ -93,13 +119,7 @@ export function SectionView({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function animateEntry(offset: Animated.Value, direction: number) {
-  if (direction === 0) {
-    offset.setValue(0);
-    return;
-  }
-  // A lower destination enters from below. Keep the navigator mounted across resizes.
-  offset.setValue(direction * 56);
+function animateEntry(offset: Animated.Value) {
   const motion = Animated.timing(offset, {
     toValue: 0,
     duration: 300,

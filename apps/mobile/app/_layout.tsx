@@ -40,7 +40,9 @@ export default function RootLayout() {
           <SessionGate>
             <HouseholdShell>
               <Stack
-                screenLayout={({ children }) => <SectionView>{children}</SectionView>}
+                screenLayout={({ children, navigation }) => (
+                  <SectionView navigation={navigation}>{children}</SectionView>
+                )}
                 screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: "#fffefa" },

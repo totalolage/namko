@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { entryDirection, hasRail, sectionFor, tabs } from "./navigation";
+import { entryDirection, hasRail, sectionEntry, sectionFor, tabs } from "./navigation";
 
 test("the full rail dictates entry direction even when skipping sections", () => {
   expect(hasRail(699)).toBeFalse();
@@ -18,4 +18,17 @@ test("nested routes belong to the same section on entry and back", () => {
   expect(entryDirection({ from: "/history", to: "/invite" })).toBe(1);
   expect(entryDirection({ from: "/add", to: "/recipe-edit" })).toBe(1);
   expect(entryDirection({ from: "/auth/android", to: "/plan" })).toBe(0);
+});
+
+test("only a focused, visible destination consumes the transition", () => {
+  const change = { from: "/", to: "/household", enabled: true, focused: true, appeared: false };
+  expect(sectionEntry(change)).toEqual({ offset: 56, ready: false });
+  const visible = { ...change, appeared: true };
+  expect(sectionEntry(visible)).toEqual({ offset: 56, ready: true });
+  expect(sectionEntry({ ...visible, focused: false })).toEqual({ offset: 0, ready: false });
+  expect(sectionEntry({ ...visible, enabled: false })).toEqual({ offset: 0, ready: true });
+  expect(sectionEntry({ ...visible, from: "/household", to: "/" })).toEqual({
+    offset: -56,
+    ready: true,
+  });
 });

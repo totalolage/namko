@@ -33,3 +33,16 @@ export const entryDirection = ({ from, to }: { readonly from: string; readonly t
   const end = positions.get(sectionFor(to));
   return start === undefined || end === undefined ? 0 : Math.sign(end - start);
 };
+
+// A new Android fragment can spend the entire animation mounting. Hold its
+// starting position until appearance, without consuming the section change.
+export function sectionEntry(input: {
+  readonly from: string;
+  readonly to: string;
+  readonly focused: boolean;
+  readonly enabled: boolean;
+  readonly appeared: boolean;
+}) {
+  const offset = input.focused && input.enabled ? entryDirection(input) * 56 : 0;
+  return { offset, ready: input.focused && input.appeared };
+}
