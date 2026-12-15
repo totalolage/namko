@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 import { fork, type RequestServices } from "../../runtime/request-intent";
 import { type Intent, project } from "../core";
 import { host } from "./app-session";
@@ -25,7 +26,12 @@ export function useSend() {
 /** Starts the session for the app's lifetime and stops it on unmount. */
 export const startSession = () => {
   const cancel = fork(host.start);
+  const reconnect = () => {
+    if (host.snapshot().client.status === "ready") fork(host.retry);
+  };
+  if (Platform.OS === "web") globalThis.addEventListener("online", reconnect);
   return () => {
+    if (Platform.OS === "web") globalThis.removeEventListener("online", reconnect);
     cancel();
     fork(host.stop);
   };

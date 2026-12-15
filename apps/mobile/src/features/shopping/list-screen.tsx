@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Button } from "../../ui/button";
 import { GroceryRow } from "../../ui/grocery";
-import { Hero, Page, Pair, Progress, Stack } from "../../ui/layout";
+import { Hero, Page, Progress, Stack } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -56,21 +56,10 @@ function Notices({
           body="Na nový seznam už můžete přidávat."
           title="Minulý nákup čeká na spojení"
           tone="warn"
-        >
-          <Button
-            label="Zobrazit změny"
-            onPress={() => router.push("/sync")}
-            size="fit"
-            variant="link"
-          />
-        </Note>
-      )}
-      {sync.offline && !sync.pendingClosure && (
-        <Note
-          body="Nákup zůstává v telefonu. Změny odešleme po připojení."
-          title="Bez připojení"
-          tone="warn"
         />
+      )}
+      {sync.conflicts.length > 0 && (
+        <Button label="K rozhodnutí" onPress={() => router.push("/sync")} variant="plain" />
       )}
       {failed && (
         <Note body="Zkuste to prosím znovu." title="Změnu se nepodařilo uložit" tone="warn" />
@@ -192,7 +181,14 @@ export function ListScreen() {
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
   const sync = syncView(snapshot.client)(list);
-  if (view.empty && !sync.pendingClosure && list.purchases.length === 0) return <EmptyList />;
+  if (
+    view.empty &&
+    !sync.pendingClosure &&
+    sync.conflicts.length === 0 &&
+    !snapshot.failed &&
+    list.purchases.length === 0
+  )
+    return <EmptyList />;
   return (
     <View className="flex-1 bg-paper">
       <ListTop failed={snapshot.failed} sync={sync} view={view} />
@@ -202,18 +198,7 @@ export function ListScreen() {
         todo={<Todo view={view} />}
       />
       <View className="border-t border-line px-5 py-3">
-        <Pair>
-          <View className="flex-1">
-            <Button label="+ Přidat položku" onPress={() => router.push("/add")} />
-          </View>
-          <Button
-            accessibilityLabel={`Synchronizace, čeká ${snapshot.client.pending}`}
-            label={snapshot.client.pending > 0 ? `⟳ ${snapshot.client.pending}` : "⟳"}
-            onPress={() => router.push("/sync")}
-            size="fit"
-            variant="plain"
-          />
-        </Pair>
+        <Button label="+ Přidat položku" onPress={() => router.push("/add")} />
       </View>
     </View>
   );

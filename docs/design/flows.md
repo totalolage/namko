@@ -71,9 +71,9 @@ The [product](../../PRODUCT.md) and [technical design](../../TECHNICAL.md) defin
 | [H2 · Invite](screens.html#H2-390) | Enter a Google email, including a declined or removed person’s address. | Preapprove the next matching sign-in. No mail is sent. Show invalid, duplicate and offline states. |
 | [H3 · Request](screens.html#H3-390) | Approve or decline a pending person. | First server decision wins. The successful approver becomes the parent. Show a competing decision instead of overwriting it. |
 | [H4 · Remove](screens.html#H4-390) | An ancestor reviews a descendant’s removal. | Reparent direct children to the removed person’s parent and cancel unused invitations they issued. Confirm online or cancel. |
-| [S1 · Offline](screens.html#S1-390) | Lose connection after initial sync. | Keep planning, shopping, cooking and recipe editing usable. Persist pending operations and photos. Access decisions wait for the server. |
+| [S1 · Offline](screens.html#S1-390) | Lose connection after initial sync. | Keep planning, shopping, cooking and recipe editing usable. Persist pending operations and photos. Retry automatically without showing a sync button or queue status. Access decisions wait for the server. |
 | [S2 · Pending closure](screens.html#S2-390) | Finish offline individually or for everyone. | Make the next list usable immediately, label closure pending and retain previous trip identity. Reconnect automatically. |
-| [S3 · Sync review](screens.html#S3-390) | Reconnect or inspect pending work. | Resume safely after interruption. Retry the same operation once in effect. Auto-merge disjoint edits. Ask only about ambiguous changes. Never block unrelated shopping. |
+| [S3 · Conflict review](screens.html#S3-390) | Open decisions from the shopping list when a conflict needs attention. | Resume safely after interruption. Retry the same operation once in effect. Auto-merge disjoint edits. Ask only about ambiguous changes. Never block unrelated shopping. |
 | [S4 · Duplicate purchase](screens.html#S4-390) | Two people independently record milk. | Keep both observations until someone chooses one shared purchase or two separate ones. The first accepted resolution wins for everyone. |
 | [S5 · Carryover](screens.html#S5-390) | A late purchase meets an edited carried quantity. | If untouched, clear only the matching carryover automatically. If edited, confirm the remaining amount. Preserve new additions. |
 | [S6 · Parallel lists](screens.html#S6-390) | Each phone started a next list offline. | Combine into one list. Preserve distinct additions and review overlapping needs. |
@@ -121,7 +121,7 @@ The gallery is a navigable storyboard. Its sample states can be visited independ
 - From A1 retry the first sync and expect L0. Use L1 directly for an existing household. From H1 choose Marta and verify H4 names Marta and describes her own invitations.
 - From L0 add Jogurt. The form has no purchase history. The name appears in L1 with an empty basket.
 - From S1 try removing Olena. H1 explains that confirmation requires a connection. Olena remains and Marta still reports to her.
-- From S3 open the pending closure. S2 shows a pending notice and no previous purchases. Tick an item in the next list and revisit via S3 to check it remains.
+- After closing offline, check the pending notice on the next list (S2). Tick an item and reconnect. Verify the notice clears automatically and the new purchase remains.
 - From S4 confirm a shared bottle and then repeat with separate bottles. Expect 1 l and 2 l respectively. Open S8 directly for the competing decision.
 - In P4 halve Mléčná rýže for the milk example. Double Boršč instead and verify 1,500 g of potatoes including the unchanged 500 g for Varenyky.
 - At desktop width L8 shows Olena shopping alone. Join or tick bread and verify Filip now appears as shopping too.

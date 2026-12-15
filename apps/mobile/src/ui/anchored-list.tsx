@@ -34,7 +34,7 @@ export function AnchoredList({ todo, basket, label }: AnchoredListProps) {
       ref={scroll}
     >
       <View
-        className="justify-end px-5"
+        className="justify-end px-5 pb-3"
         onLayout={height(setTodoHeight)}
         style={{ minHeight: viewport }}
       >

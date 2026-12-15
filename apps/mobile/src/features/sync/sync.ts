@@ -1,10 +1,8 @@
 import * as Arr from "effect/Array";
 import type { ClientState, Conflict, Intent, List } from "../core";
 
-/** Connection and review status shown on the list and in sync review (S1–S3). */
+/** Only exceptional cases surface on the shopping list. */
 export interface SyncView {
-  readonly offline: boolean;
-  readonly pending: number;
   readonly conflicts: readonly Conflict[];
   /** A closure of the previous trip recorded here that the server has not confirmed (S2). */
   readonly pendingClosure: boolean;
@@ -13,16 +11,15 @@ export interface SyncView {
 export const syncView =
   (state: ClientState) =>
   (list: Pick<List, "trip" | "conflicts">): SyncView => {
+    // The journal mirror places pending operations after confirmed ones.
     const closedHere = Arr.some(
-      state.operations,
+      Arr.takeRight(state.operations, state.pending),
       (op) =>
         op.kind === "finish" && op.trip === list.trip - 1 && op.membership === state.membership,
     );
     return {
-      offline: state.offline,
-      pending: state.pending,
       conflicts: list.conflicts,
-      pendingClosure: closedHere && state.pending > 0 && state.offline,
+      pendingClosure: closedHere && state.offline,
     };
   };
 
@@ -34,10 +31,3 @@ export const resolveIntent =
     conflict: conflict.id,
     choice,
   });
-
-/** Czech plural for pending changes. */
-export function pendingLabel(count: number) {
-  if (count === 0) return "Vše je odeslané";
-  if (count === 1) return "1 změna čeká na odeslání";
-  return count < 5 ? `${count} změny čekají na odeslání` : `${count} změn čeká na odeslání`;
-}

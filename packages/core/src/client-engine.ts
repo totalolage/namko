@@ -150,6 +150,8 @@ export function storage(engine: Engine) {
 function handle(engine: Engine, next: Signal) {
   if (next === "sync") return sync(engine);
   if (next === "refresh") return Effect.andThen(refresh(engine), sync(engine));
+  // A reconnecting stream can fail faster than the retry or poll interval.
+  if (Option.exists(engine.timer, (timer) => timer.pollUnsafe() === undefined)) return Effect.void;
   return schedule(engine, { ms: engine.pollMs, next: "sync" });
 }
 
