@@ -379,7 +379,7 @@
         },
         {
           "path": "packages/core/src/client-engine.ts",
-          "sha256": "9837f51dd580f84f8563af7448d9a425513e54a556a59dd1a7300acd3cc9b62b"
+          "sha256": "de438f6b7e27ef0c15d1e6374d8aa1fb647fc263f49ba88c12bfa9e64ebae8f5"
         },
         {
           "path": "packages/core/src/client-indexeddb.ts",
@@ -404,7 +404,7 @@
       }
     },
     {
-      "syncCommit": "a2a4ed7",
+      "syncCommit": "08aabc5",
       "id": "access.model",
       "tier": 1,
       "kind": "tlc",
@@ -553,9 +553,9 @@
       ],
       "guardedSymbols": ["apply", "admission", "selectUpdate"],
       "skill": ".agents/skills/verify-protocol/SKILL.md",
-      "bounds": "Fixed crash, access and promotion scenarios in the replay suites.",
+      "bounds": "Fixed crash, stream error during upload retry, access and promotion scenarios in the replay suites.",
       "assumptions": ["In-memory stores and disposable release files."],
-      "syncCommit": "a2a4ed7",
+      "syncCommit": "08aabc5",
       "coveredFiles": [
         {
           "path": "formal/protocol/boundaries.replay.test.ts",
@@ -563,7 +563,7 @@
         },
         {
           "path": "packages/core/test/client.test.ts",
-          "sha256": "64ff6347c3c3f5b68f162b64a25b15d735bca91dd4d382efad16147185dba058"
+          "sha256": "d1466ed927ad2f23307fcff10462f24fc7a3a3f735d832317ad258e87184acba"
         },
         {
           "path": "apps/server/test/release-set.test.ts",
@@ -579,7 +579,7 @@
         },
         {
           "path": "packages/core/src/client-engine.ts",
-          "sha256": "9837f51dd580f84f8563af7448d9a425513e54a556a59dd1a7300acd3cc9b62b"
+          "sha256": "de438f6b7e27ef0c15d1e6374d8aa1fb647fc263f49ba88c12bfa9e64ebae8f5"
         },
         {
           "path": "packages/core/src/client-indexeddb.ts",
