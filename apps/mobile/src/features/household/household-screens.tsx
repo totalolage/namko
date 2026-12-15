@@ -3,9 +3,11 @@ import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
+import { useWindowDimensions } from "react-native";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Hero, Page } from "../../ui/layout";
+import { hasRail } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -120,12 +122,13 @@ function DirectoryView({ directory }: { readonly directory: Directory }) {
 
 /** H1: the invitation tree, requests and unused invitations. Root has no removal. */
 export function HouseholdScreen() {
+  const rail = hasRail(useWindowDimensions().width);
   const { state, offline } = useDirectory();
   const [, leave] = useRequest<void>();
   return (
     <Page
       footer={<Button label="Pozvat člena" onPress={() => router.push("/invite")} />}
-      onBack={router.back}
+      {...(!rail && { onBack: router.back })}
       title="Domácnost"
     >
       {(offline || state._tag === "failed") && offlineNote}
