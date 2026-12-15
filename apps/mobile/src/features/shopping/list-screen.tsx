@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { View } from "react-native";
 import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
+import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { GroceryRow } from "../../ui/grocery";
 import { Hero, Page, Progress, Stack } from "../../ui/layout";
@@ -195,17 +196,20 @@ function Basket({
   readonly catalog: List["catalog"];
 }) {
   const send = useSend();
+  if (basket.length === 0)
+    return (
+      <View
+        accessible
+        accessibilityLabel={t("Prázdný košík", "Порожній кошик")}
+        accessibilityRole="image"
+        className="items-center"
+      >
+        <Icon name="cartOff" size={32} />
+      </View>
+    );
   return (
     <>
       <Text variant="title">{t("V košíku", "У кошику")}</Text>
-      {basket.length === 0 && (
-        <Text variant="small">
-          {t(
-            "Zatím nic. Odškrtnuté položky se objeví tady.",
-            "Поки нічого. Відмічені товари з’являться тут.",
-          )}
-        </Text>
-      )}
       {Arr.map(basket, (buy) => (
         <GroceryRow
           amount={formatPurchase(buy)}

@@ -385,6 +385,10 @@ async function installed() {
   const page = await visit("/app/", 390, 844);
   await page.getByText("Молоко", { exact: true }).first().waitFor();
   await checkWidth(page);
+  const emptyCart = page.getByRole("img", { name: "Prázdný košík" });
+  await emptyCart.locator("svg").waitFor();
+  const basketTitle = page.getByText("V košíku", { exact: true });
+  if (await basketTitle.count()) throw new Error("Empty basket has a title");
   // The last unchecked row stays near the thumb with space before the basket.
   await page.waitForFunction(() => {
     const rows = document.querySelectorAll('[role="checkbox"][aria-label^="Koupeno "]');
@@ -418,6 +422,8 @@ async function installed() {
   await page.getByLabel("Koupeno Молоко", { exact: true }).click();
   const undo = page.getByLabel("Vrátit Молоко", { exact: true });
   await undo.waitFor();
+  await basketTitle.waitFor();
+  await emptyCart.waitFor({ state: "detached" });
   await page.reload();
   await undo.waitFor();
   await checkQuietSync(page);
