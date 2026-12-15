@@ -29,48 +29,62 @@ function Aside() {
   const { list, membership } = useHousehold();
   const view = listView(membership)(list);
   return (
-    <ScrollView
-      className="grow-0 border-l border-line bg-aside"
+    <View
+      className="shrink-0 border-l border-line bg-aside"
       style={{ width: useWindowDimensions().width * 0.28 }}
     >
-      <View className="gap-5.5 p-7">
-        {view.empty ? (
-          <>
-            <View className="min-h-36 items-center justify-center rounded-hero bg-cream">
-              <Brand large />
-            </View>
-            <Text variant="title">Kde začít?</Text>
-            <Section>
-              <Choice icon="plus" title="Přidat položku" onPress={() => router.navigate("/add")} />
-              <Choice
-                icon="plan"
-                title="Nový recept"
-                onPress={() => router.navigate("/recipe-edit")}
-              />
-              <Choice
-                icon="people"
-                title="Pozvat člena"
-                onPress={() => router.navigate("/invite")}
-              />
-            </Section>
-          </>
-        ) : (
-          <>
-            <Text variant="title">Nákup</Text>
-            <Progress label={`Koupeno ${view.done} z ${view.total}`} value={progress(view)} />
-            <Section>
-              <Choice
-                icon="people"
-                title="Domácnost"
-                onPress={() => router.navigate("/household")}
-              />
-              <Choice icon="plan" title="Upravit plán" onPress={() => router.navigate("/meals")} />
-              <Choice icon="stock" title="Synchronizace" onPress={() => router.navigate("/sync")} />
-            </Section>
-          </>
-        )}
-      </View>
-    </ScrollView>
+      <ScrollView>
+        <View className="gap-5.5 p-7">
+          {view.empty ? (
+            <>
+              <View className="min-h-36 items-center justify-center rounded-hero bg-cream">
+                <Brand large />
+              </View>
+              <Text variant="title">Kde začít?</Text>
+              <Section>
+                <Choice
+                  icon="plus"
+                  title="Přidat položku"
+                  onPress={() => router.navigate("/add")}
+                />
+                <Choice
+                  icon="plan"
+                  title="Nový recept"
+                  onPress={() => router.navigate("/recipe-edit")}
+                />
+                <Choice
+                  icon="people"
+                  title="Pozvat člena"
+                  onPress={() => router.navigate("/invite")}
+                />
+              </Section>
+            </>
+          ) : (
+            <>
+              <Text variant="title">Nákup</Text>
+              <Progress label={`Koupeno ${view.done} z ${view.total}`} value={progress(view)} />
+              <Section>
+                <Choice
+                  icon="people"
+                  title="Domácnost"
+                  onPress={() => router.navigate("/household")}
+                />
+                <Choice
+                  icon="plan"
+                  title="Upravit plán"
+                  onPress={() => router.navigate("/meals")}
+                />
+                <Choice
+                  icon="stock"
+                  title="Synchronizace"
+                  onPress={() => router.navigate("/sync")}
+                />
+              </Section>
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 const sections = new Map([

@@ -93,6 +93,15 @@ async function emptyShopping() {
     );
     await checkWidth(page);
   }
+  await page.setViewportSize({ width: 1280, height: 832 });
+  await page.getByText("Kde začít?", { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const heading = document.querySelector('[role="heading"]')?.getBoundingClientRect();
+    return heading && heading.left > 200 && heading.width > 600 && heading.right < 925;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "+ Přidat položku", exact: true }).click();
+  await page.getByPlaceholder("Např. jogurt").waitFor();
   await page.getByRole("tab", { name: "Plán" }).click();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   await page.reload();

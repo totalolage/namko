@@ -32,26 +32,32 @@ export interface PageProps {
   readonly children?: ReactNode;
 }
 
+function pageMetrics(width: number) {
+  if (width >= 1050) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
+  if (width >= 700) return { padding: 28, gap: 22, footer: "px-7 py-3" };
+  if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 py-2" };
+  return { padding: 20, gap: 17, footer: "px-5 py-3" };
+}
+
 /** A focused screen: back link, large title, scrollable body and bottom actions. */
 export function Page({ title, onBack, footer, children }: PageProps) {
   const { width } = useWindowDimensions();
-  const compact = width <= 365;
-  const wide = width >= 700;
-  const padding = wide ? (width >= 1050 ? 34 : 28) : compact ? 14 : 20;
+  const metrics = pageMetrics(width);
   return (
     <View className="flex-1 bg-paper">
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ gap: wide ? 22 : compact ? 13 : 17, padding }}
+        contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
       >
         {onBack !== undefined && (
           <Pressable
             accessibilityRole="link"
             onPress={onBack}
-            className="min-h-11 justify-center self-start"
+            className="min-h-11 flex-row gap-1 items-center self-start"
           >
-            <Text className="text-base font-semibold text-leaf">‹ Zpět</Text>
+            <Icon name="back" color={leaf} />
+            <Text className="text-base font-semibold text-leaf">Zpět</Text>
           </Pressable>
         )}
         <Text
@@ -64,12 +70,7 @@ export function Page({ title, onBack, footer, children }: PageProps) {
         {children}
       </ScrollView>
       {footer !== undefined && (
-        <View
-          className={cn(
-            "gap-2.5 border-t border-line bg-paper",
-            compact ? "px-3.5 py-2" : wide ? "px-7 py-3" : "px-5 py-3",
-          )}
-        >
+        <View className={cn("gap-2.5 border-t border-line bg-paper", metrics.footer)}>
           {footer}
         </View>
       )}
