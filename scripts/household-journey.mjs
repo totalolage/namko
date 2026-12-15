@@ -140,7 +140,7 @@ async function emptyShopping() {
       ([w, h]) => {
         const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
         const button = document
-          .querySelector('[aria-label="+ Přidat položku"]')
+          .querySelector('[aria-label="Přidat položku"]')
           ?.getBoundingClientRect();
         const heading = document.querySelector('[role="heading"]')?.getBoundingClientRect();
         if (
@@ -188,7 +188,7 @@ async function emptyShopping() {
   }
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "+ Přidat položku", exact: true }).click();
+  await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
   await page.getByPlaceholder("Např. jogurt").waitFor();
   await page.getByRole("tab", { name: "Plán" }).click();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
@@ -218,6 +218,75 @@ async function landing() {
   await page.getByRole("link", { name: "Otevřít aplikaci" }).click();
   await page.waitForURL(`${origin}/app`);
   await page.getByRole("tab", { name: "Nákup" }).waitFor();
+  await page.close();
+}
+async function ukrainianFirstVisit() {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 740 },
+    extraHTTPHeaders: { "Accept-Language": "uk-UA, cs;q=0.2" },
+  });
+  page.on("pageerror", (error) => errors.push(error));
+  page.setDefaultTimeout(15000);
+  await connect(page);
+  await page.goto(`${origin}/app/`);
+  await page.getByText("Перша покупка", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Додати товар", exact: true }).waitFor();
+  await checkWidth(page);
+  for (const [tab, title] of [
+    ["План", "Ваші рецепти"],
+    ["Запаси", "Поповнити запаси"],
+    ["Готуємо", "Усе приготовано"],
+  ]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await page.getByText(title, { exact: true }).waitFor();
+    await checkWidth(page);
+  }
+  await page.close();
+}
+
+async function languages() {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 740 },
+    extraHTTPHeaders: { "Accept-Language": "en, cs;q=0.4, uk-UA;q=0.8" },
+  });
+  page.on("pageerror", (error) => errors.push(error));
+  page.setDefaultTimeout(15000);
+  await connect(page);
+  const response = await page.goto(origin);
+  const headers = response.headers();
+  if (headers["content-language"] !== "uk" || headers.vary !== "Accept-Language, Cookie")
+    throw new Error("Missing language negotiation headers");
+  await page.getByRole("heading", { name: "Один список для всієї родини." }).waitFor();
+  await page.getByText("Ми з Україною", { exact: true }).waitFor();
+  await checkWidth(page);
+  await page.getByRole("button", { name: "Čeština" }).click();
+  await page.getByRole("link", { name: "Otevřít aplikaci" }).click();
+  await page.getByRole("tab", { name: "Nákup" }).waitFor();
+  await page.goto(`${origin}/app/`);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.goto(`${origin}/app/household`);
+  await page.getByRole("radio", { name: "Українська" }).click();
+  await page.getByRole("tab", { name: "Покупки" }).click();
+  await page.getByText("Молоко", { exact: true }).first().waitFor();
+  await checkWidth(page);
+  await page.unrouteAll({ behavior: "wait" });
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.getByRole("tab", { name: "Покупки", selected: true }).waitFor();
+  await page.getByText("Молоко", { exact: true }).first().waitFor();
+  await page
+    .locator('html[lang="uk"] link[rel="manifest"][href="/app/uk.webmanifest"]')
+    .waitFor({ state: "attached" });
+  await page.context().setOffline(false);
+  await connect(page);
+  await page.setExtraHTTPHeaders({ "Accept-Language": "cs" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${origin}/?desktop=1`);
+  await page.getByPlaceholder("Що потрібно?").waitFor();
+  await page.getByLabel("Купити Молоко", { exact: true }).waitFor();
+  await checkWidth(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await checkWidth(page);
   await page.close();
 }
 async function desktop() {
@@ -297,6 +366,17 @@ async function androidInstall() {
   if (started !== `${origin}/api/mobile/releases/9.9.9/apk namko-9.9.9.apk`)
     throw new Error(`Unexpected APK download ${started}`);
   await download.cancel();
+  await page.getByRole("button", { name: "Українська" }).click();
+  const ukrainianSetup = await page
+    .getByRole("link", { name: "Додати до Obtainium" })
+    .getAttribute("href");
+  if (!decodeURIComponent(ukrainianSetup).includes("Нямко"))
+    throw new Error("Missing Ukrainian Obtainium name");
+  await page.getByRole("heading", { name: "Ручне налаштування" }).waitFor();
+  await page.getByRole("link", { name: "Завантажити APK" }).waitFor();
+  await page.getByText(sha256, { exact: true }).waitFor();
+  await checkWidth(page);
+  await page.getByRole("button", { name: "Čeština" }).click();
   await page.getByRole("link", { name: "Pokračovat na webu" }).click();
   await page.waitForURL(`${origin}/app`);
   await page.close();
@@ -310,7 +390,7 @@ async function installed() {
     const rows = document.querySelectorAll('[role="checkbox"][aria-label^="Koupeno "]');
     const row = rows[rows.length - 1]?.parentElement?.getBoundingClientRect();
     const list = document.querySelector('[aria-label="Položky"]')?.getBoundingClientRect();
-    const add = document.querySelector('[aria-label="+ Přidat položku"]')?.getBoundingClientRect();
+    const add = document.querySelector('[aria-label="Přidat položku"]')?.getBoundingClientRect();
     if (!(row && list && add)) return false;
     const gap = list.bottom - row.bottom;
     return gap >= 8 && gap <= 20 && add.width >= list.width - 48;
@@ -358,9 +438,12 @@ async function installed() {
   if (privateCache) throw new Error("Private API response in CacheStorage");
 }
 try {
+  // The Czech journey adds a recipe to the shared household.
+  await ukrainianFirstVisit();
   await emptyShopping();
   await landing();
   await desktop();
+  await languages();
   await androidInstall();
   await installed();
   if (errors.length > 0) throw new AggregateError(errors, "Unhandled client errors");

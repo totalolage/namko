@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { setLocale } from "../../locale";
 import type { Intent, Row } from "../core";
 import { household, ids } from "../operations-fixture";
 import {
@@ -311,5 +312,77 @@ describe("finish (F1, F2, F5, L8)", () => {
     home.send("f", joinIntent);
     home.send("f", finishIntent(true));
     expect(home.list().trip).toBe(1);
+  });
+});
+
+describe("Ukrainian copy", () => {
+  afterEach(() => setLocale("cs"));
+
+  test("validation, row details and purchase choices follow the active language", () => {
+    setLocale("uk");
+    const catalog = new Map([["milk", "Mléko"]]);
+    const error = (draft: { name: string; amount: string; unit: string }) => {
+      const result = addIntent({ draft, catalog, id: ids(), chosen: undefined });
+      return result.ok ? "" : result.error;
+    };
+    expect(error(emptyDraft)).toBe("Введіть назву товару.");
+    expect(error({ name: Str.repeat(257)("x"), amount: "", unit: "" })).toBe("Назва задовга.");
+    expect(error({ name: "Sýr", amount: "hodně", unit: "" })).toBe("Кількість має бути числом.");
+    const row = {
+      item: "milk",
+      name: "Mléko",
+      unit: "l",
+      amount: 3,
+      due: 3,
+      done: false,
+      usual: [
+        {
+          v: 1,
+          id: "x",
+          membership: "f",
+          trip: 0,
+          at: 1,
+          kind: "buy",
+          item: "milk",
+          unit: "l",
+          amount: 1,
+          purchase: "p",
+        },
+      ],
+      sizes: [],
+    } satisfies Row;
+    expect(rowDetail([])(row)).toBe("Зазвичай 1 l");
+    expect(rowDetail([])({ ...row, usual: [...row.usual, ...row.usual] })).toBe("Вибрати упаковку");
+    const options = purchaseOptions(ids())(row);
+    expect(options.planned).toMatchObject({ title: "3 l", detail: "За списком" });
+    expect(options.usual[0]?.detail).toBe("залишається 2 l");
+    expect(purchaseOptions(ids())({ ...row, due: null }).planned?.title).toBe("Без кількості");
+    expect(packageTotal({ count: "0", contents: "1", unit: "l", label: "" })).toEqual({
+      ok: false,
+      error: "Кількість має бути цілим числом.",
+    });
+    expect(packageTotal({ count: "1", contents: "x", unit: "l", label: "" })).toEqual({
+      ok: false,
+      error: "Вміст має бути числом.",
+    });
+  });
+
+  test("household names stay as typed and basket progress is translated", () => {
+    setLocale("uk");
+    const home = household();
+    home.send("f", add("Mléko", "3", "l"));
+    const row = must(home.list().rows[0]);
+    const custom = customPurchase({
+      row,
+      draft: { count: "1", contents: "1", unit: "l", label: "" },
+      id: ids("c"),
+    });
+    if (!custom.ok) throw new Error(custom.error);
+    home.send("f", custom.value);
+    const view = listView("f")(home.list());
+    expect(must(view.next).name).toBe("Mléko");
+    expect(rowDetail(view.basket)(must(view.next))).toBe("1 l у кошику");
+    setLocale("cs");
+    expect(rowDetail(view.basket)(must(view.next))).toBe("1 l v košíku");
   });
 });

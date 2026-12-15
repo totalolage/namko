@@ -8,6 +8,7 @@ import * as Fn from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
+import { type Locale, translate } from "../../../../packages/core/src/locale";
 
 // Browser-to-app sign-in for the Android build. Web and PWA keep Better Auth's cookie session.
 // The app sends a random state and an RFC 7636 S256 challenge. The browser completes Google
@@ -122,17 +123,36 @@ const noStore = {
 };
 
 /** A script-free page whose link is the user gesture Chrome needs to open the app. */
-export const returnPage = (input: { readonly href: string; readonly message: string }) =>
-  new Response(
-    `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ňamko</title></head><body><p>${escapeHtml(input.message)}</p><p><a href="${escapeHtml(input.href)}">Otevřít Ňamko</a></p></body></html>`,
+export const returnPage = (input: {
+  readonly href: string;
+  readonly success: boolean;
+  readonly locale: Locale;
+}) => {
+  const brand = translate(input.locale, "Ňamko", "Нямко");
+  const open = translate(input.locale, "Otevřít Ňamko", "Відкрити Нямко");
+  const message = input.success
+    ? translate(
+        input.locale,
+        "Přihlášení je dokončené. Pokračujte v aplikaci Ňamko.",
+        "Ви увійшли. Продовжуйте в застосунку Нямко.",
+      )
+    : translate(
+        input.locale,
+        "Přihlášení se nepodařilo. Vraťte se do aplikace Ňamko a zkuste to znovu.",
+        "Не вдалося увійти. Поверніться до застосунку Нямко й спробуйте ще раз.",
+      );
+  return new Response(
+    `<!doctype html><html lang="${input.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brand}</title></head><body><p>${escapeHtml(message)}</p><p><a href="${escapeHtml(input.href)}">${open}</a></p></body></html>`,
     {
       headers: {
         ...noStore,
+        "content-language": input.locale,
         "content-type": "text/html; charset=utf-8",
         "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'",
       },
     },
   );
+};
 
 export const redirect = (location: string) =>
   new Response(null, { status: 302, headers: { ...noStore, location } });

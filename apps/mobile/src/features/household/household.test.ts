@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -6,6 +6,7 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Schema from "effect/Schema";
+import { setLocale } from "../../locale";
 import { signIn, signOut } from "../session/auth";
 import { type Directory, decide, invite, members, remove } from "./api";
 import {
@@ -18,6 +19,8 @@ import {
   removalPreview,
   validEmail,
 } from "./tree";
+
+afterEach(() => setLocale("cs"));
 
 interface Seen {
   readonly method: string;
@@ -197,6 +200,26 @@ describe("invitation tree", () => {
     expect(theirs(undefined).title).toBe("Žádost už je vyřízená");
     const joined = decisionView({ accepted: false, decided: { decision: "superseded", by: null } });
     expect(joined(directory).body).toBe("Mezitím se přidal(a) přes pozvánku.");
+  });
+
+  test("tree copy follows the active language at call time", () => {
+    setLocale("uk");
+    const preview = must(removalPreview("o")(directory));
+    expect(removalNote(preview)).toEqual({
+      title: "Члени під ним залишаться",
+      body: "Marta тепер будуть під: Filip. Скасуємо невикористані запрошення (1). Після підключення видалимо дані домівки з його пристрою.",
+    });
+    expect(removalMessage("forbidden")).toBe("Ви не можете видалити цього члена.");
+    const ours = decisionView({ accepted: true, decided: { decision: "approve", by: "f" } });
+    expect(ours(directory)).toEqual({
+      title: "Готово",
+      note: "Рішення збережено",
+      body: "Filip схвалив(ла) запит.",
+    });
+    const theirs = decisionView({ accepted: false, decided: { decision: "decline", by: "x" } });
+    expect(theirs(undefined).body).toBe("Член домівки відхилив(ла) запит.");
+    setLocale("cs");
+    expect(removalMessage("forbidden")).toBe("Tohoto člena odebrat nemůžete.");
   });
 
   test("normalizes and validates Google addresses", () => {

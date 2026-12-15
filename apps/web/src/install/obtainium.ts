@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
+import { t } from "../locale";
 
 /**
  * Obtainium tracking for the signed APK, read from this origin's public release feed.
@@ -49,7 +50,7 @@ export const obtainium = (feed: string) => {
     id: packageId,
     url: feed,
     author: host,
-    name: "Ňamko",
+    name: t("Ňamko", "Нямко"),
     additionalSettings: {
       customLinkFilterRegex: linkFilter,
       versionExtractionRegEx: versionPattern,

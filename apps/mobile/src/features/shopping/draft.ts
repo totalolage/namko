@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { t } from "../../locale";
 import type { Intent, Row } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import { param } from "../params";
@@ -48,7 +49,8 @@ export const draftFromParams = (params: {
 
 function quantity(draft: ItemDraft): Checked<{ amount: number | null; unit: string }> {
   const amount = parseAmount(draft.amount);
-  if (Option.isNone(amount)) return { ok: false, error: "Množství musí být číslo." };
+  if (Option.isNone(amount))
+    return { ok: false, error: t("Množství musí být číslo.", "Кількість має бути числом.") };
   const unit = Str.trim(draft.unit);
   return { ok: true, value: { amount: amount.value, unit: amount.value === null ? "" : unit } };
 }
@@ -65,8 +67,10 @@ export function addIntent(input: {
 }): Checked<Intent> {
   const { draft, catalog, id, chosen } = input;
   const name = Str.trim(draft.name);
-  if (name === "") return { ok: false, error: "Zadejte název položky." };
-  if (name.length > 256) return { ok: false, error: "Název je příliš dlouhý." };
+  if (name === "")
+    return { ok: false, error: t("Zadejte název položky.", "Введіть назву товару.") };
+  if (name.length > 256)
+    return { ok: false, error: t("Název je příliš dlouhý.", "Назва задовга.") };
   const size = quantity(draft);
   if (!size.ok) return size;
   const existing = Arr.findFirst(

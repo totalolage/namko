@@ -1,6 +1,7 @@
 import { UiSchema } from "@effect/ui";
 import * as Schema from "effect/Schema";
 import { ClientState, Decision, Intent, Members, Refusal } from "../household";
+import { Language } from "../ui/language";
 
 export const Section = Schema.Literals(["list", "plan", "restock", "cooking", "household"]);
 export type Section = typeof Section.Type;
@@ -102,12 +103,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedAction: { action: Schema.String, reason: Refusal, detail: Schema.String },
   LoadedMembers: { members: Members },
   UploadedPhoto: { photo: Schema.String },
-  FailedPhoto: { detail: Schema.String },
+  FailedPhoto: { reason: Refusal },
   DismissedNotice: {},
   SelectedSection: { section: Section },
   ClickedRetry: {},
   ClickedSignIn: {},
   ClickedSignOut: {},
+  ChoseLanguage: { language: Language },
   // List (L0–L9)
   UpdatedDraft: { field: Schema.Literals(["name", "amount", "unit"]), value: Schema.String },
   PickedSuggestion: { item: Schema.String, name: Schema.String },

@@ -1,10 +1,9 @@
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { quantityFormatter } from "../../../../packages/core/src/locale";
+import { locale } from "../locale";
 
-const numbers = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 3 });
-
-/** Czech decimal and grouping, such as 1,5 or 1 500. */
-export const formatNumber = (value: number) => numbers.format(value);
+export const formatNumber = quantityFormatter(locale);
 
 /** A quantity with its unit. Unmeasured needs render as an empty string. */
 export function formatQuantity(quantity: {

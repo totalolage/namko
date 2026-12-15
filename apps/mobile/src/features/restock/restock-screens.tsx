@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Hero, Page, Pair } from "../../ui/layout";
@@ -32,26 +33,31 @@ function SuggestionRow({ suggestion }: { readonly suggestion: Suggestion }) {
         detail={
           listed === undefined
             ? ""
-            : `Na seznamu ${formatQuantity({ amount: listed.due, unit: listed.unit })}`
+            : t(
+                `Na seznamu ${formatQuantity({ amount: listed.due, unit: listed.unit })}`,
+                `У списку ${formatQuantity({ amount: listed.due, unit: listed.unit })}`,
+              )
         }
         end={formatQuantity(row)}
         title={row.name}
       />
       <Pair>
         <Button
-          label={listed === undefined ? "Přidat" : "Přidat k seznamu"}
+          label={
+            listed === undefined ? t("Přidat", "Додати") : t("Přidat k seznamu", "Додати до списку")
+          }
           onPress={() => send(restockIntent(row))}
           size="fit"
           variant="go"
         />
         <Button
-          label="Tentokrát ne"
+          label={t("Tentokrát ne", "Цього разу ні")}
           onPress={() => send(skipIntent(false)(row))}
           size="fit"
           variant="plain"
         />
         <Button
-          label="Nenabízet"
+          label={t("Nenabízet", "Не пропонувати")}
           onPress={() => send(skipIntent(true)(row))}
           size="fit"
           variant="mild"
@@ -70,27 +76,34 @@ export function RestockScreen() {
       footer={
         <>
           {due.length > 0 && (
-            <Button label="Minulé nákupy" onPress={() => router.push("/history")} variant="plain" />
+            <Button
+              label={t("Minulé nákupy", "Минулі покупки")}
+              onPress={() => router.push("/history")}
+              variant="plain"
+            />
           )}
-          <Button label="Přidat ručně" onPress={() => router.push("/add")} />
+          <Button label={t("Přidat ručně", "Додати вручну")} onPress={() => router.push("/add")} />
         </>
       }
-      title="Doplnit zásoby"
+      title={t("Doplnit zásoby", "Поповнити запаси")}
     >
       {due.length === 0 ? (
         <>
           <Hero symbol="stock" />
           <Text>
-            Až něco koupíte opakovaně, odhadneme podle množství a času, kdy to bude znovu potřeba.
+            {t(
+              "Až něco koupíte opakovaně, odhadneme podle množství a času, kdy to bude znovu potřeba.",
+              "Коли щось купите кілька разів, ми оцінимо за кількістю й часом, коли воно знадобиться знову.",
+            )}
           </Text>
           <Button
-            label="Prohledat nákupy"
+            label={t("Prohledat nákupy", "Переглянути покупки")}
             onPress={() => router.push("/history")}
             variant="plain"
           />
         </>
       ) : (
-        <Text>Co už doma dochází?</Text>
+        <Text>{t("Co už doma dochází?", "Що вдома закінчується?")}</Text>
       )}
       {Arr.map(due, (suggestion) => (
         <SuggestionRow key={rowKey(suggestion.row)} suggestion={suggestion} />
@@ -107,14 +120,16 @@ export function HistoryScreen() {
   const [query, setQuery] = useState("");
   const items = pastItems(query)(list);
   return (
-    <Page onBack={router.back} title="Minulé nákupy">
+    <Page onBack={router.back} title={t("Minulé nákupy", "Минулі покупки")}>
       <Field
-        label="Najít položku"
+        label={t("Najít položku", "Знайти товар")}
         onChangeText={setQuery}
-        placeholder="Hledat v nákupech"
+        placeholder={t("Hledat v nákupech", "Шукати в покупках")}
         value={query}
       />
-      {list.purchases.length === 0 && <Text>Zatím tu nejsou žádné nákupy.</Text>}
+      {list.purchases.length === 0 && (
+        <Text>{t("Zatím tu nejsou žádné nákupy.", "Покупок поки немає.")}</Text>
+      )}
       <Section>
         {Arr.map(items, (past) => (
           <Row
@@ -127,7 +142,11 @@ export function HistoryScreen() {
         ))}
       </Section>
       {list.catalog.size > 1 && (
-        <Button label="Sloučit položky" onPress={() => router.push("/merge")} variant="plain" />
+        <Button
+          label={t("Sloučit položky", "Об’єднати товари")}
+          onPress={() => router.push("/merge")}
+          variant="plain"
+        />
       )}
     </Page>
   );
@@ -168,18 +187,21 @@ export function MergeScreen() {
     <Page
       footer={
         <>
-          <Button disabled={!view.ready} label="Sloučit" onPress={merge} />
-          <Button label="Zrušit" onPress={router.back} variant="plain" />
+          <Button disabled={!view.ready} label={t("Sloučit", "Об’єднати")} onPress={merge} />
+          <Button label={t("Zrušit", "Скасувати")} onPress={router.back} variant="plain" />
         </>
       }
       onBack={router.back}
-      title="Sloučit položky?"
+      title={t("Sloučit položky?", "Об’єднати товари?")}
     >
       <Text>{view.prompt}</Text>
       {view.kept !== undefined && (
         <Note
-          body="Spojí se historie, balení a reference v receptech. Kilogramy a kusy zůstanou oddělené."
-          title={`Zůstane „${view.kept}“`}
+          body={t(
+            "Spojí se historie, balení a reference v receptech. Kilogramy a kusy zůstanou oddělené.",
+            "Об’єднаються історія, упаковки та посилання в рецептах. Кілограми й штуки залишаться окремо.",
+          )}
+          title={t(`Zůstane „${view.kept}“`, `Залишиться «${view.kept}»`)}
           tone="warn"
         />
       )}

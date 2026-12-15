@@ -1,11 +1,18 @@
 import "./styles.css";
 import "./landing.css";
+import { chooseLocale, locale, t } from "./locale";
 import { wantsInstall } from "./page";
 
 const { search } = globalThis.location;
 const install = wantsInstall(search);
 if (install || new URLSearchParams(search).get("desktop") === "1") {
-  document.title = install ? "Ňamko pro Android" : "Ňamko";
+  document.title = install ? t("Ňamko pro Android", "Нямко для Android") : t("Ňamko", "Нямко");
   document.querySelector(".landing")?.remove();
   await import("./client.etsx");
+} else {
+  const button = document.querySelector<HTMLButtonElement>("#language");
+  if (button !== null) {
+    button.hidden = false;
+    button.addEventListener("click", () => chooseLocale(locale === "cs" ? "uk" : "cs"));
+  }
 }

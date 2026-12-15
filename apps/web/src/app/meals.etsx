@@ -2,6 +2,7 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { t } from "../locale";
 import type { Batch, Need, Projection, Recipe } from "../present";
 import {
   amountInput,
@@ -13,6 +14,7 @@ import {
   groupNeeds,
   multipliers,
   multiplierText,
+  numberText,
   rowKey,
   suggest,
 } from "../present";
@@ -28,6 +30,11 @@ interface ScreenProps {
 
 const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
 
+const cancel = () => t("Zrušit", "Скасувати");
+const ingredientsLabel = () => t("Suroviny", "Інгредієнти");
+const cookingTitle = () => t("Co vaříme", "Що готуємо");
+const kitchenCheck = () => t("Kontrola v kuchyni", "Перевірка на кухні");
+
 const ingredientText = (ingredient: Recipe["ingredients"][number]) => {
   const amount = amountText(ingredient);
   return amount === "" ? ingredient.name : `${ingredient.name} · ${amount}`;
@@ -39,7 +46,10 @@ const PlanBatch = (props: { readonly batch: Batch }) => (
       <span class="font-semibold">{props.batch.name}</span>
       <span class="tabular-nums text-muted">{multiplierText(props.batch.multiplier)}</span>
     </div>
-    <fieldset aria-label={`Velikost dávky ${props.batch.name}`} class="flex flex-wrap gap-1">
+    <fieldset
+      aria-label={t(`Velikost dávky ${props.batch.name}`, `Розмір порції ${props.batch.name}`)}
+      class="flex flex-wrap gap-1"
+    >
       {Arr.map(multipliers, (multiplier) => (
         <Button
           key={String(multiplier)}
@@ -64,7 +74,7 @@ const PlanBatch = (props: { readonly batch: Batch }) => (
           multiplier: 0,
         })}
       >
-        Odebrat
+        {t("Odebrat", "Вилучити")}
       </Button>
     </fieldset>
   </li>
@@ -94,10 +104,13 @@ const RecipeCard = (props: { readonly recipe: Recipe; readonly planned: number }
     <Button
       size="compact"
       variant={props.planned > 0 ? "leaf" : "secondary"}
-      label={`Přidat ${props.recipe.name} do dalšího nákupu`}
+      label={t(
+        `Přidat ${props.recipe.name} do dalšího nákupu`,
+        `Додати ${props.recipe.name} до наступних покупок`,
+      )}
       onClick={Msg.ClickedPlanRecipe({ recipe: props.recipe.recipe })}
     >
-      {props.planned > 0 ? `+1 (${props.planned})` : "+ 1×"}
+      {props.planned > 0 ? `+1 (${numberText(props.planned)})` : "+ 1×"}
     </Button>
   </li>
 );
@@ -109,22 +122,24 @@ const RecipeDetail = (props: ScreenProps) => {
   return (
     <Dialog
       open={recipe !== undefined && props.model.editor === null}
-      title={recipe?.name ?? "Recept"}
+      title={recipe?.name ?? t("Recept", "Рецепт")}
       onClose={Msg.ClosedRecipe()}
     >
       {recipe !== undefined && recipe.photo !== "" && (
         <Photo src={photoUrl(recipe.photo)} alt={recipe.name} size="banner" />
       )}
-      <ul aria-label="Suroviny" class="flex flex-col gap-1 tabular-nums">
+      <ul aria-label={ingredientsLabel()} class="flex flex-col gap-1 tabular-nums">
         {Arr.map(recipe?.ingredients ?? [], (ingredient) => (
           <li key={`${ingredient.item}/${ingredient.unit}`}>{ingredientText(ingredient)}</li>
         ))}
       </ul>
       {recipe !== undefined && (
         <div class="flex flex-wrap justify-end gap-2">
-          <Button onClick={Msg.ClickedEditRecipe({ recipe: recipe.recipe })}>Upravit</Button>
+          <Button onClick={Msg.ClickedEditRecipe({ recipe: recipe.recipe })}>
+            {t("Upravit", "Змінити")}
+          </Button>
           <Button variant="primary" onClick={Msg.ClickedPlanRecipe({ recipe: recipe.recipe })}>
-            Do dalšího nákupu
+            {t("Do dalšího nákupu", "До наступних покупок")}
           </Button>
         </div>
       )}
@@ -138,40 +153,60 @@ const RecipeEditor = (props: ScreenProps) => {
   return (
     <Dialog
       open={editor !== null}
-      title={editor === null || editor.recipe === "" ? "Nový recept" : "Upravit recept"}
+      title={
+        editor === null || editor.recipe === ""
+          ? t("Nový recept", "Новий рецепт")
+          : t("Upravit recept", "Змінити рецепт")
+      }
       onClose={Msg.CancelledRecipe()}
     >
-      <Form label="Recept" onSubmit={Msg.SubmittedRecipe()} class="flex flex-col gap-3">
+      <Form
+        label={t("Recept", "Рецепт")}
+        onSubmit={Msg.SubmittedRecipe()}
+        class="flex flex-col gap-3"
+      >
         <Field
-          label="Název jídla"
+          label={t("Název jídla", "Назва страви")}
           value={editor?.name ?? ""}
           onInput={(name) => Msg.UpdatedRecipeName({ name })}
         />
-        <FileField label="Fotka (nepovinná)" onPick={(files) => Msg.PickedPhoto({ files })} />
-        {editor?.uploading === true && <p class="text-sm text-muted">Fotka se ukládá do fronty…</p>}
+        <FileField
+          label={t("Fotka (nepovinná)", "Фото (необов’язково)")}
+          onPick={(files) => Msg.PickedPhoto({ files })}
+        />
+        {editor?.uploading === true && (
+          <p class="text-sm text-muted">
+            {t("Fotka se ukládá do fronty…", "Фото додається до черги…")}
+          </p>
+        )}
         {editor !== null && editor.photo !== "" && !editor.uploading && (
-          <p class="text-sm text-muted">Fotka je připravená a nahraje se na pozadí.</p>
+          <p class="text-sm text-muted">
+            {t(
+              "Fotka je připravená a nahraje se na pozadí.",
+              "Фото готове й завантажиться у фоновому режимі.",
+            )}
+          </p>
         )}
         <fieldset class="flex flex-col gap-2">
-          <legend class="font-bold">Suroviny</legend>
+          <legend class="font-bold">{ingredientsLabel()}</legend>
           {Arr.map(lines, (line, index) => (
             <div key={String(index)} class="flex flex-col gap-1">
-              <div class="flex items-end gap-2">
+              <div class="flex flex-wrap items-end gap-2 sm:flex-nowrap">
                 <Field
-                  label="Surovina"
+                  label={t("Surovina", "Інгредієнт")}
                   value={line.name}
                   onInput={(value) => Msg.UpdatedIngredient({ index, field: "name", value })}
-                  class="grow"
+                  class="basis-full grow sm:basis-0"
                 />
                 <Field
-                  label="Množství"
+                  label={t("Množství", "Кількість")}
                   mode="decimal"
                   value={line.amount}
                   onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
                   class="w-20"
                 />
                 <Field
-                  label="Jednotka"
+                  label={t("Jednotka", "Одиниця")}
                   value={line.unit}
                   onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
                   class="w-20"
@@ -179,7 +214,7 @@ const RecipeEditor = (props: ScreenProps) => {
                 <Button
                   size="compact"
                   variant="quiet"
-                  label={`Odebrat surovinu ${line.name}`}
+                  label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
                   onClick={Msg.ClickedRemoveIngredient({ index })}
                 >
                   <span aria-hidden="true">×</span>
@@ -196,13 +231,15 @@ const RecipeEditor = (props: ScreenProps) => {
                       {match.name}
                     </Button>
                   ))}
-                  <span class="text-muted">Nová položka domácnosti</span>
+                  <span class="text-muted">
+                    {t("Nová položka domácnosti", "Новий товар домівки")}
+                  </span>
                 </div>
               )}
             </div>
           ))}
           <Button variant="quiet" onClick={Msg.ClickedAddIngredient()}>
-            + Další surovina
+            {t("+ Další surovina", "+ Ще інгредієнт")}
           </Button>
         </fieldset>
         {props.model.editorError !== null && (
@@ -210,10 +247,10 @@ const RecipeEditor = (props: ScreenProps) => {
         )}
         <div class="flex justify-end gap-2">
           <Button variant="quiet" onClick={Msg.CancelledRecipe()}>
-            Zrušit
+            {cancel()}
           </Button>
           <Button type="submit" variant="primary">
-            Uložit recept
+            {t("Uložit recept", "Зберегти рецепт")}
           </Button>
         </div>
       </Form>
@@ -239,7 +276,9 @@ const NeedLine = (props: {
           variant={selected ? "leaf" : "secondary"}
           current={selected}
           label={
-            selected ? `Nekupovat ${need.name} ${need.unit}` : `Koupit ${need.name} ${need.unit}`
+            selected
+              ? t(`Nekupovat ${need.name} ${need.unit}`, `Не купувати ${need.name} ${need.unit}`)
+              : t(`Koupit ${need.name} ${need.unit}`, `Купити ${need.name} ${need.unit}`)
           }
           onClick={Msg.ToggledNeed({ key })}
         >
@@ -250,20 +289,28 @@ const NeedLine = (props: {
             {need.name} {amountText(need)}
           </span>
           <span class="text-sm tabular-nums text-muted">
-            {current === "" ? "Není na seznamu" : `Na seznamu ${current}`}
+            {current === ""
+              ? t("Není na seznamu", "Немає у списку")
+              : t(`Na seznamu ${current}`, `У списку ${current}`)}
             {need.changed &&
               need.share !== null &&
-              ` · recept dřív ${amountText({ amount: need.share, unit: need.unit })}, teď ${amountText(need)}`}
+              t(
+                ` · recept dřív ${amountText({ amount: need.share, unit: need.unit })}, teď ${amountText(need)}`,
+                ` · рецепт раніше ${amountText({ amount: need.share, unit: need.unit })}, тепер ${amountText(need)}`,
+              )}
           </span>
         </div>
       </div>
       {props.editing && selected && need.amount !== null && (
         <Field
-          label={`Koupit kvůli receptům (${need.unit})`}
+          label={t(`Koupit kvůli receptům (${need.unit})`, `Купити для рецептів (${need.unit})`)}
           mode="decimal"
           value={share}
           onInput={(value) => Msg.UpdatedNeedShare({ key, value })}
-          hint={`Celkem na seznamu: ${amountText({ amount: baseAmount(need), unit: need.unit })} + toto množství`}
+          hint={t(
+            `Celkem na seznamu: ${amountText({ amount: baseAmount(need), unit: need.unit })} + toto množství`,
+            `Разом у списку: ${amountText({ amount: baseAmount(need), unit: need.unit })} + ця кількість`,
+          )}
         />
       )}
     </li>
@@ -290,41 +337,120 @@ const KitchenNeeds = (props: {
     ))}
   </ul>
 );
+/** A changed plan asks only about affected needs; otherwise the check starts with every need. */
+const kitchenCopy = (input: { readonly changed: boolean; readonly editing: boolean }) => {
+  if (input.changed)
+    return {
+      title: t("Změněné suroviny", "Змінені інгредієнти"),
+      intro: t(
+        "Plán se změnil. Potvrďte jen dotčené suroviny. Množství na seznamu zůstane, dokud nepotvrdíte.",
+        "План змінився. Підтвердьте лише змінені інгредієнти. Кількість у списку залишиться, доки ви не підтвердите.",
+      ),
+    };
+  const intro = t(
+    "Vyberte jen to, co doma chybí. Ostatní odznačte.",
+    "Виберіть лише те, чого вдома бракує. Решту зніміть.",
+  );
+  return { title: input.editing ? t("Kolik koupit", "Скільки купити") : kitchenCheck(), intro };
+};
+
+const KitchenActions = (props: { readonly offerAmounts: boolean }) => (
+  <div class="flex flex-wrap justify-end gap-2">
+    <Button variant="quiet" onClick={Msg.ClosedKitchen()}>
+      {cancel()}
+    </Button>
+    {props.offerAmounts && (
+      <Button onClick={Msg.ClickedAmounts()}>{t("Upravit množství", "Змінити кількість")}</Button>
+    )}
+    <Button variant="primary" onClick={Msg.ConfirmedKitchen()}>
+      {t("Přidat na seznam", "Додати до списку")}
+    </Button>
+  </div>
+);
+
 const KitchenCheck = (props: ScreenProps) => {
-  const stage = props.model.kitchen;
-  const editing = stage === "amounts";
+  const editing = props.model.kitchen === "amounts";
   const changed = Arr.filter(props.shop.kitchen, (need) => need.changed);
-  const needs = changed.length > 0 ? changed : props.shop.kitchen;
+  const reviewing = changed.length > 0;
+  const copy = kitchenCopy({ changed: reviewing, editing });
   return (
     <Dialog
-      open={stage !== "closed"}
-      title={
-        changed.length > 0 ? "Změněné suroviny" : editing ? "Kolik koupit" : "Kontrola v kuchyni"
-      }
+      open={props.model.kitchen !== "closed"}
+      title={copy.title}
       onClose={Msg.ClosedKitchen()}
     >
-      <p class="text-sm text-muted">
-        {changed.length > 0
-          ? "Plán se změnil. Potvrďte jen dotčené suroviny. Množství na seznamu zůstane, dokud nepotvrdíte."
-          : "Vyberte jen to, co doma chybí. Ostatní odznačte."}
-      </p>
-      <KitchenNeeds needs={needs} editing={editing || changed.length > 0} model={props.model} />
-      <div class="flex flex-wrap justify-end gap-2">
-        <Button variant="quiet" onClick={Msg.ClosedKitchen()}>
-          Zrušit
-        </Button>
-        {!editing && changed.length === 0 && (
-          <Button onClick={Msg.ClickedAmounts()}>Upravit množství</Button>
-        )}
-        <Button variant="primary" onClick={Msg.ConfirmedKitchen()}>
-          Přidat na seznam
-        </Button>
-      </div>
+      <p class="text-sm text-muted">{copy.intro}</p>
+      <KitchenNeeds
+        needs={reviewing ? changed : props.shop.kitchen}
+        editing={editing || reviewing}
+        model={props.model}
+      />
+      <KitchenActions offerAmounts={!(editing || reviewing)} />
     </Dialog>
   );
 };
 
-export const PlanScreen = (props: ScreenProps): Out => {
+const NextMeals = (props: { readonly shop: Projection }) => {
+  const title = t("Další jídla", "Наступні страви");
+  const planned = props.shop.plan.length > 0;
+  return (
+    <section aria-label={title} class="flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xl font-extrabold tracking-tight">{title}</h2>
+        {planned && (
+          <Button
+            variant="primary"
+            size="compact"
+            onClick={Msg.OpenedKitchen()}
+            disabled={props.shop.kitchen.length === 0}
+          >
+            {kitchenCheck()}
+          </Button>
+        )}
+      </div>
+      {!planned && (
+        <p class="text-muted">
+          {t(
+            "Zatím nic. Vyberte jídla níže, začnou na 1×.",
+            "Поки нічого. Виберіть страви нижче, вони почнуть з 1×.",
+          )}
+        </p>
+      )}
+      <ul class="flex flex-col gap-2">
+        {Arr.map(props.shop.plan, (batch) => (
+          <PlanBatch batch={batch} />
+        ))}
+      </ul>
+      {planned && (
+        <p class="text-sm tabular-nums text-muted">
+          {t("Celkem surovin: ", "Усього інгредієнтів: ")}
+          {combine(props.shop.kitchen) || t("bez množství", "без кількості")}
+        </p>
+      )}
+    </section>
+  );
+};
+
+/** An empty household learns how to start; otherwise recipes can be searched by name. */
+const RecipeSearch = (props: ScreenProps) =>
+  props.shop.recipes.length === 0 ? (
+    <Notice tone="info">
+      {t(
+        "Domácnost zatím nemá žádné recepty. Vytvořte první jídlo.",
+        "У домівці ще немає рецептів. Створіть першу страву.",
+      )}
+    </Notice>
+  ) : (
+    <Field
+      label={t("Hledat recept", "Шукати рецепт")}
+      type="search"
+      value={props.model.recipeQuery}
+      onInput={(text) => Msg.UpdatedRecipeSearch({ query: text })}
+    />
+  );
+
+const Recipes = (props: ScreenProps) => {
+  const title = t("Recepty", "Рецепти");
   const query = fold(props.model.recipeQuery);
   const recipes = Arr.filter(
     props.shop.recipes,
@@ -332,70 +458,36 @@ export const PlanScreen = (props: ScreenProps): Out => {
   );
   const planned = (recipe: string) =>
     Arr.filter(props.shop.plan, (b) => b.recipe === recipe).length;
-  const missing = props.shop.kitchen.length;
   return (
-    <section
-      aria-label="Plán jídel"
-      class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
-    >
-      <section aria-label="Další jídla" class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xl font-extrabold tracking-tight">Další jídla</h2>
-          {props.shop.plan.length > 0 && (
-            <Button
-              variant="primary"
-              size="compact"
-              onClick={Msg.OpenedKitchen()}
-              disabled={missing === 0}
-            >
-              Kontrola v kuchyni
-            </Button>
-          )}
-        </div>
-        {props.shop.plan.length === 0 && (
-          <p class="text-muted">Zatím nic. Vyberte jídla níže, začnou na 1×.</p>
-        )}
-        <ul class="flex flex-col gap-2">
-          {Arr.map(props.shop.plan, (batch) => (
-            <PlanBatch batch={batch} />
-          ))}
-        </ul>
-        {props.shop.plan.length > 0 && (
-          <p class="text-sm tabular-nums text-muted">
-            Celkem surovin: {combine(props.shop.kitchen) || "bez množství"}
-          </p>
-        )}
-      </section>
-      <section aria-label="Recepty" class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xl font-extrabold tracking-tight">Recepty</h2>
-          <Button size="compact" onClick={Msg.ClickedNewRecipe()}>
-            + Nový recept
-          </Button>
-        </div>
-        {props.shop.recipes.length === 0 && (
-          <Notice tone="info">Domácnost zatím nemá žádné recepty. Vytvořte první jídlo.</Notice>
-        )}
-        {props.shop.recipes.length > 0 && (
-          <Field
-            label="Hledat recept"
-            type="search"
-            value={props.model.recipeQuery}
-            onInput={(text) => Msg.UpdatedRecipeSearch({ query: text })}
-          />
-        )}
-        <ul class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {Arr.map(recipes, (recipe) => (
-            <RecipeCard recipe={recipe} planned={planned(recipe.recipe)} />
-          ))}
-        </ul>
-      </section>
-      <RecipeDetail model={props.model} shop={props.shop} />
-      <RecipeEditor model={props.model} shop={props.shop} />
-      <KitchenCheck model={props.model} shop={props.shop} />
+    <section aria-label={title} class="flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xl font-extrabold tracking-tight">{title}</h2>
+        <Button size="compact" onClick={Msg.ClickedNewRecipe()}>
+          {t("+ Nový recept", "+ Новий рецепт")}
+        </Button>
+      </div>
+      <RecipeSearch model={props.model} shop={props.shop} />
+      <ul class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        {Arr.map(recipes, (recipe) => (
+          <RecipeCard recipe={recipe} planned={planned(recipe.recipe)} />
+        ))}
+      </ul>
     </section>
   );
 };
+
+export const PlanScreen = (props: ScreenProps): Out => (
+  <section
+    aria-label={t("Plán jídel", "План страв")}
+    class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+  >
+    <NextMeals shop={props.shop} />
+    <Recipes model={props.model} shop={props.shop} />
+    <RecipeDetail model={props.model} shop={props.shop} />
+    <RecipeEditor model={props.model} shop={props.shop} />
+    <KitchenCheck model={props.model} shop={props.shop} />
+  </section>
+);
 
 export const CookingScreen = (props: ScreenProps): Out => {
   const open = Option.getOrUndefined(
@@ -403,14 +495,16 @@ export const CookingScreen = (props: ScreenProps): Out => {
   );
   return (
     <section
-      aria-label="Co vaříme"
+      aria-label={cookingTitle()}
       class="flex min-h-0 grow flex-col gap-3 overflow-y-auto px-4 py-3"
     >
-      <h2 class="text-xl font-extrabold tracking-tight">Co vaříme</h2>
+      <h2 class="text-xl font-extrabold tracking-tight">{cookingTitle()}</h2>
       {props.shop.cooking.length === 0 && (
         <div class="flex flex-col gap-2 rounded-3xl bg-white p-5">
-          <p>Není co vařit.</p>
-          <Button onClick={Msg.SelectedSection({ section: "plan" })}>Naplánovat jídla</Button>
+          <p>{t("Není co vařit.", "Нічого готувати.")}</p>
+          <Button onClick={Msg.SelectedSection({ section: "plan" })}>
+            {t("Naplánovat jídla", "Запланувати страви")}
+          </Button>
         </div>
       )}
       <ul class="grid gap-2 md:grid-cols-2">
@@ -426,7 +520,12 @@ export const CookingScreen = (props: ScreenProps): Out => {
                 {batch.name} {multiplierText(batch.multiplier)}
               </Button>
               {batch.missing.length > 0 && (
-                <span class="px-2 text-sm text-tomato">Chybí: {String(batch.missing.length)}</span>
+                <span class="px-2 text-sm text-tomato">
+                  {t(
+                    `Chybí: ${numberText(batch.missing.length)}`,
+                    `Бракує: ${numberText(batch.missing.length)}`,
+                  )}
+                </span>
               )}
             </div>
             <Button
@@ -434,14 +533,18 @@ export const CookingScreen = (props: ScreenProps): Out => {
               variant="leaf"
               onClick={Msg.ClickedCooked({ batch: batch.batch })}
             >
-              Uvařeno
+              {t("Uvařeno", "Приготовано")}
             </Button>
           </li>
         ))}
       </ul>
       <Dialog
         open={open !== undefined}
-        title={open === undefined ? "Dávka" : `${open.name} ${multiplierText(open.multiplier)}`}
+        title={
+          open === undefined
+            ? t("Dávka", "Порція")
+            : `${open.name} ${multiplierText(open.multiplier)}`
+        }
         onClose={Msg.ClosedBatch()}
       >
         {open !== undefined && <CookingDetail batch={open} shop={props.shop} />}
@@ -464,14 +567,17 @@ const CookingDetail = (props: { readonly batch: Batch; readonly shop: Projection
     });
   return (
     <div class="flex flex-col gap-3">
-      <ul aria-label="Suroviny" class="flex flex-col gap-1 tabular-nums">
+      <ul aria-label={ingredientsLabel()} class="flex flex-col gap-1 tabular-nums">
         {Arr.map(recipe?.ingredients ?? [], (ingredient) => (
           <li key={`${ingredient.item}/${ingredient.unit}`}>{scaledText(ingredient)}</li>
         ))}
       </ul>
       {props.batch.missing.length > 0 && (
-        <section aria-label="Chybějící suroviny" class="flex flex-col gap-2">
-          <h3 class="font-bold text-tomato">Chybí</h3>
+        <section
+          aria-label={t("Chybějící suroviny", "Відсутні інгредієнти")}
+          class="flex flex-col gap-2"
+        >
+          <h3 class="font-bold text-tomato">{t("Chybí", "Бракує")}</h3>
           {Arr.map(props.batch.missing, (item) => (
             <div key={item} class="flex items-center justify-between gap-2">
               <span>{props.shop.catalog.get(item) ?? item}</span>
@@ -479,14 +585,14 @@ const CookingDetail = (props: { readonly batch: Batch; readonly shop: Projection
                 size="compact"
                 onClick={Msg.ClickedDismissMissing({ batch: props.batch.batch, item })}
               >
-                Nechybí
+                {t("Nechybí", "Не бракує")}
               </Button>
             </div>
           ))}
         </section>
       )}
       <Button variant="leaf" onClick={Msg.ClickedCooked({ batch: props.batch.batch })}>
-        Označit jako uvařené
+        {t("Označit jako uvařené", "Позначити як приготоване")}
       </Button>
     </div>
   );

@@ -1,4 +1,5 @@
 import { Pressable, Text, View } from "react-native";
+import { t } from "../locale";
 import { cn } from "./cn";
 import { Food } from "./food";
 import { Tick } from "./tick";
@@ -36,7 +37,7 @@ export function GroceryRow({
       <Food name={name} />
       <Pressable
         accessibilityRole="button"
-        accessibilityHint="Upravit položku"
+        accessibilityHint={t("Upravit položku", "Змінити товар")}
         onPress={onOpen}
         className="min-h-11 flex-1 justify-center"
       >
@@ -55,7 +56,11 @@ export function GroceryRow({
       )}
       <Tick
         checked={checked}
-        label={checked ? `Vrátit ${name}` : `Koupeno ${name}`}
+        label={
+          checked
+            ? t(`Vrátit ${name}`, `Повернути ${name}`)
+            : t(`Koupeno ${name}`, `Куплено ${name}`)
+        }
         onLongPress={onHold}
         onPress={onTick}
       />

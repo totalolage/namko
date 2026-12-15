@@ -1,13 +1,14 @@
 import * as Arr from "effect/Array";
+import { t } from "../locale";
 
 export const hasRail = (width: number) => width >= 700;
 
 export const tabs = [
-  { key: "/", label: "Nákup", symbol: "list" },
-  { key: "/plan", label: "Plán", symbol: "plan" },
-  { key: "/restock", label: "Zásoby", symbol: "stock" },
-  { key: "/cooking", label: "Vaříme", symbol: "pot" },
-  { key: "/household", label: "Domácnost", symbol: "people" },
+  { key: "/", label: () => t("Nákup", "Покупки"), symbol: "list" },
+  { key: "/plan", label: () => t("Plán", "План"), symbol: "plan" },
+  { key: "/restock", label: () => t("Zásoby", "Запаси"), symbol: "stock" },
+  { key: "/cooking", label: () => t("Vaříme", "Готуємо"), symbol: "pot" },
+  { key: "/household", label: () => t("Domácnost", "Домівка"), symbol: "people" },
 ] as const;
 
 const sections = new Map([

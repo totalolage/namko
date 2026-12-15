@@ -4,7 +4,7 @@ This document covers the Android and Expo side of the [update policy](../TECHNIC
 
 ## Install from the website
 
-Open `/` and choose **Stáhnout pro Android**. When the server offers a signed APK, `/?install=android` shows the direct download, checksum and **Přidat do Obtainium**. The [Obtainium import link](https://wiki.obtainium.imranr.dev/deep_links/) configures the household server’s public `/api/mobile/releases/latest` feed. Obtainium reads the version from the APK URL. The page also lists the settings for manual entry. No third-party redirect or configured `obtainiumUrl` is required.
+Open `/` and choose **Stáhnout pro Android** or **Завантажити для Android**. When the server offers a signed APK, `/?install=android` shows the direct download, checksum and **Přidat do Obtainium**. The [Obtainium import link](https://wiki.obtainium.imranr.dev/deep_links/) configures the household server’s public `/api/mobile/releases/latest` feed. Obtainium reads the version from the APK URL. The page also lists the settings for manual entry. No third-party redirect or configured `obtainiumUrl` is required.
 
 ## Wiring
 
@@ -72,4 +72,3 @@ A Google Play build must drop the plugin, because Play restricts `REQUEST_INSTAL
 - An interrupted APK download restarts from the beginning. HTTP range resume is not implemented.
 - The React components in `update-gate.tsx` and `native-environment.ts` have no automated tests. Bun cannot load React Native, so the logic sits in `update-session.ts`, which is tested.
 - PWA service worker activation, cache replacement with an open tab and recovery from an incomplete PWA release are outside these modules.
-- Copy is Czech only. Ukrainian strings come with the i18n work.

@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
 import { useState } from "react";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Page } from "../../ui/layout";
@@ -32,7 +33,8 @@ function NeedAmount(props: {
   readonly onChange: (amounts: ReadonlyMap<string, string>) => void;
 }) {
   const { need, amounts } = props;
-  if (need.amount === null) return <Row detail="Bez množství" title={need.name} />;
+  if (need.amount === null)
+    return <Row detail={t("Bez množství", "Без кількості")} title={need.name} />;
   return (
     <Field
       keyboard="decimal"
@@ -56,11 +58,21 @@ function Amounts({
   const { error, submit } = useSubmit(toList);
   return (
     <Page
-      footer={<Button label="Přidat na seznam" onPress={() => submit(checkAll(amounts)(needs))} />}
+      footer={
+        <Button
+          label={t("Přidat na seznam", "Додати до списку")}
+          onPress={() => submit(checkAll(amounts)(needs))}
+        />
+      }
       onBack={onBack}
-      title="Kolik chybí?"
+      title={t("Kolik chybí?", "Скільки бракує?")}
     >
-      <Text>Zadejte jen to, co potřebujete dokoupit. Kusy a hmotnost zůstávají zvlášť.</Text>
+      <Text>
+        {t(
+          "Zadejte jen to, co potřebujete dokoupit. Kusy a hmotnost zůstávají zvlášť.",
+          "Вкажіть лише те, що треба докупити. Штуки й вага рахуються окремо.",
+        )}
+      </Text>
       {Arr.map(needs, (need) => (
         <NeedAmount amounts={amounts} key={needKey(need)} need={need} onChange={setAmounts} />
       ))}
@@ -101,14 +113,19 @@ export function KitchenScreen() {
       footer={
         <Button
           disabled={selected.length === 0}
-          label={`Pokračovat (${selected.length})`}
+          label={t(`Pokračovat (${selected.length})`, `Продовжити (${selected.length})`)}
           onPress={() => setEditing(true)}
         />
       }
       onBack={router.back}
-      title="Co doma chybí?"
+      title={t("Co doma chybí?", "Чого бракує вдома?")}
     >
-      <Text>Vyberte jen to, co chybí. Množství upravíte v dalším kroku.</Text>
+      <Text>
+        {t(
+          "Vyberte jen to, co chybí. Množství upravíte v dalším kroku.",
+          "Виберіть лише те, чого бракує. Кількість зміните на наступному кроці.",
+        )}
+      </Text>
       <Checklist
         missing={missing}
         needs={list.kitchen}
@@ -125,20 +142,23 @@ function Review({ need }: { readonly need: Need }) {
   return (
     <Section>
       <Text variant="strong">{need.name}</Text>
-      <Row end={formatQuantity({ amount: need.current, unit: need.unit })} title="Teď na seznamu" />
+      <Row
+        end={formatQuantity({ amount: need.current, unit: need.unit })}
+        title={t("Teď na seznamu", "Зараз у списку")}
+      />
       <Row
         end={formatQuantity({ amount: need.share, unit: need.unit })}
-        title="Dříve pro recepty"
+        title={t("Dříve pro recepty", "Раніше для рецептів")}
       />
-      <Row end={formatQuantity(need)} title="Nově pro recepty" />
+      <Row end={formatQuantity(need)} title={t("Nově pro recepty", "Тепер для рецептів")} />
       <Field
         keyboard="decimal"
-        label={`Nový celkem (${need.unit})`}
+        label={t(`Nový celkem (${need.unit})`, `Разом тепер (${need.unit})`)}
         onChangeText={setTotal}
         value={total}
       />
       {error !== "" && <Note title={error} tone="warn" />}
-      <Button label="Potvrdit změnu" onPress={confirm} variant="go" />
+      <Button label={t("Potvrdit změnu", "Підтвердити зміну")} onPress={confirm} variant="go" />
     </Section>
   );
 }
@@ -149,11 +169,13 @@ export function ReviewScreen() {
   const changed = changedNeeds(list.kitchen);
   return (
     <Page
-      footer={<Button label="Později" onPress={router.back} variant="plain" />}
+      footer={<Button label={t("Později", "Пізніше")} onPress={router.back} variant="plain" />}
       onBack={router.back}
-      title="Změněné suroviny"
+      title={t("Změněné suroviny", "Змінені інгредієнти")}
     >
-      {changed.length === 0 && <Note title="Vše je potvrzené" tone="good" />}
+      {changed.length === 0 && (
+        <Note title={t("Vše je potvrzené", "Усе підтверджено")} tone="good" />
+      )}
       {Arr.map(changed, (need) => (
         <Review key={needKey(need)} need={need} />
       ))}

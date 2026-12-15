@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import { t } from "../../locale";
 import type { Intent, Need } from "../core";
 import { formatNumber, formatQuantity, parseAmount } from "../format";
 import type { Checked } from "../shopping/purchase";
@@ -28,6 +29,10 @@ export function needGroups(needs: readonly Need[]): NeedGroup[] {
 /** A selectable need's key. */
 export const needKey = (need: Pick<Need, "item" | "unit">) => `${need.item}\u0000${need.unit}`;
 
+/** A typed amount that is not a number, named by its ingredient. */
+export const amountError = (name: string) =>
+  t(`Množství u „${name}“ musí být číslo.`, `Кількість для «${name}» має бути числом.`);
+
 /** The part of the list total that did not come from the recipes. */
 const kept = (need: Need) => Math.max(0, (need.current ?? 0) - (need.share ?? 0));
 
@@ -48,8 +53,7 @@ export const checkIntent =
     if (need.amount === null)
       return { ok: true, value: { ...base, amount: null, share: null, expected: null } };
     const parsed = parseAmount(text);
-    if (Option.isNone(parsed))
-      return { ok: false, error: `Množství u „${need.name}“ musí být číslo.` };
+    if (Option.isNone(parsed)) return { ok: false, error: amountError(need.name) };
     const share = parsed.value ?? 0;
     const amount = Number((kept(need) + share).toFixed(9));
     return { ok: true, value: { ...base, amount, share, expected: need.amount } };
@@ -68,8 +72,7 @@ export const reviewIntent =
   (text: string) =>
   (need: Need): Checked<Intent> => {
     const parsed = parseAmount(text);
-    if (Option.isNone(parsed))
-      return { ok: false, error: `Množství u „${need.name}“ musí být číslo.` };
+    if (Option.isNone(parsed)) return { ok: false, error: amountError(need.name) };
     const amount = parsed.value ?? 0;
     const share = Math.max(0, Number((amount - kept(need)).toFixed(9)));
     return {
@@ -86,11 +89,11 @@ export const reviewIntent =
     };
   };
 
+const listed = (quantity: string) => t(`Na seznamu ${quantity}`, `У списку ${quantity}`);
+
 /** What the list already holds for a need, shown beside it in the kitchen check. */
 export const needDetail = (need: Need) =>
-  need.current === null
-    ? ""
-    : `Na seznamu ${formatQuantity({ amount: need.current, unit: need.unit })}`;
+  need.current === null ? "" : listed(formatQuantity({ amount: need.current, unit: need.unit }));
 
 /** Each need's suggested amount to buy, keyed for editing (P7). */
 export const shortages = (needs: readonly Need[]) =>

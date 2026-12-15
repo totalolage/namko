@@ -1,1 +1,4 @@
-export { InviteScreen as default } from "../src/features/household/household-screens";
+import { InviteScreen } from "../src/features/household/household-screens";
+import { localized } from "../src/features/language/localized";
+
+export default localized(InviteScreen);

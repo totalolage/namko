@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Str from "effect/String";
 import * as icon from "../../../assets/namko.svg" with { type: "text" };
+import { requestLocale } from "../../../packages/core/src/locale";
 import { compatibility } from "./compatibility";
 import { mobileReleases } from "./release/routes";
 
@@ -44,6 +45,25 @@ export function publicFile(url: string) {
   if (!publicPath.test(path) || Str.includes(path, "..")) return;
   return Str.startsWith(path, "/app/") ? Str.slice(path, 1) : `web${path}`;
 }
+const variants = new Map([
+  ["web/index.html", "web/uk.html"],
+  ["app/index.html", "app/uk.html"],
+  ["app/manifest.webmanifest", "app/uk.webmanifest"],
+]);
+
+function localizedFile(file: string, request: Request.HttpServerRequest) {
+  const alternate = variants.get(file);
+  if (alternate === undefined) return { file, headers: {} };
+  const locale = requestLocale({
+    cookie: request.headers["cookie"] ?? "",
+    languages: request.headers["accept-language"] ?? "",
+  });
+  return {
+    file: locale === "uk" ? alternate : file,
+    headers: { "content-language": locale, vary: "Accept-Language, Cookie" },
+  };
+}
+
 const clients = Effect.gen(function* () {
   const platform = yield* HttpPlatform.HttpPlatform;
   const serve = Effect.gen(function* () {
@@ -52,10 +72,15 @@ const clients = Effect.gen(function* () {
     if (file === undefined) return missing;
     const contentType = types.get(extension.exec(file)?.[1] ?? "");
     if (contentType === undefined) return missing;
+    const localized = localizedFile(file, request);
     return yield* platform
-      .fileResponse(`./public/${file}`, {
+      .fileResponse(`./public/${localized.file}`, {
         contentType,
-        headers: { "cache-control": "no-cache", "x-content-type-options": "nosniff" },
+        headers: {
+          ...localized.headers,
+          "cache-control": "no-cache",
+          "x-content-type-options": "nosniff",
+        },
       })
       .pipe(Effect.orElseSucceed(() => missing));
   });

@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import type { Intent } from "../household";
+import { t } from "../locale";
 import {
   amountInput,
   checkIntent,
@@ -14,7 +15,7 @@ import {
 } from "../present";
 import { AppDef } from "./def";
 import type { DraftIngredient, RecipeDraft } from "./messages";
-import { perform, record } from "./update-list";
+import { invalidAmount, perform, record } from "./update-list";
 
 const blank: DraftIngredient = { item: "", name: "", amount: "", unit: "" };
 
@@ -68,10 +69,16 @@ const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
   const draft = $.model.editor;
   if (draft === null) return $.model;
   const name = Str.trim(draft.name);
-  if (name === "") return $.evolve({ editorError: "Pojmenujte jídlo." });
-  if (draft.uploading) return $.evolve({ editorError: "Počkejte, než se fotka uloží do fronty." });
+  if (name === "") return $.evolve({ editorError: t("Pojmenujte jídlo.", "Назвіть страву.") });
+  if (draft.uploading)
+    return $.evolve({
+      editorError: t(
+        "Počkejte, než se fotka uloží do fronty.",
+        "Зачекайте, доки фото додасться до черги.",
+      ),
+    });
   const ingredients = parseIngredients(draft);
-  if (ingredients === null) return $.evolve({ editorError: "Množství musí být nezáporné číslo." });
+  if (ingredients === null) return $.evolve({ editorError: invalidAmount() });
   const previous = Option.getOrUndefined(
     Arr.findFirst(projection($.model.client.operations).recipes, (r) => r.recipe === draft.recipe),
   );
@@ -119,7 +126,12 @@ const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
     const typed = $.model.shares[key];
     const share = typed === undefined ? defaultShare(need) : parseAmount(typed);
     if (share === "invalid")
-      return $.evolve({ notice: `Zkontrolujte množství u položky ${need.name}.` });
+      return $.evolve({
+        notice: t(
+          `Zkontrolujte množství u položky ${need.name}.`,
+          `Перевірте кількість товару ${need.name}.`,
+        ),
+      });
     intents.push(checkIntent({ need, share }));
   }
   return $.evolve({ kitchen: "closed", excluded: [], shares: {} }).run(...Arr.map(intents, record));
@@ -152,6 +164,22 @@ const confirmedMerge = AppDef.update("ConfirmedMerge", ($) => {
     record({ kind: "merge", item: merge.from, into: merge.into }),
   );
 });
+
+const failedPhoto = AppDef.update("FailedPhoto", ($, { reason }) =>
+  $.evolve({
+    editor: (editor) => (editor === null ? null : { ...editor, uploading: false }),
+    editorError:
+      reason === "offline"
+        ? t(
+            "Až budete online, zkuste fotku uložit znovu.",
+            "Підключіться до інтернету й спробуйте зберегти фото ще раз.",
+          )
+        : t(
+            "Fotku se nepodařilo uložit. Zkuste jinou.",
+            "Не вдалося зберегти фото. Спробуйте інше.",
+          ),
+  }),
+);
 
 export const mealUpdates = {
   UpdatedRecipeSearch: AppDef.update("UpdatedRecipeSearch", ($, { query }) =>
@@ -191,12 +219,7 @@ export const mealUpdates = {
       editor: (editor) => (editor === null ? null : { ...editor, photo, uploading: false }),
     }),
   ),
-  FailedPhoto: AppDef.update("FailedPhoto", ($, { detail }) =>
-    $.evolve({
-      editor: (editor) => (editor === null ? null : { ...editor, uploading: false }),
-      editorError: `Fotku se nepodařilo uložit: ${detail}`,
-    }),
-  ),
+  FailedPhoto: failedPhoto,
   SubmittedRecipe: submittedRecipe,
   CancelledRecipe: AppDef.update("CancelledRecipe", ($) =>
     $.evolve({ editor: null, editorError: null }),

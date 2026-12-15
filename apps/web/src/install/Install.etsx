@@ -3,13 +3,17 @@ import { Html } from "@effect/ui/html";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Brand, Button, Notice } from "../ui/kit.etsx";
+import { languageTag } from "../../../../packages/core/src/locale";
+import { locale, t } from "../locale";
+import { Brand, Button, LanguageChoice, Notice } from "../ui/kit.etsx";
+import { chooseLanguage, Language } from "../ui/language";
 import { obtainium, versionGroup, versionPattern } from "./obtainium";
 import { Availability, type Missing, type Offer, Releases } from "./release";
 
 export const InstallMessage = UiSchema.TaggedEnum({
   CheckedRelease: { availability: Availability },
   ClickedRetry: {},
+  ChoseLanguage: { language: Language },
 });
 export type InstallMessage = typeof InstallMessage.Type;
 
@@ -42,14 +46,29 @@ const InstallDef = Html.component({
 
 const check = CheckRelease.make({});
 
-const missing: Readonly<Record<Missing, string>> = {
-  none: "Aplikace pro Android zatím na tomto serveru není vydaná.",
-  unreachable: "Informace o nejnovější verzi se nepodařilo načíst. Zkontrolujte připojení.",
-  invalid: "Server nabídl neplatný odkaz ke stažení, proto ho nenabízíme.",
-};
+const missing = (): Readonly<Record<Missing, string>> => ({
+  none: t(
+    "Aplikace pro Android zatím na tomto serveru není vydaná.",
+    "Застосунок для Android на цьому сервері ще не випущено.",
+  ),
+  unreachable: t(
+    "Informace o nejnovější verzi se nepodařilo načíst. Zkontrolujte připojení.",
+    "Не вдалося завантажити дані про найновішу версію. Перевірте з’єднання.",
+  ),
+  invalid: t(
+    "Server nabídl neplatný odkaz ke stažení, proto ho nenabízíme.",
+    "Сервер надав недійсне посилання для завантаження, тому ми його не пропонуємо.",
+  ),
+});
 
-const bytes = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 1 });
-const megabytes = (size: number) => `${bytes.format(size / 1_000_000)} MB`;
+const bytes = {
+  cs: new Intl.NumberFormat(languageTag("cs"), { maximumFractionDigits: 1 }),
+  uk: new Intl.NumberFormat(languageTag("uk"), { maximumFractionDigits: 1 }),
+} as const;
+const megabytes = (size: number) => {
+  const amount = bytes[locale].format(size / 1_000_000);
+  return t(`${amount} MB`, `${amount} МБ`);
+};
 
 type Out = View.Content<InstallMessage>;
 
@@ -63,7 +82,10 @@ const Setting = (props: { readonly label: string; readonly value: string }) => (
   </li>
 );
 
-/** One tap imports the tracked app; the same values can be entered by hand. */
+/**
+ * One tap imports the tracked app; the same values can be entered by hand. Setting names quote
+ * Obtainium's own Czech and Ukrainian translations (assets/translations/{cs,uk}.json).
+ */
 const Obtainium = (props: {
   readonly feed: string;
   readonly setup: { readonly link: string; readonly linkFilter: string };
@@ -72,38 +94,57 @@ const Obtainium = (props: {
   return (
     <section aria-labelledby="obtainium" class="flex flex-col gap-3 rounded-3xl bg-white p-4">
       <h2 id="obtainium" class="text-xl font-extrabold tracking-tight">
-        Aktualizace přes Obtainium
+        {t("Aktualizace přes Obtainium", "Оновлення через Obtainium")}
       </h2>
       <p>
-        Obtainium bude nové verze hlídat přímo na serveru vaší domácnosti a nabídne jejich
-        instalaci.
+        {t(
+          "Obtainium bude nové verze hlídat přímo na serveru vaší domácnosti a nabídne jejich instalaci.",
+          "Obtainium стежитиме за новими версіями просто на сервері вашої домівки й запропонує їх установити.",
+        )}
       </p>
       <a href={setup.link} class={Html.classNames(action, "bg-leaf text-white")}>
-        Přidat do Obtainium
+        {t("Přidat do Obtainium", "Додати до Obtainium")}
       </a>
       <p class="text-sm text-muted">
-        Obtainium před přidáním ukáže nastavení k potvrzení. Pokud odkaz nic neotevře, nainstalujte
-        Obtainium z{" "}
+        {t(
+          "Obtainium před přidáním ukáže nastavení k potvrzení. Pokud odkaz nic neotevře, nainstalujte Obtainium z ",
+          "Перед додаванням Obtainium покаже налаштування для підтвердження. Якщо посилання нічого не відкриває, установіть Obtainium з ",
+        )}
         <a
           href="https://obtainium.imranr.dev/"
           rel="noreferrer"
           class="underline focus-visible:outline-3 focus-visible:outline-focus"
         >
           obtainium.imranr.dev
-        </a>{" "}
-        nebo ho nastavte ručně.
+        </a>
+        {t(" nebo ho nastavte ručně.", " або налаштуйте його вручну.")}
       </p>
-      <h3 class="font-extrabold">Ruční nastavení</h3>
+      <h3 class="font-extrabold">{t("Ruční nastavení", "Ручне налаштування")}</h3>
       <ol class="flex list-decimal flex-col gap-1 pl-6">
-        <li>V Obtainium zvolte Přidat aplikaci.</li>
-        <Setting label="Zdrojová adresa URL aplikace" value={feed} />
+        <li>{t("V Obtainium zvolte Přidat aplikaci.", "В Obtainium виберіть Додати.")}</li>
         <Setting
-          label="Vlastní filtr odkazů APK podle regulárního výrazu"
+          label={t("Zdrojová adresa URL aplikace", "URL-адреса джерела застосунку")}
+          value={feed}
+        />
+        <Setting
+          label={t(
+            "Vlastní filtr odkazů APK podle regulárního výrazu",
+            "Фільтр кастомного посилання на APK за регулярним виразом",
+          )}
           value={setup.linkFilter}
         />
-        <Setting label="Extrakce verze pomocí RegEx" value={versionPattern} />
-        <Setting label="Odpovídá použité skupině" value={versionGroup} />
-        <li>Potvrďte Přidat.</li>
+        <Setting
+          label={t("Extrakce verze pomocí RegEx", "Регулярний вираз для вилучення рядка версії")}
+          value={versionPattern}
+        />
+        <Setting
+          label={t(
+            "Odpovídá použité skupině",
+            "Група співпадінь для використання в регулярному виразі вилучення версії",
+          )}
+          value={versionGroup}
+        />
+        <li>{t("Potvrďte Přidat.", "Підтвердьте Додати.")}</li>
       </ol>
     </section>
   );
@@ -111,11 +152,14 @@ const Obtainium = (props: {
 
 const Download = (props: { readonly offer: Offer }) => (
   <div class="flex flex-col gap-5">
-    <section aria-label="Podepsané APK" class="flex flex-col gap-3 rounded-3xl bg-white p-4">
+    <section
+      aria-label={t("Podepsané APK", "Підписаний APK")}
+      class="flex flex-col gap-3 rounded-3xl bg-white p-4"
+    >
       <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-        <dt class="text-muted">Verze</dt>
+        <dt class="text-muted">{t("Verze", "Версія")}</dt>
         <dd class="font-semibold tabular-nums">{props.offer.version}</dd>
-        <dt class="text-muted">Velikost</dt>
+        <dt class="text-muted">{t("Velikost", "Розмір")}</dt>
         <dd class="tabular-nums">{megabytes(props.offer.sizeBytes)}</dd>
         <dt class="text-muted">SHA-256</dt>
         <dd>
@@ -128,7 +172,7 @@ const Download = (props: { readonly offer: Offer }) => (
         class={Html.classNames(action, "bg-tomato text-white")}
       >
         <span aria-hidden="true">↓</span>
-        Stáhnout APK
+        {t("Stáhnout APK", "Завантажити APK")}
       </a>
     </section>
     {Option.match(obtainium(props.offer.feed), {
@@ -143,16 +187,22 @@ const Release = (props: {
   readonly availability: Availability | null;
 }): Out => {
   const { availability, checking } = props;
-  if (availability === null) return <p role="status">Zjišťuji nejnovější verzi…</p>;
+  if (availability === null)
+    return <p role="status">{t("Zjišťuji nejnovější verzi…", "Перевіряю найновішу версію…")}</p>;
   if (availability._tag === "Available") return <Download offer={availability.offer} />;
   return (
     <div class="flex flex-col gap-3">
       <Notice tone="warning">
-        <p>{missing[availability.reason]}</p>
-        <p>Ňamko můžete dál používat v prohlížeči.</p>
+        <p>{missing()[availability.reason]}</p>
+        <p>
+          {t(
+            "Ňamko můžete dál používat v prohlížeči.",
+            "Нямко можна й далі використовувати в браузері.",
+          )}
+        </p>
       </Notice>
       <Button variant="leaf" disabled={checking} onClick={InstallMessage.ClickedRetry()}>
-        {checking ? "Zjišťuji…" : "Zkusit znovu"}
+        {checking ? t("Zjišťuji…", "Перевіряю…") : t("Zkusit znovu", "Спробувати ще раз")}
       </Button>
     </div>
   );
@@ -167,6 +217,9 @@ const InstallNoDeps = InstallDef.make({
     ClickedRetry: InstallDef.update("ClickedRetry", ($) =>
       $.model.checking ? $.model : $.evolve({ checking: true }).run(check),
     ),
+    ChoseLanguage: InstallDef.update("ChoseLanguage", ($, { language }) =>
+      $.run(chooseLanguage(language)),
+    ),
   },
   view: (_h, model) => (
     <main class="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 bg-cream p-4 text-ink sm:p-6">
@@ -176,34 +229,61 @@ const InstallNoDeps = InstallDef.make({
       >
         <Brand />
       </a>
-      <h1 class="text-4xl font-extrabold tracking-tight">Ňamko pro Android</h1>
+      <LanguageChoice onChoose={(language) => InstallMessage.ChoseLanguage({ language })} />
+      <h1 class="text-4xl font-extrabold tracking-tight">
+        {t("Ňamko pro Android", "Нямко для Android")}
+      </h1>
       <p class="text-lg">
-        Stáhněte podepsanou aplikaci přímo ze serveru své domácnosti a potvrďte instalaci v
-        telefonu.
+        {t(
+          "Stáhněte podepsanou aplikaci přímo ze serveru své domácnosti a potvrďte instalaci v telefonu.",
+          "Завантажте підписаний застосунок просто із сервера своєї домівки й підтвердьте встановлення в телефоні.",
+        )}
       </p>
       <Release checking={model.checking} availability={model.availability} />
       <section aria-labelledby="recovery" class="flex flex-col gap-2">
         <h2 id="recovery" class="text-xl font-extrabold tracking-tight">
-          Když instalace nebo aktualizace selže
+          {t("Když instalace nebo aktualizace selže", "Якщо встановлення або оновлення не вдалося")}
         </h2>
         <ol class="flex list-decimal flex-col gap-1 pl-6">
-          <li>Původní aplikace i neodeslané změny v telefonu zůstanou.</li>
-          <li>Stáhněte APK znovu a otevřete ho ze stažených souborů.</li>
           <li>
-            Když Android instalaci zablokuje, povolte prohlížeči instalaci neznámých aplikací a
-            vraťte se zpět.
+            {t(
+              "Původní aplikace i neodeslané změny v telefonu zůstanou.",
+              "Попередній застосунок і ненадіслані зміни в телефоні залишаться.",
+            )}
           </li>
-          <li>Kontrolní součet SHA-256 staženého souboru musí odpovídat údaji výše.</li>
+          <li>
+            {t(
+              "Stáhněte APK znovu a otevřete ho ze stažených souborů.",
+              "Завантажте APK ще раз і відкрийте його із завантажених файлів.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Když Android instalaci zablokuje, povolte prohlížeči instalaci neznámých aplikací a vraťte se zpět.",
+              "Якщо Android заблокує встановлення, дозвольте браузеру встановлювати невідомі застосунки й поверніться назад.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Kontrolní součet SHA-256 staženého souboru musí odpovídat údaji výše.",
+              "Контрольна сума SHA-256 завантаженого файлу має збігатися з наведеною вище.",
+            )}
+          </li>
         </ol>
       </section>
       <section aria-labelledby="web-app" class="flex flex-col gap-2">
         <h2 id="web-app" class="text-xl font-extrabold tracking-tight">
-          Webová aplikace
+          {t("Webová aplikace", "Вебзастосунок")}
         </h2>
-        <p>V nabídce prohlížeče vyberte Přidat na plochu nebo Nainstalovat aplikaci.</p>
+        <p>
+          {t(
+            "V nabídce prohlížeče vyberte Přidat na plochu nebo Nainstalovat aplikaci.",
+            "У меню браузера виберіть Додати на головний екран або Установити застосунок.",
+          )}
+        </p>
       </section>
       <a href="/app" class={Html.classNames(action, "bg-sage text-ink")}>
-        Pokračovat na webu
+        {t("Pokračovat na webu", "Продовжити у вебверсії")}
       </a>
     </main>
   ),

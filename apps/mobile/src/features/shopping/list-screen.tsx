@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
 import { View } from "react-native";
+import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Button } from "../../ui/button";
 import { GroceryRow } from "../../ui/grocery";
@@ -26,14 +27,33 @@ const openSizes = (row: Row) =>
 function EmptyList() {
   return (
     <Page
-      footer={<Button label="+ Přidat položku" onPress={() => router.push("/add")} />}
-      title="První nákup"
+      footer={
+        <Button
+          icon="plus"
+          label={t("Přidat položku", "Додати товар")}
+          onPress={() => router.push("/add")}
+        />
+      }
+      title={t("První nákup", "Перша покупка")}
     >
       <Hero symbol="bag" />
-      <Text>Co doma chybí? Začněte jednou položkou nebo vyberte jídla na příští dny.</Text>
+      <Text>
+        {t(
+          "Co doma chybí? Začněte jednou položkou nebo vyberte jídla na příští dny.",
+          "Чого бракує вдома? Почніть з одного товару або виберіть страви на найближчі дні.",
+        )}
+      </Text>
       <Section>
-        <Choice onPress={() => router.navigate("/plan")} icon="plan" title="Přidat první recept" />
-        <Choice onPress={() => router.navigate("/restock")} icon="stock" title="Doplnit zásoby" />
+        <Choice
+          icon="plan"
+          onPress={() => router.navigate("/plan")}
+          title={t("Přidat první recept", "Додати перший рецепт")}
+        />
+        <Choice
+          icon="stock"
+          onPress={() => router.navigate("/restock")}
+          title={t("Doplnit zásoby", "Поповнити запаси")}
+        />
       </Section>
     </Page>
   );
@@ -53,25 +73,36 @@ function Notices({
     <>
       {sync.pendingClosure && (
         <Note
-          body="Na nový seznam už můžete přidávat."
-          title="Minulý nákup čeká na spojení"
+          body={t("Na nový seznam už můžete přidávat.", "До нового списку вже можна додавати.")}
+          title={t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
           tone="warn"
         />
       )}
       {sync.conflicts.length > 0 && (
-        <Button label="K rozhodnutí" onPress={() => router.push("/sync")} variant="plain" />
+        <Button
+          label={t("K rozhodnutí", "Потрібне рішення")}
+          onPress={() => router.push("/sync")}
+          variant="plain"
+        />
       )}
       {failed && (
-        <Note body="Zkuste to prosím znovu." title="Změnu se nepodařilo uložit" tone="warn" />
+        <Note
+          body={t("Zkuste to prosím znovu.", "Спробуйте ще раз.")}
+          title={t("Změnu se nepodařilo uložit", "Не вдалося зберегти зміну")}
+          tone="warn"
+        />
       )}
       {view.othersShopping > 0 && !view.joined && (
         <Note
-          body="Přidejte se tlačítkem nebo označte první položku."
-          title="Někdo už nakupuje"
+          body={t(
+            "Přidejte se tlačítkem nebo označte první položku.",
+            "Приєднайтеся кнопкою або відмітьте перший товар.",
+          )}
+          title={t("Někdo už nakupuje", "Хтось уже купує")}
           tone="good"
         >
           <Button
-            label="Přidat se k nákupu"
+            label={t("Přidat se k nákupu", "Приєднатися до покупки")}
             onPress={() => send(joinIntent)}
             size="fit"
             variant="link"
@@ -94,10 +125,10 @@ function ListTop({
   return (
     <View className="gap-2 px-5 pb-1 pt-4">
       <View className="flex-row items-center justify-between gap-3">
-        <Text variant="heading">Nákup</Text>
+        <Text variant="heading">{t("Nákup", "Покупки")}</Text>
         {view.joined && (
           <Button
-            label="Dokončit"
+            label={t("Dokončit", "Завершити")}
             onPress={() => router.push("/finish")}
             size="fit"
             variant="plain"
@@ -105,8 +136,16 @@ function ListTop({
         )}
       </View>
       <Notices failed={failed} sync={sync} view={view} />
-      <Progress label={`Koupeno ${view.done} z ${view.total}`} value={progress(view)} />
-      <Text variant="small">{`Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`}</Text>
+      <Progress
+        label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
+        value={progress(view)}
+      />
+      <Text variant="small">
+        {t(
+          `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
+          `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
+        )}
+      </Text>
     </View>
   );
 }
@@ -122,8 +161,11 @@ function Todo({ view }: { readonly view: ListView }) {
     return (
       <Stack>
         <Hero symbol="bag" />
-        <Text variant="title">Vše je v košíku</Text>
-        <Button label="Dokončit nákup" onPress={() => router.push("/finish")} />
+        <Text variant="title">{t("Vše je v košíku", "Усе в кошику")}</Text>
+        <Button
+          label={t("Dokončit nákup", "Завершити покупку")}
+          onPress={() => router.push("/finish")}
+        />
       </Stack>
     );
   return (
@@ -155,9 +197,14 @@ function Basket({
   const send = useSend();
   return (
     <>
-      <Text variant="title">V košíku</Text>
+      <Text variant="title">{t("V košíku", "У кошику")}</Text>
       {basket.length === 0 && (
-        <Text variant="small">Zatím nic. Odškrtnuté položky se objeví tady.</Text>
+        <Text variant="small">
+          {t(
+            "Zatím nic. Odškrtnuté položky se objeví tady.",
+            "Поки нічого. Відмічені товари з’являться тут.",
+          )}
+        </Text>
       )}
       {Arr.map(basket, (buy) => (
         <GroceryRow
@@ -194,11 +241,15 @@ export function ListScreen() {
       <ListTop failed={snapshot.failed} sync={sync} view={view} />
       <AnchoredList
         basket={<Basket basket={view.basket} catalog={list.catalog} />}
-        label="Položky"
+        label={t("Položky", "Товари")}
         todo={<Todo view={view} />}
       />
       <View className="border-t border-line px-5 py-3">
-        <Button label="+ Přidat položku" onPress={() => router.push("/add")} />
+        <Button
+          icon="plus"
+          label={t("Přidat položku", "Додати товар")}
+          onPress={() => router.push("/add")}
+        />
       </View>
     </View>
   );

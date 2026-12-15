@@ -1,0 +1,298 @@
+import { afterAll, describe, expect, mock, test } from "bun:test";
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "@effect/ui/testing";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Str from "effect/String";
+import type { ClientState, Members } from "../src/household";
+import { type Availability, judge } from "../src/install/release";
+import { load } from "./etsx";
+import { by, op, ready } from "./fixtures";
+
+// Text resolves when rendered, so swapping the locale module switches every screen to Ukrainian.
+// Bun shares modules between test files: restore Czech afterwards.
+const czech = { ...(await import("../src/locale")) };
+mock.module("../src/locale", () => ({
+  ...czech,
+  locale: "uk",
+  t: (_cs: string, uk: string) => uk,
+}));
+afterAll(() => {
+  mock.module("../src/locale", () => czech);
+});
+
+const { components } = await load();
+const install = await import("../src/install/Install.etsx");
+const { Msg } = await import("../src/app/messages");
+const { Perform } = await import("../src/app/perform");
+const { ChooseLanguage } = await import("../src/ui/language");
+const { amountText, plural, rowDetail, projection } = await import("../src/present");
+const { obtainium } = await import("../src/install/obtainium");
+const { RevealNext } = await import("../src/ui/reveal.etsx");
+
+const cancelsJana = /Невикористані запрошення буде скасовано: jana@example.com\./;
+const carriesMilk = /Перейде до наступних покупок.*Mléko/s;
+const importedName = Schema.decodeOption(
+  Schema.fromJsonString(Schema.Struct({ name: Schema.String })),
+);
+
+const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
+  effect.pipe(Effect.scoped, Effect.runPromise);
+const button = (name: string) => HtmlLocator.role("button", { name });
+const textbox = (name: string) => HtmlLocator.role("textbox", { name });
+const heading = (name: string) => HtmlLocator.role("heading", { name });
+const dialog = (name: string) => HtmlLocator.role("dialog", { name });
+const language = (name: string) =>
+  Locator.inside(HtmlLocator.role("group", { name: "Мова" }), button(name));
+
+const open = (state: ClientState) =>
+  Effect.map(HtmlScene.make(components.App, {}), (s) =>
+    s.subscription("client", Msg.ChangedClient({ state })),
+  );
+
+const milk = op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1.5 });
+
+describe("Ukrainian text and numbers", () => {
+  test("amounts keep Ukrainian decimal commas and user-typed units", () => {
+    expect(amountText({ amount: 1.5, unit: "kg" })).toBe("1,5 kg");
+    expect(amountText({ amount: 1234.5, unit: "" })).toBe("1\u00a0234,5");
+  });
+
+  test("a single usual size reads in Ukrainian", () => {
+    const operations = [
+      op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
+      op({ kind: "buy", item: "milk", unit: "l", amount: 12, purchase: "a", label: "12-pack" }),
+      op({ kind: "finish", everyone: false }),
+      by({ membership: "me", trip: 1 })({
+        kind: "add",
+        item: "milk",
+        name: "Mléko",
+        unit: "l",
+        amount: 1,
+      }),
+    ];
+    const [row] = projection(operations).rows;
+    expect(row === undefined ? "" : rowDetail(row)).toBe(
+      "1 l залишилося · 12-pack · 12 l зазвичай",
+    );
+  });
+
+  test("counts take the Ukrainian plural form", () => {
+    const forms = {
+      cs: { other: "#" },
+      uk: { one: "# учасник", few: "# учасники", other: "# учасників" },
+    };
+    expect(plural({ ...forms, count: 1 })).toBe("1 учасник");
+    expect(plural({ ...forms, count: 3 })).toBe("3 учасники");
+    expect(plural({ ...forms, count: 5 })).toBe("5 учасників");
+    expect(plural({ ...forms, count: 21 })).toBe("21 учасник");
+  });
+});
+
+describe("Ukrainian access and household", () => {
+  test("signed-out devices read Ukrainian and can return to Czech", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open({ ...ready([]), status: "login", membership: "" });
+          s.expect(heading("Спільні покупки для всієї домівки")).toExist();
+          s.expect(
+            HtmlLocator.role("link", { name: "Установити застосунок для Android" }),
+          ).toExist();
+          s.expect(language("Українська")).toHaveAttribute("aria-pressed", "true");
+          s.expect(language("Čeština")).toHaveAttribute("aria-pressed", "false");
+          s.expect(language("Čeština")).toHaveAttribute("lang", "cs");
+          s.click(language("Čeština"));
+          s.expectHas(ChooseLanguage);
+          expect(s.pending.at(-1)?.command.args).toEqual({ language: "cs" });
+          s.resolve(ChooseLanguage, undefined);
+          s.click(button("Продовжити через Google"));
+          s.expectHas(Perform);
+          s.resolve(Perform, Msg.SucceededAction({ action: "SignIn" }));
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the household explains refusals and removals in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const members: Members = {
+            me: "me",
+            members: [
+              {
+                membership: "me",
+                email: "filip@example.com",
+                name: "Filip",
+                parent: null,
+                root: true,
+                removable: false,
+              },
+              {
+                membership: "olena",
+                email: "olena@example.com",
+                name: "Olena",
+                parent: "me",
+                root: false,
+                removable: true,
+              },
+            ],
+            requests: [],
+            invitations: [{ email: "jana@example.com", inviter: "olena" }],
+          };
+          const s = yield* open(ready([]));
+          s.click(button("Домівка"));
+          s.expectHas(Perform);
+          s.resolve(Perform, Msg.LoadedMembers({ members }));
+          s.expect(Locator.text("Засновник")).toExist();
+          s.expect(language("Українська")).toHaveAttribute("aria-pressed", "true");
+          const email = textbox("Електронна пошта облікового запису Google");
+          s.type(email, "not-an-email").click(button("Запросити"));
+          s.expect(HtmlLocator.role("alert")).toHaveText(
+            "Введіть дійсну адресу електронної пошти Google.",
+          );
+          s.click(button("Вилучити Olena"));
+          s.expect(dialog("Вилучити Olena")).toHaveText(cancelsJana);
+          s.click(Locator.inside(dialog("Вилучити Olena"), button("Скасувати")));
+          s.expect(dialog("Вилучити Olena")).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("Ukrainian shopping", () => {
+  test("the list, validation and trip status read in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(
+            ready([milk, by({ membership: "olena", trip: 0 })({ kind: "join" })]),
+          );
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(heading("Покупки")).toExist();
+          s.expect(Locator.text("Купує 1 учасник.")).toExist();
+          s.expect(HtmlLocator.role("checkbox", { name: "Купити Mléko" })).toExist();
+          s.expect(Locator.text("1,5 l")).toExist();
+          s.type(textbox("Товар"), "Йогурт").type(textbox("Кількість"), "два");
+          s.click(button("Додати товар"));
+          s.expect(HtmlLocator.role("alert")).toHaveText("Кількість має бути невід’ємним числом.");
+          s.expect(textbox("Товар")).toHaveValue("Йогурт");
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("conflict choices show Ukrainian labels but record the stored choice", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(
+            ready([
+              milk,
+              op({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "a" }),
+              by({ membership: "olena", trip: 0 })({
+                kind: "buy",
+                item: "milk",
+                unit: "l",
+                amount: 1,
+                purchase: "b",
+              }),
+            ]),
+          );
+          s.expect(Locator.text("Ви купили те саме?")).toExist();
+          s.click(button("Одна покупка"));
+          s.expectHas(Perform);
+          expect(s.pending.at(-1)?.command.args).toMatchObject({
+            action: { _tag: "Record", intent: { kind: "resolve", choice: "Jeden nákup" } },
+          });
+          s.resolve(Perform, Msg.SucceededAction({ action: "Record" }));
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("finishing the trip reviews carryover in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk, op({ kind: "join" })]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Завершити покупки"));
+          s.expect(dialog("Завершити покупки")).toHaveText(carriesMilk);
+          s.click(Locator.inside(dialog("Завершити покупки"), button("Назад до списку")));
+          s.expect(dialog("Завершити покупки")).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("Ukrainian install page", () => {
+  const origin = "https://namko.example";
+  const available: Availability = judge({
+    origin,
+    status: 200,
+    body: {
+      version: "1.4.0",
+      apkUrl: `${origin}/api/mobile/releases/1.4.0/apk`,
+      apkSha256: Str.repeat(64)("a"),
+      sizeBytes: 23_456_789,
+    },
+  });
+
+  test("offers the APK and Obtainium setup in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(install.components.Install, {});
+          s.expect(heading("Нямко для Android")).toExist();
+          s.expect(Locator.text("Перевіряю найновішу версію…")).toExist();
+          s.resolve(
+            install.CheckRelease,
+            install.InstallMessage.CheckedRelease({ availability: available }),
+          );
+          s.expect(HtmlLocator.role("link", { name: "Завантажити APK" })).toExist();
+          s.expect(Locator.text("23,5 МБ")).toExist();
+          s.expect(HtmlLocator.role("link", { name: "Додати до Obtainium" })).toExist();
+          s.expect(Locator.text("URL-адреса джерела застосунку:")).toExist();
+          s.expect(language("Українська")).toHaveAttribute("aria-pressed", "true");
+          s.click(language("Čeština"));
+          s.expectHas(ChooseLanguage);
+          s.resolve(ChooseLanguage, undefined);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("an unpublished release keeps the web app in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* HtmlScene.make(install.components.Install, {});
+          s.resolve(
+            install.CheckRelease,
+            install.InstallMessage.CheckedRelease({
+              availability: { _tag: "Unavailable", reason: "none" },
+            }),
+          );
+          s.expect(
+            Locator.text("Застосунок для Android на цьому сервері ще не випущено."),
+          ).toExist();
+          s.expect(HtmlLocator.role("link", { name: "Продовжити у вебверсії" })).toExist();
+          s.click(button("Спробувати ще раз"));
+          s.expect(button("Перевіряю…")).toBeDisabled();
+          s.resolve(
+            install.CheckRelease,
+            install.InstallMessage.CheckedRelease({
+              availability: { _tag: "Unavailable", reason: "unreachable" },
+            }),
+          );
+          s.expect(Locator.text("Перевірте з’єднання")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("Obtainium imports the app under its Ukrainian name", () => {
+    const setup = Option.getOrThrow(obtainium(`${origin}/api/mobile/releases/latest`));
+    const json = decodeURIComponent(Str.slice("obtainium://app/".length)(setup.link));
+    expect(Option.map(importedName(json), (app) => app.name)).toEqual(Option.some("Нямко"));
+  });
+});

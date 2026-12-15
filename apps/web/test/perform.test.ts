@@ -19,7 +19,12 @@ const fake = Layer.succeed(
             sent.push(intent);
           }),
     sync: Effect.void,
-    photo: () => Effect.succeed("photo-1"),
+    photo: (file) =>
+      file.size === 0
+        ? Effect.fail(
+            HouseholdError.make({ reason: "invalid", detail: "The photo could not be read" }),
+          )
+        : Effect.succeed("photo-1"),
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -81,6 +86,9 @@ test("refusals become messages the view explains", async () => {
   );
   expect(await perform({ _tag: "LoadMembers" })).toEqual(
     AppMessage.FailedAction({ action: "LoadMembers", reason: "offline", detail: "offline" }),
+  );
+  expect(await perform({ _tag: "Photo", file: new File([], "empty.jpg") })).toEqual(
+    AppMessage.FailedPhoto({ reason: "invalid" }),
   );
   expect(await perform({ _tag: "Photo", file: new File(["x"], "a.jpg") })).toEqual(
     AppMessage.UploadedPhoto({ photo: "photo-1" }),

@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Hero, Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
@@ -19,12 +20,16 @@ import {
   findBatch,
 } from "./cooking";
 
+const missingText = (names: string) => t(`Chybí ${names}`, `Бракує: ${names}`);
+
 const status = (entry: CookingBatch) =>
   entry.missing.length === 0
     ? formatMultiplier(entry.batch.multiplier)
-    : `${formatMultiplier(entry.batch.multiplier)} · Chybí ${Arr.join(
-        Arr.map(entry.missing, (m) => m.name),
-        ", ",
+    : `${formatMultiplier(entry.batch.multiplier)} · ${missingText(
+        Arr.join(
+          Arr.map(entry.missing, (m) => m.name),
+          ", ",
+        ),
       )}`;
 
 /** C0 nothing to cook and C1 the queue. Repeated dishes stay separate batches. */
@@ -34,25 +39,37 @@ export function CookingScreen() {
   if (queue.length === 0)
     return (
       <Page
-        footer={<Button label="Vybrat další jídla" onPress={() => router.navigate("/plan")} />}
-        title="Všechno uvařeno"
+        footer={
+          <Button
+            label={t("Vybrat další jídla", "Вибрати ще страви")}
+            onPress={() => router.navigate("/plan")}
+          />
+        }
+        title={t("Všechno uvařeno", "Усе приготовано")}
       >
         <Hero symbol="pot" />
-        <Text>Po dalším nákupu se tu objeví vybraná jídla.</Text>
+        <Text>
+          {t(
+            "Po dalším nákupu se tu objeví vybraná jídla.",
+            "Після наступної покупки тут з’являться вибрані страви.",
+          )}
+        </Text>
       </Page>
     );
   return (
     <Page
       footer={
         <Button
-          label="+ Naplánovat další jídla"
+          label={t("+ Naplánovat další jídla", "+ Запланувати ще страви")}
           onPress={() => router.navigate("/plan")}
           variant="plain"
         />
       }
-      title="Co vaříme"
+      title={t("Co vaříme", "Що готуємо")}
     >
-      <Text>Každou várku můžete dokončit zvlášť.</Text>
+      <Text>
+        {t("Každou várku můžete dokončit zvlášť.", "Кожну порцію можна завершити окремо.")}
+      </Text>
       <Section>
         {Arr.map(queue, (entry) => (
           <Row
@@ -76,7 +93,7 @@ function Batch({ entry }: { readonly entry: CookingBatch }) {
     <Page
       footer={
         <Button
-          label="Označit jako uvařené"
+          label={t("Označit jako uvařené", "Позначити як приготоване")}
           onPress={() => {
             send(cookIntent(entry.batch));
             router.back();
@@ -88,13 +105,13 @@ function Batch({ entry }: { readonly entry: CookingBatch }) {
     >
       {Arr.map(entry.missing, (missing) => (
         <Note
-          body="Po nákupu upozornění zmizí."
+          body={t("Po nákupu upozornění zmizí.", "Після покупки сповіщення зникне.")}
           key={missing.item}
-          title={`Chybí ${missing.name}`}
+          title={missingText(missing.name)}
           tone="warn"
         >
           <Button
-            label={`${missing.name} už mám`}
+            label={t(`${missing.name} už mám`, `${missing.name} уже є`)}
             onPress={() => send(dismissIntent(entry.batch)(missing.item))}
             size="fit"
             variant="link"
@@ -115,6 +132,7 @@ export function BatchScreen() {
   const params = useLocalSearchParams<{ batch?: string }>();
   const { list } = useHousehold();
   const entry = findBatch(param(params.batch))(list);
-  if (Option.isNone(entry)) return <Page onBack={router.back} title="Várka je uvařená" />;
+  if (Option.isNone(entry))
+    return <Page onBack={router.back} title={t("Várka je uvařená", "Порцію приготовано")} />;
   return <Batch entry={entry.value} />;
 }

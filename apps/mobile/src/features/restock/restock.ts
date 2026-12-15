@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
+import { t } from "../../locale";
 import type { Buy, Intent, List, Row } from "../core";
 import { formatNumber, matchesQuery } from "../format";
 import type { ItemDraft } from "../shopping/draft";
@@ -87,8 +88,8 @@ export const mergeView =
       candidates,
       prompt:
         picks.duplicate === ""
-          ? "Vyberte duplicitní položku."
-          : `Sloučit „${name(picks.duplicate)}“ do:`,
+          ? t("Vyberte duplicitní položku.", "Виберіть товар-дублікат.")
+          : t(`Sloučit „${name(picks.duplicate)}“ do:`, `Об’єднати «${name(picks.duplicate)}» з:`),
       kept: picks.survivor === "" ? undefined : name(picks.survivor),
       ready: picks.duplicate !== "" && picks.survivor !== "",
     };

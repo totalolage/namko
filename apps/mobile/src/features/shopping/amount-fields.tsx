@@ -1,3 +1,4 @@
+import { t } from "../../locale";
 import { Field } from "../../ui/field";
 import { Pair } from "../../ui/layout";
 import type { ItemDraft } from "./draft";
@@ -13,13 +14,13 @@ export function AmountFields(props: {
     <Pair>
       <Field
         keyboard="decimal"
-        label="Množství"
+        label={t("Množství", "Кількість")}
         onChangeText={(amount) => onChange({ ...draft, amount })}
-        placeholder="Volitelné"
+        placeholder={t("Volitelné", "Необов’язково")}
         value={draft.amount}
       />
       <Field
-        label="Jednotka"
+        label={t("Jednotka", "Одиниця")}
         onChangeText={(unit) => onChange({ ...draft, unit })}
         placeholder={props.unitHint}
         value={draft.unit}

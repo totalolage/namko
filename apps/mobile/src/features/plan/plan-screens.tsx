@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Hero, Page, Pair } from "../../ui/layout";
@@ -45,7 +46,7 @@ function DishChoice({ dish }: { readonly dish: Dish }) {
         <Choice
           detail={
             selected
-              ? `Vybráno · ${Arr.join(
+              ? `${t("Vybráno", "Вибрано")} · ${Arr.join(
                   Arr.map(dish.batches, (b) => formatMultiplier(b.multiplier)),
                   " + ",
                 )}`
@@ -57,8 +58,8 @@ function DishChoice({ dish }: { readonly dish: Dish }) {
         />
       </View>
       <Button
-        accessibilityLabel={`Vybrat ${dish.recipe.name}`}
-        label="+ Vybrat"
+        accessibilityLabel={t(`Vybrat ${dish.recipe.name}`, `Вибрати ${dish.recipe.name}`)}
+        label={t("+ Vybrat", "+ Вибрати")}
         onPress={() => send(selectIntent(freshId)(dish.recipe))}
         size="fit"
         variant="plain"
@@ -76,27 +77,41 @@ export function PlanScreen() {
   if (list.recipes.length === 0)
     return (
       <Page
-        footer={<Button label="Přidat recept" onPress={() => router.push("/recipe-edit")} />}
-        title="Vaše recepty"
+        footer={
+          <Button
+            label={t("Přidat recept", "Додати рецепт")}
+            onPress={() => router.push("/recipe-edit")}
+          />
+        }
+        title={t("Vaše recepty", "Ваші рецепти")}
       >
         <Hero symbol="pot" />
-        <Text>Přidejte jídlo tak, jak ho běžně vaříte. Stačí název a suroviny.</Text>
+        <Text>
+          {t(
+            "Přidejte jídlo tak, jak ho běžně vaříte. Stačí název a suroviny.",
+            "Додайте страву так, як зазвичай її готуєте. Достатньо назви та інгредієнтів.",
+          )}
+        </Text>
       </Page>
     );
   return (
     <Page
       footer={
         <Button
-          label={`Vybraná jídla (${list.plan.length})`}
+          label={t(`Vybraná jídla (${list.plan.length})`, `Вибрані страви (${list.plan.length})`)}
           onPress={() => router.push("/meals")}
         />
       }
-      title="Co nakoupíme?"
+      title={t("Co nakoupíme?", "Що купимо?")}
     >
       {review > 0 && (
-        <Note body="Plán se změnil po kontrole kuchyně." title="Zkontrolujte množství" tone="warn">
+        <Note
+          body={t("Plán se změnil po kontrole kuchyně.", "План змінився після перевірки кухні.")}
+          title={t("Zkontrolujte množství", "Перевірте кількість")}
+          tone="warn"
+        >
           <Button
-            label="Zkontrolovat"
+            label={t("Zkontrolovat", "Перевірити")}
             onPress={() => router.push("/review")}
             size="fit"
             variant="link"
@@ -104,13 +119,13 @@ export function PlanScreen() {
         </Note>
       )}
       <Field
-        label="Hledat recept"
+        label={t("Hledat recept", "Шукати рецепт")}
         onChangeText={setQuery}
-        placeholder="Název jídla"
+        placeholder={t("Název jídla", "Назва страви")}
         value={query}
       />
       <Button
-        label="+ Nový recept"
+        label={t("+ Nový recept", "+ Новий рецепт")}
         onPress={() => router.push("/recipe-edit")}
         size="fit"
         variant="link"
@@ -153,18 +168,19 @@ export function RecipeScreen() {
   const { list } = useHousehold();
   const send = useSend();
   const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
-  if (Option.isNone(recipe)) return <Page onBack={router.back} title="Recept nenalezen" />;
+  if (Option.isNone(recipe))
+    return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
   const dish = recipe.value;
   return (
     <Page
       footer={
         <>
           <Button
-            label="Přidat na příští nákup"
+            label={t("Přidat na příští nákup", "Додати до наступної покупки")}
             onPress={() => send(selectIntent(freshId)(dish))}
           />
           <Button
-            label="Upravit"
+            label={t("Upravit", "Редагувати")}
             onPress={() =>
               router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })
             }
@@ -191,23 +207,23 @@ function IngredientFields({
   return (
     <Section>
       <Field
-        label="Surovina"
+        label={t("Surovina", "Інгредієнт")}
         onChangeText={(name) => onChange({ ...draft, name, item: undefined })}
-        placeholder="Začněte psát"
+        placeholder={t("Začněte psát", "Почніть писати")}
         value={draft.name}
       />
       <Pair>
         <Field
           keyboard="decimal"
-          label="Množství"
+          label={t("Množství", "Кількість")}
           onChangeText={(amount) => onChange({ ...draft, amount })}
-          placeholder="Volitelné"
+          placeholder={t("Volitelné", "Необов’язково")}
           value={draft.amount}
         />
         <Field
-          label="Jednotka"
+          label={t("Jednotka", "Одиниця")}
           onChangeText={(unit) => onChange({ ...draft, unit })}
-          placeholder="Volitelná"
+          placeholder={t("Volitelná", "Необов’язково")}
           value={draft.unit}
         />
       </Pair>
@@ -224,12 +240,12 @@ function IngredientList(props: {
     onChange(withIngredient({ index, next })(draft));
   return (
     <>
-      <Text variant="title">Suroviny</Text>
+      <Text variant="title">{t("Suroviny", "Інгредієнти")}</Text>
       {Arr.map(draft.ingredients, (ingredient, index) => (
         <IngredientFields draft={ingredient} key={String(index)} onChange={update(index)} />
       ))}
       <Button
-        label="+ Další surovina"
+        label={t("+ Další surovina", "+ Ще інгредієнт")}
         onPress={() => update(draft.ingredients.length)(emptyIngredient)}
         variant="plain"
       />
@@ -242,14 +258,16 @@ function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
   const { save, error, pending, picker } = useRecipeEditor({ recipe, draft });
   return (
     <Page
-      footer={<Button disabled={pending} label="Uložit recept" onPress={save} />}
+      footer={
+        <Button disabled={pending} label={t("Uložit recept", "Зберегти рецепт")} onPress={save} />
+      }
       onBack={router.back}
       title={recipeTitle(recipe)}
     >
       <Field
-        label="Název jídla"
+        label={t("Název jídla", "Назва страви")}
         onChangeText={(name) => setDraft({ ...draft, name })}
-        placeholder="Např. Bramboráky"
+        placeholder={t("Např. Bramboráky", "Напр., Деруни")}
         value={draft.name}
       />
       {picker}
@@ -283,7 +301,7 @@ function BatchRow({ batch }: { readonly batch: Batch }) {
           />
         ))}
         <Button
-          label="Odebrat"
+          label={t("Odebrat", "Прибрати")}
           onPress={() => send(scaleIntent(0)(batch))}
           size="fit"
           variant="mild"
@@ -301,14 +319,16 @@ export function MealsScreen() {
       footer={
         <Button
           disabled={list.plan.length === 0}
-          label="Zkontrolovat kuchyni"
+          label={t("Zkontrolovat kuchyni", "Перевірити кухню")}
           onPress={() => router.push("/kitchen")}
         />
       }
       onBack={router.back}
-      title="Příští jídla"
+      title={t("Příští jídla", "Наступні страви")}
     >
-      {list.plan.length === 0 && <Text>Zatím jste nevybrali žádné jídlo.</Text>}
+      {list.plan.length === 0 && (
+        <Text>{t("Zatím jste nevybrali žádné jídlo.", "Ви ще не вибрали жодної страви.")}</Text>
+      )}
       {Arr.map(list.plan, (batch) => (
         <BatchRow batch={batch} key={batch.batch} />
       ))}

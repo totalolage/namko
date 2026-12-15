@@ -4,6 +4,7 @@ import * as Str from "effect/String";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { useWindowDimensions } from "react-native";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Hero, Page } from "../../ui/layout";
@@ -11,6 +12,7 @@ import { hasRail } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
+import { LanguageChoice } from "../language/language-choice";
 import { param } from "../params";
 import { api } from "../session/app-session";
 import { loaded, retrySession, useHousehold, useRequest } from "../session/hooks";
@@ -52,20 +54,25 @@ function useDirectory() {
   };
 }
 
-const offlineNote = (
-  <Note
-    body="Členství nelze změnit bez potvrzení serveru. Zkuste to znovu po připojení."
-    title="Bez připojení"
-    tone="warn"
-  />
-);
+function OfflineNote() {
+  return (
+    <Note
+      body={t(
+        "Členství nelze změnit bez potvrzení serveru. Zkuste to znovu po připojení.",
+        "Членство не можна змінити без підтвердження сервера. Спробуйте ще раз після підключення.",
+      )}
+      title={t("Bez připojení", "Немає з'єднання")}
+      tone="warn"
+    />
+  );
+}
 
 const label = (row: TreeRow) =>
   row.member.root
-    ? "Zakladatel"
+    ? t("Zakladatel", "Засновник")
     : row.parentName === undefined
       ? ""
-      : `Pozval(a) ${row.parentName}`;
+      : t(`Pozval(a) ${row.parentName}`, `Запросив(ла) ${row.parentName}`);
 
 function Members({ directory }: { readonly directory: Directory }) {
   return (
@@ -74,7 +81,7 @@ function Members({ directory }: { readonly directory: Directory }) {
         <Row
           detail={`${Str.repeat(row.depth)("· ")}${label(row)}`}
           key={row.member.membership}
-          title={row.me ? `${row.member.name} · vy` : row.member.name}
+          title={row.me ? `${row.member.name} · ${t("vy", "ви")}` : row.member.name}
           {...(row.member.removable && {
             onPress: () =>
               router.push({ pathname: "/remove", params: { member: row.member.membership } }),
@@ -90,13 +97,16 @@ function Requests({ directory }: { readonly directory: Directory }) {
     <>
       {Arr.map(directory.requests, (request) => (
         <Note
-          body={`${request.name} (${request.email}) chce získat přístup.`}
+          body={t(
+            `${request.name} (${request.email}) chce získat přístup.`,
+            `${request.name} (${request.email}) хоче отримати доступ.`,
+          )}
           key={request.id}
-          title="Nová žádost"
+          title={t("Nová žádost", "Новий запит")}
           tone="good"
         >
           <Button
-            label="Zobrazit žádost"
+            label={t("Zobrazit žádost", "Переглянути запит")}
             onPress={() => router.push({ pathname: "/request", params: { request: request.id } })}
             size="fit"
             variant="link"
@@ -112,9 +122,13 @@ function DirectoryView({ directory }: { readonly directory: Directory }) {
     <>
       <Requests directory={directory} />
       <Members directory={directory} />
-      {directory.invitations.length > 0 && <Text variant="title">Pozvánky</Text>}
+      {directory.invitations.length > 0 && (
+        <Text variant="title">{t("Pozvánky", "Запрошення")}</Text>
+      )}
       {Arr.map(directory.invitations, (invitation) => (
-        <Text key={invitation.email}>{`${invitation.email} · čeká na přihlášení`}</Text>
+        <Text
+          key={invitation.email}
+        >{`${invitation.email} · ${t("čeká na přihlášení", "очікує на вхід")}`}</Text>
       ))}
     </>
   );
@@ -127,24 +141,39 @@ export function HouseholdScreen() {
   const [, leave] = useRequest<void>();
   return (
     <Page
-      footer={<Button label="Pozvat člena" onPress={() => router.push("/invite")} />}
+      footer={
+        <Button
+          label={t("Pozvat člena", "Запросити члена")}
+          onPress={() => router.push("/invite")}
+        />
+      }
       {...(!rail && { onBack: router.back })}
-      title="Domácnost"
+      title={t("Domácnost", "Домівка")}
     >
-      {(offline || state._tag === "failed") && offlineNote}
+      {(offline || state._tag === "failed") && <OfflineNote />}
       {state._tag === "done" && <DirectoryView directory={state.value} />}
       <Section>
-        <Row onPress={() => leave(signOut(api))} title="Odhlásit se" />
+        <Row onPress={() => leave(signOut(api))} title={t("Odhlásit se", "Вийти")} />
       </Section>
+      <Text variant="title">Jazyk · Мова</Text>
+      <LanguageChoice />
     </Page>
   );
 }
 
 const inviteMessages = {
-  invited: "Pozvánka je uložená. Zprávu neposíláme.",
-  invalid: "Adresa není platná.",
-  duplicate: "Tato adresa už je členem nebo je pozvaná.",
-} satisfies Record<InviteOutcome, string>;
+  invited: () =>
+    t(
+      "Pozvánka je uložená. Zprávu neposíláme.",
+      "Запрошення збережено. Повідомлення не надсилаємо.",
+    ),
+  invalid: () => t("Adresa není platná.", "Адреса недійсна."),
+  duplicate: () =>
+    t(
+      "Tato adresa už je členem nebo je pozvaná.",
+      "Ця адреса вже належить членові або вже запрошена.",
+    ),
+} satisfies Record<InviteOutcome, () => string>;
 
 /** H2 invite and H6 unavailable. The email stays in the field on every failure. */
 export function InviteScreen() {
@@ -157,34 +186,49 @@ export function InviteScreen() {
   return (
     <Page
       footer={
-        <Button disabled={state._tag === "pending"} label="Povolit přístup" onPress={submit} />
+        <Button
+          disabled={state._tag === "pending"}
+          label={t("Povolit přístup", "Надати доступ")}
+          onPress={submit}
+        />
       }
       onBack={router.back}
-      title="Pozvat člena"
+      title={t("Pozvat člena", "Запросити члена")}
     >
       <Field
         autoFocus
         keyboard="email"
-        label="E-mail účtu Google"
+        label={t("E-mail účtu Google", "Ел. пошта облікового запису Google")}
         onChangeText={setEmail}
         onSubmit={submit}
-        placeholder="jmeno@example.org"
+        placeholder={t("jmeno@example.org", "imia@example.org")}
         value={email}
       />
-      <Text>Zprávu neposíláme. Po přihlášení tímto účtem se člen přidá přímo pod vás.</Text>
+      <Text>
+        {t(
+          "Zprávu neposíláme. Po přihlášení tímto účtem se člen přidá přímo pod vás.",
+          "Повідомлення не надсилаємо. Після входу з цим обліковим записом член додасться безпосередньо під вас.",
+        )}
+      </Text>
       {email !== "" && !validEmail(email) && (
-        <Note title="Zadejte celou adresu Google." tone="warn" />
+        <Note
+          title={t("Zadejte celou adresu Google.", "Введіть повну адресу Google.")}
+          tone="warn"
+        />
       )}
       {state._tag === "done" && (
         <Note
-          title={inviteMessages[state.value]}
+          title={inviteMessages[state.value]()}
           tone={state.value === "invited" ? "good" : "warn"}
         />
       )}
       {state._tag === "failed" && (
         <Note
-          body="Přístup jsme zatím nepovolili. Po připojení pozvánku potvrďte znovu."
-          title="Pozvání čeká"
+          body={t(
+            "Přístup jsme zatím nepovolili. Po připojení pozvánku potvrďte znovu.",
+            "Доступ ще не надано. Після підключення підтвердьте запрошення ще раз.",
+          )}
+          title={t("Pozvání čeká", "Запрошення очікує")}
           tone="warn"
         />
       )}
@@ -216,7 +260,10 @@ function Decided(props: {
 }) {
   const view = decisionView(props.outcome)(props.people);
   return (
-    <Page footer={<Button label="Zpět do domácnosti" onPress={router.back} />} title={view.title}>
+    <Page
+      footer={<Button label={t("Zpět do domácnosti", "Назад до домівки")} onPress={router.back} />}
+      title={view.title}
+    >
       <Hero symbol="check" />
       <Note body={view.body} title={view.note} tone="good" />
     </Page>
@@ -234,22 +281,37 @@ function Deciding(props: {
     <Page
       footer={
         <>
-          <Button disabled={pending} label="Schválit" onPress={() => act("approve")} variant="go" />
           <Button
             disabled={pending}
-            label="Zamítnout"
+            label={t("Schválit", "Схвалити")}
+            onPress={() => act("approve")}
+            variant="go"
+          />
+          <Button
+            disabled={pending}
+            label={t("Zamítnout", "Відхилити")}
             onPress={() => act("decline")}
             variant="mild"
           />
         </>
       }
       onBack={router.back}
-      title="Žádost o přístup"
+      title={t("Žádost o přístup", "Запит на доступ")}
     >
       {Option.isSome(request) && <Row detail={request.value.email} title={request.value.name} />}
-      <Text>Po schválení se člen přidá pod vás, uvidí nákupy a recepty a může zvát další.</Text>
-      <Text>Po zamítnutí bude k přijetí potřeba pozvánka.</Text>
-      {props.failed && offlineNote}
+      <Text>
+        {t(
+          "Po schválení se člen přidá pod vás, uvidí nákupy a recepty a může zvát další.",
+          "Після схвалення член додасться під вас, бачитиме покупки й рецепти та зможе запрошувати інших.",
+        )}
+      </Text>
+      <Text>
+        {t(
+          "Po zamítnutí bude k přijetí potřeba pozvánka.",
+          "Після відхилення для приєднання знадобиться запрошення.",
+        )}
+      </Text>
+      {props.failed && <OfflineNote />}
     </Page>
   );
 }
@@ -274,8 +336,8 @@ export function RemoveScreen() {
 
 function RemovalUnavailable({ failed }: { readonly failed: boolean }) {
   return (
-    <Page onBack={router.back} title="Odebrat přístup?">
-      {failed && offlineNote}
+    <Page onBack={router.back} title={t("Odebrat přístup?", "Скасувати доступ?")}>
+      {failed && <OfflineNote />}
     </Page>
   );
 }
@@ -288,7 +350,7 @@ function Removed(props: { readonly outcome: RemoveOutcome; readonly reload: () =
   };
   return (
     <Page
-      footer={<Button label="Zpět do domácnosti" onPress={back} />}
+      footer={<Button label={t("Zpět do domácnosti", "Назад до домівки")} onPress={back} />}
       title={removalMessage(props.outcome)}
     />
   );
@@ -308,19 +370,19 @@ function ConfirmRemoval(props: {
         <>
           <Button
             disabled={props.pending}
-            label={`Odebrat: ${preview.member.name}`}
+            label={t(`Odebrat: ${preview.member.name}`, `Видалити: ${preview.member.name}`)}
             onPress={props.remove}
             variant="mild"
           />
-          <Button label="Zrušit" onPress={router.back} variant="plain" />
+          <Button label={t("Zrušit", "Скасувати")} onPress={router.back} variant="plain" />
         </>
       }
       onBack={router.back}
-      title="Odebrat přístup?"
+      title={t("Odebrat přístup?", "Скасувати доступ?")}
     >
       <Row detail={preview.member.email} title={preview.member.name} />
       <Note body={note.body} title={note.title} tone="warn" />
-      {props.failed && offlineNote}
+      {props.failed && <OfflineNote />}
     </Page>
   );
 }

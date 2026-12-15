@@ -88,7 +88,7 @@ const jsonText = (value: Schema.Json) =>
   Effect.runPromise(Schema.encodeEffect(Schema.fromJsonString(Schema.Json))(value));
 
 /** A browser: follows no redirects on its own and keeps cookies like Chrome would. */
-const browser = (auth: Auth) => {
+const browser = (auth: Auth, languages = "cs") => {
   const jar = new Map<string, string>();
   const store = (header: string) => {
     const [pair, ...attributes] = Str.split(header, ";");
@@ -103,7 +103,7 @@ const browser = (auth: Auth) => {
       "; ",
     );
     const response = await auth.handler(
-      new Request(`${origin}${path}`, { headers: cookie === "" ? {} : { cookie } }),
+      new Request(`${origin}${path}`, { headers: { cookie, "accept-language": languages } }),
     );
     Arr.forEach(response.headers.getSetCookie(), store);
     return response;
@@ -134,8 +134,9 @@ const expiredPattern = /^\s*max-age=0$/i;
 const signInInBrowser = async (
   auth: Auth,
   request: { readonly state: string; readonly challenge: string },
+  languages = "cs",
 ) => {
-  const page = browser(auth);
+  const page = browser(auth, languages);
   const started = await page.get(startUrl(request));
   const google = new URL(started.headers.get("location") ?? "");
   const callback = await page.get(
@@ -192,6 +193,20 @@ describe("Android sign-in handoff", () => {
     expect(href).toContain(`#Intent;scheme=https;package=${packageName};`);
     expect(link.origin + link.pathname).toBe(`${origin}${appLinkPath}`);
     expect(`intent://${link.host}${link.pathname}${link.search}`).toBe(Str.split(href, "#")[0]);
+  });
+
+  test("the return page uses the preferred browser language", async () => {
+    const { auth } = makeAuth();
+    const { finished } = await signInInBrowser(
+      auth,
+      await appRequest(),
+      "en, uk-UA;q=0.8, cs;q=0.5",
+    );
+    expect(finished.headers.get("content-language")).toBe("uk");
+    const html = await finished.text();
+    expect(html).toContain('<html lang="uk">');
+    expect(html).toContain("Відкрити Нямко");
+    expect(html).toContain("Ви увійшли");
   });
 
   test("hands a separate, signed bearer session to the app holding the verifier", async () => {

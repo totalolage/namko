@@ -2,6 +2,7 @@ import { SplashScreen } from "expo-router";
 import * as Updates from "expo-updates";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
+import { t } from "../locale";
 import type { LaunchGate } from "./launch-update";
 import { apiOrigin, updateEnvironment } from "./native-environment";
 import {
@@ -39,7 +40,7 @@ function FallbackLink({ snapshot, session }: Omit<SurfaceProps, "children">) {
   if (snapshot.fallbackUrl === undefined) return null;
   return (
     <Pressable accessibilityRole="link" onPress={session.openFallback}>
-      <Text className="text-center text-leaf underline">{updateCopy.browser}</Text>
+      <Text className="text-center text-leaf underline">{updateCopy.browser()}</Text>
     </Pressable>
   );
 }
@@ -52,7 +53,7 @@ function RequiredUpdateScreen({ snapshot, session }: Omit<SurfaceProps, "childre
       <Text accessibilityRole="header" className="text-center text-2xl font-black text-tomato">
         {requiredTitle(requirement)}
       </Text>
-      <Text className="text-center text-leaf">{updateCopy.keptWork}</Text>
+      <Text className="text-center text-leaf">{updateCopy.keptWork()}</Text>
       <Text accessibilityLiveRegion="polite" className="text-center text-leaf">
         {activityMessage(snapshot.activity)}
       </Text>
@@ -67,9 +68,9 @@ function RequiredUpdateScreen({ snapshot, session }: Omit<SurfaceProps, "childre
 function UpdatingScreen({ snapshot }: Omit<SurfaceProps, "children">) {
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-cream px-6">
-      <Text className="text-5xl font-black italic text-tomato">Ňamko</Text>
+      <Text className="text-5xl font-black italic text-tomato">{t("Ňamko", "Нямко")}</Text>
       <Text accessibilityLiveRegion="polite" className="text-center text-lg text-leaf">
-        {activityMessage(snapshot.activity) ?? updateCopy.updating}
+        {activityMessage(snapshot.activity) ?? updateCopy.updating()}
       </Text>
     </View>
   );
@@ -85,11 +86,11 @@ function UpdateBanner({ snapshot, session }: Omit<SurfaceProps, "children">) {
       </Text>
       <View className="flex-row items-center justify-end gap-4">
         <Pressable accessibilityRole="button" onPress={session.dismiss}>
-          <Text className="text-cream">{updateCopy.later}</Text>
+          <Text className="text-cream">{updateCopy.later()}</Text>
         </Pressable>
         <FallbackLink session={session} snapshot={snapshot} />
         {actionsEnabled(snapshot.activity) && (
-          <Button label={updateCopy.install} onPress={session.accept} />
+          <Button label={updateCopy.install()} onPress={session.accept} />
         )}
       </View>
     </View>

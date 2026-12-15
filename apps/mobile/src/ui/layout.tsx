@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { t } from "../locale";
 import { Icon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { hasRail, tabs } from "./navigation";
@@ -58,7 +59,7 @@ export function Page({ title, onBack, footer, children }: PageProps) {
             className="min-h-11 flex-row gap-1 items-center self-start"
           >
             <Icon name="back" color={leaf} />
-            <Text className="text-base font-semibold text-leaf">Zpět</Text>
+            <Text className="text-base font-semibold text-leaf">{t("Zpět", "Назад")}</Text>
           </Pressable>
         )}
         <Text
@@ -107,7 +108,7 @@ export function Header({
       )}
     >
       <Pressable
-        accessibilityLabel="Ňamko"
+        accessibilityLabel={t("Ňamko", "Нямко")}
         accessibilityRole="button"
         onPress={onHome}
         className="min-h-11 justify-center"
@@ -115,7 +116,7 @@ export function Header({
         <Brand />
       </Pressable>
       <Pressable
-        accessibilityLabel="Domácnost"
+        accessibilityLabel={t("Domácnost", "Домівка")}
         accessibilityRole="button"
         onPress={onHousehold}
         className="min-h-11 flex-row items-center"
@@ -134,7 +135,7 @@ export function Header({
             </Text>
           </View>
         ))}
-        <Text className="ml-2 text-home font-bold text-leaf">Doma</Text>
+        <Text className="ml-2 text-home font-bold text-leaf">{t("Doma", "Вдома")}</Text>
       </Pressable>
     </View>
   );
@@ -162,7 +163,7 @@ export function Nav({ current, onNavigate, rail }: NavProps) {
           <Pressable
             key={item.key}
             accessibilityRole="tab"
-            accessibilityLabel={item.label}
+            accessibilityLabel={item.label()}
             accessibilityState={{ selected }}
             aria-selected={selected}
             onPress={() => onNavigate(item.key)}
@@ -183,7 +184,7 @@ export function Nav({ current, onNavigate, rail }: NavProps) {
                 selected ? "text-current-tab" : "text-muted",
               )}
             >
-              {item.label}
+              {item.label()}
             </Text>
           </Pressable>
         );

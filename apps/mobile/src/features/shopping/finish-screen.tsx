@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
 import { useState } from "react";
+import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Hero, Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
@@ -34,7 +35,7 @@ function Carry({ view }: { readonly view: FinishView }) {
 function Bought({ view, list }: { readonly view: FinishView; readonly list: List }) {
   return (
     <>
-      <Text variant="title">Koupeno</Text>
+      <Text variant="title">{t("Koupeno", "Куплено")}</Text>
       <Section>
         {Arr.map(view.bought, (buy) => (
           <Line
@@ -62,28 +63,43 @@ function Review({
     <Page
       footer={
         <Button
-          label={solo ? "Dokončit nákup" : "Dokončit za sebe"}
+          label={
+            solo
+              ? t("Dokončit nákup", "Завершити покупку")
+              : t("Dokončit za sebe", "Завершити за себе")
+          }
           onPress={() => send(finishIntent(false))}
         />
       }
       onBack={router.back}
-      title="Dokončit nákup?"
+      title={t("Dokončit nákup?", "Завершити покупку?")}
     >
       {solo && (
         <Note
-          body="Ostatní jen upravovali seznam. Na jejich potvrzení nemusíte čekat."
-          title="Nakupujete sami"
+          body={t(
+            "Ostatní jen upravovali seznam. Na jejich potvrzení nemusíte čekat.",
+            "Інші лише редагували список. Чекати на їхнє підтвердження не потрібно.",
+          )}
+          title={t("Nakupujete sami", "Ви купуєте самі")}
           tone="good"
         />
       )}
       <Text>
         {view.carry.length > 0
-          ? "Nekoupené položky přeneseme na příští seznam. Co už nepotřebujete, odeberte."
-          : "Vše je v košíku."}
+          ? t(
+              "Nekoupené položky přeneseme na příští seznam. Co už nepotřebujete, odeberte.",
+              "Некуплені товари перенесемо до наступного списку. Те, що вже не потрібно, приберіть.",
+            )
+          : t("Vše je v košíku.", "Усе в кошику.")}
       </Text>
       <Carry view={view} />
       <Bought list={list} view={view} />
-      {!solo && <Note body="Svou část můžete dokončit už teď." title="Ostatní ještě nakupují" />}
+      {!solo && (
+        <Note
+          body={t("Svou část můžete dokončit už teď.", "Свою частину можна завершити вже зараз.")}
+          title={t("Ostatní ještě nakupují", "Інші ще купують")}
+        />
+      )}
     </Page>
   );
 }
@@ -96,19 +112,27 @@ function Waiting({ view }: { readonly view: FinishView }) {
       <Page
         footer={
           <>
-            <Button label="Ukončit za všechny" onPress={() => send(finishIntent(true))} />
-            <Button label="Zpět" onPress={() => setConfirm(false)} variant="plain" />
+            <Button
+              label={t("Ukončit za všechny", "Завершити за всіх")}
+              onPress={() => send(finishIntent(true))}
+            />
+            <Button label={t("Zpět", "Назад")} onPress={() => setConfirm(false)} variant="plain" />
           </>
         }
-        title="Ukončit za všechny?"
+        title={t("Ukončit za všechny?", "Завершити за всіх?")}
       >
         <Note
-          body="Nákup uzavřete i pro ně. Jejich pozdější změny se po připojení porovnají."
-          title="Ostatní stále nakupují"
+          body={t(
+            "Nákup uzavřete i pro ně. Jejich pozdější změny se po připojení porovnají.",
+            "Покупку буде закрито й для них. Їхні пізніші зміни звіримо після підключення.",
+          )}
+          title={t("Ostatní stále nakupují", "Інші досі купують")}
           tone="warn"
         />
         <Text variant="title">
-          {view.carry.length > 0 ? "Přeneseme na další nákup" : "Vše je v košíku"}
+          {view.carry.length > 0
+            ? t("Přeneseme na další nákup", "Перенесемо на наступну покупку")
+            : t("Vše je v košíku", "Усе в кошику")}
         </Text>
         <Carry view={view} />
       </Page>
@@ -117,14 +141,26 @@ function Waiting({ view }: { readonly view: FinishView }) {
     <Page
       footer={
         <>
-          <Button label="Zpět na seznam" onPress={() => router.navigate("/")} />
-          <Button label="Ukončit za všechny" onPress={() => setConfirm(true)} variant="plain" />
+          <Button
+            label={t("Zpět na seznam", "Назад до списку")}
+            onPress={() => router.navigate("/")}
+          />
+          <Button
+            label={t("Ukončit za všechny", "Завершити за всіх")}
+            onPress={() => setConfirm(true)}
+            variant="plain"
+          />
         </>
       }
-      title="Máte hotovo"
+      title={t("Máte hotovo", "У вас усе готово")}
     >
       <Hero symbol="check" />
-      <Text>{`Nákup se uzavře, až skončí i ostatní (${view.others}).`}</Text>
+      <Text>
+        {t(
+          `Nákup se uzavře, až skončí i ostatní (${view.others}).`,
+          `Покупка закриється, коли завершать і інші (${view.others}).`,
+        )}
+      </Text>
     </Page>
   );
 }
@@ -136,22 +172,39 @@ function Closed({ list }: { readonly list: List }) {
     <Page
       footer={
         <>
-          <Button label="Začít vařit" onPress={() => router.navigate("/cooking")} />
-          <Button label="Další nákup" onPress={() => router.navigate("/")} variant="plain" />
+          <Button
+            label={t("Začít vařit", "Почати готувати")}
+            onPress={() => router.navigate("/cooking")}
+          />
+          <Button
+            label={t("Další nákup", "Наступна покупка")}
+            onPress={() => router.navigate("/")}
+            variant="plain"
+          />
         </>
       }
-      title="Nakoupeno"
+      title={t("Nakoupeno", "Покупку завершено")}
     >
       {list.rows.length === 0 ? (
-        <Note body="Na další nákup nezbývá nic přenést." title="Vše je nakoupené" tone="good" />
+        <Note
+          body={t(
+            "Na další nákup nezbývá nic přenést.",
+            "На наступну покупку нічого не залишилося.",
+          )}
+          title={t("Vše je nakoupené", "Усе куплено")}
+          tone="good"
+        />
       ) : (
         <Note
-          body="Zbývající položky najdete na dalším seznamu."
-          title="Příští seznam je připravený"
+          body={t(
+            "Zbývající položky najdete na dalším seznamu.",
+            "Решту товарів знайдете в наступному списку.",
+          )}
+          title={t("Příští seznam je připravený", "Наступний список готовий")}
           tone="good"
         />
       )}
-      <Text variant="title">Co budeme vařit</Text>
+      <Text variant="title">{t("Co budeme vařit", "Що будемо готувати")}</Text>
       <Section>
         {Arr.map(queue, (entry) => (
           <Line
@@ -172,12 +225,20 @@ function NotShopping() {
   const send = useSend();
   return (
     <Page
-      footer={<Button label="Přidat se k nákupu" onPress={() => send(joinIntent)} />}
+      footer={
+        <Button
+          label={t("Přidat se k nákupu", "Приєднатися до покупки")}
+          onPress={() => send(joinIntent)}
+        />
+      }
       onBack={router.back}
-      title="Nejste na nákupu"
+      title={t("Nejste na nákupu", "Ви не берете участі в покупці")}
     >
       <Text>
-        Úpravy seznamu z domova z vás nákupčího nedělají. Přidejte se nebo označte první položku.
+        {t(
+          "Úpravy seznamu z domova z vás nákupčího nedělají. Přidejte se nebo označte první položku.",
+          "Редагування списку вдома не робить вас покупцем. Приєднайтеся або відмітьте перший товар.",
+        )}
       </Text>
     </Page>
   );

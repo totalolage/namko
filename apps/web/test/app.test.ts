@@ -8,6 +8,7 @@ import type * as Scope from "effect/Scope";
 import type { Operation } from "../../../packages/core/src/operations";
 import { Action } from "../src/app/messages";
 import type { ClientState, Members } from "../src/household";
+import { Language } from "../src/ui/language";
 import { load } from "./etsx";
 import { by, op, ready } from "./fixtures";
 
@@ -15,6 +16,7 @@ const { components } = await load();
 const { Msg } = await import("../src/app/messages");
 const { Perform } = await import("../src/app/perform");
 const { RevealNext } = await import("../src/ui/reveal.etsx");
+const { ChooseLanguage } = await import("../src/ui/language");
 
 const carriesMilk = /Přejde do dalšího nákupu.*Mléko 3 l/s;
 const mentionsMilk = /Mléko/;
@@ -28,6 +30,7 @@ const pendingClose = "Uzavření nákupu čeká na připojení.";
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
+const chosenLanguage = Schema.decodeUnknownOption(Schema.Struct({ language: Language }));
 
 const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.runPromise);
@@ -36,6 +39,22 @@ const textbox = (name: string) => HtmlLocator.role("textbox", { name });
 const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 const heading = (name: string) => HtmlLocator.role("heading", { name });
 const installLink = HtmlLocator.role("link", { name: "Nainstalovat aplikaci pro Android" });
+const language = (name: string) =>
+  Locator.inside(HtmlLocator.role("group", { name: "Jazyk" }), button(name));
+
+/** Both languages are offered by their own names, Czech is active, and Ukrainian is chosen. */
+const switchesToUkrainian = (s: Scene) => {
+  s.expect(language("Čeština")).toHaveAttribute("aria-pressed", "true");
+  s.expect(language("Čeština")).toHaveAttribute("lang", "cs");
+  s.expect(language("Українська")).toHaveAttribute("aria-pressed", "false");
+  s.expect(language("Українська")).toHaveAttribute("lang", "uk");
+  s.click(language("Українська"));
+  s.expectHas(ChooseLanguage);
+  const chosen = Option.getOrUndefined(chosenLanguage(s.pending.at(-1)?.command.args));
+  if (chosen?.language !== "uk")
+    throw new Error(`Expected Ukrainian to be chosen, got ${chosen?.language ?? "nothing"}`);
+  s.resolve(ChooseLanguage, undefined);
+};
 
 /** Opens the app on a client state, as the sync engine would publish it. */
 const open = (state: ClientState) =>
@@ -86,6 +105,16 @@ describe("access (A1–A4, A7)", () => {
           s.expect(installLink).toExist();
           s.click(button("Pokračovat přes Google"));
           performed(s, { _tag: "SignIn" });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("signed-out devices can switch the language", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open({ ...ready([]), status: "login", membership: "" });
+          switchesToUkrainian(s);
         }),
       ),
     ).resolves.toBeUndefined());
@@ -553,6 +582,7 @@ describe("household (H1–H6)", () => {
           const s = yield* household(ready([]));
           s.expect(Locator.text("Zakladatel")).toExist();
           s.expect(installLink).toExist();
+          switchesToUkrainian(s);
           s.click(button("Schválit Petr"));
           performed(s, { _tag: "Decide", request: "q1", decision: "approve" });
           s.expectHas(Perform);

@@ -1,1 +1,4 @@
-export { RemoveScreen as default } from "../src/features/household/household-screens";
+import { RemoveScreen } from "../src/features/household/household-screens";
+import { localized } from "../src/features/language/localized";
+
+export default localized(RemoveScreen);
