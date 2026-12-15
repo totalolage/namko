@@ -119,7 +119,7 @@ export interface ComboboxProps<M> {
   /** Shows the options with `active` highlighted. */
   readonly onOpen: (active: number) => M;
   readonly onClose: M;
-  readonly hint?: string;
+  readonly hint?: string | undefined;
   readonly class?: string;
 }
 

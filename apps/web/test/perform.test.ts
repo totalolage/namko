@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
@@ -96,7 +97,7 @@ test("new ingredients named alike share one fresh item", async () => {
     ],
   });
   const [recipe] = sent;
-  const items = recipe?.kind === "recipe" ? (recipe.ingredients ?? []).map((i) => i.item) : [];
+  const items = recipe?.kind === "recipe" ? Arr.map(recipe.ingredients ?? [], (i) => i.item) : [];
   expect(items[0]).toMatch(uuid);
   expect(items[1]).toBe("milk");
   expect(items[2]).toBe(items[0]);

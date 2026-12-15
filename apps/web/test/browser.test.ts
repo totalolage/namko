@@ -1,9 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
 import { Component } from "@effect/ui";
 import { BrowserHost } from "@effect/ui/html";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import { Window } from "happy-dom";
 import { Perform } from "../src/app/perform";
 import { Household, HouseholdError, type Intent } from "../src/household";
@@ -93,8 +96,11 @@ test("the ingredient lookup stays open for a tapped option and closes when focus
     return found instanceof HTMLElement ? found : undefined;
   };
   const press = (name: string) =>
-    Array.from(body.querySelectorAll("button"))
-      .find((button) => button.textContent?.trim() === name)
+    Arr.findFirst(
+      Array.from(body.querySelectorAll("button")),
+      (button) => Str.trim(button.textContent ?? "") === name,
+    )
+      .pipe(Option.getOrUndefined)
       ?.click();
   const field = () => {
     const input = find('input[role="combobox"]');
