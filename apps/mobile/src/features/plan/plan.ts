@@ -6,7 +6,7 @@ import {
   ingredientLookup,
   ingredientNamed,
 } from "../../../../../packages/core/src/ingredient-lookup";
-import { t } from "../../locale";
+import { locale, t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
@@ -100,7 +100,7 @@ export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
 }
 
 export const ingredientOptions = (query: string) => (catalog: ReadonlyMap<string, string>) => {
-  const { matches, create } = ingredientLookup(query)(catalog);
+  const { matches, create } = ingredientLookup({ text: query, locale: locale() })(catalog);
   return { choices: Arr.take(matches, 5), create: create ?? undefined };
 };
 

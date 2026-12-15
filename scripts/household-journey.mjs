@@ -110,6 +110,10 @@ async function planRecipe(page) {
   await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
   await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
   await page.getByRole("button", { name: "+ Přidat „Brambory“" }).click();
+  for (const name of ["Vejce", "Mouka", "Česnek", "Majoránka"]) {
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    await page.getByLabel("Surovina", { exact: true }).last().fill(name);
+  }
   await page.getByRole("button", { name: "Uložit recept" }).click();
   const title = page.getByText("Bramboráky", { exact: true });
   const select = page.getByRole("button", { name: "Vybrat Bramboráky" });
@@ -126,9 +130,9 @@ async function planRecipe(page) {
   await page.getByRole("button", { name: "Upravit", exact: true }).click();
   await page.getByRole("button", { name: "+ Další surovina" }).click();
   const names = page.getByLabel("Surovina", { exact: true });
-  const field = names.nth(1);
-  const amount = page.getByLabel("Množství", { exact: true }).nth(1);
-  const unit = page.getByLabel("Jednotka", { exact: true }).nth(1);
+  const field = names.last();
+  const amount = page.getByLabel("Množství", { exact: true }).last();
+  const unit = page.getByLabel("Jednotka", { exact: true }).last();
   await amount.fill("500");
   await unit.fill("g");
   await field.click();
@@ -318,6 +322,14 @@ async function desktopIngredients() {
   await field.click();
   const potato = page.getByRole("option", { name: "Brambory", exact: true });
   await potato.waitFor();
+  const visible = await page.getByRole("option").evaluateAll(
+    (nodes) =>
+      nodes.every((node) => {
+        const box = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 2));
+      }) && nodes.length >= 5,
+  );
+  if (!visible) throw new Error("Recipe dialog clipped the ingredient choices");
   await field.pressSequentially("bram");
   await field.press("ArrowDown");
   if (
@@ -331,8 +343,16 @@ async function desktopIngredients() {
   if ((await field.inputValue()) !== "Brambory") throw new Error("Keyboard lookup failed");
   await field.fill("Sůl");
   await page.getByRole("option", { name: "Sůl" }).click();
+  if (!(await field.evaluate((node) => node === document.activeElement)))
+    throw new Error("Picking an ingredient lost focus");
   if ((await field.inputValue()) !== "Sůl") throw new Error("New ingredient lost");
   await page.getByRole("listbox").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "+ Další surovina" }).click();
+  await field.nth(1).click();
+  await potato.waitFor();
+  await page.getByRole("button", { name: "Odebrat surovinu Sůl" }).click();
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
+  if ((await field.count()) !== 1) throw new Error("Removing an ingredient failed");
   await page.close();
 }
 async function desktop() {

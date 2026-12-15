@@ -221,11 +221,7 @@ export const suggest = (input: {
 export const lookup = (input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly text: string;
-}) => {
-  const byName: Order.Order<readonly [string, string]> = (a, b) =>
-    Str.localeCompare(b[1], [languageTag()])(a[1]);
-  return ingredientLookup(input.text)(new Map(Arr.sort([...input.catalog], byName)));
-};
+}) => ingredientLookup({ text: input.text, locale })(input.catalog);
 
 /** The catalog item an exact name refers to, ignoring case. */
 export const itemNamed = (input: {

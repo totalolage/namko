@@ -196,7 +196,7 @@ const IngredientLookup = (props: {
       value={line.name}
       open={open}
       active={open ? (props.lookup?.active ?? -1) : -1}
-      options={lookupOptions(props)}
+      options={() => lookupOptions(props)}
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "name", value })}
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, active })}
       onClose={Msg.ClosedIngredientLookup()}

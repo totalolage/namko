@@ -114,7 +114,7 @@ export interface ComboboxProps<M> {
   readonly open: boolean;
   /** The highlighted option, -1 for none. */
   readonly active: number;
-  readonly options: ReadonlyArray<ComboboxOption<M>>;
+  readonly options: () => ReadonlyArray<ComboboxOption<M>>;
   readonly onInput: (value: string) => M;
   /** Shows the options with `active` highlighted. */
   readonly onOpen: (active: number) => M;
@@ -128,7 +128,8 @@ const cycle = (input: { readonly from: number; readonly by: number; readonly cou
 
 /** Arrows move the highlight, Enter picks it and Escape closes the options, or nothing. */
 const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
-  const count = props.options.length;
+  const options = props.options();
+  const count = options.length;
   const shown = props.open && count > 0;
   if (count === 0 || key.composing) return undefined;
   switch (key.key) {
@@ -139,7 +140,7 @@ const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
         shown && props.active >= 0 ? cycle({ from: props.active, by: -1, count }) : count - 1,
       );
     case "Enter":
-      return shown ? props.options[props.active]?.onPick : undefined;
+      return shown ? options[props.active]?.onPick : undefined;
     case "Escape":
       return shown ? props.onClose : undefined;
     default:
@@ -147,12 +148,35 @@ const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
   }
 };
 
+const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<ComboboxOption<M>>) =>
+  Arr.map(options, (choice, index) => (
+    <div
+      key={choice.key}
+      mount={index === props.active ? RevealOption({ key: choice.key }) : undefined}
+      id={`${props.id}-option-${index}`}
+      role="option"
+      aria-selected={index === props.active ? "true" : "false"}
+      tabIndex="-1"
+      prevent={["pointerdown"]}
+      on:pointerdown={props.onOpen(props.active)}
+      class={Html.classNames(
+        "flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg px-3 text-base hover:bg-sage",
+        index === props.active && "bg-sage",
+        choice.kind === "create" ? "font-semibold text-leaf" : "font-normal text-ink",
+      )}
+      on:click={choice.onPick}
+    >
+      {choice.label}
+    </div>
+  ));
+
 /**
  * A text field with a list of options (WAI-ARIA combobox, list autocomplete). Focus stays in the
- * field while arrows highlight an option; a tap focuses the option, so the list stays open for it.
+ * field for keyboard and pointer selections.
  */
 export const Combobox = <M = never>(props: ComboboxProps<M>) => {
-  const shown = props.open && props.options.length > 0;
+  const options = props.open ? props.options() : [];
+  const shown = options.length > 0;
   const list = `${props.id}-options`;
   const option = (index: number) => `${props.id}-option-${index}`;
   const hint = props.hint === undefined ? undefined : `${props.id}-hint`;
@@ -188,26 +212,9 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
           id={list}
           role="listbox"
           aria-label={props.listLabel}
-          class="absolute inset-x-0 top-full z-10 mt-1 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg"
+          class="absolute inset-x-0 bottom-full z-10 mb-1 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg"
         >
-          {Arr.map(props.options, (choice, index) => (
-            <div
-              key={choice.key}
-              mount={index === props.active ? RevealOption({ key: choice.key }) : undefined}
-              id={option(index)}
-              role="option"
-              aria-selected={index === props.active ? "true" : "false"}
-              tabIndex="-1"
-              class={Html.classNames(
-                "flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg px-3 text-base hover:bg-sage",
-                index === props.active && "bg-sage",
-                choice.kind === "create" ? "font-semibold text-leaf" : "font-normal text-ink",
-              )}
-              on:click={choice.onPick}
-            >
-              {choice.label}
-            </div>
-          ))}
+          {renderOptions(props, options)}
         </div>
       )}
       {hint !== undefined && (
