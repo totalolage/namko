@@ -108,10 +108,12 @@ export function followFrame(frame: {
 }) {
   "worklet";
   const step = scrollStep(frame);
-  const y = clampScroll({ y: frame.scroll + step, content: frame.content, viewport: frame.height });
+  // A drag may start with the basket already partly visible.
+  const content = Math.max(frame.content, frame.scroll + frame.height);
+  const y = clampScroll({ y: frame.scroll + step, content, viewport: frame.height });
   const offset = frame.translation + frame.scroll - frame.startScroll;
   return {
-    scrollTo: y === frame.scroll ? undefined : y,
+    scrollTo: step === 0 || y === frame.scroll ? undefined : y,
     offset,
     to: dropIndex({ slots: frame.slots, from: frame.from, offset }),
   };

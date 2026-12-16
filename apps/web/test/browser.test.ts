@@ -40,35 +40,38 @@ const { components } = await load();
 
 const sent: Intent[] = [];
 const milk = op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 3 });
-const household = Layer.succeed(
-  Household,
-  Household.of({
-    states: Stream.make(ready([milk])),
-    send: (intent) =>
-      Effect.sync(() => {
-        sent.push(intent);
-      }),
-    sync: Effect.void,
-    photo: () => Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-    generatePhoto: () =>
-      Effect.fail(GenerationError.make({ reason: "offline", detail: "offline" })),
-    signIn: Effect.void,
-    signOut: Effect.void,
-    members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-    invite: () => Effect.void,
-    decide: () => Effect.void,
-    remove: () => Effect.void,
-  }),
-);
-
-const App = components.App.pipe(
-  Component.provide(
-    Layer.merge(
-      Perform.layer.pipe(Layer.merge(PhotoWork.layer), Layer.provideMerge(household)),
-      ChooseLanguage.layer,
+const boughtMilk = op({ kind: "buy", item: "milk", unit: "l", amount: 3, purchase: "pm" });
+const appFor = (operations: ReadonlyArray<typeof milk>) => {
+  const layer = Layer.succeed(
+    Household,
+    Household.of({
+      states: Stream.make(ready(operations)),
+      send: (intent) =>
+        Effect.sync(() => {
+          sent.push(intent);
+        }),
+      sync: Effect.void,
+      photo: () => Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+      generatePhoto: () =>
+        Effect.fail(GenerationError.make({ reason: "offline", detail: "offline" })),
+      signIn: Effect.void,
+      signOut: Effect.void,
+      members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+      invite: () => Effect.void,
+      decide: () => Effect.void,
+      remove: () => Effect.void,
+    }),
+  );
+  return components.App.pipe(
+    Component.provide(
+      Layer.merge(
+        Perform.layer.pipe(Layer.merge(PhotoWork.layer), Layer.provideMerge(layer)),
+        ChooseLanguage.layer,
+      ),
     ),
-  ),
-);
+  );
+};
+const App = appFor([milk]);
 
 test("a native checkbox records the purchase and leaves the tick to the store", async () => {
   const body = document.body;
@@ -232,4 +235,46 @@ test("photo options open in a bottom drawer without changing centered dialogs", 
     Effect.scoped,
     Effect.runPromise,
   );
+});
+
+test("when everything is bought, the above-fold pane fills the scroller and keeps the basket and controls intact", async () => {
+  const body = document.body;
+  body.replaceChildren();
+  sent.length = 0;
+  const scrolled: Array<ScrollIntoViewOptions | boolean | undefined> = [];
+  const originalScroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = (arg) => {
+    scrolled.push(arg);
+  };
+  await BrowserHost.mount(appFor([milk, boughtMilk]), {}, body).pipe(
+    Layer.build,
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(
+      Effect.sync(() => {
+        const screen = body.querySelector('section[aria-label="Nákupní seznam"]');
+        const scroller = screen?.firstElementChild;
+        const aboveFold = scroller?.firstElementChild;
+        const basket = body.querySelector('section[aria-label="V košíku"]');
+        const form = body.querySelector('form[aria-label="Přidat položku"]');
+        const undo = basket?.querySelector("button");
+        expect(scroller?.className).toContain("overflow-y-auto");
+        expect(aboveFold?.className).toContain("min-h-full");
+        expect(aboveFold?.textContent).toContain("Všechno koupeno");
+        expect(aboveFold?.contains(basket ?? null)).toBe(false);
+        expect(scroller?.contains(basket ?? null)).toBe(true);
+        expect(scroller?.contains(form ?? null)).toBe(false);
+        expect(scrolled).toContainEqual({ block: "end", behavior: "instant" });
+        if (undo instanceof HTMLElement) undo.click();
+      }),
+    ),
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.scoped,
+    Effect.ensuring(
+      Effect.sync(() => {
+        HTMLElement.prototype.scrollIntoView = originalScroll;
+      }),
+    ),
+    Effect.runPromise,
+  );
+  expect(sent).toMatchObject([{ kind: "undo", purchase: "pm" }]);
 });

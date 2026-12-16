@@ -1059,6 +1059,15 @@ async function desktop() {
   await checkWidth(page);
   await page.reload();
   await buy.click();
+  await page.waitForFunction(() => {
+    const basket = document.querySelector('section[aria-label="V košíku"]');
+    const list = document.querySelector('[aria-label="Nákupní seznam"]')?.firstElementChild;
+    return (
+      list &&
+      basket &&
+      basket.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1
+    );
+  });
   const undone = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/sync/push") &&
@@ -1142,6 +1151,18 @@ async function androidInstall() {
   await page.waitForURL(`${origin}/app`);
   await page.close();
 }
+async function checkBasketBelowFold(page) {
+  await page.waitForFunction(() => {
+    const list = document.querySelector('[aria-label="Položky"]');
+    const basket = list?.querySelector('[data-testid="shopping-basket"]');
+    return (
+      list &&
+      basket &&
+      basket.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1
+    );
+  });
+}
+
 async function installed() {
   const page = await visit("/app/", 390, 844);
   await page.getByText("Молоко", { exact: true }).first().waitFor();
@@ -1150,6 +1171,7 @@ async function installed() {
   await emptyCart.locator("svg").waitFor();
   const basketTitle = page.getByText("V košíku", { exact: true });
   if (await basketTitle.count()) throw new Error("Empty basket has a title");
+  await checkBasketBelowFold(page);
   // Short lists start directly under progress, with a full-width add button.
   await page.waitForFunction(() => {
     const rows = document.querySelectorAll('[role="checkbox"][aria-label^="Koupeno "]');
@@ -1185,15 +1207,23 @@ async function installed() {
   const undo = page.getByLabel("Vrátit Молоко", { exact: true });
   await undo.waitFor();
   await basketTitle.waitFor();
+  await checkBasketBelowFold(page);
   const taps = await page.evaluate(() => globalThis.pulses);
   if (taps.length !== 1 || taps[0] !== 6) throw new Error("Expected just one purchase tick");
   await emptyCart.waitFor({ state: "detached" });
   await page.getByText("Chléb", { exact: true }).click();
   await page.getByText("Vše je v košíku!", { exact: true }).waitFor();
   await page.getByText("Zbývá 0 · V košíku 2", { exact: true }).waitFor();
+  await checkBasketBelowFold(page);
   await page.getByRole("button", { name: finishButton }).waitFor();
   await page.getByLabel("Vrátit Chléb", { exact: true }).click();
   await page.getByLabel("Koupeno Chléb", { exact: true }).waitFor();
+  await checkBasketBelowFold(page);
+  await page.waitForFunction(() => {
+    const list = document.querySelector('[aria-label="Položky"]')?.getBoundingClientRect();
+    const row = document.querySelector('[aria-label="Koupeno Chléb"]')?.getBoundingClientRect();
+    return list && row && row.top >= list.top && row.bottom <= list.bottom;
+  });
   await page.reload();
   await undo.waitFor();
   await checkQuietSync(page);

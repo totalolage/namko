@@ -267,6 +267,7 @@ describe("Ukrainian shopping", () => {
               }),
             ]),
           );
+          s.expectMount(RevealNext({ key: "done" }));
           s.expect(Locator.text("Ви купили те саме?")).toExist();
           s.click(button("Одна покупка"));
           s.expectHas(Perform);

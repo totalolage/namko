@@ -33,7 +33,7 @@ Start with recipes, restock suggestions or a typed item. All feed the same live 
 
 ## Shop from the bottom up
 
-Start short lists directly below the progress count. On long lists keep the last unchecked item near the bottom of the screen. Tap a basket row to undo a tick. When everything is bought, keep the full progress bar and count, celebrate briefly and show one finish action next to Add.
+Start short lists directly below the progress count. On long lists keep the last unchecked item near the bottom of the screen. Keep the basket below the initial view, even when no unchecked items remain. Scroll down and tap a basket row to undo a tick. When everything is bought, keep the full progress bar and count, celebrate briefly and show one finish action next to Add.
 
 On mobile, swipe an unchecked item left to reveal edit and delete. The pencil edits the household name and photo and this trip’s quantity and unit. Deleting shows a five-second Undo message above the bottom navigation, even after removing the last item. Tapping the message restores the need and keeps purchases already in the basket.
 
