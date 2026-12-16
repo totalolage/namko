@@ -3,7 +3,8 @@ import * as Option from "effect/Option";
 import type { Decisions, Ingredient, Row } from "./history";
 import { parts } from "./history";
 import type { Operation } from "./operations";
-import { baseUnit, factor, rounded } from "./units";
+import { packageUnit } from "./unit-catalog";
+import { type Quantities, rounded } from "./units";
 
 interface Recipe {
   recipe: string;
@@ -14,6 +15,8 @@ interface Recipe {
 }
 type Edit = Extract<Operation, { kind: "recipe" }>;
 interface Shop {
+  checks: Check[];
+  q: Quantities;
   trip: number;
   rows: Row[];
   trips: Map<number, Row[]>;
@@ -49,7 +52,9 @@ function dishes(
 ) {
   function normalize(i: Ingredient) {
     const item = root(i.item);
-    return { item, name: catalog.get(item) ?? i.name, amount: i.amount, unit: i.unit };
+    const name = catalog.get(item) ?? i.name;
+    if (i.toTaste === true) return { item, name, amount: null, unit: "", toTaste: true };
+    return { item, name, amount: i.amount, unit: i.unit };
   }
   const recipes = new Map<string, Recipe>();
   const versions = new Map<string, Recipe>();
@@ -85,31 +90,73 @@ function changedLines(
   return lines;
 }
 const sameLines = Arr.makeEquivalence<Ingredient>(
-  (a, b) => a.item === b.item && a.amount === b.amount && a.unit === b.unit && a.name === b.name,
+  (a, b) =>
+    a.item === b.item &&
+    a.amount === b.amount &&
+    a.unit === b.unit &&
+    a.name === b.name &&
+    a.toTaste === b.toTaste,
 );
 
-function combine(totals: Map<string, Ingredient>, i: Ingredient, multiplier: number) {
-  const unit = i.amount === null ? "" : baseUnit(i.unit);
-  const key = parts([i.item, unit, i.amount === null]);
-  const old = totals.get(key);
-  const value =
-    i.amount === null ? null : i.amount * multiplier * factor(i.unit) + (old?.amount ?? 0);
-  totals.set(key, { ...i, unit, amount: value });
+interface Requirement extends Ingredient {
+  readonly equivalent?: { amount: number; unit: string };
 }
-function display(i: Ingredient, rows: Row[]) {
+function combine(
+  q: Quantities,
+  totals: Map<string, Ingredient>,
+  i: Ingredient,
+  multiplier: number,
+) {
+  const key = parts([i.item, i.amount === null ? "" : q.base(i), i.amount === null]);
+  const old = totals.get(key);
+  if (i.amount === null) {
+    if (old?.toTaste !== true) totals.set(key, { ...i, unit: "" });
+    return;
+  }
+  const amount = i.amount * multiplier * q.scale(i) + (old?.amount ?? 0);
+  totals.set(key, { ...i, unit: old?.unit ?? i.unit, amount });
+}
+function displayUnit(i: Ingredient, base: string) {
+  if (base === "g") {
+    if (i.amount !== null && i.amount > 0 && i.amount < 1) return "mg";
+    return (i.amount ?? 0) >= 1000 ? "kg" : "g";
+  }
+  if (base === "ml") return (i.amount ?? 0) >= 1000 ? "l" : "ml";
+  return base;
+}
+// Totals are accumulated in base measures. Preserve a list row's unit for later checks.
+function display(i: Ingredient, { rows, q }: Shop): Requirement {
   if (i.amount === null) return i;
-  const unit = Option.getOrUndefined(
-    Arr.findFirst(rows, (r) => r.item === i.item && baseUnit(r.unit) === i.unit),
-  )?.unit;
-  const large = i.unit === "ml" ? "l" : "kg";
-  const scale = unit ?? (i.amount >= 1000 && (i.unit === "ml" || i.unit === "g") ? large : i.unit);
-  return { ...i, unit: scale, amount: rounded(i.amount / factor(scale)) };
+  const existing = Option.getOrUndefined(Arr.findFirst(rows, (r) => q.key(r) === q.key(i)))?.unit;
+  const base = q.base(i);
+  const pack = packageUnit(q.units, i.item, base);
+  const spoon = i.unit === "lžíce" || i.unit === "lžička" ? i.unit : undefined;
+  const preferred = pack ?? spoon;
+  const unit = existing ?? preferred ?? displayUnit(i, base);
+  const result = { ...i, unit, amount: rounded(i.amount / q.scale({ ...i, unit })) };
+  if (preferred === undefined) return result;
+  const other = unit === preferred ? displayUnit(i, base) : preferred;
+  if (other === unit) return result;
+  return {
+    ...result,
+    equivalent: { unit: other, amount: rounded(i.amount / q.scale({ ...i, unit: other })) },
+  };
 }
 function matches(a: Ingredient, b: Ingredient) {
   return a.item === b.item && a.unit === b.unit;
 }
 type Check = Extract<Operation, { kind: "check" }>;
-function need(i: Ingredient, checks: Check[], rows: Row[]) {
+function checkInListUnit(c: Check, { rows, q }: Shop) {
+  const unit = Option.getOrUndefined(Arr.findFirst(rows, (r) => q.key(r) === q.key(c)))?.unit;
+  if (unit === undefined || unit === c.unit) return c;
+  return {
+    ...c,
+    unit,
+    share: c.share === null ? null : q.convert(c, c.share, unit),
+    expected: c.expected === null ? null : q.convert(c, c.expected, unit),
+  };
+}
+function need(i: Requirement, checks: Check[], rows: Row[]) {
   const old = Option.getOrUndefined(Arr.findLast(checks, (c) => matches(c, i)));
   const current = Option.getOrUndefined(Arr.findFirst(rows, (r) => matches(r, i)))?.amount ?? null;
   const share = old?.share ?? null;
@@ -124,14 +171,14 @@ function need(i: Ingredient, checks: Check[], rows: Row[]) {
     changed: old !== undefined && old.expected !== i.amount,
   };
 }
-function kitchen(plan: Batch[], recipes: Map<string, Recipe>, ops: Operation[], shop: Shop) {
+function kitchen(plan: Batch[], recipes: Map<string, Recipe>, shop: Shop) {
   const totals = new Map<string, Ingredient>();
   for (const batch of plan) {
     for (const i of recipes.get(batch.recipe)?.ingredients ?? [])
-      combine(totals, i, batch.multiplier);
+      combine(shop.q, totals, i, batch.multiplier);
   }
-  const checks = Arr.filter(ops, (o): o is Check => o.kind === "check" && o.trip === shop.trip);
-  const all = Arr.map([...totals.values()], (i) => display(i, shop.rows));
+  const checks = Arr.map(shop.checks, (c) => checkInListUnit(c, shop));
+  const all = Arr.map([...totals.values()], (i) => display(i, shop));
   for (const check of checks)
     if (!Arr.some(all, (i) => matches(i, check))) all.push({ ...check, amount: 0 });
   return Arr.map(all, (i) => need(i, checks, shop.rows));
@@ -151,7 +198,7 @@ function missing(
     (r) =>
       !r.done &&
       required.has(r.item) &&
-      Arr.some(shop.rows, (current) => matches(r, current) && !current.done),
+      Arr.some(shop.rows, (current) => shop.q.key(r) === shop.q.key(current) && !current.done),
   );
   return [...new Set(Arr.map(absent, (i) => i.item))];
 }
@@ -190,7 +237,7 @@ function meals(
     recipes: [...recipes.values()],
     plan,
     cooking,
-    kitchen: kitchen(plan, recipes, ops, shop),
+    kitchen: kitchen(plan, recipes, shop),
   };
 }
 export const planning = { meals };

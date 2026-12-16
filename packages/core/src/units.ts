@@ -1,9 +1,72 @@
-const measures = new Map([
-  ["g", { base: "g", scale: 1 }],
-  ["kg", { base: "g", scale: 1000 }],
-  ["ml", { base: "ml", scale: 1 }],
-  ["l", { base: "ml", scale: 1000 }],
-]);
-export const baseUnit = (unit: string) => measures.get(unit)?.base ?? unit;
-export const factor = (unit: string) => measures.get(unit)?.scale ?? 1;
+import * as Str from "effect/String";
+import type { Operation } from "./operations";
+import { buildUnits, measure, type UnitLink } from "./unit-catalog";
+
 export const rounded = (n: number) => Number(n.toFixed(9));
+interface Dimension {
+  readonly item: string;
+  readonly unit: string;
+}
+export type Quantities = ReturnType<typeof measures>;
+
+export function quantities({
+  ops,
+  root,
+}: {
+  readonly ops: readonly Operation[];
+  readonly root: (item: string) => string;
+}) {
+  const names = new Set<string>();
+  const links: UnitLink[] = [];
+  for (const op of ops) {
+    if ("unit" in op && Str.trim(op.unit) !== "") names.add(op.unit);
+    if (op.kind === "recipe")
+      for (const line of op.ingredients ?? []) if (Str.trim(line.unit) !== "") names.add(line.unit);
+    if (op.kind === "link") {
+      const { forItem, from, to, fromAmount, toAmount } = op;
+      const link = { from, to, fromAmount, toAmount };
+      links.push(forItem === undefined ? link : { ...link, forItem: root(forItem) });
+    }
+  }
+  const all = [...names];
+  const current = measures(() => buildUnits(all, links));
+  // A set/remove predating a link addressed only its original row.
+  let index = 0;
+  function atVersion(count: number) {
+    return count === links.length ? current : measures(() => buildUnits([], links.slice(0, count)));
+  }
+  return {
+    current,
+    initial: atVersion(0),
+    advance: () => {
+      index++;
+      return atVersion(index);
+    },
+  };
+}
+function measures(build: () => ReturnType<typeof buildUnits>) {
+  let cached: ReturnType<typeof buildUnits> | undefined;
+  const catalog = () => {
+    cached ??= build();
+    return cached;
+  };
+  const base = (i: Dimension) => measure(catalog(), i.item, i.unit).base;
+  const scale = (i: Dimension) => measure(catalog(), i.item, i.unit).scale;
+  const key = (i: Dimension) => `${i.item.length}-${i.item}${base(i)}`;
+  const convert = (i: Dimension, amount: number, unit: string) =>
+    rounded((amount * scale(i)) / scale({ item: i.item, unit }));
+  function inUnit(b: Extract<Operation, { kind: "buy" }>, unit: string) {
+    if (b.unit === unit || b.amount === null) return b;
+    return { ...b, unit, amount: convert(b, b.amount, unit) };
+  }
+  return {
+    get units() {
+      return catalog();
+    },
+    base,
+    scale,
+    key,
+    convert,
+    inUnit,
+  };
+}

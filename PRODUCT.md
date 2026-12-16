@@ -8,17 +8,17 @@ Help the person coordinating household groceries pick meals for the week, check 
 
 Everyone in the household can edit recipes, pick meals and update the same live list from separate phones. The household supplies the vocabulary. The app starts without a predefined ingredient catalog, grocery categories, item-to-unit mappings, package sizes, shopping routes or restocking schedules.
 
-Suggest existing household items as people type. Let them create new items and merge duplicates later. Standard unit conversions are arithmetic. Any relationship between a package and its contents comes from household input and applies only to that item.
+Suggest existing household items as people type. Let them create new items and merge duplicates later. Start with metric units for weight and volume, plus common recipe measures including lžíce (15 ml) and lžička (5 ml). In the household unit list, suggest likely matches for confirmation. Use the same editable ratio for every link, including 1:1 for forms such as konzerva and konzervy. Reject inconsistent ratios. Standard unit conversions are arithmetic. Any relationship between a package and its contents comes from household input and applies only to that item.
 
 ## Plan the next shop
 
-A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name or include an amount and unit. Its optional photo belongs to the household item and follows it across recipes and shopping trips. The dish keeps its own photo.
+A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name, include an amount and unit, or be explicitly marked **Podle chuti** (to taste). To taste hides both quantity fields and never scales. Search existing units without requiring accents or add a new unit from the typed text. Display the appropriate Czech form as the amount changes. Its optional photo belongs to the household item and follows it across recipes and shopping trips. The dish keeps its own photo.
 
 Pick dishes for the next shop without assigning dates. Selecting a dish adds its usual batch immediately at **1×**. Change the multiplier to scale the ingredients for a smaller or larger batch.
 
 Start each kitchen check fresh. Group the selected recipes’ requirements by household item. Combine only quantities that convert exactly. For example, 500 g, 1 kg and 3 individual potatoes appear together as **1.5 kg + 3 potatoes**. Show an unmeasured ingredient once regardless of how many recipes or batches use it.
 
-Select only what’s missing and adjust how much to buy. Add the selected amount to any quantity already on the list. If the plan changes, flag only affected ingredients for review. Keep the shopping quantities unchanged until someone confirms. Propose replacing just the recipe contribution and allow the shopper to edit the resulting total.
+When the household has defined a package size, show the matching package count and its equivalent quantity together. Select only what’s missing. For each selected measured ingredient, slide from zero to the required quantity to indicate how much is already at home. Show the remaining amount to buy immediately and leave fully stocked items off the shopping list. Unmeasured ingredients need only a check mark. Allow adjustments before adding to the list. Add the selected amount to any quantity already on the list. If the plan changes, flag only affected ingredients for review. Keep the shopping quantities unchanged until someone confirms. Propose replacing just the recipe contribution and allow the shopper to edit the resulting total.
 
 For example, adding 2 L for recipes to 1 L already listed gives 3 L. Halving the recipe batch proposes 2 L total. Confirming preserves the original 1 L and replaces the recipe contribution with 1 L.
 
