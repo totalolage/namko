@@ -33,11 +33,11 @@ Start with recipes, restock suggestions or a typed item. All feed the same live 
 
 ## Shop from the bottom up
 
-Keep the bottommost unchecked item at the bottom of the screen. As items are checked, scroll the view so checked items fall below the fold. Shoppers can scroll back to undo a tick.
+Start short lists directly below the progress count. On long lists keep the last unchecked item near the bottom of the screen. Tap a basket row to undo a tick. When everything is bought, keep the full progress bar and count, celebrate briefly and show one finish action next to Add.
 
-On mobile, swipe an unchecked item left to reveal a trash button. Tap it to remove the item. Removing an item here or in its editor shows a five-second Undo message above the bottom navigation, even after removing the last item. Tapping the message restores the need and keeps purchases already in the basket.
+On mobile, swipe an unchecked item left to reveal edit and delete. The pencil edits the household name and photo and this trip’s quantity and unit. Deleting shows a five-second Undo message above the bottom navigation, even after removing the last item. Tapping the message restores the need and keeps purchases already in the basket.
 
-Place items with no learned position at the bottom where they’re immediately visible. Let shoppers drag items into place for this trip. Keep the current order stable while shopping. Apply newly learned preferences to the next trip, including items carried over.
+Place items with no learned position at the bottom where they’re immediately visible. After a short stationary hold, drag to reorder unchecked items for this trip. A drag never records a purchase or opens the picker. Keep the current order stable while shopping. Apply newly learned preferences to the next trip, including items carried over.
 
 Learn one shared household order from the relative order of actual ticks. Treat each participant’s sequence independently, even during the same trip. If one person picks bread before milk and another picks apples before eggs, learn those relationships without inferring an order between bread and apples.
 
@@ -45,23 +45,20 @@ Give recent trips more weight while keeping the usual route resilient to occasio
 
 ## Record what was bought
 
-Keep the amount needed separate from the amount bought. A long press on the checkbox always lets a shopper choose a past size or enter a custom amount. When entering a package, specify its contents and optionally name it. A household can define a milk shortcut as **12 × 1 L** and call it a **12-pack**. That definition applies to milk only.
+Keep the amount needed separate from the amount bought. Tap anywhere on an unchecked row to record the outstanding amount. Hold still for half a second and release to choose an amount. Releasing after the drag threshold but before half a second cancels. Use a bottom drawer on phones and a centered dialog on wide screens. When entering a package, specify its contents and optionally name it. A household can define a milk shortcut as **12 × 1 L** and call it a **12-pack**. That definition applies to milk only.
 
-- With no purchase preference yet, a normal tap records the planned amount when specified.
-- With one clear preference, a normal tap records the usual size. When it differs from the requirement, show both on the row, for example **1 L needed · 12 × 1 L usual**. Tapping records 12 L.
-- With multiple usual sizes, a normal tap opens a picker with household shortcuts and a custom amount option.
 - Record partial purchases and leave the outstanding amount unchecked. Buying 1 L against a 3 L requirement records 1 L and leaves 2 L to buy.
 
 ### Acceptance examples for the quantity picker
 
-Learn from relative purchase frequency, giving recent purchases more weight. A size that leaves the picker remains available by long press. These examples describe milk purchases in chronological order.
+Learn from relative purchase frequency, giving recent purchases more weight. Keep earlier sizes available in the custom amount form. These examples describe milk purchases in chronological order.
 
-| Purchase history | Expected result on the next tap |
+| Purchase history | Usual sizes offered on hold and release |
 | --- | --- |
 | One 12-pack, then one 2-pack | Offer both sizes. |
-| Four 12-packs, then one 2-pack | Record the 12-pack without opening the picker. |
+| Four 12-packs, then one 2-pack | Offer the 12-pack. |
 | Four 12-packs, then two 2-packs | Offer both sizes. |
-| Both sizes were usual, then the household consistently buys only 12-packs | Eventually return to recording the 12-pack without opening the picker. |
+| Both sizes were usual, then the household consistently buys only 12-packs | Eventually offer only the 12-pack. |
 
 ## Finish the shop and cook
 

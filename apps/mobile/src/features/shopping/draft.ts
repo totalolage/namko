@@ -5,7 +5,6 @@ import { t } from "../../locale";
 import type { Intent, Row } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import { param } from "../params";
-import { rowKey } from "./list-view";
 import type { Checked } from "./purchase";
 
 /** A typed item (L2) or a row being edited (L3). Fields stay as typed until saved. */
@@ -55,6 +54,16 @@ function quantity(draft: ItemDraft): Checked<{ amount: number | null; unit: stri
   return { ok: true, value: { amount: amount.value, unit: amount.value === null ? "" : unit } };
 }
 
+/** The trimmed household name, or why it cannot name an item. */
+function itemName(draft: ItemDraft): Checked<string> {
+  const name = Str.trim(draft.name);
+  if (name === "")
+    return { ok: false, error: t("Zadejte název položky.", "Введіть назву товару.") };
+  if (name.length > 256)
+    return { ok: false, error: t("Název je příliš dlouhý.", "Назва задовга.") };
+  return { ok: true, value: name };
+}
+
 /**
  * Adds an item. An exact name match reuses the household item, anything else creates
  * one. Adding to an item already listed in the same unit increases that need.
@@ -66,11 +75,9 @@ export function addIntent(input: {
   readonly chosen: string | undefined;
 }): Checked<Intent> {
   const { draft, catalog, id, chosen } = input;
-  const name = Str.trim(draft.name);
-  if (name === "")
-    return { ok: false, error: t("Zadejte název položky.", "Введіть назву товару.") };
-  if (name.length > 256)
-    return { ok: false, error: t("Název je příliš dlouhý.", "Назва задовга.") };
+  const named = itemName(draft);
+  if (!named.ok) return named;
+  const name = named.value;
   const size = quantity(draft);
   if (!size.ok) return size;
   const existing = Arr.findFirst(
@@ -93,25 +100,59 @@ export const draftOf = (row: Row): ItemDraft => ({
   unit: row.unit,
 });
 
-/** Saves an edited amount. A unit change replaces the row in the new unit. */
+type Edit = ItemDraft & {
+  /** Values shown when editing began, before concurrent household changes. */
+  readonly baseline?: ItemDraft | undefined;
+};
+
+/** A metadata-only `set` leaves the trip's quantity alone, even if someone else changed it. */
+function sameUnit(draft: Edit, row: Row, change: SetChange): Intent {
+  const { amount, unit, name } = change;
+  const edit: Intent = { kind: "set", item: row.item, unit, amount, ...rename(name, row) };
+  const baseline = draft.baseline ?? (name === row.name ? undefined : draftOf(row));
+  const unchanged = draft.amount === baseline?.amount && draft.unit === baseline.unit;
+  return unchanged ? { ...edit, photoOnly: true } : edit;
+}
+
+interface SetChange {
+  readonly name: string;
+  readonly amount: number | null;
+  readonly unit: string;
+}
+
+const rename = (name: string, row: Row) => (name === row.name ? {} : { name });
+
+/** A unit change replaces the row in the new unit and renames the item on its own. */
+function otherUnit(row: Row, change: SetChange): readonly Intent[] {
+  const { amount, unit, name } = change;
+  const renamed: readonly Intent[] =
+    name === row.name ? [] : [{ kind: "set", item: row.item, unit, amount, name, photoOnly: true }];
+  return [
+    { kind: "remove", item: row.item, unit: row.unit },
+    { kind: "add", item: row.item, name, unit, amount },
+    ...renamed,
+  ];
+}
+
+/**
+ * Saves the editor. The name and photo change the household item everywhere; the amount and
+ * unit change only this trip's row.
+ */
 export const editIntents =
-  (draft: ItemDraft & { readonly photoBaseline?: ItemDraft | undefined }) =>
+  (draft: Edit) =>
   (row: Row): Checked<readonly Intent[]> => {
+    const name = itemName(draft);
+    if (!name.ok) return name;
     const size = quantity(draft);
     if (!size.ok) return size;
-    const { amount, unit } = size.value;
-    if (unit === row.unit) {
-      const edit: Intent = { kind: "set", item: row.item, unit, amount };
-      const photoOnly =
-        draft.amount === draft.photoBaseline?.amount && draft.unit === draft.photoBaseline.unit;
-      return { ok: true, value: [photoOnly ? { ...edit, photoOnly: true } : edit] };
-    }
+    // A concurrent rename survives when this shopper only edits the amount.
+    const change = {
+      ...size.value,
+      name: draft.baseline?.name === name.value ? row.name : name.value,
+    };
     return {
       ok: true,
-      value: [
-        { kind: "remove", item: row.item, unit: row.unit },
-        { kind: "add", item: row.item, name: row.name, unit, amount },
-      ],
+      value: change.unit === row.unit ? [sameUnit(draft, row, change)] : otherUnit(row, change),
     };
   };
 
@@ -131,26 +172,3 @@ export const removeIntent = (row: Pick<Row, "item" | "unit">): Intent => ({
   item: row.item,
   unit: row.unit,
 });
-
-/**
- * Moves an unchecked row one place up or down among unchecked rows for this trip only.
- * Returns nothing at either end.
- */
-export function moveIntent(input: {
-  readonly rows: readonly Row[];
-  readonly row: Row;
-  readonly direction: "up" | "down";
-}): Option.Option<Intent> {
-  const { rows, row, direction } = input;
-  const outstanding = Arr.filter(rows, (r) => !r.done);
-  const position = Arr.findFirstIndex(outstanding, (r) => rowKey(r) === rowKey(row));
-  const neighbour = Option.flatMap(position, (at) =>
-    Arr.get(outstanding, direction === "up" ? at - 1 : at + 1),
-  );
-  return Option.flatMap(neighbour, (target) =>
-    Option.map(
-      Arr.findFirstIndex(rows, (r) => rowKey(r) === rowKey(target)),
-      (index): Intent => ({ kind: "move", item: row.item, index }),
-    ),
-  );
-}

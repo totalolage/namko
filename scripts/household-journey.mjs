@@ -13,6 +13,7 @@ const browser = await chromium.launch();
 const errors = [];
 const potatoNeed = /Brambory.*2 ks/;
 const potatoSlider = /Brambory/;
+const finishButton = /^Dokončit/;
 const householdUnits = /^Jednotky/;
 const seasoningNeed = /Majoránka.*Podle chuti/;
 const pieceOption = /^kus( |$)/;
@@ -116,10 +117,14 @@ async function checkGenerateLabel(generate, expectedLines) {
     const button = label.closest('[role="button"]');
     const box = button.getBoundingClientRect();
     const style = getComputedStyle(button);
-    const available =
-      box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-    if (label.getBoundingClientRect().width < available - 1)
-      throw new Error("Generate label must use the available button width");
+    const icon = button.querySelector("svg").getBoundingClientRect();
+    const textBox = label.getBoundingClientRect();
+    if (
+      Math.abs(icon.left - box.left - Number.parseFloat(style.paddingLeft)) > 1 ||
+      Math.abs(textBox.left - icon.right - 12) > 1 ||
+      Math.abs(textBox.right - box.right + Number.parseFloat(style.paddingRight)) > 1
+    )
+      throw new Error("Generate label must fill the remaining width after the icon and 12px gap");
     const range = document.createRange();
     range.selectNodeContents(label);
     const lines = [range.getBoundingClientRect()];
@@ -135,11 +140,12 @@ async function checkGenerateLabel(generate, expectedLines) {
     }
     for (const line of lines) {
       if (
-        Math.abs(line.left + line.right - box.left - box.right) > 3 ||
+        Math.abs(line.left - textBox.left) > 1 ||
+        line.right > textBox.right + 1 ||
         line.top < box.top ||
         line.bottom > box.bottom
       )
-        throw new Error("Every Generate line must be centered and visible");
+        throw new Error("Every Generate line must be left-aligned and visible");
     }
   }, expectedLines);
 }
@@ -158,7 +164,7 @@ async function photoOptions(page) {
   await page.setViewportSize({ width: 210, height: size.height });
   await checkGenerateLabel(generate, 2);
   await page.setViewportSize(size);
-  await drawer.getByRole("button", { name: "Zavřít", exact: true }).click();
+  await page.mouse.click(10, 12);
   await drawer.waitFor({ state: "hidden" });
   await tile.click();
   const chooser = page.waitForEvent("filechooser");
@@ -869,8 +875,7 @@ async function captureHaptics(page) {
   });
 }
 
-async function swipeRemoval(page) {
-  const row = page.getByText("Hrušky", { exact: true });
+async function revealActions(page, row) {
   await row.scrollIntoViewIfNeeded();
   const box = await row.boundingBox();
   if (!box) throw new Error("Missing shopping row");
@@ -884,52 +889,125 @@ async function swipeRemoval(page) {
   }
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await session.detach();
-  const trash = page.locator('[aria-label^="Odebrat"][aria-label*="Hrušky"]');
-  // Wait for a real hit target before Playwright can scroll the action into view.
+  for (const verb of ["Upravit", "Odebrat"]) {
+    await page.waitForFunction((label) => {
+      const button = document.querySelector(`[aria-label^="${label}"][aria-label*="Hrušky"]`);
+      if (!button) return false;
+      const rect = button.getBoundingClientRect();
+      return (
+        rect.width >= 44 &&
+        rect.height >= 44 &&
+        button.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        )
+      );
+    }, verb);
+    const action = page.locator(`[aria-label^="${verb}"][aria-label*="Hrušky"]`);
+    await action.locator("svg").waitFor();
+    if ((await action.textContent())?.trim()) throw new Error("Expected an icon-only action");
+  }
+}
+
+async function holdAndDrag(page, row) {
+  const dialog = page.getByRole("dialog");
+  await row.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(330);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  if (
+    (await dialog.isVisible()) ||
+    !(await page.getByLabel("Koupeno Hrušky", { exact: true }).isVisible())
+  )
+    throw new Error("An interrupted hold opened a dialog or recorded a purchase");
+  await captureHaptics(page);
+  await row.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(560);
+  if (await dialog.isVisible()) throw new Error("Picker appeared before release");
+  await page.mouse.up();
+  await dialog.waitFor();
+  const pulses = await page.evaluate(() => globalThis.pulses);
+  if (
+    !Array.isArray(pulses[0]) ||
+    pulses.filter((p) => p === 6).length !== 1 ||
+    pulses.at(-1) !== 6
+  )
+    throw new Error(`Expected one opening tick, got ${JSON.stringify(pulses)}`);
+  const other = dialog.getByText("Jiné množství", { exact: true });
+  await other.click();
+  await dialog.getByText("Kolik berete?", { exact: true }).waitFor();
+  await dialog.getByLabel("Přidat balení", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await other.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  const box = await row.boundingBox();
+  const potato = page.getByText("Brambory", { exact: true });
+  const target = await potato.boundingBox();
+  if (!(box && target) || target.y >= box.y) throw new Error("Expected pears below potatoes");
+  const moved = pushed(page, "move");
+  await row.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await page.mouse.move(box.x + 10, target.y + 4, { steps: 10 });
+  await page.mouse.up();
+  await moved;
   await page.waitForFunction(() => {
-    const button = document.querySelector('[aria-label^="Odebrat"][aria-label*="Hrušky"]');
-    if (!button) return false;
-    const rect = button.getBoundingClientRect();
-    return button.contains(
-      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
-    );
-  });
-  await page.waitForFunction(() => {
-    const item = document.querySelector('[aria-label="Koupeno Hrušky"]')?.parentElement;
-    const list = document.querySelector('[aria-label="Položky"]');
-    if (!(item && list)) return false;
-    // The open row's tap-to-close overlay sits above the grocery content.
-    const surface = item.parentElement;
-    const rect = item.getBoundingClientRect();
-    const edge = list.getBoundingClientRect().left;
+    const pears = document.querySelector('[aria-label="Koupeno Hrušky"]');
+    const potatoes = document.querySelector('[aria-label="Koupeno Brambory"]');
     return (
-      rect.left < edge &&
-      surface?.contains(document.elementFromPoint(edge + 1, rect.y + rect.height / 2))
+      pears &&
+      potatoes &&
+      pears.compareDocumentPosition(potatoes) & Node.DOCUMENT_POSITION_FOLLOWING
     );
   });
-  await trash.locator("svg").waitFor();
-  const target = await trash.boundingBox();
-  if (!target || target.width < 44 || target.height < 44 || (await trash.textContent())?.trim())
-    throw new Error("Expected an icon-only delete button with a full touch target");
+  if (await dialog.isVisible()) throw new Error("Drag also opened a dialog");
+}
+
+async function swipeRemoval(page) {
+  const row = page.getByText("Hrušky", { exact: true });
+  await row.waitFor();
+  await holdAndDrag(page, row);
+  await revealActions(page, row);
+  await page.locator('[aria-label^="Upravit"][aria-label*="Hrušky"]').click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Uložit", { exact: true }).waitFor();
+  const drift = await page
+    .getByLabel("Položky", { exact: true })
+    .evaluate((list) => list.scrollLeft);
+  if (drift !== 0) throw new Error("Swiping shifted the entire list");
+  await dialog.getByLabel("Název", { exact: true }).fill("Hrušky zelené");
+  await dialog.getByRole("button", { name: "Změnit fotku: Hrušky zelené" }).click();
+  await dialog.getByRole("button", { name: "Nahrát obrázek" }).waitFor();
+  await page.keyboard.press("Escape");
+  const name = await dialog.getByLabel("Název", { exact: true }).inputValue();
+  if (name !== "Hrušky zelené") throw new Error("Closing photo choices discarded the draft");
+  await page.mouse.click(10, 12);
+  await dialog.waitFor({ state: "hidden" });
+  await revealActions(page, row);
+  const trash = page.locator('[aria-label^="Odebrat"][aria-label*="Hrušky"]');
   await trash.click();
   const toast = page.getByRole("button", { name: "Odebráno: Hrušky. Vrátit" });
   await row.waitFor({ state: "hidden" });
   await toast.click();
   await page.getByLabel("Fotka: Hrušky", { exact: true }).waitFor();
-  const editor = page.getByRole("dialog", { name: "Hrušky" });
-  await captureHaptics(page);
-  await row.hover();
-  await page.mouse.down();
-  await editor.waitFor();
-  await page.mouse.up();
-  const pulses = await page.evaluate(() => globalThis.pulses);
-  if (pulses.length !== 3 || !Array.isArray(pulses[0]) || pulses[1] !== 0 || pulses[2] !== 10)
-    throw new Error(`Expected a rumble, stop and one opening tick, got ${JSON.stringify(pulses)}`);
-  await page.locator('[aria-label="Koupeno Hrušky"]').waitFor({ state: "visible" });
-  await page.keyboard.press("Escape");
-  await editor.waitFor({ state: "hidden" });
-  await row.click();
-  await editor.getByRole("button", { name: "Odebrat ze seznamu" }).click();
+  const phone = page.viewportSize();
+  await page.setViewportSize({ width: 965, height: 810 });
+  await row.click({ delay: 600 });
+  await dialog.getByText("Jiné množství", { exact: true }).waitFor();
+  const close = dialog
+    .getByRole("button", { name: "Zavřít", exact: true })
+    .filter({ has: page.locator("svg") });
+  const x = await close.boundingBox();
+  if (!x || x.x < 500 || x.width < 44 || x.height < 44)
+    throw new Error("Missing unfolded close target");
+  await close.click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.setViewportSize(phone);
+  await revealActions(page, row);
+  await trash.click();
   await toast.waitFor();
   const start = Date.now();
   await toast.waitFor({ state: "hidden", timeout: 8000 });
@@ -1038,15 +1116,15 @@ async function installed() {
   await emptyCart.locator("svg").waitFor();
   const basketTitle = page.getByText("V košíku", { exact: true });
   if (await basketTitle.count()) throw new Error("Empty basket has a title");
-  // The last unchecked row stays near the thumb with space before the basket.
+  // Short lists start directly under progress, with a full-width add button.
   await page.waitForFunction(() => {
     const rows = document.querySelectorAll('[role="checkbox"][aria-label^="Koupeno "]');
-    const row = rows[rows.length - 1]?.parentElement?.getBoundingClientRect();
+    const row = rows[0]?.getBoundingClientRect();
     const list = document.querySelector('[aria-label="Položky"]')?.getBoundingClientRect();
     const add = document.querySelector('[aria-label="Přidat položku"]')?.getBoundingClientRect();
     if (!(row && list && add)) return false;
-    const gap = list.bottom - row.bottom;
-    return gap >= 8 && gap <= 20 && add.width >= list.width - 48;
+    const gap = row.top - list.top;
+    return gap >= 0 && gap <= 40 && add.width >= list.width - 48;
   });
   await page
     .waitForFunction(() => navigator.serviceWorker.controller !== null)
@@ -1074,8 +1152,14 @@ async function installed() {
   await undo.waitFor();
   await basketTitle.waitFor();
   const taps = await page.evaluate(() => globalThis.pulses);
-  if (taps.length !== 1 || taps[0] !== 10) throw new Error("Expected just one purchase tick");
+  if (taps.length !== 1 || taps[0] !== 6) throw new Error("Expected just one purchase tick");
   await emptyCart.waitFor({ state: "detached" });
+  await page.getByText("Chléb", { exact: true }).click();
+  await page.getByText("Vše je v košíku!", { exact: true }).waitFor();
+  await page.getByText("Zbývá 0 · V košíku 2", { exact: true }).waitFor();
+  await page.getByRole("button", { name: finishButton }).waitFor();
+  await page.getByLabel("Vrátit Chléb", { exact: true }).click();
+  await page.getByLabel("Koupeno Chléb", { exact: true }).waitFor();
   await page.reload();
   await undo.waitFor();
   await checkQuietSync(page);

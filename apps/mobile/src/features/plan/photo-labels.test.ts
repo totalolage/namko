@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { itemPhotoLabels, photoProgress, recipePhotoLabels, tileLabel } from "./photo-labels";
+import {
+  choiceTitle,
+  itemPhotoLabels,
+  photoProgress,
+  recipePhotoLabels,
+  tileLabel,
+} from "./photo-labels";
 
 test("a tile offers to add a photo until it has one, then to change it", () => {
   expect(tileLabel({ labels: recipePhotoLabels(), hasPhoto: false })).toBe("Přidat fotku receptu");
@@ -16,4 +22,19 @@ test("the photo announces progress until the choice settles", () => {
   expect(photoProgress({ kind: "closed" })).toBeUndefined();
   const preview = { bytes: new Uint8Array([255, 216, 255]), type: "image/jpeg" };
   expect(photoProgress({ kind: "generating", preview })?.preview).toBe(preview);
+});
+
+test("the choices keep the tile's title until generation asks for consent", () => {
+  expect(choiceTitle({ step: { kind: "menu" }, title: "Přidat fotku: Mléko" })).toBe(
+    "Přidat fotku: Mléko",
+  );
+  const request = {
+    membership: "m",
+    name: "Mléko",
+    ingredients: [],
+    subject: "ingredient",
+  } as const;
+  expect(choiceTitle({ step: { kind: "confirm", request }, title: "Přidat fotku: Mléko" })).toBe(
+    "Vygenerovat obrázek?",
+  );
 });

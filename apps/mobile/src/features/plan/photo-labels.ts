@@ -27,6 +27,15 @@ export const itemPhotoLabels = (name: string): PhotoLabels => {
   };
 };
 
+/** The title over the choices, or over the generation consent once it is asked for. */
+export const choiceTitle = ({
+  step,
+  title,
+}: {
+  readonly step: PhotoStep;
+  readonly title: string;
+}) => (step.kind === "confirm" ? t("Vygenerovat obrázek?", "Створити зображення?") : title);
+
 /** A tile with a photo offers to change it; an empty one offers to add one. */
 export const tileLabel = (tile: { readonly labels: PhotoLabels; readonly hasPhoto: boolean }) =>
   tile.hasPhoto ? tile.labels.change : tile.labels.add;

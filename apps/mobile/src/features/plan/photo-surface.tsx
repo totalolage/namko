@@ -16,12 +16,15 @@ const status = {
 };
 
 function Placeholder({
+  rowSlot,
   kind,
   compact,
 }: {
+  readonly rowSlot?: boolean | undefined;
   readonly kind: "loading" | "unavailable" | "empty" | "hold";
   readonly compact: boolean;
 }) {
+  if (kind === "empty" && rowSlot === true) return <View className="size-full bg-placeholder" />;
   const label = status[kind]();
   const busy = kind === "loading";
   const size = compact ? 22 : 30;
@@ -68,6 +71,7 @@ export function PhotoSurface(props: {
   readonly label?: string;
   readonly compact?: boolean;
   readonly hold?: boolean;
+  readonly rowSlot?: boolean;
   readonly photo?: Photo | undefined;
   readonly progress?: ReturnType<typeof photoProgress>;
 }) {
@@ -84,6 +88,7 @@ export function PhotoSurface(props: {
     return <Picture key={source.uri} uri={source.uri} label={props.label} compact={compact} />;
   return (
     <Placeholder
+      rowSlot={props.rowSlot}
       kind={source.kind === "empty" && props.hold === true ? "hold" : source.kind}
       compact={compact}
     />

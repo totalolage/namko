@@ -89,6 +89,7 @@ function EmptyPhoto({ id, target, className, onPress }: Props) {
       >
         <PhotoSurface
           id={id}
+          rowSlot={"item" in target}
           compact={"item" in target}
           hold={onPress !== undefined}
           progress={progress}

@@ -31,6 +31,9 @@ const paths = {
   open: "M6 9l6 6 6-6",
   more: "M5 10v3m7-3v3m7-3v3",
   camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  gallery:
+    "M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M10 8.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M3 17l5-5 4 4 4-5 5 5",
+  sparkles: "M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 2v6m-3-3h6",
 };
 export type SymbolName = keyof typeof paths;
 export function Icon({

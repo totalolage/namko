@@ -1,0 +1,44 @@
+import { describe, expect, test } from "bun:test";
+import {
+  closeDeadline,
+  type SheetLayout,
+  type SheetPhase,
+  sheetLayout,
+  sheetMotion,
+} from "./sheet-motion";
+
+describe("shared sheet", () => {
+  test("phones use the drawer and unfolded screens the centered dialog", () => {
+    expect(sheetLayout(360)).toBe("drawer");
+    expect(sheetLayout(390)).toBe("drawer");
+    expect(sheetLayout(699)).toBe("drawer");
+    expect(sheetLayout(700)).toBe("dialog");
+    expect(sheetLayout(965)).toBe("dialog");
+  });
+
+  test("every layout and phase follows the approved durations and curves", () => {
+    const cases: readonly (readonly [SheetLayout, SheetPhase, number, number])[] = [
+      ["drawer", "enter", 180, 110],
+      ["drawer", "exit", 120, 90],
+      ["dialog", "enter", 110, 110],
+      ["dialog", "exit", 90, 90],
+    ];
+    for (const [layout, phase, panel, scrim] of cases) {
+      const motion = sheetMotion({ layout, phase, reduced: false });
+      expect(motion.panel.duration).toBe(panel);
+      expect(motion.scrim.duration).toBe(scrim);
+      expect(motion.panel.curve).toEqual(phase === "enter" ? [0, 0, 0.2, 1] : [0.2, 0, 1, 0.9]);
+      expect(motion.scrim.curve).toEqual(motion.panel.curve);
+      const reduced = sheetMotion({ layout, phase, reduced: true });
+      expect([reduced.panel.duration, reduced.scrim.duration]).toEqual([0, 0]);
+    }
+  });
+
+  test("a dismissed sheet closes soon after its exit even when the animation never settles", () => {
+    for (const reduced of [false, true]) {
+      const { panel } = sheetMotion({ layout: "drawer", phase: "exit", reduced });
+      expect(closeDeadline(panel)).toBeGreaterThan(panel.duration);
+      expect(closeDeadline(panel)).toBeLessThanOrEqual(panel.duration + 250);
+    }
+  });
+});

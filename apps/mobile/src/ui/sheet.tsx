@@ -1,51 +1,305 @@
-import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import BottomSheet, {
+  BottomSheetHandle,
+  type BottomSheetHandleProps,
+  BottomSheetScrollView,
+} from "@gorhom/bottom-sheet";
+import * as Effect from "effect/Effect";
+import { type ReactNode, useEffect, useRef } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { t } from "../locale";
+import { fork } from "../runtime/request-intent";
+import { Icon } from "./art";
+import {
+  closeDeadline,
+  type SheetLayout,
+  sheetLayout,
+  sheetMotion,
+  type Timing,
+} from "./sheet-motion";
 import { Text } from "./text";
+import { useReducedMotion } from "./use-reduced-motion";
+
+const paper = "#fffefa";
+const outline = "#c9cfc5";
+const leaf = "#14573b";
+
+interface Props {
+  readonly title: string;
+  /** Runs once the sheet has finished closing; the owner then unmounts it. */
+  readonly onClose: () => void;
+  /**
+   * Set while the sheet shows a nested step. A backdrop tap, Escape, system Back or the close
+   * button then return to the previous content instead of closing.
+   */
+  readonly onBack?: (() => void) | undefined;
+  readonly children: ReactNode;
+}
+
+const timing = (step: Timing) => ({
+  duration: step.duration,
+  easing: Easing.bezier(...step.curve),
+});
+
+/** An opacity animated on the UI thread, optionally reporting when it settles. */
+function useFade() {
+  const opacity = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  const to = (value: number, step: Timing, done?: () => void) =>
+    opacity.set(
+      withTiming(value, timing(step), (finished) => {
+        if (finished === true && done !== undefined) scheduleOnRN(done);
+      }),
+    );
+  return { style, to };
+}
+
+const motions = (layout: SheetLayout, reduced: boolean) => ({
+  enter: sheetMotion({ layout, phase: "enter", reduced }),
+  exit: sheetMotion({ layout, phase: "exit", reduced }),
+});
 
 /**
- * A drawer over the bottom of the screen, shown while it is mounted. Tapping outside it or
- * pressing back closes it, only its own actions are reachable, and long content scrolls.
+ * The window both layouts share: a stationary scrim that fades on its own, and a backdrop that
+ * dismisses on tap. Escape on the web and system Back on Android arrive as `onRequestClose`.
  */
-export function Sheet(props: {
-  readonly title: string;
-  readonly onClose: () => void;
+function Frame(props: {
+  readonly scrim: ReturnType<typeof useFade>["style"];
+  readonly onDismiss: () => void;
   readonly children: ReactNode;
 }) {
-  const { bottom } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   return (
     <Modal
-      animationType="slide"
+      animationType="none"
       navigationBarTranslucent
-      onRequestClose={props.onClose}
+      onRequestClose={props.onDismiss}
       statusBarTranslucent
       transparent
       visible
     >
-      <View className="flex-1 justify-end bg-black/40">
+      <GestureHandlerRootView style={styles.fill}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, props.scrim]}>
+          <View className="flex-1 bg-black/40" />
+        </Animated.View>
         <Pressable
           accessibilityLabel={t("Zavřít", "Закрити")}
           accessibilityRole="button"
-          className="flex-1"
-          onPress={props.onClose}
+          onPress={props.onDismiss}
+          style={StyleSheet.absoluteFill}
         />
-        <View
-          accessibilityViewIsModal
-          className="w-full max-w-xl self-center rounded-t-3xl bg-paper pt-3"
-          style={{ maxHeight: height * 0.85 }}
-        >
-          <View className="h-1 w-10 self-center rounded-full bg-outline" />
-          <ScrollView
-            contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingBottom: bottom + 20 }}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Text variant="title">{props.title}</Text>
-            {props.children}
-          </ScrollView>
-        </View>
-      </View>
+        {props.children}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
+
+function Handle(props: BottomSheetHandleProps) {
+  return (
+    <BottomSheetHandle
+      {...props}
+      accessibilityHint={t("Stažením dolů zavřete", "Потягніть донизу, щоб закрити")}
+      accessibilityLabel={t("Úchyt panelu", "Ручка панелі")}
+      indicatorStyle={styles.indicator}
+      style={styles.handle}
+    />
+  );
+}
+
+/**
+ * Closes once. The exit animation reports when it settles, and a deadline after its duration
+ * closes anyway, so an early Escape or backdrop tap, or reduced motion, never leaves it open.
+ */
+function useClosing(onClose: () => void) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  const state = useRef<{ closing: boolean; done: boolean; stop: () => void }>({
+    closing: false,
+    done: false,
+    stop: () => undefined,
+  });
+  useEffect(() => () => state.current.stop(), []);
+  const finish = () => {
+    state.current.stop();
+    if (state.current.done) return;
+    state.current.done = true;
+    latest.current();
+  };
+  /** Starts closing, or returns false when it already is. */
+  const start = (exit: Timing) => {
+    if (state.current.closing) return false;
+    state.current.closing = true;
+    state.current.stop = fork(
+      Effect.sleep(closeDeadline(exit)).pipe(Effect.andThen(Effect.sync(finish))),
+    );
+    return true;
+  };
+  return { start, finish };
+}
+
+/** Fades the scrim in once on mount; later changes come from dismissal. */
+function useShown(show: () => void) {
+  const first = useRef(show);
+  useEffect(() => first.current(), []);
+}
+
+function useDrawer(props: Props & { readonly reduced: boolean }) {
+  const ref = useRef<BottomSheet>(null);
+  const scrim = useFade();
+  const { enter, exit } = motions("drawer", props.reduced);
+  const closing = useClosing(props.onClose);
+  useShown(() => scrim.to(1, enter.scrim));
+  const close = () => {
+    if (!closing.start(exit.panel)) return;
+    scrim.to(0, exit.scrim);
+    ref.current?.close(timing(exit.panel));
+  };
+  return { ref, scrim, enter, exit, close, finish: closing.finish };
+}
+
+/** The phone drawer follows the finger and closes when dragged down. */
+function Drawer(props: Props & { readonly reduced: boolean }) {
+  const { top, bottom } = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
+  const { onBack } = props;
+  return (
+    <Frame onDismiss={onBack ?? close} scrim={scrim.style}>
+      <BottomSheet
+        android_keyboardInputMode="adjustResize"
+        animationConfigs={timing(enter.panel)}
+        backgroundStyle={styles.drawer}
+        enableDynamicSizing
+        enablePanDownToClose
+        handleComponent={Handle}
+        index={0}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+        maxDynamicContentSize={height * 0.85}
+        onAnimate={(from, to) => {
+          if (to === -1) scrim.to(0, exit.scrim);
+          else if (from === -1) scrim.to(1, enter.scrim);
+        }}
+        onClose={
+          onBack === undefined
+            ? finish
+            : () => {
+                onBack();
+                ref.current?.snapToIndex(0);
+              }
+        }
+        ref={ref}
+        topInset={top}
+      >
+        <BottomSheetScrollView
+          accessibilityViewIsModal
+          contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingBottom: bottom + 20 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text variant="title">{props.title}</Text>
+          {props.children}
+        </BottomSheetScrollView>
+      </BottomSheet>
+    </Frame>
+  );
+}
+
+/** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
+function Dialog(props: Props & { readonly reduced: boolean }) {
+  const { height } = useWindowDimensions();
+  const scrim = useFade();
+  const panel = useFade();
+  const { enter, exit } = motions("dialog", props.reduced);
+  const { onBack } = props;
+  const closing = useClosing(props.onClose);
+  useShown(() => {
+    scrim.to(1, enter.scrim);
+    panel.to(1, enter.panel);
+  });
+  const close = () => {
+    if (!closing.start(exit.panel)) return;
+    scrim.to(0, exit.scrim);
+    panel.to(0, exit.panel, closing.finish);
+  };
+  const dismiss = onBack ?? close;
+  return (
+    <Frame onDismiss={dismiss} scrim={scrim.style}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "android" ? "padding" : undefined}
+        pointerEvents="box-none"
+        style={styles.center}
+      >
+        <Animated.View
+          accessibilityViewIsModal
+          style={[styles.dialog, { maxHeight: height * 0.85 }, panel.style]}
+        >
+          <View className="flex-row items-center gap-2 px-6 pt-5 pb-4">
+            <View className="min-w-0 flex-1">
+              <Text variant="title">{props.title}</Text>
+            </View>
+            <Pressable
+              accessibilityLabel={t("Zavřít", "Закрити")}
+              accessibilityRole="button"
+              className="-mr-1 size-12 items-center justify-center rounded-full bg-soft"
+              onPress={dismiss}
+            >
+              <Icon color={leaf} name="close" />
+            </Pressable>
+          </View>
+          <ScrollView
+            contentContainerStyle={{ gap: 12, paddingHorizontal: 24, paddingBottom: 24 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {props.children}
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Frame>
+  );
+}
+
+/**
+ * A modal surface shown while it is mounted: a draggable bottom drawer on phones and a centered
+ * dialog on unfolded screens. A backdrop tap, Escape or system Back dismiss it, only its own
+ * actions are reachable, long content scrolls and reduced motion makes it appear instantly.
+ */
+export function Sheet(props: Props) {
+  const reduced = useReducedMotion();
+  const layout = sheetLayout(useWindowDimensions().width);
+  return layout === "drawer" ? (
+    <Drawer {...props} reduced={reduced} />
+  ) : (
+    <Dialog {...props} reduced={reduced} />
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  drawer: { backgroundColor: paper, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  handle: { paddingTop: 12, paddingBottom: 16 },
+  indicator: { backgroundColor: outline, width: 40, height: 4 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 12 },
+  dialog: {
+    backgroundColor: paper,
+    width: "100%",
+    maxWidth: 576,
+    overflow: "hidden",
+    borderRadius: 24,
+  },
+});
