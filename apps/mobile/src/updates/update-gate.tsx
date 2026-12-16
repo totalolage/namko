@@ -8,7 +8,7 @@ import { apiOrigin, updateEnvironment } from "./native-environment";
 import {
   actionsEnabled,
   activityMessage,
-  bannerMessage,
+  bannerContent,
   optionalAction,
   progressPercent,
   requiredAction,
@@ -162,15 +162,10 @@ const hiddenPrompt = {
 
 function UpdateBanner(props: UpdateSurface) {
   const { snapshot, session } = props;
-  const { activity, backgroundProgress, prompt } = snapshot;
   const fraction = foregroundProgress(props);
-  const background =
-    activity.kind === "idle" && fraction === undefined ? backgroundProgress : undefined;
-  const displayedPrompt =
-    background === undefined ? prompt : { ...background.offer, kind: "native-release" as const };
-  if (displayedPrompt === undefined && fraction === undefined) return null;
-  const showActions =
-    displayedPrompt !== undefined && fraction === undefined && actionsEnabled(activity);
+  const content = bannerContent(snapshot, fraction);
+  if (content === null) return null;
+  const { background, message, showActions } = content;
   const downloading = background !== undefined;
   return (
     <View className="bg-cream px-3 py-2">
@@ -181,12 +176,7 @@ function UpdateBanner(props: UpdateSurface) {
           {...(downloading && hiddenPrompt)}
         >
           <View className={fraction === undefined ? "shrink" : "flex-1"}>
-            <UpdateStatus
-              fraction={fraction}
-              message={
-                activityMessage(activity) ?? (displayedPrompt && bannerMessage(displayedPrompt))
-              }
-            />
+            <UpdateStatus fraction={fraction} message={message} />
           </View>
           {showActions && (
             <View className="max-w-[65%] flex-row flex-wrap justify-center gap-2">
@@ -198,7 +188,7 @@ function UpdateBanner(props: UpdateSurface) {
               />
               <Button
                 disabled={downloading}
-                label={optionalAction({ activity, downloadRequired: snapshot.downloadRequired })}
+                label={optionalAction(snapshot)}
                 onPress={session.accept}
               />
             </View>
