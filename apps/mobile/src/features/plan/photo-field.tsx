@@ -1,8 +1,8 @@
+import * as Arr from "effect/Array";
 import { type ReactNode, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { dishLimits } from "../../../../../packages/core/src/recipe-image";
 import { t } from "../../locale";
-import { Icon, type SymbolName } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
 import { Field } from "../../ui/field";
@@ -11,55 +11,25 @@ import { Sheet } from "../../ui/sheet";
 import type { Photo } from "./photo";
 import { photoMessage, photoSheetOpen } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
-import { choiceTitle, type PhotoLabels, photoProgress, tileLabel } from "./photo-labels";
+import { choiceTitle, type PhotoLabels, photoActions, photoProgress, tileLabel } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 
 type Choice = PhotoChoice;
 
-const leaf = "#14573b";
-
-function Source(props: {
-  readonly icon: SymbolName;
-  readonly label: string;
-  readonly onPress: () => void;
-  readonly disabled: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={props.label}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: props.disabled }}
-      className="min-h-15 flex-row items-center gap-3 rounded-control bg-soft px-4 py-3 disabled:opacity-50"
-      disabled={props.disabled}
-      onPress={props.onPress}
-    >
-      <Icon color={leaf} name={props.icon} size={24} />
-      <Text className="flex-1 text-base font-bold text-leaf">{props.label}</Text>
-    </Pressable>
-  );
-}
-
 function Choices({ choice, disabled }: { readonly choice: Choice; readonly disabled: boolean }) {
   return (
     <View className="gap-2.5">
-      <Source
-        disabled={disabled}
-        icon="camera"
-        label={t("Vyfotit", "Сфотографувати")}
-        onPress={choice.take}
-      />
-      <Source
-        disabled={disabled}
-        icon="gallery"
-        label={t("Nahrát obrázek", "Завантажити зображення")}
-        onPress={choice.upload}
-      />
-      <Source
-        disabled={disabled}
-        icon="sparkles"
-        label={t("Vygenerovat obrázek", "Створити зображення")}
-        onPress={choice.askGenerate}
-      />
+      {Arr.map(photoActions(), (action) => (
+        <Button
+          align="start"
+          disabled={disabled}
+          icon={action.icon}
+          key={action.key}
+          label={action.label}
+          onPress={choice[action.key]}
+          variant="plain"
+        />
+      ))}
     </View>
   );
 }

@@ -1,38 +1,23 @@
-import { Pressable, Text } from "react-native";
-import { Icon } from "./art";
-import { cn } from "./cn";
-
-const surfaces = {
-  primary: "bg-action",
-  plain: "bg-soft",
-  mild: "bg-mild",
-  go: "bg-leaf",
-  link: "bg-transparent",
-} as const;
-
-const labels = {
-  primary: "text-white",
-  plain: "text-leaf",
-  mild: "text-mild-ink",
-  go: "text-white",
-  link: "text-leaf underline",
-} as const;
-
-const sizes = {
-  full: "min-h-12 w-full px-4 py-3",
-  fit: "min-h-11 px-3.5 py-2.5",
-} as const;
+import { Pressable, Text, View } from "react-native";
+import { Icon, type SymbolName } from "./art";
+import {
+  type ButtonAlign,
+  type ButtonSize,
+  type ButtonVariant,
+  buttonLayout,
+} from "./button-layout";
 
 export interface ButtonProps {
   readonly label: string;
   readonly onPress: () => void;
-  readonly variant?: keyof typeof surfaces;
-  readonly size?: keyof typeof sizes;
+  readonly variant?: ButtonVariant;
+  readonly size?: ButtonSize;
+  readonly align?: ButtonAlign;
   readonly disabled?: boolean;
   readonly selected?: boolean;
   readonly accessibilityLabel?: string;
   /** A leading icon, drawn in the label's colour. */
-  readonly icon?: "plus";
+  readonly icon?: SymbolName;
 }
 
 /** A labelled action. Disabled actions stay visible and announce their state. */
@@ -41,11 +26,13 @@ export function Button({
   onPress,
   variant = "primary",
   size = "full",
+  align = "center",
   disabled = false,
   selected,
   accessibilityLabel,
   icon,
 }: ButtonProps) {
+  const layout = buttonLayout({ variant, size, align, hasIcon: icon !== undefined });
   return (
     <Pressable
       accessibilityRole="button"
@@ -54,22 +41,14 @@ export function Button({
       aria-selected={selected}
       disabled={disabled}
       onPress={onPress}
-      className={cn(
-        sizes[size],
-        surfaces[variant],
-        "flex-row items-center justify-center gap-2 rounded-control disabled:opacity-50",
-      )}
+      className={layout.pressable}
     >
-      {icon !== undefined && <Icon name={icon} color="white" />}
-      <Text
-        className={cn(
-          size === "full" && icon === undefined && "w-full text-center",
-          labels[variant],
-          size === "fit" ? "text-sm font-bold" : "text-base font-bold",
-        )}
-      >
-        {label}
-      </Text>
+      {icon !== undefined && (
+        <View className="shrink-0">
+          <Icon name={icon} color={layout.iconColor} />
+        </View>
+      )}
+      <Text className={layout.label}>{label}</Text>
     </Pressable>
   );
 }

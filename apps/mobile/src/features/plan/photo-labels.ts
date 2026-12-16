@@ -1,5 +1,6 @@
 import * as Str from "effect/String";
 import { t } from "../../locale";
+import type { SymbolName } from "../../ui/art";
 import type { PhotoStep } from "./photo-choice";
 
 /** What a photo tile announces before and after a photo is chosen. */
@@ -7,6 +8,19 @@ export interface PhotoLabels {
   readonly add: string;
   readonly change: string;
 }
+
+export interface PhotoAction {
+  readonly key: "take" | "upload" | "askGenerate";
+  readonly icon: Extract<SymbolName, "camera" | "gallery" | "sparkles">;
+  readonly label: string;
+}
+
+/** The shared take, upload and generate actions shown in the photo drawer. */
+export const photoActions = (): readonly PhotoAction[] => [
+  { key: "take", icon: "camera", label: t("Vyfotit", "Сфотографувати") },
+  { key: "upload", icon: "gallery", label: t("Nahrát obrázek", "Завантажити зображення") },
+  { key: "askGenerate", icon: "sparkles", label: t("Vygenerovat obrázek", "Створити зображення") },
+];
 
 export const recipePhotoLabels = (): PhotoLabels => ({
   add: t("Přidat fotku receptu", "Додати фото рецепта"),
