@@ -157,7 +157,12 @@ function checkInListUnit(c: Check, { rows, q }: Shop) {
   };
 }
 function need(i: Requirement, checks: Check[], rows: Row[]) {
-  const old = Option.getOrUndefined(Arr.findLast(checks, (c) => matches(c, i)));
+  const old = Option.getOrUndefined(
+    Arr.findLast(
+      checks,
+      (c) => matches(c, i) && (i.amount === 0 || (c.expected === null) === (i.amount === null)),
+    ),
+  );
   const current = Option.getOrUndefined(Arr.findFirst(rows, (r) => matches(r, i)))?.amount ?? null;
   const share = old?.share ?? null;
   const proposed =

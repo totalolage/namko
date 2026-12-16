@@ -121,13 +121,14 @@ function edit(
   op: Operation,
   catalog: Map<string, string>,
 ) {
-  if (op.kind === "remove") {
+  if (op.kind === "remove" || (op.kind === "check" && op.amount === 0)) {
     needs.delete(q.key(op));
     return;
   }
   if (op.kind !== "add" && op.kind !== "set" && op.kind !== "check") return;
   const { item } = op;
   const old = needs.get(q.key(op));
+  if (op.kind === "check" && op.expected === null && old !== undefined) return;
   const unit = op.kind === "add" ? (old?.unit ?? op.unit) : op.unit;
   const amount =
     op.kind === "add" && old?.amount !== undefined && old.amount !== null
@@ -209,6 +210,7 @@ function reconcile(
 }
 type Timeline = ReturnType<typeof quantities>;
 type Check = Extract<Operation, { kind: "check" }>;
+const checkKey = (q: Quantities, c: Check) => parts([q.key(c), c.expected === null]);
 function rekeyNeeds(q: Quantities, needs: Map<string, Ingredient>) {
   const before = [...needs.values()];
   needs.clear();
@@ -226,10 +228,10 @@ function rekeyChecks(q: Quantities, checks: Map<string, Check>) {
   const before = [...checks.values()];
   checks.clear();
   for (const c of before) {
-    const old = checks.get(q.key(c));
-    if (old === undefined) checks.set(q.key(c), c);
+    const old = checks.get(checkKey(q, c));
+    if (old === undefined) checks.set(checkKey(q, c), c);
     else
-      checks.set(q.key(c), {
+      checks.set(checkKey(q, c), {
         ...old,
         share: rounded((old.share ?? 0) + q.convert(c, c.share ?? 0, old.unit)),
         expected: rounded((old.expected ?? 0) + q.convert(c, c.expected ?? 0, old.unit)),
@@ -255,7 +257,7 @@ function applyEdits(
       rekeyChecks(q, checks);
       continue;
     }
-    if (op.kind === "check") checks.set(q.key(op), op);
+    if (op.kind === "check") checks.set(checkKey(q, op), op);
     if (op.kind === "add" && op.trip > 0 && overlaps(q, op, additions, review)) continue;
     if (op.kind === "set" && op.photoOnly === true) continue;
     edit(q, needs, op.kind === "set" ? reconcile(q, op, purchases, review, catalog) : op, catalog);

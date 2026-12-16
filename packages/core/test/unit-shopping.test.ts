@@ -184,3 +184,46 @@ test("recipe spoon quantities retain their familiar measure and scale exactly", 
     { unit: "mg", amount: 100 },
   ]);
 });
+
+test("full stock clears the last recipe share without leaving a finished zero row", () => {
+  const started = [dish, plan, event(5, { kind: "check", ...can, share: 1, expected: 1 })];
+  const covered = event(6, { kind: "check", ...can, amount: 0, share: 0, expected: 1 });
+  const state = project([...started, covered]);
+  expect(state.rows).toEqual([]);
+  expect(state.kitchen[0]).toMatchObject({ reviewed: true, changed: false, share: 0 });
+  const direct = { ...covered, amount: 2 };
+  expect(project([...started, direct]).rows[0]?.due).toBe(2);
+});
+
+test("checking seasoning to taste cannot erase an existing unitless count", () => {
+  const count = event(5, { kind: "add", name: "Sůl", item: "s", unit: "", amount: 2 });
+  const taste = event(6, {
+    kind: "check",
+    name: "Sůl",
+    item: "s",
+    unit: "",
+    amount: null,
+    share: null,
+    expected: null,
+  });
+  expect(project([dish, plan, count, taste]).rows[0]?.due).toBe(2);
+});
+
+test("seasoning and a unitless count in the same plan keep independent review state", () => {
+  const count = { item: "s", name: "Sůl", unit: "", amount: 2 };
+  const recipe = event(3, {
+    kind: "recipe",
+    base: "",
+    name: "Sůl",
+    recipe: "r",
+    ingredients: [salt, count],
+  });
+  const measured = event(5, { kind: "check", ...count, share: 2, expected: 2 });
+  const taste = event(6, { kind: "check", ...count, amount: null, share: null, expected: null });
+  const state = project([recipe, plan, measured, taste]);
+  expect(state.rows[0]?.due).toBe(2);
+  expect(state.kitchen).toMatchObject([
+    { reviewed: true, changed: false, share: null },
+    { reviewed: true, changed: false, share: 2 },
+  ]);
+});
