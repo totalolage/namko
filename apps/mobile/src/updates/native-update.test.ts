@@ -32,20 +32,37 @@ describe("resolveApkUrl", () => {
 });
 
 describe("prepareOptionalApk", () => {
+  const ignore = () => undefined;
   test("background-downloads only on an unmetered network without a cached APK", async () => {
     const metered = makeFakeUpdater();
-    await Effect.runPromise(prepareOptionalApk(metered.updater, offer, origin));
+    expect(
+      await Effect.runPromise(prepareOptionalApk(metered.updater, offer, origin, ignore)),
+    ).toBe("download");
     expect(metered.log).toEqual([]);
 
     const cached = makeFakeUpdater({ cached: true, unmetered: true });
-    await Effect.runPromise(prepareOptionalApk(cached.updater, offer, origin));
+    expect(await Effect.runPromise(prepareOptionalApk(cached.updater, offer, origin, ignore))).toBe(
+      "ready",
+    );
     expect(cached.log).toEqual([]);
 
     const wifi = makeFakeUpdater({ unmetered: true });
-    expect(await Effect.runPromise(prepareOptionalApk(wifi.updater, offer, origin))).toBe(offer);
-    expect(wifi.log).toEqual([`download ${origin}/api/mobile/releases/0.5.0/apk unmetered=true`]);
+    const fractions: number[] = [];
+    expect(
+      await Effect.runPromise(
+        prepareOptionalApk(wifi.updater, offer, origin, (fraction) => fractions.push(fraction)),
+      ),
+    ).toBe("ready");
+    expect(fractions).toEqual([0, 0.5]);
+    expect(wifi.log).toEqual([
+      "listen",
+      `download ${origin}/api/mobile/releases/0.5.0/apk unmetered=true`,
+      "unlisten",
+    ]);
 
-    expect(await Effect.runPromise(prepareOptionalApk(undefined, offer, origin))).toBe(offer);
+    expect(await Effect.runPromise(prepareOptionalApk(undefined, offer, origin, ignore))).toBe(
+      "download",
+    );
   });
 
   test("a download stopped by leaving Wi-Fi still offers the APK, other failures fail", async () => {
@@ -61,10 +78,14 @@ describe("prepareOptionalApk", () => {
           ),
         ),
     };
-    expect(await Effect.runPromise(prepareOptionalApk(leaving, offer, origin))).toBe(offer);
+    expect(await Effect.runPromise(prepareOptionalApk(leaving, offer, origin, ignore))).toBe(
+      "download",
+    );
 
     const broken = makeFakeUpdater({ unmetered: true, downloadFails: true });
-    const exit = await Effect.runPromiseExit(prepareOptionalApk(broken.updater, offer, origin));
+    const exit = await Effect.runPromiseExit(
+      prepareOptionalApk(broken.updater, offer, origin, ignore),
+    );
     expect(Exit.isFailure(exit)).toBe(true);
   });
 
@@ -75,6 +96,7 @@ describe("prepareOptionalApk", () => {
         wifi.updater,
         { ...releaseOffer(5), apkUrl: "https://evil.test/a.apk" },
         origin,
+        ignore,
       ),
     );
     expect(Exit.isFailure(exit)).toBe(true);
