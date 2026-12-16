@@ -670,11 +670,13 @@ async function swipeRemoval(page) {
     const item = document.querySelector('[aria-label="Koupeno Hrušky"]')?.parentElement;
     const list = document.querySelector('[aria-label="Položky"]');
     if (!(item && list)) return false;
+    // The open row's tap-to-close overlay sits above the grocery content.
+    const surface = item.parentElement;
     const rect = item.getBoundingClientRect();
     const edge = list.getBoundingClientRect().left;
     return (
       rect.left < edge &&
-      item.contains(document.elementFromPoint(edge + 1, rect.y + rect.height / 2))
+      surface?.contains(document.elementFromPoint(edge + 1, rect.y + rect.height / 2))
     );
   });
   await trash.locator("svg").waitFor();
