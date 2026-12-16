@@ -1,17 +1,35 @@
-import { Image } from "react-native";
+import { Image, View } from "react-native";
 import { t } from "../../locale";
-import { Text } from "../../ui/text";
+import { CookbookCover } from "../../ui/art";
+import { cn } from "../../ui/cn";
 import { useStoredPhoto } from "./use-stored-photo";
 
-export function RecipePhoto({ id }: { readonly id: string }) {
+export function RecipePhoto({
+  id,
+  detail = false,
+}: {
+  readonly id: string;
+  readonly detail?: boolean;
+}) {
   const uri = useStoredPhoto(id);
-  return uri === "" ? (
-    <Text variant="small">{t("Fotka zatím není k dispozici.", "Фото поки недоступне.")}</Text>
-  ) : (
-    <Image
-      accessibilityLabel={t("Fotka receptu", "Фото рецепта")}
-      className="h-48 w-full rounded-2xl"
-      source={{ uri }}
-    />
+  return (
+    <View
+      testID={detail ? "recipe-hero" : undefined}
+      className={cn(
+        "w-full overflow-hidden bg-cream",
+        detail ? "h-48 rounded-2xl" : "aspect-[8/5] rounded-xl",
+      )}
+    >
+      {uri !== "" ? (
+        <Image
+          accessibilityLabel={t("Fotka receptu", "Фото рецепта")}
+          source={{ uri }}
+          className="size-full"
+          resizeMode="cover"
+        />
+      ) : (
+        <CookbookCover />
+      )}
+    </View>
   );
 }

@@ -110,12 +110,56 @@ async function checkWidth(page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     throw new Error("Horizontal overflow");
 }
+async function checkGenerateLabel(generate, expectedLines) {
+  await generate.getByText("Vygenerovat obrázek", { exact: true }).evaluate((label, count) => {
+    const button = label.closest('[role="button"]');
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const available =
+      box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    if (label.getBoundingClientRect().width < available - 1)
+      throw new Error("Generate label must use the available button width");
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const lines = [range.getBoundingClientRect()];
+    if (count === 2) {
+      const text = label.firstChild;
+      const space = text.textContent.indexOf(" ");
+      range.setEnd(text, space);
+      lines[0] = range.getBoundingClientRect();
+      range.setStart(text, space + 1);
+      range.setEnd(text, text.length);
+      lines.push(range.getBoundingClientRect());
+      if (lines[1].top < lines[0].bottom) throw new Error("Generate label did not wrap");
+    }
+    for (const line of lines) {
+      if (
+        Math.abs(line.left + line.right - box.left - box.right) > 3 ||
+        line.top < box.top ||
+        line.bottom > box.bottom
+      )
+        throw new Error("Every Generate line must be centered and visible");
+    }
+  }, expectedLines);
+}
+
 async function photoOptions(page) {
   const tile = page.getByRole("button", { name: "Přidat fotku receptu" });
   await tile.click();
   const drawer = page.getByRole("dialog");
   const take = drawer.getByRole("button", { name: "Vyfotit" });
   await take.waitFor();
+  if (await drawer.getByRole("button", { name: "Zrušit" }).count())
+    throw new Error("Initial photo options have a redundant cancel action");
+  const generate = drawer.getByRole("button", { name: "Vygenerovat obrázek" });
+  const size = page.viewportSize();
+  await checkGenerateLabel(generate, 1);
+  await page.setViewportSize({ width: 210, height: size.height });
+  await checkGenerateLabel(generate, 2);
+  await page.setViewportSize(size);
+  await drawer.getByRole("button", { name: "Zavřít", exact: true }).click();
+  await drawer.waitFor({ state: "hidden" });
+  await tile.click();
   const chooser = page.waitForEvent("filechooser");
   await take.click();
   const camera = await chooser;
@@ -208,7 +252,27 @@ async function checkKeyboardResize(page, unit) {
   await page.setViewportSize(size);
 }
 
+async function checkRecipeHero(page, media) {
+  const hero = page.getByTestId("recipe-hero");
+  await hero.locator(media).waitFor();
+  const header = await page
+    .getByRole("button", { name: "Upravit", exact: true })
+    .locator("../..")
+    .boundingBox();
+  const box = await hero.boundingBox();
+  if (
+    !(header && box) ||
+    Math.abs(box.width - header.width) > 1 ||
+    box.height < 120 ||
+    box.y < header.y + header.height
+  )
+    throw new Error("Recipe hero must fill the content width below the header");
+  if (await page.getByText("Suroviny pro 1×").isVisible())
+    throw new Error("Recipe repeats the default batch size");
+}
+
 async function editRecipe(page) {
+  await checkRecipeHero(page, 'img[alt="Fotka receptu"]');
   const edit = page.getByRole("button", { name: "Upravit", exact: true });
   await edit.locator("svg").waitFor();
   const button = await edit.boundingBox();
@@ -234,6 +298,10 @@ async function checkCookbook(page) {
   const b = await second.boundingBox();
   if (!(a && b) || Math.abs(a.y - b.y) > 1 || a.x + a.width > b.x)
     throw new Error("Recipe cards must share a row without overlapping");
+  await second.click();
+  await checkRecipeHero(page, "svg");
+  await page.getByRole("link", { name: "Zpět" }).click();
+  await second.waitFor();
 }
 
 async function checkPlanControls(page) {
