@@ -125,17 +125,26 @@ async function photoOptions(page) {
   await tile.click();
   await page.getByRole("button", { name: "Nahrát obrázek" }).waitFor();
   await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await page.getByText("Vygenerovat obrázek pomocí OpenAI nebo Google Gemini?").waitFor();
-  await page.getByText("odešlou se stejné názvy službě Google Gemini").waitFor();
+  await drawer.getByText("Vygenerovat obrázek?", { exact: true }).waitFor();
+  const instructions = drawer.getByRole("textbox", { name: "Další pokyny (volitelné)" });
+  const copy = await drawer.textContent();
+  if (copy !== "Vygenerovat obrázek?Další pokyny (volitelné)VygenerovatZrušit")
+    throw new Error(`Unexpected image confirmation text: ${copy}`);
+  await instructions.fill("Bez omáčky");
   await page.getByRole("button", { name: "Zrušit", exact: true }).click();
-  await page.getByRole("button", { name: "Odeslat a vygenerovat" }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Vygenerovat", exact: true }).waitFor({ state: "hidden" });
   await tile.click();
   await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
+  await instructions.waitFor();
+  if ((await instructions.inputValue()) !== "") throw new Error("Cancelled instructions persisted");
+  await instructions.fill("  S čerstvou bazalkou  ");
   const unavailable = page.waitForResponse(
     (r) => r.url().endsWith("/api/photos/generate") && r.status() === 503,
   );
-  await page.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
-  if ((await unavailable).request().postDataJSON().fallback !== "gemini")
+  await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
+  const request = (await unavailable).request().postDataJSON();
+  if (request.instructions !== "S čerstvou bazalkou") throw new Error("Missing image instructions");
+  if (request.fallback !== "gemini")
     throw new Error("A confirmed generation should allow the Google Gemini fallback");
   await page.getByText("Vytváření obrázků teď není dostupné.").waitFor();
   await page.route(
@@ -145,7 +154,7 @@ async function photoOptions(page) {
   );
   await tile.click();
   await drawer.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await drawer.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
+  await drawer.getByRole("button", { name: "Vygenerovat", exact: true }).click();
   await drawer.waitFor({ state: "hidden" });
   await page.getByText("Pro vytváření obrázků chybí kredit nebo placený přístup.").waitFor();
   const jpeg = await page.evaluate(
@@ -158,7 +167,7 @@ async function photoOptions(page) {
   );
   await tile.click();
   await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await page.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
+  await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
   await checkWidth(page);
 }
@@ -176,7 +185,7 @@ async function potatoPhoto(page) {
     { times: 1 },
   );
   const sent = page.waitForRequest(`${origin}/api/photos/generate`);
-  await button("Odeslat a vygenerovat").click();
+  await button("Vygenerovat").click();
   const body = (await sent).postDataJSON();
   if (body.subject !== "ingredient" || body.name !== "Brambory" || body.ingredients.length !== 0)
     throw new Error("An ingredient image should use only the selected item's name");
