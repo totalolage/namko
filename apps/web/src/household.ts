@@ -93,7 +93,8 @@ export class GenerationError extends Schema.TaggedError<
 }) {}
 
 /**
- * What a photo generation sends to the server and, through it, to OpenAI. Nothing else. A
+ * What a photo generation sends to the server and, through it, to OpenAI and, when OpenAI
+ * cannot draw it, to Google Gemini. Nothing else. A
  * household item is sent as its name alone, marked as an ingredient, with no ingredients.
  */
 export const Dish = Schema.Struct({

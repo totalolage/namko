@@ -1,3 +1,4 @@
+import { GoogleGenAI } from "@google/genai";
 import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -11,6 +12,7 @@ import * as Str from "effect/String";
 import OpenAI, { APIError } from "openai";
 import { dishLimits } from "../../../../packages/core/src/recipe-image";
 import { ApiError } from "../http/errors";
+import { busy, failed, geminiImage, quota } from "./gemini";
 import { maxPhotoBytes } from "./service";
 
 const label = Schema.NonEmptyString.check(
@@ -22,8 +24,12 @@ const Subject = Schema.Struct({
   name: label,
   ingredients: Schema.Array(label).check(Schema.isMaxLength(dishLimits.ingredients)),
 });
-type Subject = typeof Subject.Type;
-export const GenerationBody = Schema.Struct({ membership: label, ...Subject.fields }).check(
+type Subject = typeof Subject.Type & { readonly fallback?: "gemini" | undefined };
+export const GenerationBody = Schema.Struct({
+  membership: label,
+  fallback: Schema.optional(Schema.Literal("gemini")),
+  ...Subject.fields,
+}).check(
   Schema.makeFilter((input) => input.subject === undefined || input.ingredients.length === 0),
 );
 const encodeSubject = Schema.encodeEffect(Schema.fromJsonString(Subject));
@@ -47,10 +53,7 @@ ${data}`;
 const output = Schema.Struct({
   data: Schema.Tuple([Schema.Struct({ b64_json: Schema.Uint8ArrayFromBase64 })]),
 });
-const failed = ApiError.make({ status: 502, body: { error: "generation-failed" } });
-const busy = ApiError.make({ status: 429, body: { error: "generation-busy" } });
 const disabled = ApiError.make({ status: 503, body: { error: "generation-disabled" } });
-const quota = ApiError.make({ status: 402, body: { error: "generation-quota" } });
 
 function providerFailure(error: APIError) {
   if (
@@ -59,14 +62,16 @@ function providerFailure(error: APIError) {
     error.code === "insufficient_quota"
   )
     return quota;
+  if (error.status === 402) return quota;
+  if (error.status === 503 || error.status === 500 || error.status === 502)
+    return "unavailable" as const;
   return error.status === 429 ? busy : failed;
 }
 
-export const generateImage = Effect.fn("generateImage")(function* (
-  dish: Subject,
-  generate: (input: OpenAI.Images.ImageGenerateParamsNonStreaming) => Promise<unknown>,
-) {
-  const data = yield* encodeSubject(dish).pipe(Effect.mapError(() => failed));
+type OpenAIDraw = (input: OpenAI.Images.ImageGenerateParamsNonStreaming) => Promise<unknown>;
+type Fallback = (text: string) => Effect.Effect<Uint8Array, ApiError>;
+
+const primary = Effect.fn("Generation.openai")(function* (text: string, generate: OpenAIDraw) {
   const raw = yield* Effect.tryPromise({
     try: () =>
       generate({
@@ -75,13 +80,36 @@ export const generateImage = Effect.fn("generateImage")(function* (
         quality: "medium",
         output_format: "jpeg",
         n: 1,
-        prompt: prompt(data, dish.subject === "ingredient"),
+        prompt: text,
       }),
     catch: (error) => (error instanceof APIError ? providerFailure(error) : failed),
   });
   const {
     data: [{ b64_json: bytes }],
   } = yield* Schema.decodeUnknownEffect(output)(raw).pipe(Effect.mapError(() => failed));
+  return bytes;
+});
+
+export const generateImage = Effect.fn("generateImage")(function* (
+  dish: Subject,
+  generate: OpenAIDraw,
+  fallback?: Fallback,
+) {
+  const { fallback: consent, ...subject } = dish;
+  const data = yield* encodeSubject(subject).pipe(Effect.mapError(() => failed));
+  const text = prompt(data, dish.subject === "ingredient");
+  const bytes = yield* primary(text, generate).pipe(
+    Effect.catch((error) => {
+      // Older clients consented only to OpenAI. Never repeat an ambiguous paid call.
+      if (
+        consent === "gemini" &&
+        fallback !== undefined &&
+        (error === "unavailable" || error.status === 429 || error.status === 402)
+      )
+        return fallback(text);
+      return Effect.fail(error === "unavailable" ? failed : error);
+    }),
+  );
   if (bytes.length > maxPhotoBytes || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)
     return yield* failed;
   return bytes;
@@ -111,38 +139,51 @@ export function limited(generate: Generate): Generate {
   });
 }
 
+const configuredKey = (name: string) =>
+  Config.option(Config.Redacted(name)).pipe(
+    Config.map(
+      Option.filter((key) => {
+        const value = Redacted.value(key);
+        return Str.trim(value) !== "";
+      }),
+    ),
+  );
+
+const googleFallback = (key: Redacted.Redacted<string>) => {
+  const google = new GoogleGenAI({
+    apiKey: Redacted.value(key),
+    vertexai: false,
+    httpOptions: { timeout: 90000, retryOptions: { attempts: 1 } },
+  });
+  return geminiImage((input) => google.models.generateContent(input));
+};
+
 export class Generation extends Context.Service<Generation, { readonly generate: Generate }>()(
   "@namko/server/photos/generation",
 ) {
   static readonly off = Layer.succeed(Generation, {
     generate: Effect.fn("Generation.disabled")(() => Effect.fail(disabled)),
   });
-  static readonly layer = Config.option(Config.Redacted("OPENAI_API_KEY")).pipe(
-    Effect.map(
-      Option.filter((key) => {
-        const value = Redacted.value(key);
-        return Str.trim(value) !== "";
-      }),
-    ),
-    Effect.map(
-      Option.match({
-        onNone: () => Generation.off,
-        onSome: (key) => {
-          const client = new OpenAI({
-            apiKey: Redacted.value(key),
-            baseURL: "https://api.openai.com/v1",
-            maxRetries: 0,
-            timeout: 90000,
-            logLevel: "off",
-          });
-          return Layer.succeed(Generation, {
-            generate: limited((dish) =>
-              generateImage(dish, (input) => client.images.generate(input)),
-            ),
-          });
-        },
-      }),
-    ),
+  static readonly layer = Config.all({
+    openai: configuredKey("OPENAI_API_KEY"),
+    gemini: configuredKey("GEMINI_API_KEY"),
+  }).pipe(
+    Effect.map(({ openai, gemini }) => {
+      if (Option.isNone(openai)) return Generation.off;
+      const fallback = Option.isSome(gemini) ? googleFallback(gemini.value) : undefined;
+      const client = new OpenAI({
+        apiKey: Redacted.value(openai.value),
+        baseURL: "https://api.openai.com/v1",
+        maxRetries: 0,
+        timeout: 90000,
+        logLevel: "off",
+      });
+      return Layer.succeed(Generation, {
+        generate: limited((dish) =>
+          generateImage(dish, (input) => client.images.generate(input), fallback),
+        ),
+      });
+    }),
     Layer.unwrap,
   );
 }

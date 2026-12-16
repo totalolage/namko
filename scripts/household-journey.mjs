@@ -125,7 +125,8 @@ async function photoOptions(page) {
   await tile.click();
   await page.getByRole("button", { name: "Nahrát obrázek" }).waitFor();
   await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await page.getByText("Vygenerovat obrázek pomocí OpenAI?").waitFor();
+  await page.getByText("Vygenerovat obrázek pomocí OpenAI nebo Google Gemini?").waitFor();
+  await page.getByText("odešlou se stejné názvy službě Google Gemini").waitFor();
   await page.getByRole("button", { name: "Zrušit", exact: true }).click();
   await page.getByRole("button", { name: "Odeslat a vygenerovat" }).waitFor({ state: "hidden" });
   await tile.click();
@@ -134,7 +135,8 @@ async function photoOptions(page) {
     (r) => r.url().endsWith("/api/photos/generate") && r.status() === 503,
   );
   await page.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
-  await unavailable;
+  if ((await unavailable).request().postDataJSON().fallback !== "gemini")
+    throw new Error("A confirmed generation should allow the Google Gemini fallback");
   await page.getByText("Vytváření obrázků teď není dostupné.").waitFor();
   await page.route(
     `${origin}/api/photos/generate`,
@@ -145,7 +147,7 @@ async function photoOptions(page) {
   await drawer.getByRole("button", { name: "Vygenerovat obrázek" }).click();
   await drawer.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
   await drawer.waitFor({ state: "hidden" });
-  await page.getByText("Kredit pro vytváření obrázků je vyčerpaný.").waitFor();
+  await page.getByText("Pro vytváření obrázků chybí kredit nebo placený přístup.").waitFor();
   const jpeg = await page.evaluate(
     () => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1],
   );
@@ -178,6 +180,8 @@ async function potatoPhoto(page) {
   const body = (await sent).postDataJSON();
   if (body.subject !== "ingredient" || body.name !== "Brambory" || body.ingredients.length !== 0)
     throw new Error("An ingredient image should use only the selected item's name");
+  if (Object.keys(body).length !== 5 || body.fallback !== "gemini")
+    throw new Error("An ingredient image should add only the Google Gemini fallback");
   await button("Změnit fotku: Brambory").waitFor();
   await checkWidth(page);
 }
@@ -625,6 +629,39 @@ async function desktopIngredients(potatoId) {
   await checkIngredientChoices(page);
   await page.close();
 }
+// The web consent names OpenAI first, then Google Gemini, and only then may the request allow it.
+async function desktopGeneration(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Upravit Brambory").click();
+  await button("Změnit fotku položky Brambory").click();
+  const drawer = page.getByRole("dialog", { name: "Fotka položky" });
+  let sent = 0;
+  page.on("request", (sending) => {
+    if (sending.url() === `${origin}/api/photos/generate`) sent += 1;
+  });
+  await drawer.getByRole("button", { name: "Vygenerovat obrázek", exact: true }).click();
+  await drawer.getByText("pošle jen název položky, nejdřív službě OpenAI").waitFor();
+  await drawer.getByText("pošle stejný název službě Google Gemini").waitFor();
+  if (sent !== 0) throw new Error("Nothing should be sent before the generation is confirmed");
+  const jpeg = await page.screenshot({ type: "jpeg" });
+  await page.route(
+    `${origin}/api/photos/generate`,
+    (route) => route.fulfill({ contentType: "image/jpeg", body: jpeg }),
+    { times: 1 },
+  );
+  const request = page.waitForRequest(`${origin}/api/photos/generate`);
+  await drawer.getByRole("button", { name: "Odeslat a vygenerovat", exact: true }).click();
+  const body = (await request).postDataJSON();
+  if (
+    body.fallback !== "gemini" ||
+    body.name !== "Brambory" ||
+    body.subject !== "ingredient" ||
+    body.ingredients.length !== 0 ||
+    Object.keys(body).length !== 5
+  )
+    throw new Error("A confirmed web generation should send the item name and Gemini fallback");
+  await drawer.waitFor({ state: "hidden" });
+}
 async function shoppingPhoto(potatoId) {
   const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
@@ -645,6 +682,7 @@ async function shoppingPhoto(potatoId) {
       ),
     potatoId,
   );
+  await desktopGeneration(page);
   await page.close();
   const mobile = await visit("/app/", 320, 740);
   await mobile.getByLabel("Fotka: Brambory", { exact: true }).waitFor();

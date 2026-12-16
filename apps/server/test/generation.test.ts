@@ -13,11 +13,13 @@ const jpeg = new Uint8Array([255, 216, 255, 217]);
 test("a draft preview uses only the dish and ingredients and does not store a photo", async () => {
   const account = "cook@example.test";
   const prompts: string[] = [];
+  const choices: Array<string | undefined> = [];
   const harness = await startWithGeneration({
     seed: account,
     generation: Layer.succeed(Generation, {
       generate: limited((input) =>
         generateImage(input, (request) => {
+          choices.push(input.fallback);
           prompts.push(request.prompt);
           expect(request.output_format).toBe("jpeg");
           return Promise.resolve({ data: [{ b64_json: "/9j/2Q==" }] });
@@ -43,9 +45,16 @@ test("a draft preview uses only the dish and ingredients and does not store a ph
     expect(prompts[0]).toContain(dish.name);
     expect(prompts[0]).toContain("Kukuřice");
     for (const value of ["private", account, membership]) expect(prompts[0]).not.toContain(value);
-    const ingredient = { membership, name: "Mrkev", subject: "ingredient", ingredients: [] };
+    const ingredient = {
+      fallback: "gemini",
+      membership,
+      name: "Mrkev",
+      subject: "ingredient",
+      ingredients: [],
+    };
     const request = async (value: {
       readonly subject: string;
+      readonly fallback?: string;
       readonly ingredients: readonly string[];
       readonly notes?: string;
       readonly name: string;
@@ -58,9 +67,12 @@ test("a draft preview uses only the dish and ingredients and does not store a ph
         }),
       );
     expect((await request({ ...ingredient, ingredients: ["private"] })).status).toBe(400);
+    expect((await request({ ...ingredient, fallback: "unknown" })).status).toBe(400);
     expect((await request({ ...ingredient, subject: "other" })).status).toBe(400);
     expect((await request({ ...ingredient, notes: "private" })).status).toBe(200);
     expect(prompts).toHaveLength(2);
+    expect(choices).toEqual([undefined, "gemini"]);
+    expect(prompts[1]).not.toContain("fallback");
     expect(prompts[1]).toContain("single grocery ingredient");
     expect(prompts[1]).toContain("Mrkev");
     expect(prompts[1]).toContain("gouache");

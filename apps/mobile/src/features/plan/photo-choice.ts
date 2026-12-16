@@ -68,8 +68,8 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
   ],
   unconfigured: ["Vytváření obrázků teď není dostupné.", "Створення зображень зараз недоступне."],
   quota: [
-    "Kredit pro vytváření obrázků je vyčerpaný. Správce musí doplnit kredit u OpenAI.",
-    "Кошти на створення зображень вичерпано. Адміністратор має поповнити баланс OpenAI.",
+    "Pro vytváření obrázků chybí kredit nebo placený přístup. Správce musí zkontrolovat fakturaci.",
+    "Для створення зображень бракує коштів або платного доступу. Адміністратор має перевірити оплату.",
   ],
   busy: [
     "Vytváření obrázků je teď vytížené. Zkuste to za chvíli.",
@@ -83,21 +83,21 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
 
 export const photoMessage = (problem: PhotoProblem) => t(...messages[problem]);
 
-/** Names everything the confirmation sends to OpenAI, so nothing leaves unannounced. */
+/** Names everything the confirmation sends to OpenAI, then to Google Gemini if OpenAI cannot draw it. */
 export function generationNotice(request: GenerationRequest) {
   if (request.subject === "ingredient")
     return {
       body: t(
-        "Název suroviny se odešle společnosti OpenAI, která podle něj obrázek vytvoří. Nic dalšího se neodesílá.",
-        "Назву інгредієнта буде надіслано компанії OpenAI, яка за нею створить зображення. Більше нічого не надсилається.",
+        "Název suroviny se odešle nejdřív společnosti OpenAI, která podle něj obrázek vytvoří. Když OpenAI obrázek vytvořit nemůže, třeba kvůli vyčerpanému kreditu, odešle se stejný název službě Google Gemini. Nic dalšího se neodesílá.",
+        "Назву інгредієнта спершу буде надіслано компанії OpenAI, яка за нею створить зображення. Якщо OpenAI не може його створити, наприклад через вичерпаний баланс, ту саму назву буде надіслано сервісу Google Gemini. Більше нічого не надсилається.",
       ),
       sent: request.name,
     };
   const ingredients = Arr.join(request.ingredients, ", ");
   return {
     body: t(
-      "Název jídla a názvy surovin se odešlou společnosti OpenAI, která podle nich obrázek vytvoří. Nic dalšího se neodesílá.",
-      "Назву страви й назви інгредієнтів буде надіслано компанії OpenAI, яка за ними створить зображення. Більше нічого не надсилається.",
+      "Název jídla a názvy surovin se odešlou nejdřív společnosti OpenAI, která podle nich obrázek vytvoří. Když OpenAI obrázek vytvořit nemůže, třeba kvůli vyčerpanému kreditu, odešlou se stejné názvy službě Google Gemini. Nic dalšího se neodesílá.",
+      "Назву страви й назви інгредієнтів спершу буде надіслано компанії OpenAI, яка за ними створить зображення. Якщо OpenAI не може його створити, наприклад через вичерпаний баланс, ті самі назви буде надіслано сервісу Google Gemini. Більше нічого не надсилається.",
     ),
     sent: ingredients === "" ? request.name : `${request.name} · ${ingredients}`,
   };

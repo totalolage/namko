@@ -137,11 +137,11 @@ Photo bytes live on disk outside the journal and the database. A recipe cover us
 
 ### `POST /api/photos/generate`
 
-An active member can request a JPEG preview online. Send JSON with `membership`, `name` and an `ingredients` array of up to 64 names. Each name must be trimmed and contain 1–256 characters. For a single grocery item, include `"subject": "ingredient"`, use the item name and send an empty `ingredients` array. Omit `subject` for a prepared dish. The client asks before sending names to OpenAI. Membership and existing photos stay out of the prompt.
+An active member can request a JPEG preview online. Send JSON with `membership`, `name` and an `ingredients` array of up to 64 names. Each name must be trimmed and contain 1–256 characters. For a single grocery item, include `"subject": "ingredient"`, use the item name and send an empty `ingredients` array. Omit `subject` for a prepared dish. OpenAI is always first. Include `"fallback": "gemini"` only after confirming that the same names may also go to Google Gemini if OpenAI is unavailable. Omission keeps older clients on OpenAI alone. Membership and existing photos stay out of the prompt.
 
-Success returns `200 image/jpeg` with `Cache-Control: no-store`. Nothing is persisted by this endpoint. Clients queue the chosen image through the usual upload path and associate it with the recipe or household item on save. Never enqueue or automatically retry generation. A request may incur a charge even if the client stops waiting.
+Success returns `200 image/jpeg` with `Cache-Control: no-store`. Nothing is persisted by this endpoint. Clients queue the chosen image through the usual upload path and associate it with the recipe or household item on save. Never enqueue generation or retry a provider. With consent and a configured Gemini key, an OpenAI quota error or HTTP 402, 429, 500, 502 or 503 permits one Gemini call inside the same household allowance. A timeout, safety refusal or malformed result does not. A request may incur a charge even if the client stops waiting.
 
-Invalid input returns 400. Authentication and membership checks apply as for uploads. Exhausted OpenAI credit returns 402 (`generation-quota`). A busy generator, temporary provider rate limit or exhausted household allowance returns 429, upstream failures return 502 and missing configuration returns 503.
+Invalid input returns 400. Authentication and membership checks apply as for uploads. Exhausted provider credit or Gemini free-tier rejection returns 402 (`generation-quota`). A busy generator, temporary provider rate limit or exhausted household allowance returns 429, upstream failures return 502 and missing configuration returns 503.
 
 ### `PUT /api/photos/:id?membership=`
 
