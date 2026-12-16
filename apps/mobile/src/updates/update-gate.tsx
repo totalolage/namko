@@ -163,7 +163,7 @@ const hiddenPrompt = {
 function UpdateBanner(props: UpdateSurface) {
   const { snapshot, session } = props;
   const fraction = foregroundProgress(props);
-  const content = bannerContent(snapshot, fraction);
+  const content = bannerContent({ snapshot, fraction });
   if (content === null) return null;
   const { background, message, showActions } = content;
   const downloading = background !== undefined;

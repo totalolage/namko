@@ -94,18 +94,20 @@ test("background progress reserves the ready prompt even when an OTA is pending"
   for (const locale of ["cs", "uk"] as const) {
     setLocale(locale);
     const message = bannerMessage(ready.prompt);
-    expect(bannerContent(pending, undefined)).toEqual({
+    expect(bannerContent({ snapshot: pending, fraction: undefined })).toEqual({
       background: backgroundProgress,
       message,
       showActions: true,
     });
-    expect(bannerContent(ready, undefined)).toEqual({
+    expect(bannerContent({ snapshot: ready, fraction: undefined })).toEqual({
       background: undefined,
       message,
       showActions: true,
     });
   }
-  expect(bannerContent(pending, 0.2)?.background).toBeUndefined();
-  expect(bannerContent(pending, 0.2)?.showActions).toBe(false);
-  expect(bannerContent({ ...ready, prompt: undefined }, undefined)).toBeNull();
+  expect(bannerContent({ snapshot: pending, fraction: 0.2 })?.background).toBeUndefined();
+  expect(bannerContent({ snapshot: pending, fraction: 0.2 })?.showActions).toBe(false);
+  expect(
+    bannerContent({ snapshot: { ...ready, prompt: undefined }, fraction: undefined }),
+  ).toBeNull();
 });

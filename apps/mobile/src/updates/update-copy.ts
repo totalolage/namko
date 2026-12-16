@@ -79,10 +79,13 @@ export const bannerMessage = (prompt: UpdatePrompt): string => {
 export const actionsEnabled = (activity: UpdateActivity): boolean =>
   activity.kind === "idle" || activity.kind === "error";
 
-export function bannerContent(
-  snapshot: Pick<UpdateSnapshot, "activity" | "backgroundProgress" | "prompt">,
-  fraction: number | undefined,
-) {
+export function bannerContent({
+  snapshot,
+  fraction,
+}: {
+  readonly snapshot: Pick<UpdateSnapshot, "activity" | "backgroundProgress" | "prompt">;
+  readonly fraction: number | undefined;
+}) {
   const { activity, backgroundProgress, prompt } = snapshot;
   const background =
     activity.kind === "idle" && fraction === undefined ? backgroundProgress : undefined;
