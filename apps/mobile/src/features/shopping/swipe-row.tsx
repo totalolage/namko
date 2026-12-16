@@ -47,47 +47,48 @@ export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
   const [width, setWidth] = useState(screen.width);
   const { swipe, scroller, send } = useSwipe(onDelete);
   return (
-    <ScrollView
-      ref={scroller}
-      className="-mx-2 grow-0 shrink-0"
-      horizontal
-      bounces={false}
-      overScrollMode="never"
-      decelerationRate="fast"
-      disableIntervalMomentum
-      snapToOffsets={[...snapOffsets]}
-      // React Native Web ignores snapToOffsets; paging maps to CSS scroll snap.
-      pagingEnabled={Platform.OS === "web"}
-      showsHorizontalScrollIndicator={false}
-      scrollEventThrottle={16}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      onScroll={(event) => send({ kind: "scroll", offset: event.nativeEvent.contentOffset.x })}
-    >
-      {/* Until the first layout, the window width keeps the row from collapsing. */}
-      <View className="px-2" style={{ width }}>
-        {children}
-        {swipe === "open" && (
-          // Catches the closing tap so it never ticks or opens the item.
-          <Pressable
-            accessible={false}
-            importantForAccessibility="no"
-            onPress={() => send({ kind: "tap" })}
-            className="absolute inset-0"
-          />
-        )}
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
-        onPress={() => send({ kind: "press" })}
-        onFocus={() => send({ kind: "focus" })}
-        onBlur={() => send({ kind: "blur" })}
-        style={{ width: actionWidth }}
-        className="grow items-center justify-center gap-1 bg-action"
+    <View className="-mx-2">
+      <ScrollView
+        ref={scroller}
+        horizontal
+        bounces={false}
+        overScrollMode="never"
+        decelerationRate="fast"
+        disableIntervalMomentum
+        snapToOffsets={[...snapOffsets]}
+        // React Native Web ignores snapToOffsets; paging maps to CSS scroll snap.
+        pagingEnabled={Platform.OS === "web"}
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        onScroll={(event) => send({ kind: "scroll", offset: event.nativeEvent.contentOffset.x })}
       >
-        <TrashIcon />
-        <Text className="text-xs font-bold text-white">{t("Odebrat", "Видалити")}</Text>
-      </Pressable>
-    </ScrollView>
+        {/* Until the first layout, the window width keeps the row from collapsing. */}
+        <View className="px-2" style={{ width }}>
+          {children}
+          {swipe === "open" && (
+            // Catches the closing tap so it never ticks or opens the item.
+            <Pressable
+              accessible={false}
+              importantForAccessibility="no"
+              onPress={() => send({ kind: "tap" })}
+              className="absolute inset-0"
+            />
+          )}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
+          onPress={() => send({ kind: "press" })}
+          onFocus={() => send({ kind: "focus" })}
+          onBlur={() => send({ kind: "blur" })}
+          style={{ width: actionWidth }}
+          className="grow items-center justify-center gap-1 bg-action"
+        >
+          <TrashIcon />
+          <Text className="text-xs font-bold text-white">{t("Odebrat", "Видалити")}</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
