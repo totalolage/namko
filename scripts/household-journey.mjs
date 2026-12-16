@@ -594,6 +594,11 @@ async function shoppingPhoto(potatoId) {
   await checkWidth(mobile);
   await mobile.getByRole("button", { name: "Přidat položku", exact: true }).click();
   const field = mobile.getByPlaceholder("Např. jogurt");
+  const unit = mobile.getByLabel("Jednotka", { exact: true });
+  if ((await unit.getAttribute("autocapitalize")) !== "none")
+    throw new Error("Unit keyboard should start in lowercase");
+  const hint = await field.evaluate((input) => getComputedStyle(input, "::placeholder").color);
+  if (hint !== "rgb(89, 99, 88)") throw new Error(`Unexpected placeholder color: ${hint}`);
   await field.fill("Hrušky");
   await mobile.getByRole("button", { name: "Přidat fotku: Hrušky" }).click();
   const chooser = mobile.waitForEvent("filechooser");

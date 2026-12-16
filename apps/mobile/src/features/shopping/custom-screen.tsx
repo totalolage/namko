@@ -66,6 +66,7 @@ function Package({ row, size }: { readonly row: Row; readonly size: Size }) {
           value={draft.contents}
         />
         <Field
+          keyboard="unit"
           label={t("Jednotka", "Одиниця")}
           onChangeText={(unit) => setDraft({ ...draft, unit })}
           value={draft.unit}

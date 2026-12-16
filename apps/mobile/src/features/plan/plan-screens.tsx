@@ -327,6 +327,7 @@ function IngredientFields({
           value={draft.amount}
         />
         <Field
+          keyboard="unit"
           label={t("Jednotka", "Одиниця")}
           onFocus={close}
           onChangeText={(unit) => onChange({ ...draft, unit })}
