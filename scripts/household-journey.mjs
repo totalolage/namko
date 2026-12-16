@@ -164,6 +164,28 @@ async function potatoPhoto(page) {
   await checkWidth(page);
 }
 
+// Simulate the layout viewport shrinking while the last ingredient has focus.
+async function checkKeyboardResize(page, unit) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size.width, height: 440 });
+  const save = page.getByRole("button", { name: "Uložit recept" });
+  await page.waitForFunction(
+    ([input, button]) => {
+      const field = input.getBoundingClientRect();
+      const footer = button.getBoundingClientRect();
+      return (
+        document.activeElement === input &&
+        field.top >= 0 &&
+        field.bottom <= footer.top &&
+        footer.bottom <= window.innerHeight
+      );
+    },
+    [await unit.elementHandle(), await save.elementHandle()],
+    { timeout: 3000 },
+  );
+  await page.setViewportSize(size);
+}
+
 async function editRecipe(page) {
   const edit = page.getByRole("button", { name: "Upravit", exact: true });
   await edit.locator("svg").waitFor();
@@ -284,6 +306,7 @@ async function planRecipe(page) {
   const unit = page.getByLabel("Jednotka", { exact: true }).last();
   await amount.fill("500");
   await unit.fill("g");
+  await checkKeyboardResize(page, unit);
   await field.click();
   const potato = page.getByRole("button", { name: "Brambory", exact: true });
   await potato.waitFor();

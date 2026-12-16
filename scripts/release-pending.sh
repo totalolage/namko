@@ -28,7 +28,7 @@ echo "Checking changes since $tag" >&2
 changes=$(git diff --name-only --no-renames "$baseline" "$GITHUB_SHA" -- \
   apps packages assets patches bun.lock bunfig.toml package.json 'tsconfig*.json' turbo.json \
   deploy/Dockerfile deploy/household.yaml deploy/package.sh \
-  scripts/release.ts scripts/release-smoke.sh scripts/release-pending.sh .github/workflows/release.yml \
+  scripts/release.ts scripts/release-digest.sh scripts/release-smoke.sh scripts/release-pending.sh .github/workflows/release.yml \
   ':!*.md' ':!*.test.*' ':!*.spec.*' ':!**/test/**' ':!**/testing/**')
 if [[ -n "$changes" ]]; then
   echo "$changes" >&2
