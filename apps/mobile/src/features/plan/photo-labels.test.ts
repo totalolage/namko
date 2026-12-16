@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { setLocale } from "../../locale";
 import {
+  choiceTitle,
   itemPhotoLabels,
   photoActions,
   photoProgress,
@@ -39,4 +40,19 @@ test("shared photo actions pair camera, gallery and sparkles icons with localize
     { key: "upload", icon: "gallery", label: "Завантажити зображення" },
     { key: "askGenerate", icon: "sparkles", label: "Створити зображення" },
   ]);
+});
+
+test("the choices keep the tile's title until generation asks for consent", () => {
+  expect(choiceTitle({ step: { kind: "menu" }, title: "Přidat fotku: Mléko" })).toBe(
+    "Přidat fotku: Mléko",
+  );
+  const request = {
+    membership: "m",
+    name: "Mléko",
+    ingredients: [],
+    subject: "ingredient",
+  } as const;
+  expect(choiceTitle({ step: { kind: "confirm", request }, title: "Přidat fotku: Mléko" })).toBe(
+    "Vygenerovat obrázek?",
+  );
 });

@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?itemPhotos=1&recipeUnits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -394,6 +394,44 @@ test(
         const upgraded = yield* pull(anaEmail, ana, cursor, 1);
         expect(upgraded.body).toMatchObject({ operations: [edit] });
         cursor = (yield* decode(Page)(upgraded.body)).cursor;
+      }
+    }),
+  ),
+);
+
+test(
+  "API 3 can read ordinary pages but needs an upgrade for renames and unit-specific moves",
+  run(
+    Effect.gen(function* () {
+      const row = { item: "milk", unit: "l", amount: 1 };
+      const add = op(root, { kind: "add", ...row, name: "Mléko" });
+      const edits = [
+        op(root, { kind: "set", ...row, name: "Plnotučné mléko", photoOnly: true }),
+        op(root, { kind: "move", item: row.item, unit: "l", index: 0 }),
+        op(root, { kind: "move", item: row.item, unit: "", index: 0 }),
+      ];
+      expect((yield* push(rootEmail, root, [add, ...edits])).status).toBe(200);
+      const legacy = (after: number) =>
+        harness
+          .as(anaEmail)
+          .call(
+            "GET",
+            `/api/sync/pull?itemPhotos=1&recipeUnits=1&membership=${ana}&cursor=${after}&limit=1`,
+          );
+      const first = yield* legacy(0);
+      expect(first.body).toMatchObject({ operations: [add] });
+      let cursor = (yield* decode(Page)(first.body)).cursor;
+      for (const edit of edits) {
+        const denied = yield* legacy(cursor);
+        expect(denied.status).toBe(426);
+        expect(denied.body).toEqual({
+          _tag: "UpgradeRequired",
+          minSupportedVersionCode: 1,
+          minSupportedJsApiVersion: 4,
+        });
+        const resumed = yield* pull(anaEmail, ana, cursor, 1);
+        expect(resumed.body).toMatchObject({ operations: [edit] });
+        cursor = (yield* decode(Page)(resumed.body)).cursor;
       }
     }),
   ),

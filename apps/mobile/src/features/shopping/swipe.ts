@@ -1,61 +1,96 @@
 import * as Fn from "effect/Function";
 
-/** Width of the delete action revealed behind a swiped row. */
-export const actionWidth = 64;
+/** Width of the edit and remove actions revealed over the amount and the check. */
+export const actionsWidth = 116;
 
-/** Resting horizontal offsets: closed at 0 and open with the whole action shown. */
-export const snapOffsets: readonly number[] = [0, actionWidth];
+/** A release faster than this, in points per second, settles in its direction. */
+export const flingSpeed = 500;
 
 export type Swipe = "closed" | "open";
 
 /** What the row must do after a gesture event, besides showing the new state. */
-type SwipeCommand = "none" | "delete";
+type SwipeCommand = "none" | "tick" | "edit" | "delete";
 
 export type SwipeEvent =
-  /** The native scroller reports its horizontal offset. */
-  | { readonly kind: "scroll"; readonly offset: number }
+  /** The horizontal pan ends. Velocity is positive while revealing, so leftward. */
+  | { readonly kind: "release"; readonly reveal: number; readonly velocity: number }
   /** A tap lands on the row's content. */
   | { readonly kind: "tap" }
-  /** Keyboard or screen reader focus reaches the delete action. */
-  | { readonly kind: "focus" }
-  /** Focus leaves the delete action. */
-  | { readonly kind: "blur" }
-  /** The delete action is pressed. */
-  | { readonly kind: "press" };
+  /** The pencil is pressed. */
+  | { readonly kind: "edit" }
+  /** The trash is pressed. */
+  | { readonly kind: "delete" }
+  /** The keyboard asks to show the actions. */
+  | { readonly kind: "show" }
+  /** The keyboard asks to hide the actions. */
+  | { readonly kind: "hide" };
 
 export interface SwipeStep {
   readonly swipe: Swipe;
   readonly command: SwipeCommand;
-  /** Where the scroller should move, when the event asks it to. */
-  readonly scrollTo?: number;
 }
 
-/** A row counts as open once more than half of the action shows. */
-export const swipeAt = (offset: number): Swipe => (offset > actionWidth / 2 ? "open" : "closed");
+/** How far the actions show after a pan that started at `start` moved by `translation`. */
+export function revealAt(pan: { readonly start: number; readonly translation: number }): number {
+  "worklet";
+  return Math.min(actionsWidth, Math.max(0, pan.start - pan.translation));
+}
 
-const closing: SwipeStep = { swipe: "closed", command: "none", scrollTo: 0 };
+/** A fling settles in its direction. A slow release opens once more than half shows. */
+export function settle({
+  reveal,
+  velocity,
+}: {
+  readonly reveal: number;
+  readonly velocity: number;
+}): Swipe {
+  "worklet";
+  if (velocity > flingSpeed) return "open";
+  if (velocity < -flingSpeed) return "closed";
+  return reveal > actionsWidth / 2 ? "open" : "closed";
+}
+
+/** The reveal a row rests at. */
+export function restingReveal(swipe: Swipe): number {
+  "worklet";
+  return swipe === "open" ? actionsWidth : 0;
+}
 
 function transition(swipe: Swipe, event: SwipeEvent): SwipeStep {
   switch (event.kind) {
-    case "scroll":
-      return { swipe: swipeAt(event.offset), command: "none" };
-    case "focus":
-      return { swipe: "open", command: "none", scrollTo: actionWidth };
+    case "release":
+      return { swipe: settle(event), command: "none" };
+    case "show":
+      return { swipe: "open", command: "none" };
+    case "hide":
+      return { swipe: "closed", command: "none" };
     case "tap":
-    case "blur":
-      return swipe === "open" ? closing : { swipe, command: "none" };
-    case "press":
-      return { swipe: "closed", command: "delete", scrollTo: 0 };
+      return { swipe: "closed", command: swipe === "open" ? "none" : "tick" };
+    case "edit":
+    case "delete":
+      return { swipe: "closed", command: event.kind };
   }
 }
 
 /**
- * The row's gesture model. The platform scroller owns dragging, flinging and
- * snapping, so vertical scrolls, taps and holds keep their native handling.
- * An open row swallows the next content tap to close, so a tap meant to
- * dismiss the action never ticks or opens the item.
+ * The row's reveal model. A tap ticks a closed row and only closes an open one,
+ * so revealed actions never tick. Each action closes the row and fires once.
  */
 export const step: {
   (event: SwipeEvent): (swipe: Swipe) => SwipeStep;
   (swipe: Swipe, event: SwipeEvent): SwipeStep;
 } = Fn.dual(2, transition);
+
+/** What a key does on a focused row: show or hide its actions, or keep its default. */
+export type KeyIntent = "show" | "hide" | "press" | "none";
+
+/**
+ * Arrow left shows the actions, as a swipe left would; arrow right or Escape
+ * hides them. Enter and Space press the row through the gesture handler, so
+ * they only stop the browser from scrolling.
+ */
+export function keyIntent(key: string): KeyIntent {
+  if (key === "ArrowLeft") return "show";
+  if (key === "ArrowRight" || key === "Escape") return "hide";
+  return key === "Enter" || key === " " ? "press" : "none";
+}

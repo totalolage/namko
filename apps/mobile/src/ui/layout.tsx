@@ -9,19 +9,6 @@ import { Brand } from "./text";
 
 const leaf = "#14573b";
 
-const gaps = { sm: "gap-2", md: "gap-4", lg: "gap-6" } as const;
-
-/** Vertical rhythm for content. */
-export function Stack({
-  gap = "md",
-  children,
-}: {
-  readonly gap?: keyof typeof gaps;
-  readonly children: ReactNode;
-}) {
-  return <View className={gaps[gap]}>{children}</View>;
-}
-
 /** Two or three controls side by side that wrap on narrow phones. */
 export function Pair({ children }: { readonly children: ReactNode }) {
   return <View className="flex-row flex-wrap gap-2.5">{children}</View>;

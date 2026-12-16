@@ -1,49 +1,52 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
-import { View } from "react-native";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
 import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { GroceryRow } from "../../ui/grocery";
-import { Hero, Page, Progress, Stack } from "../../ui/layout";
+import { Hero, Page, Progress } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
 import { formatPurchase } from "../format";
 import { freshId } from "../ids";
-import { ItemPhoto } from "../plan/item-photo";
+import { PhotoSurface } from "../plan/photo-surface";
 import { useHousehold, useSend } from "../session/hooks";
 import { type SyncView, syncView } from "../sync/sync";
+import { Completion } from "./completion";
 import { joinIntent } from "./finish";
-import { type ListView, listView, progress, rowAmount, rowDetail, rowKey } from "./list-view";
+import { type ListView, listView, moveIntent, progress, rowAmount, rowKey } from "./list-view";
 import { tap, undo } from "./purchase";
-import { SwipeRow } from "./swipe-row";
+import { ShoppingRow } from "./shopping-row";
 import { useRemove } from "./use-remove";
 
+const leaf = "#14573b";
 const openRow = (row: Row) =>
   router.push({ pathname: "/item", params: { item: row.item, unit: row.unit } });
 const openSizes = (row: Row) =>
   router.push({ pathname: "/buy", params: { item: row.item, unit: row.unit } });
 
 function photoOf(photos: List["itemPhotos"], item: string, name: string) {
-  return <ItemPhoto item={item} id={photos.get(item) ?? ""} name={name} />;
+  return (
+    <View pointerEvents="none" className="size-10 overflow-hidden rounded-lg">
+      <PhotoSurface
+        compact
+        rowSlot
+        id={photos.get(item) ?? ""}
+        label={t(`Fotka: ${name}`, `Фото: ${name}`)}
+      />
+    </View>
+  );
 }
 
 /** L0: an empty household or a cleared list. The catalog is never seeded. */
 function EmptyList() {
   return (
-    <Page
-      footer={
-        <Button
-          icon="plus"
-          label={t("Přidat položku", "Додати товар")}
-          onPress={() => router.push("/add")}
-        />
-      }
-      title={t("První nákup", "Перша покупка")}
-    >
+    <Page footer={<AddButton />} title={t("První nákup", "Перша покупка")}>
       <Hero symbol="bag" />
       <Text>
         {t(
@@ -100,7 +103,7 @@ function Notices({
           tone="warn"
         />
       )}
-      {view.othersShopping > 0 && !view.joined && (
+      {view.othersShopping > 0 && !view.joined && !view.everythingBought && (
         <Note
           body={t(
             "Přidejte se tlačítkem nebo označte první položku.",
@@ -132,9 +135,9 @@ function ListTop({
 }) {
   return (
     <View className="gap-2 px-5 pb-1 pt-4">
-      <View className="flex-row items-center justify-between gap-3">
+      <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
-        {view.joined && (
+        {view.joined && !view.everythingBought && (
           <Button
             label={t("Dokončit", "Завершити")}
             onPress={() => router.push("/finish")}
@@ -158,48 +161,61 @@ function ListTop({
   );
 }
 
-function Todo({ view, photos }: { readonly view: ListView; readonly photos: List["itemPhotos"] }) {
-  const onTick = useTick();
+interface PendingProps {
+  readonly list: List;
+  readonly view: ListView;
+}
+
+function PendingRow({
+  list,
+  view,
+  row,
+  index,
+}: PendingProps & { readonly row: Row; readonly index: number }) {
+  const send = useSend();
   const remove = useRemove();
-  if (view.everythingBought)
-    return (
-      <Stack>
-        <Hero symbol="bag" />
-        <Text variant="title">{t("Vše je v košíku", "Усе в кошику")}</Text>
-        <Button
-          label={t("Dokončit nákup", "Завершити покупку")}
-          onPress={() => router.push("/finish")}
-        />
-      </Stack>
-    );
+  const move = (to: number) => {
+    const intent = moveIntent({ rows: list.rows, row, to });
+    if (intent !== undefined) send(intent);
+  };
   return (
-    <>
-      {Arr.map(view.outstanding, (row) => (
-        <SwipeRow key={rowKey(row)} name={row.name} onDelete={() => remove(row)}>
-          <GroceryRow
-            amount={rowAmount(row)}
-            checked={false}
-            detail={rowDetail(view.basket)(row)}
-            name={row.name}
-            next={row === view.next}
-            onHold={() => openSizes(row)}
-            onOpen={() => openRow(row)}
-            onTick={() => onTick(row)}
-            photo={photoOf(photos, row.item, row.name)}
-          />
-        </SwipeRow>
-      ))}
-    </>
+    <ShoppingRow
+      index={index}
+      amount={rowAmount(row)}
+      name={row.name}
+      next={row === view.next}
+      onHold={() => openSizes(row)}
+      onEdit={() => openRow(row)}
+      onDelete={() => remove(row)}
+      onMove={move}
+      onTick={() => send(tap(freshId)(row))}
+      photo={photoOf(list.itemPhotos, row.item, row.name)}
+    />
   );
 }
 
-function useTick() {
-  const send = useSend();
-  return (row: Row) => {
-    const action = tap(freshId)(row);
-    if (action.kind === "buy") send(action.intent);
-    else openSizes(row);
-  };
+function Todo({ view, list }: PendingProps) {
+  // A restored completed trip shows the check without replaying the burst.
+  const [startedComplete, setStartedComplete] = useState(view.everythingBought);
+  if (view.everythingBought) return <Completion celebrate={startedComplete === false} />;
+  if (startedComplete === true) setStartedComplete(false);
+  return Arr.map(view.outstanding, (row, index) => (
+    <PendingRow key={rowKey(row)} list={list} view={view} row={row} index={index} />
+  ));
+}
+
+function AddButton({ compact = false }: { readonly compact?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t("Přidat položku", "Додати товар")}
+      onPress={() => router.push("/add")}
+      className="h-12 items-center justify-center rounded-control bg-soft active:bg-sage"
+      style={{ width: compact ? 52 : "100%" }}
+    >
+      <Icon name="plus" color={leaf} size={28} />
+    </Pressable>
+  );
 }
 
 function Basket({
@@ -232,12 +248,9 @@ function Basket({
           <GroceryRow
             amount={formatPurchase(buy)}
             checked
-            detail=""
             key={buy.purchase}
             name={name}
             next={false}
-            onHold={() => send(undo(buy))}
-            onOpen={() => send(undo(buy))}
             onTick={() => send(undo(buy))}
             photo={photoOf(photos, buy.item, name)}
           />
@@ -266,14 +279,19 @@ export function ListScreen() {
       <AnchoredList
         basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
-        todo={<Todo photos={list.itemPhotos} view={view} />}
+        todo={<Todo list={list} view={view} />}
       />
-      <View className="border-t border-line px-5 py-3">
-        <Button
-          icon="plus"
-          label={t("Přidat položku", "Додати товар")}
-          onPress={() => router.push("/add")}
-        />
+      <View className="flex-row items-center gap-2.5 border-t border-line px-5 py-3">
+        <AddButton compact={view.everythingBought} />
+        {view.everythingBought && (
+          <View className="flex-1">
+            <Button
+              variant="go"
+              label={t("Dokončit nákup", "Завершити покупку")}
+              onPress={() => router.push("/finish")}
+            />
+          </View>
+        )}
       </View>
     </View>
   );

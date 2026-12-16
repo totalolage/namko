@@ -4,6 +4,7 @@ import "../global.css";
 import { Stack } from "expo-router";
 import { type ReactNode, useEffect } from "react";
 import { KeyboardAvoidingView, Platform, StatusBar, useWindowDimensions, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { localeStore } from "../src/features/language/locale-store";
 import { restoreLocale } from "../src/features/language/preference";
@@ -52,36 +53,40 @@ function Insets({ children }: { readonly children: ReactNode }) {
   );
 }
 
+const isSheet = (name: string) => name === "item" || name === "buy" || name === "custom";
+
 export default function RootLayout() {
   // The shell, access screens and update prompts re-render here; routes subscribe themselves.
   useLocale();
   const rail = hasRail(useWindowDimensions().width);
   useEffect(installWorker, []);
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
-      <Insets>
-        <Updates>
-          <SessionGate>
-            <HouseholdShell>
-              <Stack
-                screenLayout={({ children, navigation }) => (
-                  <SectionView navigation={navigation}>{children}</SectionView>
-                )}
-                screenOptions={({ route }) => ({
-                  headerShown: false,
-                  presentation: route.name === "item" ? "transparentModal" : "card",
-                  contentStyle: {
-                    backgroundColor: route.name === "item" ? "transparent" : "#fffefa",
-                  },
-                  animation: rail || route.name === "item" ? "none" : "default",
-                })}
-              />
-            </HouseholdShell>
-          </SessionGate>
-        </Updates>
-      </Insets>
-      <InAppCameraHost />
-    </SafeAreaProvider>
+    <GestureHandlerRootView>
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" />
+        <Insets>
+          <Updates>
+            <SessionGate>
+              <HouseholdShell>
+                <Stack
+                  screenLayout={({ children, navigation }) => (
+                    <SectionView navigation={navigation}>{children}</SectionView>
+                  )}
+                  screenOptions={({ route }) => ({
+                    headerShown: false,
+                    presentation: isSheet(route.name) ? "transparentModal" : "card",
+                    contentStyle: {
+                      backgroundColor: isSheet(route.name) ? "transparent" : "#fffefa",
+                    },
+                    animation: rail || isSheet(route.name) ? "none" : "default",
+                  })}
+                />
+              </HouseholdShell>
+            </SessionGate>
+          </Updates>
+        </Insets>
+        <InAppCameraHost />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

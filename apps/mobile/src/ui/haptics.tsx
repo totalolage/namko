@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
 import { NativeModules, Platform } from "react-native";
 import { fork } from "../runtime/request-intent";
+import { previewWindow, webCues } from "./haptic-cues";
 
 interface Haptics {
   readonly rumble: (duration: number) => void;
@@ -10,24 +11,20 @@ interface Haptics {
   readonly confirm: () => void;
 }
 
-// Browsers lack amplitude control. Use separated pulses instead of a sustained buzz.
-function vibrate(pattern: number | number[]) {
+function vibrate(pattern: number | readonly number[]) {
   const navigator = Reflect.get(globalThis, "navigator");
-  const pulse: ((value: number | number[]) => boolean) | undefined = Reflect.get(
+  const buzz: ((value: number | readonly number[]) => boolean) | undefined = Reflect.get(
     navigator,
     "vibrate",
   );
-  pulse?.call(navigator, pattern);
+  buzz?.call(navigator, pattern);
 }
 
 const web: Haptics = {
-  rumble: (duration) => {
-    const gap = Math.floor(duration / 4) - 5;
-    vibrate([3, gap, 4, gap, 5, gap, 6]);
-  },
+  rumble: (duration) => vibrate(webCues.rumble(duration)),
   cancel: () => vibrate(0),
-  tick: () => vibrate(10),
-  confirm: () => vibrate([9, 55, 16]),
+  tick: () => vibrate(webCues.tick),
+  confirm: () => vibrate(webCues.confirm),
 };
 
 function feedback(play: (driver: Haptics) => void) {
@@ -41,6 +38,11 @@ function feedback(play: (driver: Haptics) => void) {
   }).pipe(Effect.ignore);
 }
 
+/** One faint tick, for gesture code that has no action to wrap. */
+export function pulse() {
+  fork(feedback((driver) => driver.tick()));
+}
+
 function withFeedback(cue: "tick" | "confirm") {
   return (action: () => void) => () => {
     fork(feedback((driver) => driver[cue]()));
@@ -50,26 +52,25 @@ function withFeedback(cue: "tick" | "confirm") {
 export const tactile = withFeedback("tick");
 export const confirmTrip = withFeedback("confirm");
 
-const settle = 170;
-const pause = 35;
-
 function stopRumble() {
   fork(feedback((driver) => driver.cancel()));
 }
 
-function holdPreview() {
+/** A faint preview that plays just before a hold completes. Starting again restarts it. */
+export function holdPreview() {
   let stop: (() => void) | undefined;
   function cancel() {
     stop?.();
     stop = undefined;
   }
-  function start(threshold: number) {
+  function start(remaining: number) {
     cancel();
+    const window = previewWindow(remaining);
     const rumble = feedback((driver) => {
-      driver.rumble(threshold - settle - pause);
+      driver.rumble(window.duration);
       stop = stopRumble;
     });
-    stop = fork(Effect.sleep(settle).pipe(Effect.andThen(rumble)));
+    stop = fork(Effect.sleep(window.start).pipe(Effect.andThen(rumble)));
   }
   return { start, cancel };
 }

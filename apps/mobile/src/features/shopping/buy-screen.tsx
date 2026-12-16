@@ -1,100 +1,171 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { t } from "../../locale";
-import { Button } from "../../ui/button";
+import { Icon } from "../../ui/art";
+import { cn } from "../../ui/cn";
 import { tactile } from "../../ui/haptics";
-import { Page } from "../../ui/layout";
-import { Choice, Row as Line, Section } from "../../ui/rows";
-import { Text } from "../../ui/text";
+import { Sheet } from "../../ui/sheet";
 import type { Intent, Row } from "../core";
 import { freshId } from "../ids";
 import { param } from "../params";
 import { useHousehold, useSend } from "../session/hooks";
-import { findRow, rowAmount } from "./list-view";
+import { CustomPackForm } from "./custom-screen";
+import { findRow } from "./list-view";
 import { type PurchaseChoice, purchaseOptions } from "./purchase";
 
-const custom = (row: Row, size?: PurchaseChoice["intent"]) => {
-  const base = { item: row.item, unit: row.unit };
-  const params =
-    size === undefined
-      ? base
-      : {
-          ...base,
-          amount: String(size.amount ?? ""),
-          sizeUnit: size.unit,
-          label: size.label ?? "",
-        };
-  router.replace({ pathname: "/custom", params });
-};
+const leaf = "#14573b";
 
-function Sizes({ row }: { readonly row: Row }) {
+function SizeTile({
+  choice,
+  onPick,
+}: {
+  readonly choice: PurchaseChoice;
+  readonly onPick: (intent: Intent) => void;
+}) {
+  const label = choice.detail === "" ? choice.title : `${choice.title}, ${choice.detail}`;
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      className="min-h-28 flex-1 items-center justify-center gap-1 rounded-control bg-sage p-3 active:bg-mint"
+      onPress={tactile(() => onPick(choice.intent))}
+    >
+      <Text className="text-center text-3xl font-bold tracking-tight tabular-nums text-leaf">
+        {choice.title}
+      </Text>
+      {choice.detail !== "" && (
+        <Text className="text-center text-base font-bold text-leaf">{choice.detail}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+function UsualGrid({
+  usual,
+  onPick,
+}: {
+  readonly usual: readonly PurchaseChoice[];
+  readonly onPick: (intent: Intent) => void;
+}) {
+  if (usual.length === 0) return null;
+  return (
+    <View className="gap-2.5">
+      {Arr.map(Arr.chunksOf(2)(usual), (pair) => (
+        <View className="flex-row gap-2.5" key={pair[0]?.key}>
+          {Arr.map(pair, (option) => (
+            <SizeTile choice={option} key={option.key} onPick={onPick} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const plannedSurface = {
+  primary: {
+    button: "min-h-20 bg-sage",
+    text: "text-leaf",
+  },
+  secondary: {
+    button: "min-h-16 border border-outline bg-white",
+    text: "text-ink",
+  },
+} as const;
+
+function PlannedButton({
+  choice,
+  primary,
+  onPick,
+}: {
+  readonly choice: PurchaseChoice;
+  readonly primary: boolean;
+  readonly onPick: (intent: Intent) => void;
+}) {
+  const tone = primary ? plannedSurface.primary : plannedSurface.secondary;
+  return (
+    <Pressable
+      accessibilityLabel={`${choice.detail} ${choice.title}`}
+      accessibilityRole="button"
+      className={cn(
+        tone.button,
+        "flex-row flex-wrap items-center justify-between gap-2 rounded-control px-4 py-3 active:bg-mint",
+      )}
+      onPress={tactile(() => onPick(choice.intent))}
+    >
+      <Text className={cn(tone.text, "text-base font-bold")}>{choice.detail}</Text>
+      <Text className={cn(tone.text, "text-xl font-bold tabular-nums")}>{choice.title}</Text>
+    </Pressable>
+  );
+}
+
+function OtherButton({ onPress }: { readonly onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="min-h-16 flex-row items-center justify-between gap-2 rounded-control bg-soft px-4 py-3 active:bg-mint"
+      onPress={tactile(onPress)}
+    >
+      <Text className="text-base font-bold text-leaf">{t("Jiné množství", "Інша кількість")}</Text>
+      <Icon color={leaf} name="go" />
+    </Pressable>
+  );
+}
+
+function SizesView({ row, onCustom }: { readonly row: Row; readonly onCustom: () => void }) {
   const send = useSend();
   const options = purchaseOptions(freshId)(row);
   const record = (intent: Intent) => {
     send(intent);
     router.back();
   };
-  const choice = (option: PurchaseChoice) => (
-    <Choice
-      detail={option.detail}
-      key={option.key}
-      onPress={tactile(() => record(option.intent))}
-      title={option.title}
-    />
-  );
   return (
-    <Page
-      footer={
-        <Button
-          label={t("Zpět na seznam", "Назад до списку")}
-          onPress={router.back}
-          variant="plain"
+    <View className="gap-2.5">
+      <UsualGrid onPick={record} usual={options.usual} />
+      {options.planned !== undefined && (
+        <PlannedButton
+          choice={options.planned}
+          onPick={record}
+          primary={options.usual.length === 0}
         />
-      }
-      onBack={router.back}
-      title={t(`Kolik berete: ${row.name}?`, `Скільки берете: ${row.name}?`)}
-    >
-      <Line detail={t("Na seznamu", "У списку")} end={rowAmount(row)} title={row.name} />
-      <Section>
-        {Arr.map(options.usual, choice)}
-        {options.planned !== undefined && choice(options.planned)}
-        <Choice onPress={() => custom(row)} title={t("Jiné množství", "Інша кількість")} />
-      </Section>
-      {options.older.length > 0 && (
-        <Text variant="title">{t("Dřívější balení", "Попередні упаковки")}</Text>
       )}
-      <Section>
-        {Arr.map(options.older, (option) => (
-          <Choice
-            detail={t("Upravit množství", "Змінити кількість")}
-            key={option.key}
-            onPress={() => custom(row, option.intent)}
-            title={option.title}
-          />
-        ))}
-      </Section>
-      <Text variant="small">
-        {t(
-          "Podržením kolečka otevřete množství u každé položky.",
-          "Утримуйте кружечок, щоб вибрати кількість для будь-якого товару.",
-        )}
-      </Text>
-    </Page>
+      <OtherButton onPress={onCustom} />
+    </View>
   );
 }
 
-/** L4: usual shortcuts, the planned amount, older sizes on demand and a custom entry. */
+function BuySheet({ row }: { readonly row: Row }) {
+  const [custom, setCustom] = useState<boolean>(false);
+  return (
+    <Sheet
+      onBack={custom ? () => setCustom(false) : undefined}
+      onClose={router.back}
+      title={custom ? t("Kolik berete?", "Скільки берете?") : row.name}
+    >
+      {custom ? (
+        <CustomPackForm row={row} size={undefined} />
+      ) : (
+        <SizesView onCustom={() => setCustom(true)} row={row} />
+      )}
+    </Sheet>
+  );
+}
+
+/** L4: usual shortcuts, the planned amount and an in-place custom pack form. */
 export function BuyScreen() {
   const params = useLocalSearchParams<{ item?: string; unit?: string }>();
   const { list } = useHousehold();
   const row = findRow({ item: param(params.item), unit: param(params.unit) })(list.rows);
   if (Option.isNone(row))
     return (
-      <Page
-        onBack={router.back}
+      <Sheet
+        onClose={router.back}
         title={t("Položka už není na seznamu", "Товару вже немає у списку")}
-      />
+      >
+        {null}
+      </Sheet>
     );
-  return <Sizes row={row.value} />;
+  return <BuySheet row={row.value} />;
 }

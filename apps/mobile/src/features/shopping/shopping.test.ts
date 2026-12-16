@@ -11,14 +11,21 @@ import {
   draftOf,
   editIntents,
   emptyDraft,
-  moveIntent,
   pendingMatches,
   suggestions,
   withItemPhoto,
 } from "./draft";
 import { finishIntent, finishView, joinIntent } from "./finish";
-import { findRow, listView, progress, rowAmount, rowDetail } from "./list-view";
-import { customPurchase, packageDraft, packageTotal, purchaseOptions, tap, undo } from "./purchase";
+import { findRow, listView, progress, rowAmount } from "./list-view";
+import {
+  customPurchase,
+  packageDraft,
+  packageTotal,
+  purchaseButtonLabel,
+  purchaseOptions,
+  tap,
+  undo,
+} from "./purchase";
 
 const add = (name: string, amount: string, unit: string, catalog = new Map<string, string>()) => {
   const result = addIntent({
@@ -35,9 +42,7 @@ const purchaseIds = ids("p");
 
 const buyOf = (row: Row | undefined): Intent => {
   if (row === undefined) throw new Error("missing row");
-  const action = tap(purchaseIds)(row);
-  if (action.kind !== "buy") throw new Error("expected a direct purchase");
-  return action.intent;
+  return tap(purchaseIds)(row);
 };
 
 const names = (rows: readonly Row[]) => Arr.map(rows, (row) => row.name);
@@ -60,12 +65,12 @@ describe("item photos", () => {
     home.send("f", add("Brambory", "1", "kg"));
     const potato = must(home.list().rows[0]);
     const initial = draftOf(potato);
-    const changed = editIntents({ ...initial, amount: "5", photoBaseline: initial })(potato);
+    const changed = editIntents({ ...initial, amount: "5", baseline: initial })(potato);
     if (!changed.ok) throw new Error(changed.error);
     expect(withItemPhoto("p1")(changed.value)).toEqual([
       { kind: "set", item: potato.item, unit: "kg", amount: 5, itemPhoto: "p1" },
     ]);
-    const same = editIntents({ ...initial, photoBaseline: initial })(potato);
+    const same = editIntents({ ...initial, baseline: initial })(potato);
     if (!same.ok) throw new Error(same.error);
     const pictured = withItemPhoto("p2")(same.value);
     expect(pictured).toEqual([
@@ -80,6 +85,99 @@ describe("item photos", () => {
       { kind: "remove", item: potato.item, unit: "kg" },
       { kind: "add", item: potato.item, name: "Brambory", unit: "ks", amount: 3, itemPhoto: "p3" },
     ]);
+  });
+});
+
+describe("item editor (L3)", () => {
+  const milk = (): Row => {
+    const home = household();
+    home.send("f", add("Mléko", "3", "l"));
+    return must(home.list().rows[0]);
+  };
+
+  test("a rename alone names the household item without touching this trip's amount", () => {
+    const row = milk();
+    const renamed = editIntents({ ...draftOf(row), name: "  Mléko polotučné " })(row);
+    expect(renamed).toEqual({
+      ok: true,
+      value: [
+        {
+          kind: "set",
+          item: row.item,
+          unit: "l",
+          amount: 3,
+          name: "Mléko polotučné",
+          photoOnly: true,
+        },
+      ],
+    });
+  });
+
+  test("an open editor preserves concurrent changes to untouched fields", () => {
+    const row = milk();
+    const baseline = draftOf(row);
+    const resize = editIntents({ ...baseline, amount: "5", baseline })({ ...row, name: "Kefír" });
+    expect(resize.ok && resize.value).toEqual([
+      { kind: "set", item: row.item, unit: "l", amount: 5 },
+    ]);
+    const rename = editIntents({ ...baseline, name: "Kefír", baseline })({ ...row, amount: 5 });
+    expect(rename.ok && rename.value[0]).toMatchObject({
+      kind: "set",
+      name: "Kefír",
+      photoOnly: true,
+    });
+  });
+
+  test("a rename with a new amount sets both, and an untouched name sends none", () => {
+    const row = milk();
+    expect(editIntents({ name: "Kefír", amount: "2", unit: "l" })(row)).toEqual({
+      ok: true,
+      value: [{ kind: "set", item: row.item, unit: "l", amount: 2, name: "Kefír" }],
+    });
+    expect(editIntents({ name: " Mléko ", amount: "2", unit: "l" })(row)).toEqual({
+      ok: true,
+      value: [{ kind: "set", item: row.item, unit: "l", amount: 2 }],
+    });
+  });
+
+  test("a rename with a new unit replaces the row and renames the item on its own", () => {
+    const row = milk();
+    const changed = editIntents({ name: "Kefír", amount: "6", unit: "ks" })(row);
+    expect(changed).toEqual({
+      ok: true,
+      value: [
+        { kind: "remove", item: row.item, unit: "l" },
+        { kind: "add", item: row.item, name: "Kefír", unit: "ks", amount: 6 },
+        { kind: "set", item: row.item, unit: "ks", amount: 6, name: "Kefír", photoOnly: true },
+      ],
+    });
+  });
+
+  test("a rename with a new photo keeps both on the metadata-only set", () => {
+    const row = milk();
+    const initial = draftOf(row);
+    const pictured = editIntents({ ...initial, name: "Kefír", baseline: initial })(row);
+    if (!pictured.ok) throw new Error(pictured.error);
+    expect(withItemPhoto("p1")(pictured.value)).toEqual([
+      {
+        kind: "set",
+        item: row.item,
+        unit: "l",
+        amount: 3,
+        name: "Kefír",
+        photoOnly: true,
+        itemPhoto: "p1",
+      },
+    ]);
+  });
+
+  test("an empty or overlong name keeps the draft unsaved", () => {
+    const row = milk();
+    expect(editIntents({ ...draftOf(row), name: "  " })(row)).toEqual({
+      ok: false,
+      error: "Zadejte název položky.",
+    });
+    expect(editIntents({ ...draftOf(row), name: Str.repeat(257)("x") })(row).ok).toBe(false);
   });
 });
 
@@ -131,7 +229,6 @@ describe("shared list (L0–L3, L7)", () => {
     home.send("f", custom.value);
     const partial = listView("f")(home.list());
     expect(rowAmount(must(partial.next))).toBe("2 l");
-    expect(rowDetail(partial.basket)(must(partial.next))).toBe("1 l v košíku");
     expect(partial.joined).toBe(true);
     home.send("f", undo(must(partial.basket[0])));
     expect(rowAmount(must(listView("f")(home.list()).next))).toBe("3 l");
@@ -140,7 +237,7 @@ describe("shared list (L0–L3, L7)", () => {
     expect(again.kind === "buy" && again.purchase).not.toBe(custom.value.purchase);
   });
 
-  test("one usual pack is shown and recorded on tap, competing sizes open the picker (L4)", () => {
+  test("tap always records the listed outstanding amount while picker offers usual sizes (L4)", () => {
     const home = household();
     home.send("f", add("Vejce", "8", "ks"));
     const first = must(home.list().rows[0]);
@@ -154,12 +251,19 @@ describe("shared list (L0–L3, L7)", () => {
     home.send("f", finishIntent(false));
     home.send("f", add("Vejce", "8", "ks"));
     const row = must(listView("f")(home.list()).next);
-    expect(rowDetail([])(row)).toBe("Obvykle Plato · 12 ks");
-    expect(buyOf(row)).toMatchObject({ amount: 12, unit: "ks", label: "Plato" });
+    expect(buyOf(row)).toMatchObject({ amount: 8, unit: "ks" });
     const competing = { ...row, usual: [...row.usual, ...row.usual] };
-    expect(tap(ids())(competing)).toEqual({ kind: "pick" });
-    expect(rowDetail([])(competing)).toBe("Vybrat balení");
-    expect(purchaseOptions(ids())(row).usual[0]?.title).toBe("Plato · 12 ks");
+    expect(tap(ids("t"))(competing)).toEqual({
+      kind: "buy",
+      item: row.item,
+      amount: 8,
+      unit: "ks",
+      purchase: "t-1",
+    });
+    expect(purchaseOptions(ids())(row).usual[0]).toMatchObject({
+      title: "12 ks",
+      detail: "Plato",
+    });
   });
 
   test("a name-only item can be bought without inventing a quantity", () => {
@@ -283,7 +387,7 @@ describe("add and edit (L2, L3)", () => {
     expect(home.list().rows[0]?.amount).toBe(3);
   });
 
-  test("edits amounts, changes units and moves rows for this trip only", () => {
+  test("edits amounts and changes units for this trip only", () => {
     const home = household();
     home.send("f", add("Chléb", "1", "ks"));
     home.send("f", add("Brambory", "1", "kg"));
@@ -297,21 +401,6 @@ describe("add and edit (L2, L3)", () => {
     const units = editIntents({ name: "Brambory", amount: "3", unit: "ks" })(potato);
     expect(units.ok && Arr.map(units.value, (i) => i.kind)).toEqual(["remove", "add"]);
     expect(editIntents({ name: "", amount: "x", unit: "" })(potato).ok).toBe(false);
-    const up = moveIntent({ rows, row: potato, direction: "up" });
-    home.send("f", Option.getOrThrow(up));
-    expect(names(home.list().rows)).toEqual(["Brambory", "Chléb", "Mléko"]);
-    const down = moveIntent({
-      rows: home.list().rows,
-      row: must(home.list().rows[0]),
-      direction: "down",
-    });
-    home.send("f", Option.getOrThrow(down));
-    expect(names(home.list().rows)).toEqual(["Chléb", "Brambory", "Mléko"]);
-    expect(
-      Option.isNone(
-        moveIntent({ rows: home.list().rows, row: must(home.list().rows[0]), direction: "up" }),
-      ),
-    ).toBe(true);
   });
 });
 
@@ -388,11 +477,9 @@ describe("Ukrainian copy", () => {
       ],
       sizes: [],
     } satisfies Row;
-    expect(rowDetail([])(row)).toBe("Зазвичай 1 l");
-    expect(rowDetail([])({ ...row, usual: [...row.usual, ...row.usual] })).toBe("Вибрати упаковку");
     const options = purchaseOptions(ids())(row);
     expect(options.planned).toMatchObject({ title: "3 l", detail: "За списком" });
-    expect(options.usual[0]?.detail).toBe("залишається 2 l");
+    expect(options.usual[0]).toMatchObject({ title: "1 l", detail: "" });
     expect(purchaseOptions(ids())({ ...row, due: null }).planned?.title).toBe("Без кількості");
     expect(packageTotal({ count: "0", contents: "1", unit: "l", label: "" })).toEqual({
       ok: false,
@@ -404,7 +491,7 @@ describe("Ukrainian copy", () => {
     });
   });
 
-  test("household names stay as typed and basket progress is translated", () => {
+  test("household names stay as typed and purchase button copy is translated", () => {
     setLocale("uk");
     const home = household();
     home.send("f", add("Mléko", "3", "l"));
@@ -418,8 +505,12 @@ describe("Ukrainian copy", () => {
     home.send("f", custom.value);
     const view = listView("f")(home.list());
     expect(must(view.next).name).toBe("Mléko");
-    expect(rowDetail(view.basket)(must(view.next))).toBe("1 l у кошику");
+    expect(purchaseButtonLabel({ count: "12", contents: "1", unit: "l", label: "" })).toBe(
+      "У кошик · 12 l",
+    );
     setLocale("cs");
-    expect(rowDetail(view.basket)(must(view.next))).toBe("1 l v košíku");
+    expect(purchaseButtonLabel({ count: "12", contents: "1", unit: "l", label: "" })).toBe(
+      "Do košíku · 12 l",
+    );
   });
 });

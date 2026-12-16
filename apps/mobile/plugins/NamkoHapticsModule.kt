@@ -18,9 +18,13 @@ import com.facebook.react.bridge.UiThreadUtil
 
 private const val MAX_RUMBLE_MS = 1000L
 private const val RAMP_STEP_MS = 20L
-// Gentle share of the motor range: felt on most phones, never a buzz.
-private const val RAMP_START_AMPLITUDE = 24
-private const val RAMP_END_AMPLITUDE = 96
+// A faint share of the motor range: a hint under the finger, never a buzz.
+private const val RAMP_START_AMPLITUDE = 8
+private const val RAMP_END_AMPLITUDE = 40
+// Primitive scales for ticks: well below the system's default click.
+private const val TICK_SCALE = 0.3f
+private const val CONFIRM_SCALE = 0.45f
+private const val CONFIRM_GAP_MS = 60
 
 /** Segment timings and rising amplitudes that together last exactly [durationMs]. */
 internal fun rumbleRamp(durationMs: Long): Pair<LongArray, IntArray> {
@@ -36,10 +40,10 @@ internal fun rumbleRamp(durationMs: Long): Pair<LongArray, IntArray> {
 }
 
 /**
- * Touch haptics for hold-to-confirm gestures. Every call is best effort and
- * never throws across the bridge. Rumbles need amplitude control and stay
- * silent without it; ticks go through the view so the system applies its own
- * touch feedback preference.
+ * Touch haptics for row gestures. Every call is best effort and never throws
+ * across the bridge. Rumbles need amplitude control and stay silent without it.
+ * Ticks play a scaled-down primitive where the motor supports one and fall back
+ * to the view's lightest feedback, so the system touch preference always applies.
  */
 class NamkoHapticsModule(private val reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
@@ -74,20 +78,41 @@ class NamkoHapticsModule(private val reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
-  fun tick() = feedback(HapticFeedbackConstants.CONTEXT_CLICK)
+  fun tick() {
+    if (!softTicks(1)) feedback(HapticFeedbackConstants.CLOCK_TICK)
+  }
 
   @ReactMethod
-  fun confirm() =
-    feedback(
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
-      else HapticFeedbackConstants.KEYBOARD_TAP
-    )
+  fun confirm() {
+    if (!softTicks(2)) feedback(HapticFeedbackConstants.CLOCK_TICK)
+  }
 
   // A newer effect replaces the rumble, so cancel() must not cut it short.
   private fun feedback(constant: Int) {
     synchronized(this) { rumbleEndsAt = 0L }
     val view = reactContext.currentActivity?.window?.decorView ?: return
     UiThreadUtil.runOnUiThread { runCatching { view.performHapticFeedback(constant) } }
+  }
+
+  /** Plays [count] faint tick primitives, or returns false so the caller falls back. */
+  private fun softTicks(count: Int): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    val vibrator = vibrator() ?: return false
+    if (!vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)) return false
+    if (!touchFeedbackEnabled()) return true
+    val composition = VibrationEffect.startComposition()
+    composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, TICK_SCALE)
+    if (count > 1) {
+      composition.addPrimitive(
+        VibrationEffect.Composition.PRIMITIVE_TICK,
+        CONFIRM_SCALE,
+        CONFIRM_GAP_MS,
+      )
+    }
+    synchronized(this) {
+      rumbleEndsAt = 0L
+      return play(vibrator, composition.compose())
+    }
   }
 
   private fun vibrator(): Vibrator? =

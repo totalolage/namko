@@ -147,7 +147,10 @@ function rowOf(q: Quantities, need: Ingredient, buys: Buy[], trip: number): Row 
 function move(rows: Row[], op: Operation) {
   if (op.kind !== "move") return;
   const index = Option.getOrElse(
-    Arr.findFirstIndex(rows, (r) => r.item === op.item),
+    Arr.findFirstIndex(
+      rows,
+      (r) => r.item === op.item && (op.unit === undefined || r.unit === op.unit),
+    ),
     () => -1,
   );
   if (index < 0) return;
@@ -283,10 +286,12 @@ function shopping(
       Arr.map([...needs.values()], (n) => rowOf(edited.q, n, purchases, trip)),
       learning.route(purchases, trip),
     );
+    // Carry the learned order, never this trip’s manual rearrangement.
+    const beforeMoves = rows.slice();
     for (const op of events) move(rows, op);
     trips.set(trip, rows);
     if (!state.closed) return { ...state, trip, rows, trips, checks: edited.checks };
-    needs = carry(q, rows);
+    needs = carry(q, beforeMoves);
   }
 }
 export function project(operations: readonly Operation[]) {
@@ -300,6 +305,10 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const ops = Arr.map(unique, (o) => ("item" in o ? { ...o, item: root(o.item) } : o)).sort(
     (a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+  // Explicit household names outrank cached labels on additions and recipe lines.
+  for (const op of ops) {
+    if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
+  }
   const timeline = quantities({ ops: [...ops].sort((a, b) => a.trip - b.trip), root });
   const q = timeline.current;
   const purchases = historyOf(ops, review);

@@ -1,36 +1,28 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { t } from "../locale";
 import { cn } from "./cn";
-import { tactile, useHoldFeedback } from "./haptics";
+import { checkLabel } from "./grocery-label";
+import { tactile } from "./haptics";
 import { Tick } from "./tick";
 
-export interface GroceryRowProps {
+export interface GroceryFaceProps {
   readonly name: string;
-  readonly photo: ReactNode;
-  readonly detail: string;
+  /** Without a photo the row keeps the same grey square. */
+  readonly photo?: ReactNode;
+  readonly detail?: string;
   readonly amount: string;
   readonly checked: boolean;
   /** The next row to pick, highlighted at the bottom of the unchecked rows. */
   readonly next: boolean;
-  readonly onTick: () => void;
-  readonly onHold: () => void;
-  readonly onOpen: () => void;
 }
 
-/** A shopping row: open it to edit, tap the circle to buy, hold it for sizes. */
-export function GroceryRow({
-  name,
-  photo,
-  detail,
-  amount,
-  checked,
-  next,
-  onTick,
-  onHold,
-  onOpen,
-}: GroceryRowProps) {
-  const hold = useHoldFeedback({ delayLongPress: 500, onHold: onOpen });
+/** The photo square that keeps every row's name in line. */
+function PhotoSlot({ photo }: { readonly photo: ReactNode }) {
+  return photo ?? <View className="size-10 rounded-lg bg-placeholder" />;
+}
+
+/** A shopping row's contents: photo, name, amount and the purchase circle. */
+export function GroceryFace({ name, photo, detail = "", amount, checked, next }: GroceryFaceProps) {
   return (
     <View
       className={cn(
@@ -38,14 +30,8 @@ export function GroceryRow({
         "flex-row items-center gap-2.5 py-1.5",
       )}
     >
-      {photo}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint={t("Upravit položku", "Змінити товар")}
-        {...(checked ? { onLongPress: tactile(onOpen) } : hold)}
-        onPress={checked ? tactile(onOpen) : onOpen}
-        className="min-h-11 flex-1 justify-center"
-      >
+      <PhotoSlot photo={photo} />
+      <View className="min-h-11 flex-1 justify-center">
         <Text
           className={cn(
             checked ? "text-muted line-through" : "text-ink",
@@ -55,20 +41,31 @@ export function GroceryRow({
           {name}
         </Text>
         {detail !== "" && <Text className="text-sm text-muted">{detail}</Text>}
-      </Pressable>
+      </View>
       {amount !== "" && (
         <Text className="text-right text-base font-semibold tabular-nums text-ink">{amount}</Text>
       )}
-      <Tick
-        checked={checked}
-        label={
-          checked
-            ? t(`Vrátit ${name}`, `Повернути ${name}`)
-            : t(`Koupeno ${name}`, `Куплено ${name}`)
-        }
-        onLongPress={onHold}
-        onPress={onTick}
-      />
+      <Tick checked={checked} />
     </View>
+  );
+}
+
+export interface GroceryRowProps extends GroceryFaceProps {
+  /** Taps anywhere on the row. In the basket this undoes the purchase. */
+  readonly onTick: () => void;
+}
+
+/** A row that a tap anywhere ticks or unticks, as the basket's purchases are. */
+export function GroceryRow({ onTick, ...face }: GroceryRowProps) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={checkLabel(face)}
+      accessibilityState={{ checked: face.checked }}
+      onPress={tactile(onTick)}
+      className="rounded-2xl active:bg-soft"
+    >
+      <GroceryFace {...face} />
+    </Pressable>
   );
 }

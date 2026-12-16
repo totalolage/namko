@@ -80,6 +80,7 @@ export const pull = Effect.fn("pull")(function* (request: PullRequest) {
       cursor: String(request.cursor),
       itemPhotos: "1",
       recipeUnits: "1",
+      shoppingEdits: "1",
     },
   });
   if (response.status !== 200) return failure(response.status);

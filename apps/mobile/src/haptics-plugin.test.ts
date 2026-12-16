@@ -66,8 +66,8 @@ describe("with-android-haptics", () => {
       "VibrationEffect.createWaveform(timings, amplitudes, -1)",
       "VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)",
       "Settings.System.HAPTIC_FEEDBACK_ENABLED",
-      "private const val RAMP_START_AMPLITUDE = 24",
-      "private const val RAMP_END_AMPLITUDE = 96",
+      "private const val RAMP_START_AMPLITUDE = 8",
+      "private const val RAMP_END_AMPLITUDE = 40",
     ]) {
       expect(source).toContain(guard);
     }
@@ -77,13 +77,30 @@ describe("with-android-haptics", () => {
     expect(source).not.toContain("255");
   });
 
-  test("cancels only a rumble it still owns and ticks through the view", () => {
+  test("ticks with faint primitives and falls back to the lightest view feedback", () => {
+    const source = moduleSource();
+    for (const part of [
+      "private const val TICK_SCALE = 0.3f",
+      "private const val CONFIRM_SCALE = 0.45f",
+      "vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)",
+      "if (!touchFeedbackEnabled()) return true",
+      "if (!softTicks(1)) feedback(HapticFeedbackConstants.CLOCK_TICK)",
+      "if (!softTicks(2)) feedback(HapticFeedbackConstants.CLOCK_TICK)",
+    ]) {
+      expect(source).toContain(part);
+    }
+    // No stronger system click for ticks or confirmations.
+    for (const strong of ["CONTEXT_CLICK", "KEYBOARD_TAP", "HapticFeedbackConstants.CONFIRM"]) {
+      expect(source).not.toContain(strong);
+    }
+  });
+
+  test("cancels only a rumble it still owns", () => {
     const source = moduleSource();
     expect(source).toContain("val owned = SystemClock.uptimeMillis() < rumbleEndsAt");
     expect(source).toContain("if (owned) runCatching { vibrator()?.cancel() }");
     expect(source).toContain("synchronized(this) { rumbleEndsAt = 0L }");
     expect(source).toContain("view.performHapticFeedback(constant)");
     expect(source).not.toContain("FLAG_IGNORE_GLOBAL_SETTING");
-    expect(source).toContain("HapticFeedbackConstants.CONFIRM");
   });
 });
