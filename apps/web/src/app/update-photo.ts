@@ -161,8 +161,8 @@ const generationFailures = (): Record<GenerationRefusal, string> => ({
     "Створення зображень на цьому сервері не ввімкнено.",
   ),
   quota: t(
-    "Kredit pro vytváření obrázků je vyčerpaný. Správce musí doplnit kredit u OpenAI.",
-    "Кошти на створення зображень вичерпано. Адміністратор має поповнити баланс OpenAI.",
+    "Pro vytváření obrázků chybí kredit nebo placený přístup. Správce musí zkontrolovat fakturaci.",
+    "Для створення зображень бракує коштів або платного доступу. Адміністратор має перевірити оплату.",
   ),
   busy: t(
     "Generátor je teď vytížený nebo je vyčerpaný limit. Zkuste to později.",

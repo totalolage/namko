@@ -32,7 +32,8 @@ const martaMoves = /Pod Filip přejdou: Marta/;
 const janaInvitation = /jana@example.com/;
 const needsConnection = /vyžaduje připojení/;
 const pendingClose = "Uzavření nákupu čeká na připojení.";
-const sendsOnlyNames = /pošle službě OpenAI jen název jídla a názvy surovin/;
+const sendsOnlyNames =
+  /pošle jen název jídla a názvy surovin, nejdřív službě OpenAI\..*pošle stejné názvy službě Google Gemini/;
 const generatorBusy = /Generátor je teď vytížený/;
 const cameraDenied = /nemá povolený přístup ke kameře/;
 const bottomDrawerClass = /\bbottom-0\b/;

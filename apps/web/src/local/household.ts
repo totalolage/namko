@@ -186,11 +186,12 @@ function generation(context: {
   const scope = Effect.mapError(context.membership, () =>
     generationFailure("stale", "No active household"),
   );
+  // Only sent after consent that discloses Google Gemini as the fallback provider.
   const post = (body: Dish & { readonly membership: string }) =>
     http
       .execute(
         HttpClientRequest.post(url("/api/photos/generate")).pipe(
-          HttpClientRequest.bodyJsonUnsafe(body),
+          HttpClientRequest.bodyJsonUnsafe({ ...body, fallback: "gemini" }),
         ),
       )
       .pipe(

@@ -17,6 +17,7 @@ const Generation = Schema.fromJsonString(
     name: Schema.String,
     ingredients: Schema.Array(Schema.String),
     subject: Schema.optionalKey(Schema.String),
+    fallback: Schema.String,
   }),
 );
 
@@ -67,7 +68,7 @@ test("statuses map to the refusals the editor explains", () => {
   for (const [status, reason] of expected) expect(generationRefusal(status)).toBe(reason);
 });
 
-test("a generation posts only the membership, names and subject as JSON", () =>
+test("a generation posts only the membership, names, subject and Gemini fallback as JSON", () =>
   Effect.gen(function* () {
     const client = createClient({
       origin,
@@ -95,6 +96,7 @@ test("a generation posts only the membership, names and subject as JSON", () =>
       membership: "m",
       name: "Lívance",
       ingredients: ["Mléko", "Vejce"],
+      fallback: "gemini",
     });
     // A household item is sent as its name alone, marked as an ingredient.
     sent.length = 0;
@@ -104,6 +106,7 @@ test("a generation posts only the membership, names and subject as JSON", () =>
       name: "Mléko",
       ingredients: [],
       subject: "ingredient",
+      fallback: "gemini",
     });
     const empty = yield* Effect.flip(home.generatePhoto({ name: "Prázdné", ingredients: [] }));
     expect(empty.reason).toBe("failed");

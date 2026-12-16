@@ -57,7 +57,7 @@ function Choices({ choice, disabled }: { readonly choice: Choice; readonly disab
   );
 }
 
-/** The consent step names everything sent to OpenAI before anything leaves. */
+/** The consent step names everything sent to OpenAI, and to Google Gemini as its fallback, before anything leaves. */
 function Confirm(props: {
   readonly choice: Choice;
   readonly step: Extract<PhotoStep, { kind: "confirm" }>;
@@ -114,7 +114,10 @@ function Problem({ problem }: { readonly problem: Choice["problem"] }) {
 
 const sheetTitle = (step: PhotoStep, title: string) =>
   step.kind === "confirm"
-    ? t("Vygenerovat obrázek pomocí OpenAI?", "Створити зображення за допомогою OpenAI?")
+    ? t(
+        "Vygenerovat obrázek pomocí OpenAI nebo Google Gemini?",
+        "Створити зображення за допомогою OpenAI або Google Gemini?",
+      )
     : title;
 
 /** The take, upload and generate choices, then the generation consent, in a bottom drawer. */

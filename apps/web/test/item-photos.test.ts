@@ -19,7 +19,8 @@ const { Perform } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
 
-const sendsOnlyItemName = /pošle službě OpenAI jen název položky/;
+const sendsOnlyItemName =
+  /pošle jen název položky, nejdřív službě OpenAI\..*pošle stejný název službě Google Gemini/;
 const bottomDrawerClass = /\bbottom-0\b/;
 
 const sameAction = Schema.toEquivalence(Action);

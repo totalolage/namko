@@ -125,7 +125,7 @@ describe("generatePhoto", () => {
     const body = sent?.body._tag === "Uint8Array" ? sent.body : undefined;
     expect(body?.contentType).toBe("application/json");
     expect(new TextDecoder().decode(body?.body)).toBe(
-      '{"membership":"m1","name":"Chléb","ingredients":["mouka"]}',
+      '{"membership":"m1","name":"Chléb","ingredients":["mouka"],"fallback":"gemini"}',
     );
   });
   test("an ingredient request posts its subject and no ingredients", async () => {
@@ -143,7 +143,7 @@ describe("generatePhoto", () => {
     );
     const body = seen[0]?.body;
     expect(body?._tag === "Uint8Array" && new TextDecoder().decode(body.body)).toBe(
-      '{"membership":"m1","name":"mouka","ingredients":[],"subject":"ingredient"}',
+      '{"membership":"m1","name":"mouka","ingredients":[],"subject":"ingredient","fallback":"gemini"}',
     );
   });
   test.each<[number, GenerationReason]>([

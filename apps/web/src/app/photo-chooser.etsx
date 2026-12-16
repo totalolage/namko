@@ -242,12 +242,12 @@ const Camera = (props: { readonly picture: PhotoDraft }): Out => {
 const consentText = (recipe: boolean) =>
   recipe
     ? t(
-        "Ňamko pošle službě OpenAI jen název jídla a názvy surovin. Množství, fotky ani nic o domácnosti se neposílá. Generování se samo neopakuje.",
-        "Нямко надішле сервісу OpenAI лише назву страви й назви інгредієнтів. Кількість, фото та дані про домівку не надсилаються. Створення не повторюється автоматично.",
+        "Ňamko pošle jen název jídla a názvy surovin, nejdřív službě OpenAI. Když OpenAI obrázek vytvořit nemůže, třeba kvůli vyčerpanému kreditu, pošle stejné názvy službě Google Gemini. Množství, fotky ani nic o domácnosti se neposílá. Jinak se generování samo neopakuje.",
+        "Нямко надішле лише назву страви й назви інгредієнтів, спершу сервісу OpenAI. Якщо OpenAI не може створити зображення, наприклад через вичерпаний баланс, ті самі назви буде надіслано сервісу Google Gemini. Кількість, фото та дані про домівку не надсилаються. Інакше створення не повторюється автоматично.",
       )
     : t(
-        "Ňamko pošle službě OpenAI jen název položky. Množství, fotky ani nic o domácnosti se neposílá. Generování se samo neopakuje.",
-        "Нямко надішле сервісу OpenAI лише назву товару. Кількість, фото та дані про домівку не надсилаються. Створення не повторюється автоматично.",
+        "Ňamko pošle jen název položky, nejdřív službě OpenAI. Když OpenAI obrázek vytvořit nemůže, třeba kvůli vyčerpanému kreditu, pošle stejný název službě Google Gemini. Množství, fotky ani nic o domácnosti se neposílá. Jinak se generování samo neopakuje.",
+        "Нямко надішле лише назву товару, спершу сервісу OpenAI. Якщо OpenAI не може створити зображення, наприклад через вичерпаний баланс, ту саму назву буде надіслано сервісу Google Gemini. Кількість, фото та дані про домівку не надсилаються. Інакше створення не повторюється автоматично.",
       );
 
 const Sent = (props: {
