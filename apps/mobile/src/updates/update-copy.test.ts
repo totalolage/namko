@@ -4,6 +4,8 @@ import {
   actionsEnabled,
   activityMessage,
   bannerMessage,
+  optionalAction,
+  progressPercent,
   requiredAction,
   requiredTitle,
   updateCopy,
@@ -55,4 +57,25 @@ test("Ukrainian update copy follows the active language at call time", () => {
   );
   setLocale("cs");
   expect(updateCopy.install()).toBe("Aktualizovat");
+});
+
+test("an uncached optional APK offers a localized download action", () => {
+  expect(optionalAction({ activity: { kind: "idle" }, downloadRequired: true })).toBe("Stáhnout");
+  expect(optionalAction({ activity: { kind: "idle" }, downloadRequired: false })).toBe(
+    "Aktualizovat",
+  );
+  expect(optionalAction({ activity: { kind: "error" }, downloadRequired: true })).toBe(
+    "Zkusit znovu",
+  );
+  setLocale("uk");
+  expect(optionalAction({ activity: { kind: "idle" }, downloadRequired: true })).toBe(
+    "Завантажити",
+  );
+});
+
+test("download progress stays within the accessible percentage range", () => {
+  expect(progressPercent(-0.2)).toBe(0);
+  expect(progressPercent(0.426)).toBe(43);
+  expect(progressPercent(1.2)).toBe(100);
+  expect(progressPercent(Number.NaN)).toBe(0);
 });

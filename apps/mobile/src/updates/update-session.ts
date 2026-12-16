@@ -40,6 +40,8 @@ import { observeReleaseFloors, type UpgradeStore } from "./upgrade-floors";
 
 /** What the gate renders. */
 export interface UpdateSnapshot {
+  readonly downloadRequired: boolean;
+  readonly backgroundProgress: number | undefined;
   readonly gate: LaunchGate;
   readonly launchPhase: LaunchUpdatePhase;
   readonly requirement: UpgradeRequired | undefined;
@@ -135,7 +137,8 @@ export class UpdateSession {
   private readyUpdate: ReadyUpdate | undefined;
   private release: NativeUpdateOffer | undefined;
   private preparing: NativeUpdateOffer | undefined;
-  private prepared: NativeUpdateOffer | undefined;
+  private prepared: { offer: NativeUpdateOffer; action: "download" | "ready" } | undefined;
+  private backgroundProgress: number | undefined;
   private dismissals = noUpdatePromptDismissals;
   private activity: UpdateActivity = { kind: "idle" };
   private busy = false;
@@ -212,7 +215,7 @@ export class UpdateSession {
   private computeSnapshot(): UpdateSnapshot {
     const requirement = this.env.store.get();
     const prompt = selectUpdatePrompt({
-      nativeUpdate: this.prepared === this.release ? this.prepared : undefined,
+      nativeUpdate: this.prepared?.offer === this.release ? this.release : undefined,
       readyUpdate: this.readyUpdate,
       runsEmbeddedUpdate: this.env.updates.isEmbeddedLaunch,
       dismissals: this.dismissals,
@@ -225,6 +228,8 @@ export class UpdateSession {
       restoring: false,
     });
     return {
+      downloadRequired: prompt?.kind === "native-release" && this.prepared?.action === "download",
+      backgroundProgress: this.preparing === this.release ? this.backgroundProgress : undefined,
       gate,
       launchPhase: this.launchPhase,
       requirement,
@@ -236,6 +241,7 @@ export class UpdateSession {
 
   // An unmanaged native requirement offers the browser only after the in-app install failed.
   private fallback(requirement: UpgradeRequired | undefined, prompt: UpdatePrompt | undefined) {
+    if (requirement === undefined && this.activity.kind !== "error") return;
     const inAppNative =
       requirement?.reason === "native" && this.managedBy === null && this.activity.kind !== "error";
     return inAppNative ? undefined : this.actions.fallbackUrl(prompt, this.activity);
@@ -294,13 +300,19 @@ export class UpdateSession {
     if (offer === undefined || offer === this.preparing) return;
     if (this.managedBy !== null || this.env.store.get() !== undefined) return;
     this.preparing = offer;
-    const prepare = prepareOptionalApk(this.env.updater, offer, this.env.origin).pipe(
-      Effect.tap((ready) =>
+    this.backgroundProgress = undefined;
+    const progress = (fraction: number | undefined) => {
+      if (this.release !== offer) return;
+      this.backgroundProgress = fraction;
+      this.emit();
+    };
+    const prepare = prepareOptionalApk(this.env.updater, offer, this.env.origin, progress).pipe(
+      Effect.tap((action) =>
         Effect.sync(() => {
-          this.prepared = ready;
-          this.emit();
+          if (this.release === offer) this.prepared = { offer, action };
         }),
       ),
+      Effect.ensuring(Effect.sync(() => progress(undefined))),
     );
     this.env.fork(quietly("APK preparation failed", prepare));
   }
