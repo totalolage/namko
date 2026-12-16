@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "c5de09e",
+      "syncCommit": "d728a17",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -246,11 +246,11 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "8d50f17a2a55b1a76b4c87c390740328abad95f929fed01fccb7209edb12a92d"
+          "sha256": "dd3b2c2108ac60a386bc8b8e30bffc417d2a15f32c274743c3432716e4f956fb"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "d6926200d3b071f6356367e698a863a07143a6695a40f8c2b0cb5d896d0ed406"
+          "sha256": "43bd557b1bc925b5139a62ac492b7c2c6fe452830bbf458174ddbe8c39531a0b"
         },
         {
           "path": "packages/core/src/operations.ts",
@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "c5de09e",
+      "syncCommit": "d728a17",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -310,11 +310,11 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "8d50f17a2a55b1a76b4c87c390740328abad95f929fed01fccb7209edb12a92d"
+          "sha256": "dd3b2c2108ac60a386bc8b8e30bffc417d2a15f32c274743c3432716e4f956fb"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "d6926200d3b071f6356367e698a863a07143a6695a40f8c2b0cb5d896d0ed406"
+          "sha256": "43bd557b1bc925b5139a62ac492b7c2c6fe452830bbf458174ddbe8c39531a0b"
         },
         {
           "path": "packages/core/src/operations.ts",
