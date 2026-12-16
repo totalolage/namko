@@ -1,4 +1,5 @@
 import * as Fn from "effect/Function";
+import * as Str from "effect/String";
 import { type ReactNode, useEffect } from "react";
 import { useHousehold } from "../session/hooks";
 import type { Photo } from "./photo";
@@ -35,7 +36,7 @@ export function ItemPhotoField(props: {
       choice={choice}
       compact
       current={props.current}
-      disabled={props.disabled}
+      disabled={props.disabled || Str.trim(props.name) === ""}
       labels={itemPhotoLabels(props.name)}
       photo={props.photo}
     >

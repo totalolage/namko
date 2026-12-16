@@ -143,6 +143,27 @@ async function photoOptions(page) {
   await checkWidth(page);
 }
 
+async function potatoPhoto(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Přidat fotku: Brambory").click();
+  await button("Vyfotit").waitFor();
+  await button("Nahrát obrázek").waitFor();
+  await button("Vygenerovat obrázek").click();
+  const jpeg = await page.screenshot({ type: "jpeg" });
+  await page.route(
+    `${origin}/api/photos/generate`,
+    (route) => route.fulfill({ contentType: "image/jpeg", body: jpeg }),
+    { times: 1 },
+  );
+  const sent = page.waitForRequest(`${origin}/api/photos/generate`);
+  await button("Odeslat a vygenerovat").click();
+  const body = (await sent).postDataJSON();
+  if (body.subject !== "ingredient" || body.name !== "Brambory" || body.ingredients.length !== 0)
+    throw new Error("An ingredient image should use only the selected item's name");
+  await button("Změnit fotku: Brambory").waitFor();
+  await checkWidth(page);
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
@@ -162,11 +183,31 @@ async function planRecipe(page) {
     await page.getByRole("button", { name: "+ Další surovina" }).click();
     await page.getByLabel("Surovina", { exact: true }).last().fill(name);
   }
-  const uploaded = page.waitForResponse(
-    (r) => r.url().includes("/api/photos/") && r.request().method() === "PUT" && r.ok(),
-  );
+  await potatoPhoto(page);
+  const saved = pushed(page, "recipe", "itemPhoto");
+  const uploads = new Set();
+  page.on("response", (response) => {
+    if (response.request().method() === "PUT" && response.ok())
+      uploads.add(new URL(response.url()).pathname);
+  });
   await page.getByRole("button", { name: "Uložit recept" }).click();
-  await uploaded;
+  const operations = (await saved).request().postDataJSON().operations;
+  const recipe = operations.find((op) => op.kind === "recipe");
+  const potatoId = recipe.ingredients.find((line) => line.name === "Brambory").itemPhoto;
+  if (!(potatoId && recipe.photo) || potatoId === recipe.photo)
+    throw new Error("Dish and ingredient need distinct photos");
+  await Promise.all(
+    [potatoId, recipe.photo].map(async (id) => {
+      const url = `/api/photos/${id}`;
+      if (!uploads.has(url))
+        await page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === url &&
+            response.request().method() === "PUT" &&
+            response.ok(),
+        );
+    }),
+  );
   const title = page.getByText("Bramboráky", { exact: true });
   const select = page.getByRole("button", { name: "Vybrat Bramboráky" });
   await title.waitFor();
@@ -181,6 +222,7 @@ async function planRecipe(page) {
   await title.click();
   await page.getByRole("button", { name: "Upravit", exact: true }).click();
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
+  await page.getByRole("button", { name: "Změnit fotku: Brambory" }).waitFor();
   await page.getByRole("button", { name: "+ Další surovina" }).click();
   const names = page.getByLabel("Surovina", { exact: true });
   const field = names.last();
@@ -201,6 +243,7 @@ async function planRecipe(page) {
   await page.getByRole("button", { name: "+ Přidat „Sůl“" }).click();
   if ((await names.first().inputValue()) !== "Brambory" || (await field.inputValue()) !== "Sůl")
     throw new Error("Ingredient selection changed the wrong row");
+  return potatoId;
 }
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844);
@@ -275,12 +318,13 @@ async function emptyShopping() {
   }
   await page.reload();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
-  await planRecipe(page);
+  const potatoId = await planRecipe(page);
   await page.close();
   const direct = await visit("/app/restock", 390, 844);
   await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();
   await direct.getByText("Doplnit zásoby", { exact: true }).waitFor();
   await direct.close();
+  return potatoId;
 }
 async function landing() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -422,7 +466,7 @@ async function desktopPhoto(page) {
   }, captured);
 }
 
-async function desktopIngredients() {
+async function desktopIngredients(potatoId) {
   const page = await visit("/?desktop=1", 1280, 800);
   await page.getByRole("button", { name: "Plán", exact: true }).click();
   await page.getByRole("button", { name: "+ Nový recept" }).click();
@@ -443,6 +487,13 @@ async function desktopIngredients() {
   await field.press("Enter");
   await potato.waitFor({ state: "hidden" });
   if ((await field.inputValue()) !== "Brambory") throw new Error("Keyboard lookup failed");
+  await page.waitForFunction(
+    (id) =>
+      [...document.querySelectorAll("dialog[open] img")].some(
+        (img) => img.src.endsWith(`/api/photos/${id}`) && img.naturalWidth > 0,
+      ),
+    potatoId,
+  );
   await field.fill("Sůl");
   await page.getByRole("option", { name: "Sůl" }).click();
   if (!(await field.evaluate((node) => node === document.activeElement)))
@@ -463,6 +514,33 @@ async function desktopIngredients() {
   await checkIngredientChoices(page);
   await page.close();
 }
+async function shoppingPhoto(potatoId) {
+  const page = await visit("/?desktop=1", 1280, 800);
+  const input = page.getByPlaceholder("Co je potřeba?");
+  await input.fill("bram");
+  await page.getByRole("button", { name: "Brambory", exact: true }).click();
+  const tile = page.getByRole("button", { name: "Změnit fotku položky Brambory", exact: true });
+  const image = tile.locator("img");
+  if ((await image.getAttribute("src")) !== `/api/photos/${potatoId}`)
+    throw new Error("The shopping draft did not reuse the recipe ingredient photo");
+  const added = pushed(page, "add", "Brambory");
+  await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+  await added;
+  await page.getByLabel("Koupit Brambory", { exact: true }).waitFor();
+  await page.waitForFunction(
+    (id) =>
+      [...document.images].some(
+        (img) => img.src.endsWith(`/api/photos/${id}`) && img.naturalWidth > 0,
+      ),
+    potatoId,
+  );
+  await page.close();
+  const mobile = await visit("/app/", 320, 740);
+  await mobile.getByLabel("Fotka: Brambory", { exact: true }).waitFor();
+  await checkWidth(mobile);
+  await mobile.close();
+}
+
 async function desktop() {
   const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
@@ -620,13 +698,14 @@ async function installed() {
 try {
   // The Czech journey adds a recipe to the shared household.
   await ukrainianFirstVisit();
-  await emptyShopping();
+  const potatoId = await emptyShopping();
   await landing();
-  await desktopIngredients();
+  await desktopIngredients(potatoId);
   await desktop();
   await languages();
   await androidInstall();
   await installed();
+  await shoppingPhoto(potatoId);
   if (errors.length > 0) throw new AggregateError(errors, "Unhandled client errors");
 } finally {
   await browser.close();
