@@ -237,6 +237,8 @@ export interface PhotoTileProps<M> {
   readonly label: string;
   /** What the photo is busy with, shown over the tile; the tile is disabled meanwhile. */
   readonly status: string | null;
+  /** Another photo is busy elsewhere, so this one waits. */
+  readonly disabled?: boolean;
   readonly onClick: M;
   readonly class?: string;
 }
@@ -248,7 +250,7 @@ export const PhotoTile = <M = never>(props: PhotoTileProps<M>) => (
     aria-label={props.label}
     aria-haspopup="dialog"
     aria-busy={props.status === null ? undefined : "true"}
-    disabled={props.status !== null}
+    disabled={props.status !== null || props.disabled === true}
     class={Html.classNames(
       "relative grid aspect-[2/1] w-full place-items-center overflow-hidden rounded-3xl bg-white text-muted hover:bg-sage focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-progress",
       props.src === "" ? "border-2 border-dashed border-line" : "border border-line",
@@ -270,6 +272,43 @@ export const PhotoTile = <M = never>(props: PhotoTileProps<M>) => (
       >
         {props.status}
       </span>
+    )}
+  </button>
+);
+
+export interface PhotoButtonProps<M> {
+  /** The photo to show, or "" for the camera outline. */
+  readonly src: string;
+  readonly label: string;
+  /** A photo is being stored or generated for this button. */
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly onClick: M;
+  readonly class?: string | undefined;
+}
+
+/** A small square that shows an item's photo or a camera outline and opens the photo choices. */
+export const PhotoButton = <M = never>(props: PhotoButtonProps<M>) => (
+  <button
+    type="button"
+    aria-label={props.label}
+    aria-haspopup="dialog"
+    aria-busy={props.busy ? "true" : undefined}
+    disabled={props.busy || props.disabled}
+    class={Html.classNames(
+      "relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white hover:bg-sage focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
+      props.src === "" ? "border-2 border-dashed border-line" : "border border-line",
+      props.busy && "cursor-progress motion-safe:animate-pulse",
+      props.class,
+    )}
+    on:click={props.onClick}
+  >
+    {props.src === "" ? (
+      <span aria-hidden="true" class="size-6 bg-camera bg-contain bg-center bg-no-repeat" />
+    ) : (
+      <picture class="absolute inset-0">
+        <img src={props.src} alt="" class="size-full object-cover" />
+      </picture>
     )}
   </button>
 );
@@ -338,22 +377,19 @@ export const Checkbox = <M = never>(props: CheckboxProps<M>) => (
 export interface PhotoProps {
   readonly src: string;
   readonly alt: string;
-  readonly size: "thumbnail" | "banner";
+  readonly size: "icon" | "thumbnail" | "banner";
 }
 
-/** A recipe photo, cropped to fill its frame. */
+const photoSizes = {
+  icon: { frame: "size-11 shrink-0", image: "size-11 rounded-xl object-cover" },
+  thumbnail: { frame: "size-14 shrink-0", image: "size-14 rounded-xl object-cover" },
+  banner: { frame: "w-full", image: "max-h-64 w-full rounded-2xl object-cover" },
+} as const;
+
+/** A recipe or item photo, cropped to fill its frame. */
 export const Photo = (props: PhotoProps) => (
-  <picture class={props.size === "thumbnail" ? "size-14 shrink-0" : "w-full"}>
-    <img
-      src={props.src}
-      alt={props.alt}
-      loading="lazy"
-      class={
-        props.size === "thumbnail"
-          ? "size-14 rounded-xl object-cover"
-          : "max-h-64 w-full rounded-2xl object-cover"
-      }
-    />
+  <picture class={photoSizes[props.size].frame}>
+    <img src={props.src} alt={props.alt} loading="lazy" class={photoSizes[props.size].image} />
   </picture>
 );
 

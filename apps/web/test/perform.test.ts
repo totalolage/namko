@@ -106,6 +106,53 @@ test("new ingredients named alike share one fresh item", async () => {
   expect(items[3]).not.toBe(items[0]);
 });
 
+test("item photos reach the recorded intent and stay out when none was chosen", async () => {
+  sent.length = 0;
+  await perform({
+    _tag: "AddItem",
+    item: null,
+    name: "Jogurt",
+    unit: "",
+    amount: null,
+    itemPhoto: "photo-2",
+  });
+  await perform({
+    _tag: "SaveRecipe",
+    recipe: "r1",
+    base: "v1",
+    name: null,
+    photo: null,
+    ingredients: [
+      { item: "", name: "Vejce", unit: "", amount: null, itemPhoto: "photo-3" },
+      { item: "milk", name: "Mléko", unit: "l", amount: 1 },
+    ],
+  });
+  const [added, recipe] = sent;
+  expect(added).toEqual({
+    kind: "add",
+    item: expect.stringMatching(uuid),
+    name: "Jogurt",
+    unit: "",
+    amount: null,
+    itemPhoto: "photo-2",
+  });
+  expect(recipe).toEqual({
+    kind: "recipe",
+    recipe: "r1",
+    base: "v1",
+    ingredients: [
+      {
+        item: expect.stringMatching(uuid),
+        name: "Vejce",
+        unit: "",
+        amount: null,
+        itemPhoto: "photo-3",
+      },
+      { item: "milk", name: "Mléko", unit: "l", amount: 1 },
+    ],
+  });
+});
+
 test("refusals become messages the view explains", async () => {
   expect(await perform({ _tag: "Record", intent: { kind: "join" } })).toEqual(
     AppMessage.FailedAction({ action: "Record", reason: "stale", detail: "no household" }),

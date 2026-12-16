@@ -1,6 +1,16 @@
 import * as Schema from "effect/Schema";
 import { ClientState, Members } from "../household";
-import { Finishing, ItemDraft, Kitchen, Picker, RecipeDraft, Removal, Section } from "./messages";
+import {
+  Finishing,
+  ItemDraft,
+  Kitchen,
+  PhotoDraft,
+  Picker,
+  RecipeDraft,
+  Removal,
+  RowDraft,
+  Section,
+} from "./messages";
 
 export const AppModel = Schema.Struct({
   client: ClientState,
@@ -8,9 +18,8 @@ export const AppModel = Schema.Struct({
   notice: Schema.NullOr(Schema.String),
   draft: ItemDraft,
   draftError: Schema.NullOr(Schema.String),
-  row: Schema.NullOr(
-    Schema.Struct({ item: Schema.String, unit: Schema.String, amount: Schema.String }),
-  ),
+  row: Schema.NullOr(RowDraft),
+  picture: PhotoDraft,
   picker: Schema.NullOr(Picker),
   pickerError: Schema.NullOr(Schema.String),
   finishing: Finishing,
@@ -31,7 +40,23 @@ export const AppModel = Schema.Struct({
 });
 export type AppModel = typeof AppModel.Type;
 
-export const emptyDraft = { item: null, name: "", amount: "", unit: "" } as const;
+export const emptyDraft = {
+  item: null,
+  name: "",
+  amount: "",
+  unit: "",
+  photo: "",
+  preview: "",
+} as const;
+
+export const blankPicture: PhotoDraft = {
+  target: { _tag: "Recipe" },
+  panel: "closed",
+  camera: "starting",
+  shot: 0,
+  work: "idle",
+  error: null,
+};
 
 export const initial: AppModel = {
   client: { status: "loading", membership: "", operations: [], offline: false, pending: 0 },
@@ -40,6 +65,7 @@ export const initial: AppModel = {
   draft: emptyDraft,
   draftError: null,
   row: null,
+  picture: blankPicture,
   picker: null,
   pickerError: null,
   finishing: "closed",

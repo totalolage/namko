@@ -1,0 +1,328 @@
+import type { View } from "@effect/ui";
+import * as Arr from "effect/Array";
+import * as Str from "effect/String";
+import { t } from "../locale";
+import { Button, CameraView, Dialog, Notice, PhotoButton, PhotoTile } from "../ui/kit.etsx";
+import { type AppMessage, Msg, type PhotoDraft, type PhotoTarget } from "./messages";
+import type { AppModel } from "./model";
+import { dishProblem, generationOf, holderOf, type Owns } from "./update-photo";
+
+type Out = View.Content<AppMessage>;
+type Maybe = Out | false | null;
+
+export const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
+
+/** A local preview first, then a newly queued photo, then the one the household already has. */
+const shownPhoto = (chosen: {
+  readonly preview: string;
+  readonly photo: string;
+  readonly saved: string;
+}) => {
+  if (chosen.preview !== "") return chosen.preview;
+  const photo = chosen.photo === "" ? chosen.saved : chosen.photo;
+  return photo === "" ? "" : photoUrl(photo);
+};
+
+const workText = (work: PhotoDraft["work"]) => {
+  switch (work) {
+    case "storing":
+      return t("Fotka se ukládá do fronty…", "Фото додається до черги…");
+    case "generating":
+      return t("Obrázek se generuje…", "Зображення створюється…");
+    default:
+      return null;
+  }
+};
+
+/** What happens to a photo once it is chosen for a target that saves on its own. */
+const readyText = () =>
+  t(
+    "Fotka je připravená a nahraje se na pozadí.",
+    "Фото готове й завантажиться у фоновому режимі.",
+  );
+
+/** What the photo task for a target is doing, the way to stop it, and why it last failed. */
+export const PhotoNote = (props: {
+  readonly picture: PhotoDraft;
+  readonly owns: Owns;
+  /** What to say once a photo is ready to save with the target, or null. */
+  readonly ready: string | null;
+}): Out => {
+  const { picture } = props;
+  const mine = props.owns(picture.target);
+  const status = mine ? workText(picture.work) : null;
+  return (
+    <div class="flex flex-col gap-1 text-sm">
+      <div class="flex items-center justify-between gap-2 text-muted">
+        <p role="status">{status ?? props.ready ?? ""}</p>
+        {status !== null && (
+          <Button
+            size="compact"
+            variant="quiet"
+            label={
+              picture.work === "generating"
+                ? t("Zrušit generování obrázku", "Скасувати створення зображення")
+                : t("Zrušit ukládání fotky", "Скасувати збереження фото")
+            }
+            onClick={Msg.ClickedCancelPhotoWork()}
+          >
+            {t("Zrušit", "Скасувати")}
+          </Button>
+        )}
+      </div>
+      {mine && picture.error !== null && <Notice tone="error">{picture.error}</Notice>}
+    </div>
+  );
+};
+
+/** Shows the note only while it has something to say, so compact rows stay compact. */
+export const BriefPhotoNote = (props: {
+  readonly picture: PhotoDraft;
+  readonly owns: Owns;
+}): Maybe => {
+  const { picture } = props;
+  const speaks = props.owns(picture.target) && (picture.work !== "idle" || picture.error !== null);
+  return speaks && <PhotoNote picture={picture} owns={props.owns} ready={null} />;
+};
+
+const isRecipe: Owns = (target) => target._tag === "Recipe";
+
+/** The recipe photo tile and what it is busy with. */
+export const RecipePhoto = (props: { readonly model: AppModel }): Maybe => {
+  const { picture, editor } = props.model;
+  if (editor === null) return null;
+  const src = shownPhoto({ ...editor, saved: "" });
+  const status = isRecipe(picture.target) ? workText(picture.work) : null;
+  return (
+    <div class="flex flex-col gap-1 text-sm">
+      <span class="font-semibold text-ink">{t("Fotka (nepovinná)", "Фото (необов’язково)")}</span>
+      <PhotoTile
+        src={src}
+        label={
+          src === ""
+            ? t("Přidat fotku jídla", "Додати фото страви")
+            : t("Změnit fotku jídla", "Змінити фото страви")
+        }
+        status={status}
+        disabled={picture.work !== "idle"}
+        onClick={Msg.ClickedPhoto({ target: { _tag: "Recipe" } })}
+      />
+      <PhotoNote
+        picture={picture}
+        owns={isRecipe}
+        ready={editor.preview === "" ? null : readyText()}
+      />
+    </div>
+  );
+};
+
+const sameTarget = (a: PhotoTarget, b: PhotoTarget) =>
+  a._tag === b._tag && (a._tag !== "Ingredient" || b._tag !== "Ingredient" || a.line === b.line);
+
+/** The compact photo button of a household item: an ingredient line, the new item or a row. */
+export const ItemPhoto = (props: {
+  readonly model: AppModel;
+  readonly target: PhotoTarget;
+  /** The photo the household already has for the item, or "". */
+  readonly saved: string;
+  readonly class?: string | undefined;
+}): Maybe => {
+  const { model, target } = props;
+  const holder = holderOf({ model, target });
+  if (holder === null) return null;
+  const src = shownPhoto({ ...holder, saved: props.saved });
+  const named = Str.trim(holder.name);
+  const busy = model.picture.work !== "idle" && sameTarget(model.picture.target, target);
+  return (
+    <PhotoButton
+      src={src}
+      label={itemPhotoLabel({ target, name: named, has: src !== "" })}
+      busy={busy}
+      disabled={named === "" || model.picture.work !== "idle"}
+      onClick={Msg.ClickedPhoto({ target })}
+      class={props.class}
+    />
+  );
+};
+
+const itemPhotoLabel = (input: {
+  readonly target: PhotoTarget;
+  readonly name: string;
+  readonly has: boolean;
+}) => {
+  const { name, has } = input;
+  if (input.target._tag === "Ingredient")
+    return has
+      ? t(`Změnit fotku suroviny ${name}`, `Змінити фото інгредієнта ${name}`)
+      : t(`Přidat fotku suroviny ${name}`, `Додати фото інгредієнта ${name}`);
+  return has
+    ? t(`Změnit fotku položky ${name}`, `Змінити фото товару ${name}`)
+    : t(`Přidat fotku položky ${name}`, `Додати фото товару ${name}`);
+};
+
+const back = () => t("Zpět", "Назад");
+const uploadLabel = () => t("Nahrát obrázek", "Завантажити зображення");
+
+const Choices = (): Out => (
+  <div class="flex flex-col gap-2">
+    <Button class="justify-start" onClick={Msg.ClickedTakePhoto()}>
+      {t("Vyfotit", "Сфотографувати")}
+    </Button>
+    <Button class="justify-start" onClick={Msg.ClickedUploadPhoto()}>
+      {uploadLabel()}
+    </Button>
+    <Button class="justify-start" onClick={Msg.ClickedGeneratePhoto()}>
+      {t("Vygenerovat obrázek", "Створити зображення")}
+    </Button>
+    <Button variant="quiet" onClick={Msg.ClosedPhotoPanel()}>
+      {t("Zrušit", "Скасувати")}
+    </Button>
+  </div>
+);
+
+const refusals = {
+  denied: () =>
+    t(
+      "Prohlížeč nemá povolený přístup ke kameře. Povolte ho v nastavení stránky, nebo použijte aplikaci fotoaparátu.",
+      "Браузер не має доступу до камери. Дозвольте його в налаштуваннях сайту або скористайтеся застосунком камери.",
+    ),
+  missing: () =>
+    t(
+      "Kameru se v prohlížeči nepodařilo najít. Použijte aplikaci fotoaparátu nebo nahrajte obrázek.",
+      "Не вдалося знайти камеру в браузері. Скористайтеся застосунком камери або завантажте зображення.",
+    ),
+  failed: () =>
+    t(
+      "Kamera teď nefunguje. Použijte aplikaci fotoaparátu nebo nahrajte obrázek.",
+      "Камера зараз не працює. Скористайтеся застосунком камери або завантажте зображення.",
+    ),
+} as const;
+
+/** The live camera, or, when the browser cannot show one, the system camera and upload. */
+const Camera = (props: { readonly picture: PhotoDraft }): Out => {
+  const { camera, target } = props.picture;
+  const showing = camera === "starting" || camera === "live";
+  return (
+    <div class="flex flex-col gap-3">
+      {showing ? (
+        <CameraView
+          label={t("Náhled kamery", "Попередній перегляд камери")}
+          shot={props.picture.shot}
+          onLive={Msg.StartedCamera()}
+          onRefused={(reason) => Msg.RefusedCamera({ reason })}
+          onCaptured={(file) => Msg.PickedPhoto({ files: [file] })}
+        />
+      ) : (
+        <Notice tone="warning">{refusals[camera]()}</Notice>
+      )}
+      <p role="status" class="text-sm text-muted">
+        {camera === "starting" ? t("Zapínám kameru…", "Вмикаю камеру…") : ""}
+      </p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.ClickedPhoto({ target })}>
+          {back()}
+        </Button>
+        {showing ? (
+          <Button variant="primary" disabled={camera !== "live"} onClick={Msg.ClickedCapture()}>
+            {t("Vyfotit", "Сфотографувати")}
+          </Button>
+        ) : (
+          <Button onClick={Msg.ClickedUploadPhoto()}>{uploadLabel()}</Button>
+        )}
+        {!showing && (
+          <Button variant="primary" onClick={Msg.ClickedCameraApp()}>
+            {t("Otevřít fotoaparát", "Відкрити камеру")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const consentText = (recipe: boolean) =>
+  recipe
+    ? t(
+        "Ňamko pošle službě OpenAI jen název jídla a názvy surovin. Množství, fotky ani nic o domácnosti se neposílá. Generování se samo neopakuje.",
+        "Нямко надішле сервісу OpenAI лише назву страви й назви інгредієнтів. Кількість, фото та дані про домівку не надсилаються. Створення не повторюється автоматично.",
+      )
+    : t(
+        "Ňamko pošle službě OpenAI jen název položky. Množství, fotky ani nic o domácnosti se neposílá. Generování se samo neopakuje.",
+        "Нямко надішле сервісу OpenAI лише назву товару. Кількість, фото та дані про домівку не надсилаються. Створення не повторюється автоматично.",
+      );
+
+const Sent = (props: {
+  readonly recipe: boolean;
+  readonly name: string;
+  readonly ingredients: readonly string[];
+}): Out =>
+  props.recipe ? (
+    <dl class="flex flex-col gap-1 rounded-2xl bg-sage p-3 text-sm">
+      <dt class="font-semibold">{t("Název jídla", "Назва страви")}</dt>
+      <dd>{props.name}</dd>
+      <dt class="font-semibold">{t("Suroviny", "Інгредієнти")}</dt>
+      <dd>
+        {props.ingredients.length === 0 ? t("žádné", "немає") : Arr.join(props.ingredients, ", ")}
+      </dd>
+    </dl>
+  ) : (
+    <dl class="flex flex-col gap-1 rounded-2xl bg-sage p-3 text-sm">
+      <dt class="font-semibold">{t("Název položky", "Назва товару")}</dt>
+      <dd>{props.name}</dd>
+    </dl>
+  );
+
+/** Says exactly what leaves the device before anything is sent. */
+const Consent = (props: { readonly model: AppModel }): Out => {
+  const { target } = props.model.picture;
+  const check = generationOf({ model: props.model, target });
+  const problem = dishProblem({ check, target });
+  const recipe = target._tag === "Recipe";
+  return (
+    <div class="flex flex-col gap-3">
+      <p>{consentText(recipe)}</p>
+      {check._tag === "Ready" && (
+        <Sent recipe={recipe} name={check.dish.name} ingredients={check.dish.ingredients} />
+      )}
+      {problem !== null && <Notice tone="error">{problem}</Notice>}
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.ClickedPhoto({ target })}>
+          {back()}
+        </Button>
+        {check._tag === "Ready" && (
+          <Button variant="primary" onClick={Msg.ConfirmedGeneratePhoto()}>
+            {t("Odeslat a vygenerovat", "Надіслати й створити")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const PhotoPanel = (props: { readonly model: AppModel }): Out => {
+  const { panel } = props.model.picture;
+  if (panel === "camera") return <Camera picture={props.model.picture} />;
+  if (panel === "consent") return <Consent model={props.model} />;
+  return <Choices />;
+};
+
+const dialogTitle = (target: PhotoTarget) => {
+  switch (target._tag) {
+    case "Recipe":
+      return t("Fotka jídla", "Фото страви");
+    case "Ingredient":
+      return t("Fotka suroviny", "Фото інгредієнта");
+    default:
+      return t("Fotka položky", "Фото товару");
+  }
+};
+
+/** The photo choices, camera and generation consent for whichever target `owns` claims. */
+export const PhotoDialog = (props: { readonly model: AppModel; readonly owns: Owns }): Out => {
+  const { picture } = props.model;
+  const open = picture.panel !== "closed" && props.owns(picture.target);
+  return (
+    <Dialog open={open} title={dialogTitle(picture.target)} onClose={Msg.ClosedPhotoPanel()}>
+      {open && <PhotoPanel model={props.model} />}
+    </Dialog>
+  );
+};

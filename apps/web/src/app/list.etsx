@@ -16,10 +16,12 @@ import {
   split,
   suggest,
 } from "../present";
-import { Button, Checkbox, Dialog, Field, Form, Notice } from "../ui/kit.etsx";
+import { Button, Checkbox, Dialog, Field, Form, Notice, Photo } from "../ui/kit.etsx";
 import { RevealNext } from "../ui/reveal.etsx";
 import { Msg } from "./messages";
 import type { AppModel } from "./model";
+import { BriefPhotoNote, ItemPhoto, PhotoDialog, PhotoNote, photoUrl } from "./photo-chooser.etsx";
+import { isDraft, isRow } from "./update-photo";
 
 interface ScreenProps {
   readonly model: AppModel;
@@ -61,6 +63,7 @@ const RowLine = (props: {
 }) => {
   const { row } = props;
   const bought = boughtNow({ shop: props.shop, row });
+  const photo = props.shop.itemPhotos.get(row.item) ?? "";
   const detail = rowDetail(row);
   const basket = Arr.filter(Arr.map(bought, sizeText), (text) => text !== "");
   return (
@@ -83,6 +86,7 @@ const RowLine = (props: {
         onToggle={Msg.TappedCheckbox({ item: row.item, unit: row.unit })}
         onHold={Msg.HeldCheckbox({ item: row.item, unit: row.unit })}
       />
+      {photo !== "" && <Photo src={photoUrl(photo)} alt="" size="icon" />}
       <div class="flex min-w-0 grow flex-col">
         <span class="truncate text-lg font-semibold">{row.name}</span>
         {detail !== "" && <span class="text-sm tabular-nums text-muted">{detail}</span>}
@@ -144,12 +148,17 @@ const AddItem = (props: ScreenProps) => {
         </ul>
       )}
       <div class="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+        <ItemPhoto
+          model={props.model}
+          target={{ _tag: "Draft" }}
+          saved={draft.item === null ? "" : (props.shop.itemPhotos.get(draft.item) ?? "")}
+        />
         <Field
           label={t("Položka", "Товар")}
           placeholder={t("Co je potřeba?", "Що потрібно?")}
           value={draft.name}
           onInput={(value) => Msg.UpdatedDraft({ field: "name", value })}
-          class="basis-full grow sm:basis-0"
+          class="grow basis-[calc(100%-3.25rem)] sm:basis-0"
         />
         <Field
           label={amountLabel()}
@@ -168,7 +177,9 @@ const AddItem = (props: ScreenProps) => {
           {t("Přidat", "Додати")}
         </Button>
       </div>
+      <BriefPhotoNote picture={props.model.picture} owns={isDraft} />
       {draftError !== null && <Notice tone="error">{draftError}</Notice>}
+      <PhotoDialog model={props.model} owns={isDraft} />
     </Form>
   );
 };
@@ -209,6 +220,7 @@ const RowEditor = (props: ScreenProps) => {
           {t("Uložit", "Зберегти")}
         </Button>
       </Form>
+      {row !== undefined && <RowPhoto model={props.model} shop={props.shop} item={row.item} />}
       <div class="flex flex-wrap gap-2">
         <Button onClick={Msg.ClickedMoveRow({ step: -1 })}>
           {t("↑ Posunout výš", "↑ Перемістити вище")}
@@ -231,6 +243,32 @@ const RowEditor = (props: ScreenProps) => {
     </Dialog>
   );
 };
+
+/** The row item's photo, changed on its own or saved with the amount. */
+const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
+  <div class="flex flex-col gap-1">
+    <div class="flex items-center gap-3">
+      <ItemPhoto
+        model={props.model}
+        target={{ _tag: "Row" }}
+        saved={props.shop.itemPhotos.get(props.item) ?? ""}
+      />
+      <span class="text-sm text-muted">
+        {t("Fotka položky (nepovinná)", "Фото товару (необов’язково)")}
+      </span>
+    </div>
+    <PhotoNote
+      picture={props.model.picture}
+      owns={isRow}
+      ready={
+        (props.model.row?.preview ?? "") === ""
+          ? null
+          : t("Fotka se uloží s tlačítkem Uložit.", "Фото збережеться після натискання «Зберегти».")
+      }
+    />
+    <PhotoDialog model={props.model} owns={isRow} />
+  </div>
+);
 
 type Size = Row["usual"][number];
 type Custom = NonNullable<NonNullable<AppModel["picker"]>["custom"]>;

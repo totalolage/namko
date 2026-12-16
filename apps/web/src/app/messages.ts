@@ -9,12 +9,19 @@ export type Section = typeof Section.Type;
 
 const Amount = Schema.NullOr(Schema.Finite);
 
+/**
+ * A photo chosen for a household item while editing: `photo` is the queued photo ID, "" for none,
+ * and `preview` a local object URL showing it until the upload lands.
+ */
+const ItemPicture = { photo: Schema.String, preview: Schema.String };
+
 /** One line of the recipe editor. An empty item is a new household item. */
 export const DraftIngredient = Schema.Struct({
   item: Schema.String,
   name: Schema.String,
   amount: Schema.String,
   unit: Schema.String,
+  ...ItemPicture,
 });
 export type DraftIngredient = typeof DraftIngredient.Type;
 
@@ -28,16 +35,25 @@ const PhotoPanel = Schema.Literals(["closed", "choose", "camera", "consent"]);
 /** The live camera, starting until it shows a picture or is refused. */
 const CameraState = Schema.Union([Schema.Literals(["starting", "live"]), CameraRefusal]);
 
+/** What a photo is for: the open recipe, one of its ingredient lines, the new item or the open row. */
+export const PhotoTarget = Schema.Union([
+  Schema.TaggedStruct("Recipe", {}),
+  Schema.TaggedStruct("Ingredient", { line: Schema.Int }),
+  Schema.TaggedStruct("Draft", {}),
+  Schema.TaggedStruct("Row", {}),
+]);
+export type PhotoTarget = typeof PhotoTarget.Type;
+
 /**
- * The recipe photo being chosen. `work` is the one photo task running, `preview` a local object
- * URL for a photo chosen in this editor, and `shot` counts capture requests to the live camera.
+ * The photo being chosen, for one target at a time. `work` is the one photo task running and
+ * `shot` counts capture requests to the live camera. The photo and preview live on the target.
  */
 export const PhotoDraft = Schema.Struct({
+  target: PhotoTarget,
   panel: PhotoPanel,
   camera: CameraState,
   shot: Schema.Int,
   work: Schema.Literals(["idle", "storing", "generating"]),
-  preview: Schema.String,
   error: Schema.NullOr(Schema.String),
 });
 export type PhotoDraft = typeof PhotoDraft.Type;
@@ -47,8 +63,8 @@ export const RecipeDraft = Schema.Struct({
   base: Schema.String,
   name: Schema.String,
   photo: Schema.String,
+  preview: Schema.String,
   ingredients: Schema.Array(DraftIngredient),
-  picture: PhotoDraft,
   lookup: Schema.NullOr(IngredientLookup),
 });
 export type RecipeDraft = typeof RecipeDraft.Type;
@@ -58,7 +74,17 @@ export const ItemDraft = Schema.Struct({
   name: Schema.String,
   amount: Schema.String,
   unit: Schema.String,
+  ...ItemPicture,
 });
+
+/** The open list row: its amount being edited and a new photo for its item. */
+export const RowDraft = Schema.Struct({
+  item: Schema.String,
+  unit: Schema.String,
+  amount: Schema.String,
+  ...ItemPicture,
+});
+export type RowDraft = typeof RowDraft.Type;
 export type ItemDraft = typeof ItemDraft.Type;
 
 const CustomSize = Schema.Struct({
@@ -92,6 +118,7 @@ export const Action = Schema.Union([
     name: Schema.NonEmptyString,
     unit: Schema.String,
     amount: Amount,
+    itemPhoto: Schema.optionalKey(Schema.String),
   }),
   Schema.TaggedStruct("Buy", {
     item: Schema.String,
@@ -110,6 +137,7 @@ export const Action = Schema.Union([
       name: Schema.String,
       unit: Schema.String,
       amount: Amount,
+      itemPhoto: Schema.optionalKey(Schema.String),
     }).pipe(Schema.Array, Schema.NullOr),
   }),
   Schema.TaggedStruct("Sync", {}),
@@ -187,7 +215,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedAddIngredient: {},
   ClickedRemoveIngredient: { index: Schema.Int },
   PickedPhoto: { files: Schema.Array(Schema.instanceOf(File)) },
-  ClickedPhoto: {},
+  ClickedPhoto: { target: PhotoTarget },
   ClosedPhotoPanel: {},
   ClickedTakePhoto: {},
   ClickedUploadPhoto: {},

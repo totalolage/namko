@@ -16,6 +16,7 @@ const Generation = Schema.fromJsonString(
     membership: Schema.String,
     name: Schema.String,
     ingredients: Schema.Array(Schema.String),
+    subject: Schema.optionalKey(Schema.String),
   }),
 );
 
@@ -37,7 +38,7 @@ const respond = async (input: RequestInfo | URL, init?: RequestInit) => {
   const body = await Effect.runPromise(Schema.decodeEffect(Generation)(await request.text()));
   sent.push({ type: request.headers.get("content-type"), body });
   const { name } = body;
-  if (name === "Lívance")
+  if (name === "Lívance" || name === "Mléko")
     return new Response(new Uint8Array([0xff, 0xd8]), {
       headers: { "content-type": "image/jpeg" },
     });
@@ -65,7 +66,7 @@ test("statuses map to the refusals the editor explains", () => {
   for (const [status, reason] of expected) expect(generationRefusal(status)).toBe(reason);
 });
 
-test("a generation posts only the membership, dish and ingredient names as JSON", () =>
+test("a generation posts only the membership, names and subject as JSON", () =>
   Effect.gen(function* () {
     const client = createClient({
       origin,
@@ -93,6 +94,15 @@ test("a generation posts only the membership, dish and ingredient names as JSON"
       membership: "m",
       name: "Lívance",
       ingredients: ["Mléko", "Vejce"],
+    });
+    // A household item is sent as its name alone, marked as an ingredient.
+    sent.length = 0;
+    yield* home.generatePhoto({ name: "Mléko", ingredients: [], subject: "ingredient" });
+    expect(sent[0]?.body).toEqual({
+      membership: "m",
+      name: "Mléko",
+      ingredients: [],
+      subject: "ingredient",
     });
     const empty = yield* Effect.flip(home.generatePhoto({ name: "Prázdné", ingredients: [] }));
     expect(empty.reason).toBe("failed");

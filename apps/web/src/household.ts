@@ -91,10 +91,14 @@ export class GenerationError extends Schema.TaggedError<
   detail: Schema.String,
 }) {}
 
-/** What a photo generation sends to the server and, through it, to OpenAI. Nothing else. */
+/**
+ * What a photo generation sends to the server and, through it, to OpenAI. Nothing else. A
+ * household item is sent as its name alone, marked as an ingredient, with no ingredients.
+ */
 export const Dish = Schema.Struct({
   name: Schema.String,
   ingredients: Schema.Array(Schema.String),
+  subject: Schema.optionalKey(Schema.Literal("ingredient")),
 });
 export type Dish = typeof Dish.Type;
 

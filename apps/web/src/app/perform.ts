@@ -8,6 +8,8 @@ import { Action, AppMessage } from "./messages";
 const withLabel = (label: string | null) => (label === null ? {} : { label });
 const withName = (name: string | null) => (name === null ? {} : { name });
 const withPhoto = (photo: string | null) => (photo === null ? {} : { photo });
+const withItemPhoto = (itemPhoto: string | undefined) =>
+  itemPhoto === undefined ? {} : { itemPhoto };
 const withIngredients = <A>(ingredients: A | null) => (ingredients === null ? {} : { ingredients });
 
 type Ingredients = Extract<Action, { _tag: "SaveRecipe" }>["ingredients"];
@@ -45,6 +47,7 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
         name: action.name,
         unit: action.unit,
         amount: action.amount,
+        ...withItemPhoto(action.itemPhoto),
       };
       return intent;
     }

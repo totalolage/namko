@@ -24,9 +24,17 @@ import {
   type DraftIngredient,
   type IngredientLookup as IngredientLookupState,
   Msg,
+  type PhotoTarget,
 } from "./messages";
 import type { AppModel } from "./model";
-import { photoUrl, RecipePhoto } from "./recipe-photo.etsx";
+import {
+  BriefPhotoNote,
+  ItemPhoto,
+  PhotoDialog,
+  photoUrl,
+  RecipePhoto,
+} from "./photo-chooser.etsx";
+import { inEditor } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
 interface ScreenProps {
@@ -42,6 +50,24 @@ const kitchenCheck = () => t("Kontrola v kuchyni", "Перевірка на ку
 const ingredientText = (ingredient: Recipe["ingredients"][number]) => {
   const amount = amountText(ingredient);
   return amount === "" ? ingredient.name : `${ingredient.name} · ${amount}`;
+};
+
+/** The household's photo of an item, or "". */
+const itemPhoto = (shop: Projection, item: string) => shop.itemPhotos.get(item) ?? "";
+
+/** An ingredient with its item's photo when the household has one. */
+const IngredientLine = (props: {
+  readonly ingredient: Recipe["ingredients"][number];
+  readonly shop: Projection;
+}) => {
+  const { ingredient } = props;
+  const photo = itemPhoto(props.shop, ingredient.item);
+  return (
+    <li key={`${ingredient.item}/${ingredient.unit}`} class="flex min-h-11 items-center gap-3">
+      {photo !== "" && <Photo src={photoUrl(photo)} alt="" size="icon" />}
+      <span>{ingredientText(ingredient)}</span>
+    </li>
+  );
 };
 
 const PlanBatch = (props: { readonly batch: Batch }) => (
@@ -134,7 +160,7 @@ const RecipeDetail = (props: ScreenProps) => {
       )}
       <ul aria-label={ingredientsLabel()} class="flex flex-col gap-1 tabular-nums">
         {Arr.map(recipe?.ingredients ?? [], (ingredient) => (
-          <li key={`${ingredient.item}/${ingredient.unit}`}>{ingredientText(ingredient)}</li>
+          <IngredientLine ingredient={ingredient} shop={props.shop} />
         ))}
       </ul>
       {recipe !== undefined && (
@@ -212,6 +238,8 @@ const IngredientLookup = (props: {
   );
 };
 
+const isIngredient = (target: PhotoTarget) => target._tag === "Ingredient";
+
 const RecipeEditor = (props: ScreenProps) => {
   const editor = props.model.editor;
   const lines = editor?.ingredients ?? [];
@@ -235,7 +263,7 @@ const RecipeEditor = (props: ScreenProps) => {
           value={editor?.name ?? ""}
           onInput={(name) => Msg.UpdatedRecipeName({ name })}
         />
-        {editor !== null && <RecipePhoto editor={editor} />}
+        <RecipePhoto model={props.model} />
         <fieldset class="flex flex-col gap-2">
           <legend class="font-bold">{ingredientsLabel()}</legend>
           {Arr.map(lines, (line, index) => (
@@ -245,6 +273,12 @@ const RecipeEditor = (props: ScreenProps) => {
                 index={index}
                 lookup={editor?.lookup ?? null}
                 catalog={props.shop.catalog}
+              />
+              <ItemPhoto
+                model={props.model}
+                target={{ _tag: "Ingredient", line: index }}
+                saved={itemPhoto(props.shop, line.item)}
+                class="mt-6"
               />
               <Field
                 label={t("Množství", "Кількість")}
@@ -270,6 +304,7 @@ const RecipeEditor = (props: ScreenProps) => {
               </Button>
             </div>
           ))}
+          <BriefPhotoNote picture={props.model.picture} owns={isIngredient} />
           <Button variant="quiet" onClick={Msg.ClickedAddIngredient()}>
             {t("+ Další surovina", "+ Ще інгредієнт")}
           </Button>
@@ -277,6 +312,7 @@ const RecipeEditor = (props: ScreenProps) => {
         {props.model.editorError !== null && (
           <Notice tone="error">{props.model.editorError}</Notice>
         )}
+        <PhotoDialog model={props.model} owns={inEditor} />
         <div class="flex justify-end gap-2">
           <Button variant="quiet" onClick={Msg.CancelledRecipe()}>
             {cancel()}
