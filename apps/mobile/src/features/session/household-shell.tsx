@@ -10,6 +10,7 @@ import { Choice, Section } from "../../ui/rows";
 import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
 import { listView, progress } from "../shopping/list-view";
+import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest } from "./hooks";
 import { SectionPane } from "./section-pane";
@@ -108,7 +109,7 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
         <SectionPane current={current} rail={rail}>
-          {children}
+          <ListRemovals>{children}</ListRemovals>
         </SectionPane>
         {width >= 1050 && <Aside />}
         {!rail && nav}

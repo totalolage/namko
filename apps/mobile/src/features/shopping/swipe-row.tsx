@@ -1,0 +1,88 @@
+import { type ReactNode, useRef, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { t, useLocale } from "../../locale";
+import { TrashIcon } from "../../ui/icon-trash";
+import { actionWidth, type Swipe, type SwipeEvent, snapOffsets, step } from "./swipe";
+
+export interface SwipeRowProps {
+  readonly children: ReactNode;
+  /** The item's name, used in the delete action's spoken label. */
+  readonly name: string;
+  readonly onDelete: () => void;
+}
+
+/**
+ * Swipe left to reveal a delete action; swipe back or tap the row to close it.
+ * A horizontal native scroller does the dragging and snapping (scroll snap on
+ * the web), so vertical scrolls, taps and holds on the row stay native.
+ * Keyboard and screen reader users reach the delete action as an ordinary
+ * button, and focusing it opens the row.
+ */
+export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
+  useLocale();
+  const screen = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const [swipe, setSwipe] = useState<Swipe>("closed");
+  const scroller = useRef<ScrollViewInstance>(null);
+
+  const send = (event: SwipeEvent) => {
+    const next = step(swipe, event);
+    setSwipe(next.swipe);
+    if (next.scrollTo !== undefined)
+      scroller.current?.scrollTo({ x: next.scrollTo, animated: true });
+    if (next.command === "delete") onDelete();
+  };
+
+  return (
+    <ScrollView
+      ref={scroller}
+      className="-mx-2 grow-0 shrink-0"
+      horizontal
+      bounces={false}
+      overScrollMode="never"
+      decelerationRate="fast"
+      disableIntervalMomentum
+      snapToOffsets={[...snapOffsets]}
+      // React Native Web ignores snapToOffsets; paging maps to CSS scroll snap.
+      pagingEnabled={Platform.OS === "web"}
+      showsHorizontalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onScroll={(event) => send({ kind: "scroll", offset: event.nativeEvent.contentOffset.x })}
+    >
+      {/* Until the first layout, the window width keeps the row from collapsing. */}
+      <View className="px-2" style={{ width: width > 0 ? width : screen.width }}>
+        {children}
+        {swipe === "open" && (
+          // Catches the closing tap so it never ticks or opens the item.
+          <Pressable
+            accessible={false}
+            importantForAccessibility="no"
+            onPress={() => send({ kind: "tap" })}
+            className="absolute inset-0"
+          />
+        )}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
+        onPress={() => send({ kind: "press" })}
+        onFocus={() => send({ kind: "focus" })}
+        onBlur={() => send({ kind: "blur" })}
+        style={{ width: actionWidth }}
+        className="grow items-center justify-center gap-1 bg-action"
+      >
+        <TrashIcon />
+        <Text className="text-xs font-bold text-white">{t("Odebrat", "Видалити")}</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
