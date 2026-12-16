@@ -359,7 +359,7 @@ describe("optional updates", () => {
     const visible: string[] = [];
     const unsubscribe = session.subscribe(() => {
       const { prompt, backgroundProgress } = session.snapshot();
-      if (prompt || backgroundProgress) visible.push("banner");
+      if (prompt !== undefined || backgroundProgress !== undefined) visible.push("banner");
     });
     fake.state.unmetered = true;
     advance(16 * 60 * 1000);
@@ -381,7 +381,7 @@ describe("optional updates", () => {
       const labels = new Set<string>();
       const unsubscribe = session.subscribe(() => {
         const snapshot = session.snapshot();
-        if (snapshot.backgroundProgress) labels.add(optionalAction(snapshot));
+        if (snapshot.backgroundProgress !== undefined) labels.add(optionalAction(snapshot));
       });
       const stop = session.start();
       try {
