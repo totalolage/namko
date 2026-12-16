@@ -47,22 +47,23 @@ export const itemGenerationRequest =
     };
   };
 
-export type GenerationReason = "offline" | "unconfigured" | "busy" | "failed";
+export type GenerationReason = "offline" | "unconfigured" | "quota" | "busy" | "failed";
 
 /** The image was not generated. Nothing retries automatically. */
 class GenerationFailed extends Schema.TaggedError<
   GenerationFailed,
   { readonly brand: unique symbol }
 >()("GenerationFailed", {
-  reason: Schema.Literals(["offline", "unconfigured", "busy", "failed"]),
+  reason: Schema.Literals(["offline", "unconfigured", "quota", "busy", "failed"]),
 }) {}
 
 const statusReasons: Readonly<Record<number, GenerationReason>> = {
   503: "unconfigured",
+  402: "quota",
   429: "busy",
 };
 
-/** 200 succeeds; 503 and 429 have their own reasons and every other status failed. */
+/** 200 succeeds; 402, 503 and 429 have their own reasons and every other status failed. */
 export const generationReason = (status: number): GenerationReason | undefined =>
   status === 200 ? undefined : (statusReasons[status] ?? "failed");
 

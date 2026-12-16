@@ -108,8 +108,11 @@ async function checkWidth(page) {
 async function photoOptions(page) {
   const tile = page.getByRole("button", { name: "Přidat fotku receptu" });
   await tile.click();
+  const drawer = page.getByRole("dialog");
+  const take = drawer.getByRole("button", { name: "Vyfotit" });
+  await take.waitFor();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Vyfotit" }).click();
+  await take.click();
   const camera = await chooser;
   if ((await camera.element().getAttribute("capture")) !== "environment")
     throw new Error("Take photo should request the rear camera");
@@ -128,6 +131,16 @@ async function photoOptions(page) {
   await page.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
   await unavailable;
   await page.getByText("Vytváření obrázků teď není dostupné.").waitFor();
+  await page.route(
+    `${origin}/api/photos/generate`,
+    (route) => route.fulfill({ status: 402, json: { error: "generation-quota" } }),
+    { times: 1 },
+  );
+  await tile.click();
+  await drawer.getByRole("button", { name: "Vygenerovat obrázek" }).click();
+  await drawer.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
+  await drawer.waitFor({ state: "hidden" });
+  await page.getByText("Kredit pro vytváření obrázků je vyčerpaný.").waitFor();
   const jpeg = await page.evaluate(
     () => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1],
   );

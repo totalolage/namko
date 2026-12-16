@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
-import OpenAI from "openai";
+import OpenAI, { APIError } from "openai";
 import { dishLimits } from "../../../../packages/core/src/recipe-image";
 import { ApiError } from "../http/errors";
 import { maxPhotoBytes } from "./service";
@@ -50,6 +50,17 @@ const output = Schema.Struct({
 const failed = ApiError.make({ status: 502, body: { error: "generation-failed" } });
 const busy = ApiError.make({ status: 429, body: { error: "generation-busy" } });
 const disabled = ApiError.make({ status: 503, body: { error: "generation-disabled" } });
+const quota = ApiError.make({ status: 402, body: { error: "generation-quota" } });
+
+function providerFailure(error: APIError) {
+  if (
+    error.type === "insufficient_quota" ||
+    error.code === "credit_balance_exhausted" ||
+    error.code === "insufficient_quota"
+  )
+    return quota;
+  return error.status === 429 ? busy : failed;
+}
 
 export const generateImage = Effect.fn("generateImage")(function* (
   dish: Subject,
@@ -66,7 +77,7 @@ export const generateImage = Effect.fn("generateImage")(function* (
         n: 1,
         prompt: prompt(data, dish.subject === "ingredient"),
       }),
-    catch: (error) => (error instanceof OpenAI.APIError && error.status === 429 ? busy : failed),
+    catch: (error) => (error instanceof APIError ? providerFailure(error) : failed),
   });
   const {
     data: [{ b64_json: bytes }],

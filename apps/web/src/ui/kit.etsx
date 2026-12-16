@@ -417,6 +417,33 @@ export const Dialog = <M = never>(props: DialogProps<M>) => (
   </dialog>
 );
 
+export interface BottomDrawerProps<M> {
+  readonly open: boolean;
+  readonly title: string;
+  readonly onClose: M;
+  readonly children?: Child<M>;
+}
+
+/** A bottom-anchored modal drawer whose open state the Model owns. Escape and backdrop dismiss through onClose. */
+export const BottomDrawer = <M = never>(props: BottomDrawerProps<M>) => (
+  <dialog
+    modal={props.open}
+    closedby="any"
+    aria-label={props.title}
+    class="fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-lg overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-200 motion-safe:starting:backdrop:opacity-0"
+    on:cancel={props.onClose}
+    on:close={props.open ? props.onClose : undefined}
+  >
+    <div class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))]">
+      <span aria-hidden="true" class="mx-auto h-1 w-10 shrink-0 rounded-full bg-line" />
+      <h2 class="text-center text-2xl font-extrabold tracking-tight wrap-break-word">
+        {props.title}
+      </h2>
+      {props.children}
+    </div>
+  </dialog>
+);
+
 export interface NoticeProps<M> {
   readonly key?: string;
   readonly tone: "info" | "warning" | "error";

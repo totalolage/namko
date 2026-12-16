@@ -23,6 +23,10 @@ export type PhotoProblem =
 export const photoBusy = (step: PhotoStep): boolean =>
   step.kind === "picking" || step.kind === "generating";
 
+/** The drawer holds the choices and the generation consent. */
+export const photoSheetOpen = (step: PhotoStep): boolean =>
+  step.kind === "menu" || step.kind === "confirm";
+
 /** A canceled picker changes nothing; an unusable image is reported and the prior photo stays. */
 export function pickedPhoto(
   result: ImagePickerResult,
@@ -63,6 +67,10 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
     "Зображення можна створити лише з підключенням до інтернету.",
   ],
   unconfigured: ["Vytváření obrázků teď není dostupné.", "Створення зображень зараз недоступне."],
+  quota: [
+    "Kredit pro vytváření obrázků je vyčerpaný. Správce musí doplnit kredit u OpenAI.",
+    "Кошти на створення зображень вичерпано. Адміністратор має поповнити баланс OpenAI.",
+  ],
   busy: [
     "Vytváření obrázků je teď vytížené. Zkuste to za chvíli.",
     "Створення зображень зараз перевантажене. Спробуйте трохи згодом.",

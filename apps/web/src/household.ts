@@ -78,6 +78,7 @@ export const GenerationRefusal = Schema.Literals([
   "stale",
   "invalid",
   "unconfigured",
+  "quota",
   "busy",
   "failed",
 ]);

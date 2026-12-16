@@ -7,6 +7,7 @@ import { KeyboardAvoidingView, Platform, StatusBar, useWindowDimensions, View } 
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { localeStore } from "../src/features/language/locale-store";
 import { restoreLocale } from "../src/features/language/preference";
+import { InAppCameraHost } from "../src/features/plan/in-app-camera-view";
 import { HouseholdShell } from "../src/features/session/household-shell";
 import { SessionGate } from "../src/features/session/session-gate";
 import { useLocale } from "../src/locale";
@@ -77,6 +78,7 @@ export default function RootLayout() {
           </SessionGate>
         </Updates>
       </Insets>
+      <InAppCameraHost />
     </SafeAreaProvider>
   );
 }

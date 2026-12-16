@@ -65,6 +65,7 @@ const checked = (response: HttpClientResponse.HttpClientResponse) =>
 export const generationRefusal = (status: number): GenerationRefusal => {
   if (status === 400) return "invalid";
   if (status === 401 || status === 403) return "stale";
+  if (status === 402) return "quota";
   if (status === 429) return "busy";
   if (status === 503) return "unconfigured";
   return "failed";

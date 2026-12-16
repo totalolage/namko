@@ -70,6 +70,14 @@ test("tapping the tile opens and closes the choices", () => {
   expect(h.state()).toEqual(closedChoice);
 });
 
+test("closing dismisses the choices or the confirmation without running anything", () => {
+  const h = host();
+  h.choice().askGenerate();
+  h.choice().close();
+  expect(h.state()).toEqual(closedChoice);
+  expect(h.runs).toHaveLength(0);
+});
+
 test("a photo from the camera replaces the shown photo only once it arrives", () => {
   const h = host();
   h.choice().toggle();

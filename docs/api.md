@@ -135,7 +135,7 @@ An active member can request a JPEG preview online. Send JSON with `membership`,
 
 Success returns `200 image/jpeg` with `Cache-Control: no-store`. Nothing is persisted by this endpoint. Clients queue the chosen image through the usual upload path and associate it with the recipe or household item on save. Never enqueue or automatically retry generation. A request may incur a charge even if the client stops waiting.
 
-Invalid input returns 400. Authentication and membership checks apply as for uploads. A busy generator or exhausted allowance returns 429, upstream failures return 502 and missing configuration returns 503.
+Invalid input returns 400. Authentication and membership checks apply as for uploads. Exhausted OpenAI credit returns 402 (`generation-quota`). A busy generator, temporary provider rate limit or exhausted household allowance returns 429, upstream failures return 502 and missing configuration returns 503.
 
 ### `PUT /api/photos/:id?membership=`
 

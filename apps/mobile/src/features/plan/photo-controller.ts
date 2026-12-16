@@ -17,7 +17,8 @@ export interface Settled {
   readonly problem?: PhotoProblem;
 }
 
-const fromPicker = (result: ImagePickerResult): Settled => {
+/** A canceled picker settles empty; an unusable image is a problem. */
+export const fromPicker = (result: ImagePickerResult): Settled => {
   const picked = pickedPhoto(result);
   if (picked.kind === "photo") return { photo: picked.photo };
   return picked.kind === "invalid" ? { problem: "invalid" } : {};
@@ -94,6 +95,8 @@ export function photoChoice<R>(ports: ChoicePorts<R>) {
           : { step, problem: checked.error },
       );
     },
+    /** Dismisses the choices or the confirmation without sending anything. */
+    close: () => ports.set(closedChoice),
     /** Sends exactly the request the confirmation showed. */
     generate: () => {
       if (step.kind !== "confirm") return;
