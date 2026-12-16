@@ -321,3 +321,21 @@ test(
     }).pipe(Effect.scoped, Effect.orDie),
   ),
 );
+
+test(
+  "ingredient photos travel with recipe lines and shopping edits between members",
+  run(
+    Effect.gen(function* () {
+      const line = { item: "a", name: "Apple", amount: 1, unit: "", itemPhoto: "apple-1" };
+      const edits = [
+        op(root, { kind: "recipe", recipe: "pie", base: "", photo: "pie-1", ingredients: [line] }),
+        op(root, { kind: "add", ...line }),
+        op(root, { kind: "set", item: "a", amount: 1, unit: "", itemPhoto: "apple-2" }),
+      ];
+      expect((yield* push(rootEmail, root, edits)).status).toBe(200);
+      expect((yield* pull(anaEmail, ana, 0)).body).toMatchObject({ operations: edits });
+      const invalid = op(root, { kind: "add", ...line, itemPhoto: "a/b" });
+      expect((yield* push(rootEmail, root, [invalid])).status).toBe(400);
+    }),
+  ),
+);

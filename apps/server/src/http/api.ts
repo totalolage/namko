@@ -125,9 +125,9 @@ const upload = Effect.fn("upload")(function* (me: Viewer) {
 const generate = Effect.fn("generate")(function* (me: Viewer) {
   const household = yield* Household;
   const generator = yield* Generation;
-  const { membership, name, ingredients } = yield* jsonBody(GenerationBody);
+  const { membership, ...subject } = yield* jsonBody(GenerationBody);
   yield* household.requireMember(me, membership);
-  const bytes = yield* generator.generate({ name, ingredients });
+  const bytes = yield* generator.generate(subject);
   return Response.uint8Array(bytes, { contentType: "image/jpeg", headers: noStore });
 });
 

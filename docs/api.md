@@ -127,13 +127,13 @@ A comment line is sent every 20 seconds to keep proxies open. On any error, fall
 
 ## Photos
 
-Photo bytes live on disk outside the journal and the database. The record operation refers to the photo by ID.
+Photo bytes live on disk outside the journal and the database. A recipe cover uses `photo`. A shopping `add`, a `set` or a recipe ingredient line can carry `itemPhoto` when attaching or replacing the household item's photo. Use the same ID format as uploads. Omit the field for ordinary edits. The latest explicit replacement by operation time and then ID wins across merged items. If several lines in one edit replace the same photo, the last explicit replacement wins. Clients read the resulting ID from `itemPhotos` by canonical item ID.
 
 ### `POST /api/photos/generate`
 
-An active member can request a JPEG preview online. Send JSON with `membership`, `name` and an `ingredients` array of up to 64 names. Each name must be trimmed and contain 1–256 characters. The client asks before sending the dish and ingredient names to OpenAI. Membership and existing photos stay out of the prompt.
+An active member can request a JPEG preview online. Send JSON with `membership`, `name` and an `ingredients` array of up to 64 names. Each name must be trimmed and contain 1–256 characters. For a single grocery item, include `"subject": "ingredient"`, use the item name and send an empty `ingredients` array. Omit `subject` for a prepared dish. The client asks before sending names to OpenAI. Membership and existing photos stay out of the prompt.
 
-Success returns `200 image/jpeg` with `Cache-Control: no-store`. Nothing is persisted by this endpoint. Clients queue the chosen image through the usual upload path and associate it with the recipe on save. Never enqueue or automatically retry generation. A request may incur a charge even if the client stops waiting.
+Success returns `200 image/jpeg` with `Cache-Control: no-store`. Nothing is persisted by this endpoint. Clients queue the chosen image through the usual upload path and associate it with the recipe or household item on save. Never enqueue or automatically retry generation. A request may incur a charge even if the client stops waiting.
 
 Invalid input returns 400. Authentication and membership checks apply as for uploads. A busy generator or exhausted allowance returns 429, upstream failures return 502 and missing configuration returns 503.
 
