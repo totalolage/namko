@@ -61,7 +61,8 @@
       "expo-secure-store",
       ["expo-image-picker", { "microphonePermission": false }],
       "expo-updates",
-      "./plugins/with-android-apk-updater.cjs"
+      "./plugins/with-android-apk-updater.cjs",
+      "./plugins/with-android-haptics.cjs"
     ],
     "experiments": {
       "baseUrl": "/app"

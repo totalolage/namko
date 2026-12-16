@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
+import { tactile } from "../../ui/haptics";
 import { Page } from "../../ui/layout";
 import { Choice, Row as Line, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -38,7 +39,7 @@ function Sizes({ row }: { readonly row: Row }) {
     <Choice
       detail={option.detail}
       key={option.key}
-      onPress={() => record(option.intent)}
+      onPress={tactile(() => record(option.intent))}
       title={option.title}
     />
   );

@@ -6,6 +6,7 @@ import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
+import { tactile } from "../../ui/haptics";
 import { Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
@@ -168,7 +169,7 @@ function NeedCheck(props: ChecklistProps & { readonly need: Need }) {
     <View className="gap-2">
       <Choice
         detail={needLine(quantity)(need)}
-        onPress={() => props.toggle(need)}
+        onPress={tactile(() => props.toggle(need))}
         selected={props.missing.has(needKey(need))}
         title={needTitle(quantity)(need)}
       />

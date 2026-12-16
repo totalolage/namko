@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import { Icon } from "./art";
 import { cn } from "./cn";
+import { tactile } from "./haptics";
 
 export interface CheckboxProps {
   readonly label: string;
@@ -18,7 +19,7 @@ export function Checkbox({ label, checked, onChange, disabled = false }: Checkbo
       accessibilityState={{ checked, disabled }}
       className="min-h-11 flex-row items-center gap-2 disabled:opacity-50"
       disabled={disabled}
-      onPress={() => onChange(!checked)}
+      onPress={tactile(() => onChange(!checked))}
     >
       <View
         className={cn(

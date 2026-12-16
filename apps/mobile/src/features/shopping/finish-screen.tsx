@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
+import { confirmTrip } from "../../ui/haptics";
 import { Hero, Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Row as Line, Section } from "../../ui/rows";
@@ -68,7 +69,7 @@ function Review({
               ? t("Dokončit nákup", "Завершити покупку")
               : t("Dokončit za sebe", "Завершити за себе")
           }
-          onPress={() => send(finishIntent(false))}
+          onPress={confirmTrip(() => send(finishIntent(false)))}
         />
       }
       onBack={router.back}
@@ -114,7 +115,7 @@ function Waiting({ view }: { readonly view: FinishView }) {
           <>
             <Button
               label={t("Ukončit za všechny", "Завершити за всіх")}
-              onPress={() => send(finishIntent(true))}
+              onPress={confirmTrip(() => send(finishIntent(true)))}
             />
             <Button label={t("Zpět", "Назад")} onPress={() => setConfirm(false)} variant="plain" />
           </>
