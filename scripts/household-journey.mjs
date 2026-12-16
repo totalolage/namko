@@ -439,6 +439,35 @@ async function checkPlanControls(page) {
   await amount("½").waitFor();
 }
 
+async function checkIngredientLayout(page) {
+  const original = page.viewportSize();
+  for (const width of [320, 965]) {
+    await page.setViewportSize({ width, height: 810 });
+    await page.waitForFunction((wide) => {
+      const box = (label) =>
+        document.querySelector(`[aria-label="${label}"]`)?.getBoundingClientRect();
+      const photo = box("Přidat fotku: Brambory");
+      const name = box("Surovina");
+      const amount = box("Množství");
+      const unit = box("Jednotka");
+      const taste = box("Podle chuti");
+      if (!(photo && name && amount && unit && taste)) return false;
+      return (
+        photo.right <= name.left &&
+        photo.right <= amount.left &&
+        photo.top <= name.top + 1 &&
+        photo.bottom >= amount.bottom - 1 &&
+        amount.right <= unit.left &&
+        (wide ? taste.left >= unit.right && taste.top < unit.bottom : taste.top >= unit.bottom)
+      );
+    }, width === 965);
+    await checkWidth(page);
+  }
+  await page.setViewportSize(original);
+  if ((await page.getByLabel("Surovina", { exact: true }).inputValue()) !== "Brambory")
+    throw new Error("Folding lost the ingredient draft");
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
@@ -454,6 +483,7 @@ async function planRecipe(page) {
   await photoOptions(page);
   await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
   await page.getByRole("button", { name: "+ Přidat „Brambory“" }).click();
+  await checkIngredientLayout(page);
   for (const name of ["Vejce", "Mouka", "Česnek", "Majoránka"]) {
     await page.getByRole("button", { name: "+ Další surovina" }).click();
     await page.getByLabel("Surovina", { exact: true }).last().fill(name);

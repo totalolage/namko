@@ -310,6 +310,7 @@ function useUnitInput(props: UnitFieldProps) {
   const field = (
     <Field
       dropdown
+      labelPosition="border"
       keyboard="unit"
       label={t("Jednotka", "Одиниця")}
       onChangeText={(unit) => {
@@ -394,7 +395,7 @@ function InlineIngredient({
     onPhoto: (photo) => changes.onPhoto(draft.name, photo),
   });
   return (
-    <Section>
+    <View className="gap-2 border-b border-outline pb-4">
       <IngredientFields
         {...menu}
         line={draft}
@@ -403,8 +404,7 @@ function InlineIngredient({
         pending={disabled}
         embedded={false}
       />
-      <TasteCheckbox line={draft} change={changes.onChange} close={menu.close} />
-    </Section>
+    </View>
   );
 }
 
@@ -444,9 +444,9 @@ function IngredientFields({
         photo={line.photo}
         disabled={pending}
       >
-        <View className="gap-3">
+        <View className="gap-1.5">
           <Field
-            hideLabel
+            labelPosition={embedded ? "hidden" : "border"}
             label={t("Surovina", "Інгредієнт")}
             value={line.name}
             placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
@@ -456,18 +456,22 @@ function IngredientFields({
               change(renamed({ name, item: undefined })(line));
             }}
           />
-          {!line.toTaste && (
-            <View className="flex-row gap-2">
-              <Field
-                label={t("Množství", "Кількість")}
-                keyboard="decimal"
-                value={line.amount}
-                onFocus={dismiss}
-                onChangeText={(amount) => change({ ...line, amount })}
-              />
-              {unitInput.field}
-            </View>
-          )}
+          <View className="flex-row flex-wrap items-end gap-x-3 gap-y-1">
+            {!line.toTaste && (
+              <View className="min-w-0 grow shrink basis-52 flex-row gap-2">
+                <Field
+                  label={t("Množství", "Кількість")}
+                  labelPosition="border"
+                  keyboard="decimal"
+                  value={line.amount}
+                  onFocus={dismiss}
+                  onChangeText={(amount) => change({ ...line, amount })}
+                />
+                {unitInput.field}
+              </View>
+            )}
+            {!embedded && <TasteCheckbox line={line} change={change} close={dismiss} />}
+          </View>
         </View>
       </ItemPhotoTile>
       {menu === "name" && (

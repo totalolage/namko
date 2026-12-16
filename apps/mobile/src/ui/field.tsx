@@ -12,7 +12,7 @@ const keyboards = {
 
 export interface FieldProps {
   readonly label: string;
-  readonly hideLabel?: boolean;
+  readonly labelPosition?: "above" | "border" | "hidden";
   readonly value: string;
   readonly onChangeText: (value: string) => void;
   readonly multiline?: boolean;
@@ -31,7 +31,7 @@ export function Field({
   label,
   value,
   onChangeText,
-  hideLabel = false,
+  labelPosition = "above",
   multiline = false,
   maxLength,
   placeholder = "",
@@ -42,8 +42,19 @@ export function Field({
   dropdown = false,
 }: FieldProps) {
   return (
-    <View className={cn(!multiline && "flex-1", "gap-1.5")}>
-      {!hideLabel && <Text className="text-sm font-semibold text-ink">{label}</Text>}
+    <View className={cn(!multiline && "min-w-0 flex-1", labelPosition === "above" && "gap-1.5")}>
+      {labelPosition !== "hidden" && (
+        <Text
+          pointerEvents="none"
+          className={
+            labelPosition === "border"
+              ? "z-10 -mb-2 ml-2 self-start bg-paper px-1 text-xs font-semibold text-muted"
+              : "text-sm font-semibold text-ink"
+          }
+        >
+          {label}
+        </Text>
+      )}
       <View>
         <TextInput
           accessibilityLabel={label}
