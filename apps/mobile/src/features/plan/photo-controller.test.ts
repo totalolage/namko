@@ -169,3 +169,23 @@ test("an interrupted choice never settles, so the prior photo stays", async () =
   expect(h.photo()).toBe(prior);
   expect(h.state().step).toEqual({ kind: "picking" });
 });
+
+test("renaming an ingredient after confirmation opens prevents sending the stale name", () => {
+  let name = "Mouka";
+  const h = host({
+    request: () => ({
+      ok: true,
+      value: { ...GenerationRequestFixture, subject: "ingredient", name, ingredients: [] },
+    }),
+  });
+  h.choice().askGenerate();
+  name = "Cukr";
+  h.choice().generate();
+  expect(h.generated).toEqual([]);
+  expect(h.state()).toEqual(closedChoice);
+  h.choice().askGenerate();
+  h.choice().generate();
+  expect(h.generated).toEqual([
+    { ...GenerationRequestFixture, subject: "ingredient", name, ingredients: [] },
+  ]);
+});

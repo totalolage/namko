@@ -109,7 +109,7 @@ A conventional top-down checklist would put the next tap out of thumb reach. Ins
 
 The gallery is a navigable storyboard. Its sample states can be visited independently. It uses fixed examples for authentication, quantities, decisions, uploads, downloads and sync. No server, personal data or device permissions are involved.
 
-Use a wide rectangle with a centered gray camera outline for an empty recipe photo. Tap to take a photo, choose an image or generate an illustration. Show the selected image in the same space. Generation is optional and online only. Explain which recipe names will go to OpenAI before sending anything. Keep the existing photo on cancellation or failure.
+Use a wide rectangle with a centered gray camera outline for an empty recipe photo. Tap to take a photo, choose an image or generate an illustration. Show the selected image in the same space. Generation is optional and online only. Use the same choices for household items in shopping and recipe editors. On ingredient rows, use a compact camera button or thumbnail. Explain which names will go to OpenAI before sending anything. An item illustration uses only the item name. Keep the existing photo on cancellation or failure.
 
 For generated illustrations, show one homemade serving in white ceramic with a leaf-green rim on a plain cream background. Use hand-painted gouache, natural food colors and a small grounding shadow. Avoid text, people and props. Check that the food reads at thumbnail size and survives a center crop.
 

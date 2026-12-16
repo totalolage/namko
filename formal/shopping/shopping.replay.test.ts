@@ -33,10 +33,19 @@ test("all shopping traces through length five, including retries and late delive
   }
 });
 
-function replay(trace: Trace) {
+function replay(trace: Trace, itemPhoto?: string, replace = false) {
   const meta = { v: 1, membership: "m", trip: 0, at: 0 } as const;
   const ops: Operation[] = [
-    { ...meta, id: "milk", kind: "add", name: "Milk", item: "milk", unit: "l", amount: 3 },
+    {
+      ...meta,
+      id: "milk",
+      kind: "add",
+      name: "Milk",
+      itemPhoto,
+      item: "milk",
+      unit: "l",
+      amount: 3,
+    },
     { ...meta, id: "bread", kind: "add", name: "Bread", item: "bread", unit: "ks", amount: 1 },
     { ...meta, id: "join", kind: "join" },
   ];
@@ -47,11 +56,29 @@ function replay(trace: Trace) {
       ops.push({ ...event, kind: "buy", item: a.item, purchase: a.id, unit: "l", amount: 1 });
     else ops.push({ ...event, kind: "undo", purchase: a.id });
   }
+  if (replace) {
+    ops.push({
+      ...meta,
+      kind: "set",
+      item: "milk",
+      id: "replacement",
+      at: 6,
+      amount: 1,
+      unit: "l",
+      itemPhoto: "bottle",
+      photoOnly: true,
+    });
+  }
   return project(ops);
 }
 test("a repeated one litre tick cannot consume more milk or affect bread", () => {
   for (const trace of traces([])) {
     const state = replay(trace);
+    expect(replay(trace, "carton").itemPhotos.get("milk")).toBe("carton");
+    const pictured = replay(trace, "carton", true);
+    expect(pictured.itemPhotos.get("milk")).toBe("bottle");
+    expect(pictured.rows).toEqual(state.rows);
+    expect(pictured.purchases).toEqual(state.purchases);
     let remaining = 3;
     for (const id of ["a", "b"]) {
       if (

@@ -14,6 +14,7 @@ import {
   moveIntent,
   pendingMatches,
   suggestions,
+  withItemPhoto,
 } from "./draft";
 import { finishIntent, finishView, joinIntent } from "./finish";
 import { findRow, listView, progress, rowAmount, rowDetail } from "./list-view";
@@ -45,6 +46,42 @@ const must = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("missing value");
   return value;
 };
+
+describe("item photos", () => {
+  test("an added item names its queued photo and the list shows it by household item", () => {
+    const home = household();
+    for (const intent of withItemPhoto("p1")([add("Jogurt", "", "")])) home.send("f", intent);
+    const row = must(home.list().rows[0]);
+    expect(home.list().itemPhotos.get(row.item)).toBe("p1");
+  });
+
+  test("a photo-only edit keeps the quantity and a unit change carries it on the new row", () => {
+    const home = household();
+    home.send("f", add("Brambory", "1", "kg"));
+    const potato = must(home.list().rows[0]);
+    const initial = draftOf(potato);
+    const changed = editIntents({ ...initial, amount: "5", photoBaseline: initial })(potato);
+    if (!changed.ok) throw new Error(changed.error);
+    expect(withItemPhoto("p1")(changed.value)).toEqual([
+      { kind: "set", item: potato.item, unit: "kg", amount: 5, itemPhoto: "p1" },
+    ]);
+    const same = editIntents({ ...initial, photoBaseline: initial })(potato);
+    if (!same.ok) throw new Error(same.error);
+    const pictured = withItemPhoto("p2")(same.value);
+    expect(pictured).toEqual([
+      { kind: "set", item: potato.item, unit: "kg", amount: 1, itemPhoto: "p2", photoOnly: true },
+    ]);
+    for (const intent of pictured) home.send("f", intent);
+    expect(home.list().rows[0]).toMatchObject({ amount: 1, unit: "kg" });
+    expect(home.list().itemPhotos.get(potato.item)).toBe("p2");
+    const units = editIntents({ name: "Brambory", amount: "3", unit: "ks" })(potato);
+    if (!units.ok) throw new Error(units.error);
+    expect(withItemPhoto("p3")(units.value)).toEqual([
+      { kind: "remove", item: potato.item, unit: "kg" },
+      { kind: "add", item: potato.item, name: "Brambory", unit: "ks", amount: 3, itemPhoto: "p3" },
+    ]);
+  });
+});
 
 describe("shared list (L0–L3, L7)", () => {
   test("starts empty, then new items appear at the bottom for both phones", () => {

@@ -6,8 +6,7 @@ import { fork } from "../../runtime/request-intent";
 import { api } from "../session/app-session";
 import type { Photo } from "./photo";
 import { closedChoice, generating, PickFailed, photoChoice, picking } from "./photo-controller";
-import { generatePhoto, generationRequest } from "./photo-generation";
-import type { RecipeDraft } from "./plan";
+import { type CheckedRequest, generatePhoto } from "./photo-generation";
 
 const options = { mediaTypes: "images", base64: true, quality: 0.85 } as const;
 
@@ -41,10 +40,12 @@ const camera = picking(
 const generate = (request: Parameters<typeof generatePhoto>[1]) =>
   generating(generatePhoto(api.origin, request));
 
-/** Binds the photo choice to React state; leaving the editor interrupts a running choice. */
+/**
+ * Binds the photo choice to React state; leaving the editor interrupts a running choice.
+ * `request` reads what a generation would send at the moment it is asked for.
+ */
 export function usePhotoChoice(input: {
-  readonly membership: string;
-  readonly draft: RecipeDraft;
+  readonly request: () => CheckedRequest;
   readonly onPhoto: (photo: Photo) => void;
 }) {
   const [state, set] = useState(closedChoice);
@@ -60,7 +61,7 @@ export function usePhotoChoice(input: {
     interrupt: () => interrupt.current(),
     camera,
     library,
-    request: () => generationRequest(input.membership)(input.draft),
+    request: input.request,
     generate,
   });
 }

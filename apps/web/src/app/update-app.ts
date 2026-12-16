@@ -3,7 +3,8 @@ import type { Refusal } from "../household";
 import { t } from "../locale";
 import { chooseLanguage } from "../ui/language";
 import { AppDef } from "./def";
-import { perform } from "./update-list";
+import { closingRow, perform } from "./update-list";
+import { closingEditor } from "./update-meals";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
 
@@ -63,7 +64,10 @@ const submittedInvite = AppDef.update("SubmittedInvite", ($) => {
   return $.evolve({ inviteError: null }).run(perform({ _tag: "Invite", email }));
 });
 
+/** Leaving a screen closes its dialogs, stops their photo work and frees their previews. */
 const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
+  const editor = closingEditor($.model);
+  const row = closingRow({ ...$.model, picture: editor.picture });
   const next = $.evolve({
     section,
     viewing: null,
@@ -71,7 +75,8 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     batch: null,
     row: null,
     picker: null,
-  });
+    picture: { ...row.picture, panel: "closed" },
+  }).run(...editor.commands, ...row.commands);
   return section === "household" && $.model.client.status === "ready"
     ? next.run(loadMembers)
     : next;

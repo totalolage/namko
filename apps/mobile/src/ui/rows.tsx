@@ -4,15 +4,18 @@ import { Icon, type SymbolName } from "./art";
 import { cn } from "./cn";
 
 export interface RowProps {
+  /** Leading art, such as an item photo. */
+  readonly start?: ReactNode;
   readonly title: string;
   readonly detail?: string | undefined;
   readonly end?: string | undefined;
   readonly onPress?: () => void;
 }
 
-function RowContent({ title, detail = "", end = "" }: Omit<RowProps, "onPress">) {
+function RowContent({ start, title, detail = "", end = "" }: Omit<RowProps, "onPress">) {
   return (
     <>
+      {start}
       <View className="flex-1 gap-0.5">
         <Text className="text-base font-semibold text-ink">{title}</Text>
         {detail !== "" && <Text className="text-sm text-muted">{detail}</Text>}
@@ -25,11 +28,11 @@ function RowContent({ title, detail = "", end = "" }: Omit<RowProps, "onPress">)
 }
 
 /** A list row. A pressable row shows a chevron and is announced as a button. */
-export function Row({ title, detail, end, onPress }: RowProps) {
+export function Row({ start, title, detail, end, onPress }: RowProps) {
   if (onPress === undefined)
     return (
       <View className="min-h-16 flex-row items-center gap-3 border-b border-line py-3">
-        <RowContent detail={detail} end={end} title={title} />
+        <RowContent detail={detail} end={end} start={start} title={title} />
       </View>
     );
   return (

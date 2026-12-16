@@ -10,6 +10,7 @@ import {
   generatePhoto,
   generationReason,
   generationRequest,
+  itemGenerationRequest,
 } from "./photo-generation";
 import { emptyIngredient } from "./plan";
 
@@ -43,6 +44,23 @@ describe("the generation request", () => {
       error: "name",
     });
     expect(generationRequest("m1")({ name: Str.repeat(257)("x"), ingredients: [] })).toEqual({
+      ok: false,
+      error: "nameLength",
+    });
+  });
+});
+
+describe("the ingredient generation request", () => {
+  test("sends only the trimmed item name with the ingredient subject", () => {
+    expect(itemGenerationRequest("m1")("  mouka ")).toEqual({
+      ok: true,
+      value: { membership: "m1", name: "mouka", ingredients: [], subject: "ingredient" },
+    });
+  });
+  test("refuses a missing or overlong item name", () => {
+    expect(itemGenerationRequest("m1")(" ")).toEqual({ ok: false, error: "itemName" });
+    expect(itemGenerationRequest("m1")(Str.repeat(256)("x")).ok).toBe(true);
+    expect(itemGenerationRequest("m1")(Str.repeat(257)("x"))).toEqual({
       ok: false,
       error: "nameLength",
     });
@@ -108,6 +126,24 @@ describe("generatePhoto", () => {
     expect(body?.contentType).toBe("application/json");
     expect(new TextDecoder().decode(body?.body)).toBe(
       '{"membership":"m1","name":"Chléb","ingredients":["mouka"]}',
+    );
+  });
+  test("an ingredient request posts its subject and no ingredients", async () => {
+    const { seen, client } = run(() => jpeg(200, new Uint8Array([1])));
+    const item = {
+      membership: "m1",
+      name: "mouka",
+      ingredients: [],
+      subject: "ingredient",
+    } as const;
+    await Effect.runPromise(
+      generatePhoto("https://namko.test", item).pipe(
+        Effect.provideService(HttpClient.HttpClient, client),
+      ),
+    );
+    const body = seen[0]?.body;
+    expect(body?._tag === "Uint8Array" && new TextDecoder().decode(body.body)).toBe(
+      '{"membership":"m1","name":"mouka","ingredients":[],"subject":"ingredient"}',
     );
   });
   test.each<[number, GenerationReason]>([

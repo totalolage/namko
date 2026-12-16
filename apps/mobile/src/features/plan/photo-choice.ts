@@ -50,6 +50,10 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
     "Pro vytvoření obrázku nejdřív vyplňte název jídla.",
     "Щоб створити зображення, спершу вкажіть назву страви.",
   ],
+  itemName: [
+    "Pro vytvoření obrázku nejdřív vyplňte název suroviny.",
+    "Щоб створити зображення, спершу вкажіть назву інгредієнта.",
+  ],
   nameLength: [
     "Název jídla i každá surovina smí mít nejvýš 256 znaků.",
     "Назва страви й кожен інгредієнт можуть мати щонайбільше 256 символів.",
@@ -73,6 +77,14 @@ export const photoMessage = (problem: PhotoProblem) => t(...messages[problem]);
 
 /** Names everything the confirmation sends to OpenAI, so nothing leaves unannounced. */
 export function generationNotice(request: GenerationRequest) {
+  if (request.subject === "ingredient")
+    return {
+      body: t(
+        "Název suroviny se odešle společnosti OpenAI, která podle něj obrázek vytvoří. Nic dalšího se neodesílá.",
+        "Назву інгредієнта буде надіслано компанії OpenAI, яка за нею створить зображення. Більше нічого не надсилається.",
+      ),
+      sent: request.name,
+    };
   const ingredients = Arr.join(request.ingredients, ", ");
   return {
     body: t(
@@ -82,3 +94,11 @@ export function generationNotice(request: GenerationRequest) {
     sent: ingredients === "" ? request.name : `${request.name} · ${ingredients}`,
   };
 }
+
+export const updateBusyRows = (index: number) => (busy: boolean) => (rows: ReadonlySet<number>) => {
+  if (rows.has(index) === busy) return rows;
+  const next = new Set(rows);
+  if (busy) next.add(index);
+  else next.delete(index);
+  return next;
+};

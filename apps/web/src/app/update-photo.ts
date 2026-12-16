@@ -1,36 +1,139 @@
 import { Command } from "@effect/ui";
 import { HtmlFiles } from "@effect/ui/html";
-import { type DishCheck, dishOf } from "../../../../packages/core/src/recipe-image";
+import * as Arr from "effect/Array";
+import * as Str from "effect/String";
+import { type DishCheck, dishLimits, dishOf } from "../../../../packages/core/src/recipe-image";
 import type { GenerationRefusal, Refusal } from "../household";
 import { t } from "../locale";
+import { projection } from "../present";
 import { AppDef } from "./def";
-import type { AppMessage, PhotoDraft, RecipeDraft } from "./messages";
+import type { AppMessage, PhotoDraft, PhotoTarget } from "./messages";
 import { Msg } from "./messages";
+import { type AppModel, blankPicture } from "./model";
 import { PhotoWork, photoTypes, ReleasePreview } from "./photo";
-
-export const blankPicture: PhotoDraft = {
-  panel: "closed",
-  camera: "starting",
-  shot: 0,
-  work: "idle",
-  preview: "",
-  error: null,
-};
 
 /** Frees a local preview, if there is one. */
 export const releasing = (preview: string) =>
   preview === "" ? [] : [ReleasePreview.make({ url: preview })];
 
-/** Changes the open editor's photo; without an editor there is nothing to change. */
-const picturing =
-  (change: (picture: PhotoDraft, editor: RecipeDraft) => Partial<PhotoDraft>) =>
-  (editor: RecipeDraft | null): RecipeDraft | null =>
-    editor === null
-      ? null
-      : { ...editor, picture: { ...editor.picture, ...change(editor.picture, editor) } };
+/** A photo target in the model it belongs to. */
+export interface Picked {
+  readonly model: AppModel;
+  readonly target: PhotoTarget;
+}
+
+/** What a target is called and the photo chosen for it, while it is open. */
+export interface Holder {
+  readonly name: string;
+  readonly photo: string;
+  readonly preview: string;
+}
+
+/** The open target a photo is for, or null once it closed. */
+export const holderOf = (picked: Picked): Holder | null => {
+  const { model, target } = picked;
+  const { editor, row } = model;
+  switch (target._tag) {
+    case "Recipe":
+      return editor;
+    case "Ingredient":
+      return editor?.ingredients[target.line] ?? null;
+    case "Draft":
+      return model.draft;
+    default: {
+      if (row === null) return null;
+      const name = projection(model.client.operations).catalog.get(row.item) ?? row.item;
+      return { ...row, name };
+    }
+  }
+};
+
+type Placed = Pick<AppModel, "editor" | "draft" | "row">;
+
+/** Puts a stored photo and its preview on the target. */
+const placing = (picked: Picked, chosen: Omit<Holder, "name">): Placed => {
+  const { editor, draft, row } = picked.model;
+  const { target } = picked;
+  switch (target._tag) {
+    case "Recipe":
+      return { editor: editor && { ...editor, ...chosen }, draft, row };
+    case "Ingredient": {
+      const ingredients = Arr.map(editor?.ingredients ?? [], (line, at) =>
+        at === target.line ? { ...line, ...chosen } : line,
+      );
+      return { editor: editor && { ...editor, ingredients }, draft, row };
+    }
+    case "Draft":
+      return { editor, draft: { ...draft, ...chosen }, row };
+    default:
+      return { editor, draft, row: row && { ...row, ...chosen } };
+  }
+};
+
+/** The one photo task stops and its target forgets it, when `owns` claims the target. */
+export const settling = (input: { readonly model: AppModel; readonly owns: Owns }) => {
+  const { picture } = input.model;
+  if (!input.owns(picture.target)) return { picture, commands: [] };
+  const commands = picture.work === "idle" ? [] : [Command.interrupt(PhotoWork)];
+  return { picture: blankPicture, commands };
+};
+
+/** True while a photo is being stored or generated for a target `owns` claims. */
+export const busyFor = (owns: Owns) => (picture: PhotoDraft) =>
+  picture.work !== "idle" && owns(picture.target);
+
+export type Owns = (target: PhotoTarget) => boolean;
+
+export const inEditor = (target: PhotoTarget) =>
+  target._tag === "Recipe" || target._tag === "Ingredient";
+export const isDraft = (target: PhotoTarget) => target._tag === "Draft";
+export const isRow = (target: PhotoTarget) => target._tag === "Row";
+
+/** The message that asks to wait for a photo before saving. */
+export const waitForPhoto = () =>
+  t("Počkejte, než se fotka uloží do fronty.", "Зачекайте, доки фото додасться до черги.");
+
+/** A household item is generated from its trimmed name alone; a name over the limit is refused. */
+const itemDish = (name: string): DishCheck => {
+  const trimmed = Str.trim(name);
+  if (trimmed === "") return { _tag: "Unnamed" };
+  if (trimmed.length > dishLimits.length) return { _tag: "TooLong" };
+  return { _tag: "Ready", dish: { name: trimmed, ingredients: [] } };
+};
+
+/** What a generation for the target sends, or why it cannot be asked for yet. */
+export const generationOf = (picked: Picked): DishCheck => {
+  const { editor } = picked.model;
+  if (picked.target._tag === "Recipe")
+    return editor === null ? { _tag: "Unnamed" } : dishOf(editor);
+  return itemDish(holderOf(picked)?.name ?? "");
+};
+
+/** Why the target cannot ask for a generation yet, or null when it can. */
+export const dishProblem = (input: { readonly check: DishCheck; readonly target: PhotoTarget }) => {
+  const recipe = input.target._tag === "Recipe";
+  switch (input.check._tag) {
+    case "Unnamed":
+      return recipe
+        ? t("Nejdřív pojmenujte jídlo.", "Спершу назвіть страву.")
+        : t("Nejdřív pojmenujte položku.", "Спершу назвіть товар.");
+    case "TooLong":
+      return recipe
+        ? t(
+            "Název jídla i každá surovina smí mít nejvýš 256 znaků.",
+            "Назва страви й кожен інгредієнт можуть мати щонайбільше 256 символів.",
+          )
+        : t(
+            "Název položky smí mít nejvýš 256 znaků.",
+            "Назва товару може мати щонайбільше 256 символів.",
+          );
+    default:
+      return null;
+  }
+};
 
 const accept = [...photoTypes];
-const picked = ({ files }: HtmlFiles.Picked): AppMessage => Msg.PickedPhoto({ files });
+const pickedFiles = ({ files }: HtmlFiles.Picked): AppMessage => Msg.PickedPhoto({ files });
 
 const photoFailure = (reason: Refusal) =>
   reason === "offline"
@@ -67,100 +170,99 @@ const generationFailures = (): Record<GenerationRefusal, string> => ({
   ),
 });
 
-/** Why the editor cannot ask for a generation yet, or null when it can. */
-export const dishProblem = (check: DishCheck) => {
-  switch (check._tag) {
-    case "Unnamed":
-      return t("Nejdřív pojmenujte jídlo.", "Спершу назвіть страву.");
-    case "TooLong":
-      return t(
-        "Název jídla i každá surovina smí mít nejvýš 256 znaků.",
-        "Назва страви й кожен інгредієнт можуть мати щонайбільше 256 символів.",
-      );
-    default:
-      return null;
-  }
-};
+/** Changes the photo state; what it changes may depend on the current state. */
+const changing =
+  (change: (current: PhotoDraft) => Partial<PhotoDraft>) => (current: PhotoDraft) => ({
+    ...current,
+    ...change(current),
+  });
+
+const clickedPhoto = AppDef.update("ClickedPhoto", ($, { target }) => {
+  const { work } = $.model.picture;
+  if (work !== "idle" || holderOf({ model: $.model, target }) === null) return $.model;
+  return $.evolve({ picture: { ...blankPicture, target, panel: "choose" } });
+});
 
 const confirmedGeneratePhoto = AppDef.update("ConfirmedGeneratePhoto", ($) => {
-  const editor = $.model.editor;
-  if (editor === null || editor.picture.work !== "idle") return $.model;
-  const check = dishOf(editor);
+  const { target, work } = $.model.picture;
+  const picked = { model: $.model, target };
+  if (work !== "idle" || holderOf(picked) === null) return $.model;
+  const check = generationOf(picked);
   if (check._tag !== "Ready")
-    return $.evolve({ editor: picturing(() => ({ error: dishProblem(check) })) });
+    return $.evolve({ picture: changing(() => ({ error: dishProblem({ check, target }) })) });
+  const dish =
+    target._tag === "Recipe" ? check.dish : { ...check.dish, subject: "ingredient" as const };
   return $.evolve({
-    editor: picturing(() => ({ panel: "closed", work: "generating", error: null })),
-  }).run(PhotoWork.make({ source: { _tag: "Generated", dish: check.dish } }));
+    picture: changing(() => ({ panel: "closed", work: "generating", error: null })),
+  }).run(PhotoWork.make({ source: { _tag: "Generated", dish } }));
 });
 
 const pickedPhoto = AppDef.update("PickedPhoto", ($, { files }) => {
   const [file] = files;
   // A dismissed picker chose nothing, so the dialog stays as it was.
-  if (file === undefined || $.model.editor === null) return $.model;
+  const target = $.model.picture.target;
+  if (file === undefined || holderOf({ model: $.model, target }) === null) return $.model;
   return $.evolve({
-    editor: picturing(() => ({ panel: "closed", work: "storing", error: null })),
+    picture: changing(() => ({ panel: "closed", work: "storing", error: null })),
   }).run(PhotoWork.make({ source: { _tag: "Chosen", file } }));
 });
 
 /** A stored photo replaces the shown one; one that arrives after a cancel is only freed. */
 const uploadedPhoto = AppDef.update("UploadedPhoto", ($, { photo, preview }) => {
-  const editor = $.model.editor;
-  if (editor === null || editor.picture.work === "idle") return $.run(...releasing(preview));
+  const { target, work } = $.model.picture;
+  const picked = { model: $.model, target };
+  const holder = holderOf(picked);
+  if (holder === null || work === "idle") return $.run(...releasing(preview));
   return $.evolve({
-    editor: { ...editor, photo, picture: { ...editor.picture, work: "idle", preview } },
-  }).run(...releasing(editor.picture.preview));
+    ...placing(picked, { photo, preview }),
+    picture: changing(() => ({ work: "idle" })),
+  }).run(...releasing(holder.preview));
 });
 
 /** A failure keeps the previous photo; one that arrives after a cancel says nothing. */
-const failedWith = (error: string) => (picture: PhotoDraft) =>
-  picture.work === "idle" ? {} : { work: "idle" as const, error };
+const failedWith = (error: string) => (current: PhotoDraft) =>
+  current.work === "idle" ? {} : { work: "idle" as const, error };
 
 export const photoUpdates = {
-  ClickedPhoto: AppDef.update("ClickedPhoto", ($) =>
-    $.evolve({
-      editor: picturing((picture) =>
-        picture.work === "idle" ? { panel: "choose", error: null } : {},
-      ),
-    }),
-  ),
+  ClickedPhoto: clickedPhoto,
   ClosedPhotoPanel: AppDef.update("ClosedPhotoPanel", ($) =>
-    $.evolve({ editor: picturing(() => ({ panel: "closed" })) }),
+    $.evolve({ picture: changing(() => ({ panel: "closed" })) }),
   ),
   ClickedTakePhoto: AppDef.update("ClickedTakePhoto", ($) =>
     $.evolve({
-      editor: picturing(() => ({ panel: "camera", camera: "starting", shot: 0, error: null })),
+      picture: changing(() => ({ panel: "camera", camera: "starting", shot: 0, error: null })),
     }),
   ),
   StartedCamera: AppDef.update("StartedCamera", ($) =>
-    $.evolve({ editor: picturing(() => ({ camera: "live" })) }),
+    $.evolve({ picture: changing(() => ({ camera: "live" })) }),
   ),
   RefusedCamera: AppDef.update("RefusedCamera", ($, { reason }) =>
-    $.evolve({ editor: picturing(() => ({ camera: reason })) }),
+    $.evolve({ picture: changing(() => ({ camera: reason })) }),
   ),
   ClickedCapture: AppDef.update("ClickedCapture", ($) =>
     $.evolve({
-      editor: picturing((picture) => (picture.camera === "live" ? { shot: picture.shot + 1 } : {})),
+      picture: changing((current) => (current.camera === "live" ? { shot: current.shot + 1 } : {})),
     }),
   ),
   ClickedUploadPhoto: AppDef.update("ClickedUploadPhoto", ($) =>
-    $.run(HtmlFiles.pick(picked, { accept })),
+    $.run(HtmlFiles.pick(pickedFiles, { accept })),
   ),
   ClickedCameraApp: AppDef.update("ClickedCameraApp", ($) =>
-    $.run(HtmlFiles.pick(picked, { accept, capture: "environment" })),
+    $.run(HtmlFiles.pick(pickedFiles, { accept, capture: "environment" })),
   ),
   ClickedGeneratePhoto: AppDef.update("ClickedGeneratePhoto", ($) =>
-    $.evolve({ editor: picturing(() => ({ panel: "consent", error: null })) }),
+    $.evolve({ picture: changing(() => ({ panel: "consent", error: null })) }),
   ),
   ConfirmedGeneratePhoto: confirmedGeneratePhoto,
   PickedPhoto: pickedPhoto,
   UploadedPhoto: uploadedPhoto,
   FailedPhoto: AppDef.update("FailedPhoto", ($, { reason }) =>
-    $.evolve({ editor: picturing(failedWith(photoFailure(reason))) }),
+    $.evolve({ picture: changing(failedWith(photoFailure(reason))) }),
   ),
   FailedGeneratePhoto: AppDef.update("FailedGeneratePhoto", ($, { reason }) =>
-    $.evolve({ editor: picturing(failedWith(generationFailures()[reason])) }),
+    $.evolve({ picture: changing(failedWith(generationFailures()[reason])) }),
   ),
   ClickedCancelPhotoWork: AppDef.update("ClickedCancelPhotoWork", ($) =>
-    $.evolve({ editor: picturing(() => ({ work: "idle" })) }).run(Command.interrupt(PhotoWork)),
+    $.evolve({ picture: changing(() => ({ work: "idle" })) }).run(Command.interrupt(PhotoWork)),
   ),
 } as const;

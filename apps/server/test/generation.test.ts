@@ -43,6 +43,29 @@ test("a draft preview uses only the dish and ingredients and does not store a ph
     expect(prompts[0]).toContain(dish.name);
     expect(prompts[0]).toContain("Kukuřice");
     for (const value of ["private", account, membership]) expect(prompts[0]).not.toContain(value);
+    const ingredient = { membership, name: "Mrkev", subject: "ingredient", ingredients: [] };
+    const request = async (value: {
+      readonly subject: string;
+      readonly ingredients: readonly string[];
+      readonly notes?: string;
+      readonly name: string;
+      readonly membership: string;
+    }) =>
+      Effect.runPromise(
+        cook.request("POST", "/api/photos/generate", {
+          body: new Uint8Array(await Response.json(value).arrayBuffer()),
+          type: "application/json",
+        }),
+      );
+    expect((await request({ ...ingredient, ingredients: ["private"] })).status).toBe(400);
+    expect((await request({ ...ingredient, subject: "other" })).status).toBe(400);
+    expect((await request({ ...ingredient, notes: "private" })).status).toBe(200);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain("single grocery ingredient");
+    expect(prompts[1]).toContain("Mrkev");
+    expect(prompts[1]).toContain("gouache");
+    for (const value of ["private", account, membership, dish.name, "Kukuřice"])
+      expect(prompts[1]).not.toContain(value);
     expect(await Effect.runPromise(harness.sql("SELECT * FROM photo"))).toEqual([]);
   } finally {
     await harness.close();

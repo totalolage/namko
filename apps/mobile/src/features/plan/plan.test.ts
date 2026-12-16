@@ -24,14 +24,17 @@ import {
   emptyIngredient,
   formatMultiplier,
   ingredientOptions,
+  queuedPhotos,
   recipeChanges,
   recipeDraft,
   recipeIntent,
   recipeTitle,
+  renamed as renamedLine,
   scaled,
   scaleIntent,
   selectIntent,
   withIngredient,
+  withItemPhoto,
 } from "./plan";
 
 const must = <A>(value: A | undefined): A => {
@@ -51,7 +54,10 @@ function saveRecipe(
   name: string,
   ingredients: readonly { name: string; amount: string; unit: string }[],
 ) {
-  const draft = { name, ingredients: Arr.map(ingredients, (i) => ({ ...i, item: undefined })) };
+  const draft = {
+    name,
+    ingredients: Arr.map(ingredients, (i) => ({ ...emptyIngredient, ...i })),
+  };
   const intent = ok(
     recipeIntent({ recipe: undefined, draft, catalog: home.list().catalog, id: ids(name) }),
   );
@@ -99,7 +105,7 @@ describe("recipes (P0–P3, P8)", () => {
       ["b", "Mléko"],
     ]);
     const ingredients = [
-      { item: "b", name: "Mléko", amount: "2", unit: "l" },
+      { ...emptyIngredient, item: "b", name: "Mléko", amount: "2", unit: "l" },
       { ...emptyIngredient, name: "mleko" },
       { ...emptyIngredient, name: "Sůl" },
       { ...emptyIngredient, name: "sul", amount: "2", unit: "g" },
@@ -264,6 +270,83 @@ describe("recipe editor (P3, P8)", () => {
     });
     const sent = recipeChanges(created);
     expect(sent.ok && sent.value).toHaveLength(1);
+  });
+});
+
+describe("ingredient photos", () => {
+  const photo = { bytes: new Uint8Array([1]), type: "image/jpeg" };
+
+  test("a photo-only edit saves every line and names the photo only on its own line", () => {
+    const home = household();
+    const recipe = saveRecipe(home, "Chléb", [
+      { name: "Mouka", amount: "500", unit: "g" },
+      { name: "Voda", amount: "", unit: "" },
+    ]);
+    const draft = recipeDraft(recipe);
+    expect(queuedPhotos(draft)).toEqual([]);
+    const pictured = withItemPhoto({ index: 1, name: "Voda", photo })(draft);
+    expect(queuedPhotos(pictured)).toEqual([1]);
+    const catalog = home.list().catalog;
+    const edit = Option.getOrThrow(
+      ok(
+        recipeIntent({ recipe, draft: pictured, catalog, id: ids(), photos: new Map([[1, "p"]]) }),
+      ),
+    );
+    expect(edit.name).toBeUndefined();
+    expect(edit.ingredients).toEqual([
+      { item: must(recipe.ingredients[0]).item, name: "Mouka", amount: 500, unit: "g" },
+      {
+        item: must(recipe.ingredients[1]).item,
+        name: "Voda",
+        amount: null,
+        unit: "",
+        itemPhoto: "p",
+      },
+    ]);
+    home.send("f", edit);
+    expect(home.list().itemPhotos.get(must(recipe.ingredients[1]).item)).toBe("p");
+  });
+
+  test("a new recipe line carries its photo to the item it creates", () => {
+    const draft = {
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, name: "Kopr", photo }],
+    };
+    const created = Option.getOrThrow(
+      ok(
+        recipeIntent({
+          recipe: undefined,
+          draft,
+          catalog: new Map(),
+          id: ids("n"),
+          photos: new Map([[0, "p"]]),
+        }),
+      ),
+    );
+    expect(created.ingredients).toMatchObject([{ name: "Kopr", itemPhoto: "p" }]);
+  });
+
+  test("renaming drops a chosen photo and a late photo never lands on a renamed line", () => {
+    const line = { ...emptyIngredient, item: "flour", name: "Mouka", photo };
+    expect(renamedLine({ name: "Mouka", item: "flour" })(line).photo).toBe(photo);
+    expect(renamedLine({ name: " mouka ", item: undefined })(line).photo).toBe(photo);
+    expect(renamedLine({ name: "Cukr", item: undefined })(line)).toMatchObject({
+      name: "Cukr",
+      item: undefined,
+      photo: undefined,
+    });
+    expect(renamedLine({ name: "Mouka", item: "other" })(line).photo).toBeUndefined();
+    const draft = { name: "Chléb", ingredients: [{ ...emptyIngredient, name: "Cukr" }] };
+    expect(withItemPhoto({ index: 0, name: "Mouka", photo })(draft)).toBe(draft);
+    expect(withItemPhoto({ index: 3, name: "Cukr", photo })(draft)).toBe(draft);
+    expect(withItemPhoto({ index: 0, name: "Cukr", photo })(draft).ingredients[0]?.photo).toBe(
+      photo,
+    );
+  });
+
+  test("blank lines never queue a photo", () => {
+    const draft = { name: "Chléb", ingredients: [{ ...emptyIngredient, name: "  ", photo }] };
+    expect(queuedPhotos(draft)).toEqual([]);
   });
 });
 

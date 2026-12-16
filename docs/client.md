@@ -50,7 +50,7 @@ Metro resolves `apps/mobile/src/storage.web.ts` for the Expo web build, which is
 | `start` | `Effect<void, never, HttpClient>` | Opens the remembered session offline, checks access and syncs. Calling it again restarts and rechecks access. |
 | `sync` | `Effect<void, never, HttpClient>` | Outside an active household, rechecks access. Otherwise pushes pending operations, then pulls until caught up. Concurrent calls join one round, which runs once more. Failures appear in state and schedule a retry. |
 | `send(intent)` | `Effect<void, ClientError, HttpClient>` | Fails with `not-ready` unless `status` is `ready`, and with `invalid` if the `Operation` schema rejects it. Otherwise it stamps `v`, a fresh `id`, the membership, the current `trip`, `at` and `seen`, records it as pending and starts a background sync. |
-| `photo({ bytes, type })` | `Effect<string, ClientError, HttpClient>` | Queues the bytes and returns the photo ID to put in a `recipe` operation. |
+| `photo({ bytes, type })` | `Effect<string, ClientError, HttpClient>` | Queues the bytes and returns the photo ID to use as a recipe cover or as an item photo in a recipe line, shopping addition or edit. |
 | `logout` | `Effect<void, ClientError>` | Clears the offline session pointer and visible state, preserving unsent edits for the same membership. |
 | `stop` | `Effect<void>` | Closes the stream and cancels timers. |
 

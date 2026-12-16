@@ -16,7 +16,7 @@ Follow KvitBit’s local-first design (ADR 0014 at KvitBit revision `af8c487de89
 
 GitHub Actions builds a signed Android APK with the household’s HTTPS origin embedded. Package the APK, web UI, installable PWA and API together in a versioned application image published to GHCR. The website offers the APK for manual download. The Android app checks that same server for newer signed releases and offers installation.
 
-Install a TrueNAS Custom App using Docker Compose YAML and prebuilt images. Persist PostgreSQL data and recipe photos independently of the application image. Run migrations before starting the updated server. Pangolin provides HTTPS and routing to Namko. Namko handles Google sign-in through Better Auth without a second Pangolin login.
+Install a TrueNAS Custom App using Docker Compose YAML and prebuilt images. Persist PostgreSQL data and household photos independently of the application image. Run migrations before starting the updated server. Pangolin provides HTTPS and routing to Namko. Namko handles Google sign-in through Better Auth without a second Pangolin login.
 
 ## App updates
 

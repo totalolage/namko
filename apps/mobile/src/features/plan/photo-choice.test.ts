@@ -8,6 +8,7 @@ import {
   photoBusy,
   photoMessage,
   pickedPhoto,
+  updateBusyRows,
 } from "./photo-choice";
 
 afterEach(() => setLocale("cs"));
@@ -47,6 +48,7 @@ const problems: readonly PhotoProblem[] = [
   "cameraDenied",
   "cameraFailed",
   "name",
+  "itemName",
   "nameLength",
   "offline",
   "unconfigured",
@@ -72,4 +74,23 @@ test("the confirmation names OpenAI and lists exactly what is sent", () => {
   setLocale("uk");
   expect(generationNotice(request).body).toContain("OpenAI");
   expect(generationNotice(request).body).not.toBe(czech.body);
+});
+
+test("an ingredient confirmation sends only the item name", () => {
+  const item = { membership: "m1", name: "mouka", ingredients: [], subject: "ingredient" } as const;
+  const czech = generationNotice(item);
+  expect(czech.body).toContain("OpenAI");
+  expect(czech.body).toContain("suroviny");
+  expect(czech.sent).toBe("mouka");
+  setLocale("uk");
+  expect(generationNotice(item).body).not.toBe(czech.body);
+});
+
+test("finishing one of two photo choices keeps saving blocked until the other finishes", () => {
+  const first = updateBusyRows(1)(true)(new Set());
+  expect(updateBusyRows(1)(true)(first)).toBe(first);
+  const both = updateBusyRows(2)(true)(first);
+  const remaining = updateBusyRows(2)(false)(both);
+  expect([...remaining]).toEqual([1]);
+  expect(updateBusyRows(1)(false)(remaining).size).toBe(0);
 });

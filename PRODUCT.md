@@ -12,7 +12,7 @@ Suggest existing household items as people type. Let them create new items and m
 
 ## Plan the next shop
 
-A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name or include an amount and unit.
+A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name or include an amount and unit. Its optional photo belongs to the household item and follows it across recipes and shopping trips. The dish keeps its own photo.
 
 Pick dishes for the next shop without assigning dates. Selecting a dish adds its usual batch immediately at **1×**. Change the multiplier to scale the ingredients for a smaller or larger batch.
 

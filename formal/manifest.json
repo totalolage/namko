@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
       ],
-      "syncCommit": "6b85a8f",
+      "syncCommit": "45f1978",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -246,15 +246,15 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "1c6a42c11cc110b305895f3e6046d74c74281811e69640e8e017c7d4a0891640"
+          "sha256": "1f8c1c32df8ba49abe2881e59f0037fd1d463ac85a7ad0d95fef702306eb6af7"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "e28f843852b0bf3c68fdd6ba5d61992870eb848e720a41b0c876b1ad1c52bb02"
+          "sha256": "17c2a151c7ca9501e64f6e966bb0c4414c9aebd898cde2de54a2f7e80c495b11"
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "608e27ffe6315e23183f3100aadd02d22175acf8636289095a72d04ea0722deb"
+          "sha256": "5e88da76bc54578d1580fc2adb35e58e56a88b5ab773c1f15286b2d0199ef9eb"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -279,14 +279,14 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
       ],
-      "syncCommit": "6b85a8f",
+      "syncCommit": "45f1978",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "7664f3b34bf25d83c1f71e0a69c931d226f6b65ce224a6ff1d6b01e8987d9fa7"
+          "sha256": "f86348a75f503af5f5996d5ff1129f03a56d87325dd825d0150fa46060b85cd8"
         },
         {
           "path": "packages/core/src/history.ts",
@@ -294,15 +294,15 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "1c6a42c11cc110b305895f3e6046d74c74281811e69640e8e017c7d4a0891640"
+          "sha256": "1f8c1c32df8ba49abe2881e59f0037fd1d463ac85a7ad0d95fef702306eb6af7"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "e28f843852b0bf3c68fdd6ba5d61992870eb848e720a41b0c876b1ad1c52bb02"
+          "sha256": "17c2a151c7ca9501e64f6e966bb0c4414c9aebd898cde2de54a2f7e80c495b11"
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "608e27ffe6315e23183f3100aadd02d22175acf8636289095a72d04ea0722deb"
+          "sha256": "5e88da76bc54578d1580fc2adb35e58e56a88b5ab773c1f15286b2d0199ef9eb"
         },
         {
           "path": "packages/core/src/purchases.ts",

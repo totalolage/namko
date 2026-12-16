@@ -95,13 +95,17 @@ export const draftOf = (row: Row): ItemDraft => ({
 
 /** Saves an edited amount. A unit change replaces the row in the new unit. */
 export const editIntents =
-  (draft: ItemDraft) =>
+  (draft: ItemDraft & { readonly photoBaseline?: ItemDraft | undefined }) =>
   (row: Row): Checked<readonly Intent[]> => {
     const size = quantity(draft);
     if (!size.ok) return size;
     const { amount, unit } = size.value;
-    if (unit === row.unit)
-      return { ok: true, value: [{ kind: "set", item: row.item, unit, amount }] };
+    if (unit === row.unit) {
+      const edit: Intent = { kind: "set", item: row.item, unit, amount };
+      const photoOnly =
+        draft.amount === draft.photoBaseline?.amount && draft.unit === draft.photoBaseline.unit;
+      return { ok: true, value: [photoOnly ? { ...edit, photoOnly: true } : edit] };
+    }
     return {
       ok: true,
       value: [
@@ -110,6 +114,17 @@ export const editIntents =
       ],
     };
   };
+
+/**
+ * Names a newly queued photo on the intents that add or set an item, so a photo saves with
+ * the quantity it was chosen beside, even when the quantity is unchanged.
+ */
+export const withItemPhoto =
+  (photo: string) =>
+  (intents: readonly Intent[]): readonly Intent[] =>
+    Arr.map(intents, (intent) =>
+      intent.kind === "add" || intent.kind === "set" ? { ...intent, itemPhoto: photo } : intent,
+    );
 
 export const removeIntent = (row: Pick<Row, "item" | "unit">): Intent => ({
   kind: "remove",
