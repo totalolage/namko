@@ -77,7 +77,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then
-            test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+            # Pushes check freshness in pending and again immediately before publication.
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              test "$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+            fi
           elif [[ "$MODE" == rollback && "$GITHUB_REF" == refs/tags/v* ]]; then
             gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease |
               jq -e '(.isDraft or .isPrerelease) | not'

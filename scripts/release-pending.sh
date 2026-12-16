@@ -10,9 +10,10 @@ if [[ "$tip" != "$GITHUB_SHA" ]]; then
 fi
 
 # Publication ends with a stable GitHub release. A tag alone can be partial.
-# Use publication time because a rollback can publish an older commit.
+# A rollback restores an older target without advancing the main baseline.
 tag=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
   jq -r '[.[][] | select(.draft == false and .prerelease == false and
+    ((.body // "") | startswith("Mode rollback,") | not) and
     (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$")))] | max_by(.published_at).tag_name // empty')
 if [[ -z "$tag" ]]; then
   echo true

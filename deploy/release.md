@@ -49,7 +49,7 @@ The update key may be PKCS#8 or PKCS#1 PEM, which `npx expo-updates codesigning:
 
 ## Workflow modes
 
-Every push to `main` runs the full checks in **Namko release**. After verification, the workflow compares the current tip with the most recently published stable version tag by publication time. It runs `auto` for the first release or when [release inputs](../scripts/release-pending.sh) differ. Documentation and tests alone skip publication. A failed publication leaves outstanding changes eligible on the next push. If the release lookup or tag resolution fails, the workflow stops. Fix the lookup or restore the tag before retrying.
+Every push to `main` runs the full checks in **Namko release**. After verification, the workflow compares the current tip with the most recently published stable version, excluding releases whose notes start with `Mode rollback,`. This keeps a documentation push from republishing a rolled-back change. It runs `auto` for the first release or when [release inputs](../scripts/release-pending.sh) differ. Documentation and tests alone skip publication. A failed publication leaves outstanding changes eligible on the next push. If the release lookup or tag resolution fails, the workflow stops. Fix the lookup or restore the tag before retrying.
 
 Automatic and manual runs share a queue. Superseded pushes skip publication. Rerun a failed workflow while its commit is still current, or dispatch `auto` on the current default branch. Manual dispatch bypasses change detection and defaults to `dry-run`.
 

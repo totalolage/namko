@@ -44,10 +44,14 @@ git tag v1.0.1
 echo docs > README.md
 commit
 expect true
-releases='[[{"tag_name":"v2.0.0","draft":true,"prerelease":false},
-            {"tag_name":"v2.0.1","draft":false,"prerelease":true}],
-           [{"tag_name":"v1.0.1","draft":false,"prerelease":false,"published_at":"2026-01-02"},
-            {"tag_name":"v1.0.0","draft":false,"prerelease":false,"published_at":"2026-01-01"}]]'
+git tag v1.0.2 v1.0.0
+git tag v1.0.3 v1.0.0
+releases='[[{"tag_name":"v2.0.0","draft":true,"prerelease":false,"published_at":"2026-01-05"},
+            {"tag_name":"v2.0.1","draft":false,"prerelease":true,"published_at":"2026-01-04"}],
+           [{"tag_name":"v1.0.2","draft":false,"prerelease":false,"published_at":"2026-01-01"},
+            {"tag_name":"v1.0.1","draft":false,"prerelease":false,"published_at":"2026-01-02"},
+            {"tag_name":"v1.0.3","draft":false,"prerelease":false,"published_at":"2026-01-03",
+             "body":"Mode rollback, runtime old."}]]'
 expect false
 touch bun.lock
 commit
