@@ -39,43 +39,47 @@ export const apkUrl = Effect.fn("apkUrl")(function* (offer: NativeUpdateOffer, o
  * the unmetered network is not an error.
  */
 export const prepareOptionalApk = Effect.fn("prepareOptionalApk")(function* (
-  updater: Pick<ApkUpdater, "cachedPath" | "isOnUnmeteredNetwork" | "download"> | undefined,
+  updater: ApkUpdater | undefined,
   offer: NativeUpdateOffer,
   origin: string,
+  reportProgress: (fraction: number) => void,
 ) {
-  if (updater === undefined) return offer;
-  const cached = yield* updater.cachedPath(offer);
-  if (cached !== null || !(yield* updater.isOnUnmeteredNetwork())) return offer;
-  const url = yield* apkUrl(offer, origin);
-  yield* updater
-    .download({ offer, url, origin, unmeteredOnly: true })
-    .pipe(
-      Effect.catch((error) => Effect.fail(error).pipe(Effect.when(updater.isOnUnmeteredNetwork()))),
-    );
-  return offer;
+  if (updater === undefined) return "download" as const;
+  if ((yield* updater.cachedPath(offer)) !== null) return "ready" as const;
+  if (!(yield* updater.isOnUnmeteredNetwork())) return "download" as const;
+  return yield* downloadWithProgress(updater, offer, origin, true, reportProgress).pipe(
+    Effect.as("ready" as const),
+    Effect.catch((error) =>
+      updater
+        .isOnUnmeteredNetwork()
+        .pipe(
+          Effect.flatMap((connected) =>
+            connected ? Effect.fail(error) : Effect.succeed("download" as const),
+          ),
+        ),
+    ),
+  );
 });
 
 export type InstallOutcome = "installed" | "permission" | "denied" | "outdated";
 
-const downloadWithProgress = (
+const downloadWithProgress = Effect.fn("downloadWithProgress")(function* (
   updater: ApkUpdater,
   offer: NativeUpdateOffer,
   origin: string,
-  reportActivity: (activity: UpdateActivity) => void,
-) =>
-  Effect.acquireUseRelease(
+  unmeteredOnly: boolean,
+  reportProgress: (fraction: number) => void,
+) {
+  const url = yield* apkUrl(offer, origin);
+  return yield* Effect.acquireUseRelease(
     Effect.sync(() => {
-      reportActivity({ kind: "downloading", fraction: 0 });
-      return updater.listen(offer.versionCode, (fraction) =>
-        reportActivity({ kind: "downloading", fraction }),
-      );
+      reportProgress(0);
+      return updater.listen(offer.versionCode, reportProgress);
     }),
-    () =>
-      apkUrl(offer, origin).pipe(
-        Effect.flatMap((url) => updater.download({ offer, url, origin, unmeteredOnly: false })),
-      ),
+    () => updater.download({ offer, url, origin, unmeteredOnly }),
     (subscription) => Effect.sync(() => subscription.remove()),
   );
+});
 
 /**
  * Installs a verified APK through Android's PackageInstaller. The native
@@ -101,7 +105,11 @@ export const installVerifiedApk = Effect.fn("installVerifiedApk")(function* ({
 }) {
   if (resume && !(yield* updater.canInstall())) return "denied" satisfies InstallOutcome;
   const cached = yield* updater.cachedPath(offer);
-  const path = cached ?? (yield* downloadWithProgress(updater, offer, origin, reportActivity));
+  const path =
+    cached ??
+    (yield* downloadWithProgress(updater, offer, origin, false, (fraction) =>
+      reportActivity({ kind: "downloading", fraction }),
+    ));
   const allowed = yield* updater.canInstall();
   if (!stillEligible()) return "outdated" satisfies InstallOutcome;
   if (!allowed) {
