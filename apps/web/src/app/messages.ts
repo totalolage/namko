@@ -21,12 +21,24 @@ export const DraftIngredient = Schema.Struct({
   name: Schema.String,
   amount: Schema.String,
   unit: Schema.String,
+  /** Seasoned by taste. The typed amount and unit wait here in case that changes. */
+  toTaste: Schema.Boolean,
   ...ItemPicture,
 });
 export type DraftIngredient = typeof DraftIngredient.Type;
 
-/** The open ingredient lookup: which line it serves and its highlighted option, -1 for none. */
-export const IngredientLookup = Schema.Struct({ line: Schema.Int, active: Schema.Int });
+const LookupField = Schema.Literals(["name", "unit"]);
+
+/**
+ * The open lookup of an ingredient line: the field it serves, its highlighted option, -1 for none,
+ * and the text typed since it opened, null before any typing.
+ */
+export const IngredientLookup = Schema.Struct({
+  line: Schema.Int,
+  field: LookupField,
+  active: Schema.Int,
+  typed: Schema.NullOr(Schema.String),
+});
 export type IngredientLookup = typeof IngredientLookup.Type;
 
 /** What the photo dialog shows: choices, the live camera or the generation consent. */
@@ -109,6 +121,29 @@ export type Finishing = typeof Finishing.Type;
 export const Kitchen = Schema.Literals(["closed", "check", "amounts"]);
 export type Kitchen = typeof Kitchen.Type;
 
+/** A unit relationship as typed: `fromAmount from = toAmount to`, for one item when needed. */
+export const LinkDraft = Schema.Struct({
+  fromAmount: Schema.String,
+  from: Schema.String,
+  toAmount: Schema.String,
+  to: Schema.String,
+  item: Schema.String,
+});
+export type LinkDraft = typeof LinkDraft.Type;
+
+/** The open household units: their search, a unit being added and a link being edited. */
+export const UnitsDraft = Schema.Struct({
+  query: Schema.String,
+  adding: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(Schema.String),
+  /** What was just saved, as the list announces it. */
+  saved: Schema.NullOr(Schema.String),
+  linking: Schema.NullOr(
+    Schema.Struct({ draft: LinkDraft, initial: LinkDraft, suggested: Schema.Boolean }),
+  ),
+});
+export type UnitsDraft = typeof UnitsDraft.Type;
+
 export const Removal = Schema.Struct({ membership: Schema.String, name: Schema.String });
 
 /** Work the UI asks of the household boundary. Fresh identities are minted there. */
@@ -138,6 +173,7 @@ export const Action = Schema.Union([
       name: Schema.String,
       unit: Schema.String,
       amount: Amount,
+      toTaste: Schema.optionalKey(Schema.Boolean),
       itemPhoto: Schema.optionalKey(Schema.String),
     }).pipe(Schema.Array, Schema.NullOr),
   }),
@@ -210,9 +246,11 @@ export const AppMessage = UiSchema.TaggedEnum({
     field: Schema.Literals(["name", "amount", "unit"]),
     value: Schema.String,
   },
-  OpenedIngredientLookup: { index: Schema.Int, active: Schema.Int },
+  OpenedIngredientLookup: { index: Schema.Int, field: LookupField, active: Schema.Int },
   ClosedIngredientLookup: {},
   PickedIngredient: { index: Schema.Int, item: Schema.String, name: Schema.String },
+  PickedUnit: { index: Schema.Int, unit: Schema.String },
+  ToggledToTaste: { index: Schema.Int },
   ClickedAddIngredient: {},
   ClickedRemoveIngredient: { index: Schema.Int },
   PickedPhoto: { files: Schema.Array(Schema.instanceOf(File)) },
@@ -233,8 +271,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedMultiplier: { recipe: Schema.String, batch: Schema.String, multiplier: Schema.Finite },
   OpenedKitchen: {},
   ToggledNeed: { key: Schema.String },
+  UpdatedStock: { key: Schema.String, amount: Schema.Finite },
   UpdatedNeedShare: { key: Schema.String, value: Schema.String },
   ClickedAmounts: {},
+  ClickedBackToStock: {},
   ConfirmedKitchen: {},
   ClosedKitchen: {},
   // Cooking (C0–C2)
@@ -263,6 +303,22 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRemove: { membership: Schema.String, name: Schema.String },
   ConfirmedRemove: {},
   CancelledRemove: {},
+  // Household units
+  OpenedUnits: {},
+  ClosedUnits: {},
+  UpdatedUnitSearch: { query: Schema.String },
+  ClickedAddUnit: { name: Schema.String },
+  UpdatedNewUnit: { name: Schema.String },
+  SubmittedNewUnit: {},
+  ClosedNewUnit: {},
+  OpenedLink: { draft: LinkDraft, suggested: Schema.Boolean },
+  UpdatedLink: {
+    field: Schema.Literals(["fromAmount", "from", "toAmount", "to", "item"]),
+    value: Schema.String,
+  },
+  ClickedResetLink: {},
+  SubmittedLink: {},
+  ClosedLink: {},
 });
 export type AppMessage = typeof AppMessage.Type;
 

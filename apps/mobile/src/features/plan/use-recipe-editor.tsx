@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { router } from "expo-router";
 import { useState } from "react";
+import { unitNames } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
 import type { Intent, Recipe } from "../core";
@@ -13,13 +14,14 @@ import { photoBusy } from "./photo-choice";
 import { PhotoField } from "./photo-field";
 import { generationRequest } from "./photo-generation";
 import { recipePhotoLabels } from "./photo-labels";
-import { queuedPhotos, type RecipeDraft, recipeChanges, recipeIntent } from "./plan";
+import { queuedPhotos, type RecipeDraft, recipeChanges, recipeIntent, withNewUnits } from "./plan";
 import { usePhotoChoice } from "./use-photo-choice";
 
 interface SaveInput {
   readonly recipe: Recipe | undefined;
   readonly draft: RecipeDraft;
   readonly catalog: ReadonlyMap<string, string>;
+  readonly units: readonly string[];
   readonly photo: Photo | undefined;
 }
 
@@ -39,7 +41,9 @@ const record = Effect.fn("recipe.save")(function* (input: SaveInput) {
     { concurrency: 1 },
   );
   const photos = new Map(Arr.zip(lines, ids));
-  const result = recipeChanges(recipeIntent({ ...input, id: freshId, photos }));
+  const result = withNewUnits(input.units)(
+    recipeChanges(recipeIntent({ ...input, id: freshId, photos })),
+  );
   const edits = result.ok ? result.value : [];
   if (photo === undefined) return yield* recordAll(edits);
   const id = yield* host.photo(photo);
@@ -85,7 +89,11 @@ export function useRecipeEditor({
     onPhoto: setPhoto,
   });
   const save = () =>
-    saveDraft({ recipe, draft, catalog: list.catalog, photo }, setPending, setError);
+    saveDraft(
+      { recipe, draft, catalog: list.catalog, units: unitNames(list.units), photo },
+      setPending,
+      setError,
+    );
   const picker = (
     <PhotoField
       choice={choice}

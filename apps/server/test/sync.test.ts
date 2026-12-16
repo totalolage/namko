@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?itemPhotos=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?itemPhotos=1&recipeUnits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -360,6 +360,41 @@ test(
       expect((yield* pull(anaEmail, ana, 0)).body).toMatchObject({ operations: edits });
       const invalid = op(root, { kind: "add", ...line, itemPhoto: "a/b" });
       expect((yield* push(rootEmail, root, [invalid])).status).toBe(400);
+    }),
+  ),
+);
+
+test(
+  "older readers stop before a unit, link or taste line and can resume after upgrading",
+  run(
+    Effect.gen(function* () {
+      const edits = [
+        op(root, { kind: "unit", unit: "konzerva" }),
+        op(root, { kind: "link", from: "konzerva", to: "konzervy", fromAmount: 1, toAmount: 1 }),
+        op(root, {
+          kind: "recipe",
+          recipe: "r",
+          base: "",
+          name: "Chilli",
+          ingredients: [{ item: "s", name: "Sůl", unit: "", amount: null, toTaste: true }],
+        }),
+      ];
+      expect((yield* push(rootEmail, root, edits)).status).toBe(200);
+      let cursor = 0;
+      for (const edit of edits) {
+        const old = yield* harness
+          .as(anaEmail)
+          .call("GET", `/api/sync/pull?itemPhotos=1&membership=${ana}&cursor=${cursor}&limit=1`);
+        expect(old.status).toBe(426);
+        expect(old.body).toEqual({
+          _tag: "UpgradeRequired",
+          minSupportedVersionCode: 1,
+          minSupportedJsApiVersion: 3,
+        });
+        const upgraded = yield* pull(anaEmail, ana, cursor, 1);
+        expect(upgraded.body).toMatchObject({ operations: [edit] });
+        cursor = (yield* decode(Page)(upgraded.body)).cursor;
+      }
     }),
   ),
 );

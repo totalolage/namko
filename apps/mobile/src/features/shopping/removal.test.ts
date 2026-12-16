@@ -50,3 +50,13 @@ test("rapid removals expire independently and an old timer cannot dismiss a new 
   expect(withoutRemoval(entry)(both)).toEqual([other]);
   expect(withoutRemoval(entry)(showRemoval(again)(both))).toEqual([other, again]);
 });
+
+test("undo respects package links only for the item they describe", () => {
+  const { home, entry } = removed(3);
+  const link = { kind: "link", from: "karton", fromAmount: 1, to: "ml", toAmount: 1000 } as const;
+  home.send("g", { kind: "add", name: "Milk", item: "milk", amount: 1, unit: "karton" });
+  home.send("g", { ...link, forItem: "juice" });
+  expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(true);
+  home.send("g", { ...link, forItem: "milk" });
+  expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(false);
+});

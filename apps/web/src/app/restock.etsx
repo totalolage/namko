@@ -3,7 +3,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { t } from "../locale";
 import type { Projection } from "../present";
-import { amountText, languageTag, pastBuys, sizeText } from "../present";
+import { amountText, languageTag, pastBuys, sameMeasure, sizeText } from "../present";
 import { Button, Dialog, Field, Notice } from "../ui/kit.etsx";
 import { type AppMessage, Msg } from "./messages";
 import type { AppModel } from "./model";
@@ -20,10 +20,7 @@ const listed = (input: {
   readonly unit: string;
 }) =>
   Option.getOrUndefined(
-    Arr.findFirst(
-      input.shop.rows,
-      (row) => !row.done && row.item === input.item && row.unit === input.unit,
-    ),
+    Arr.findFirst(input.shop.rows, (row) => !row.done && sameMeasure(input.shop.units)(row, input)),
   );
 
 const MergeChoice = (props: {
@@ -146,10 +143,10 @@ export const RestockScreen = (props: ScreenProps): Out => {
                   <span class="font-semibold">{row.name}</span>
                   <span class="tabular-nums text-muted">
                     {current === undefined
-                      ? amountText(row)
+                      ? amountText(props.shop.units)(row)
                       : t(
-                          `Na seznamu ${amountText({ amount: current.amount, unit: current.unit })}`,
-                          `У списку ${amountText({ amount: current.amount, unit: current.unit })}`,
+                          `Na seznamu ${amountText(props.shop.units)({ amount: current.amount, unit: current.unit })}`,
+                          `У списку ${amountText(props.shop.units)({ amount: current.amount, unit: current.unit })}`,
                         )}
                   </span>
                 </div>
@@ -166,7 +163,10 @@ export const RestockScreen = (props: ScreenProps): Out => {
                   >
                     {current === undefined
                       ? t("Přidat", "Додати")
-                      : t(`Přidat ${amountText(row)}`, `Додати ${amountText(row)}`)}
+                      : t(
+                          `Přidat ${amountText(props.shop.units)(row)}`,
+                          `Додати ${amountText(props.shop.units)(row)}`,
+                        )}
                   </Button>
                   <Button
                     size="compact"
@@ -213,7 +213,7 @@ export const RestockScreen = (props: ScreenProps): Out => {
               <div class="flex grow flex-col">
                 <span class="font-semibold">{name}</span>
                 <span class="text-sm tabular-nums text-muted">
-                  {sizeText(buy) || t("bez množství", "без кількості")}
+                  {sizeText(props.shop.units)(buy) || t("bez množství", "без кількості")}
                 </span>
               </div>
               <Button

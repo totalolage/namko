@@ -1,11 +1,12 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import type { Operation } from "./operations";
+import type { Quantities } from "./units";
 export type Buy = Extract<Operation, { kind: "buy" }>;
 export type Ingredient = Pick<
   Extract<Operation, { kind: "add" }>,
   "item" | "name" | "amount" | "unit"
->;
+> & { readonly toTaste?: boolean | undefined };
 export type Row = Ingredient & { due: number | null; done: boolean; usual: Buy[]; sizes: Buy[] };
 export function sizes(history: Buy[]) {
   const scored = new Map<string, { buy: Buy; score: number }>();
@@ -88,6 +89,7 @@ function replenish(
   trip: number,
   catalog: Map<string, string>,
   now: number,
+  q: Quantities,
 ) {
   const skipped = new Set(
     Arr.flatMap(ops, (o) => (o.kind === "skip" && (o.forever || o.trip === trip) ? [o.item] : [])),
@@ -95,7 +97,7 @@ function replenish(
   const groups = new Map<string, Buy[]>();
   for (const b of history) {
     if (skipped.has(b.item)) continue;
-    const key = parts([b.item, b.unit]);
+    const key = q.key(b);
     const group = groups.get(key) ?? [];
     group.push(b);
     groups.set(key, group);
@@ -103,7 +105,9 @@ function replenish(
   const rows: Row[] = [];
   for (const group of groups.values()) {
     const last = group.at(-1);
-    if (last === undefined || !due(group, now)) continue;
+    if (last === undefined) continue;
+    const historyInUnit = Arr.map(group, (b) => q.inUnit(b, last.unit));
+    if (!due(historyInUnit, now)) continue;
     const { item, unit, amount } = last;
     rows.push({
       item,
@@ -112,7 +116,7 @@ function replenish(
       amount,
       due: amount,
       done: false,
-      ...sizes(group),
+      ...sizes(historyInUnit),
     });
   }
   return rows;

@@ -153,6 +153,11 @@ export function HouseholdScreen() {
       {(offline || state._tag === "failed") && <OfflineNote />}
       {state._tag === "done" && <DirectoryView directory={state.value} />}
       <Section>
+        <Row
+          detail={t("Názvy, zkratky a převody", "Назви, скорочення та перерахунки")}
+          onPress={() => router.push("/units")}
+          title={t("Jednotky", "Одиниці")}
+        />
         <Row onPress={() => leave(signOut(api))} title={t("Odhlásit se", "Вийти")} />
       </Section>
       <Text variant="title">Jazyk · Мова</Text>

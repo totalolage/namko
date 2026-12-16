@@ -36,6 +36,11 @@ const refusals = (): Readonly<Record<Refusal, string>> => ({
 const failedAction = AppDef.update("FailedAction", ($, { action, reason }) => {
   const text = refusals()[reason];
   if (action === "Invite") return $.evolve({ inviteError: text });
+  if (action === "Record")
+    return $.evolve({
+      notice: text,
+      units: (units) => (units === null ? null : { ...units, saved: null }),
+    });
   if (action === "Decide" || action === "Remove")
     return $.evolve({ notice: text, removal: null }).run(loadMembers);
   return $.evolve({ notice: text });
@@ -75,6 +80,7 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     batch: null,
     row: null,
     picker: null,
+    units: null,
     picture: { ...row.picture, panel: "closed" },
   }).run(...editor.commands, ...row.commands);
   return section === "household" && $.model.client.status === "ready"

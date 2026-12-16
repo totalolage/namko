@@ -3,7 +3,16 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import type { Member, Members } from "../household";
 import { t } from "../locale";
-import { Button, Dialog, Field, Form, InstallLink, LanguageChoice, Notice } from "../ui/kit.etsx";
+import {
+  Button,
+  Dialog,
+  Field,
+  Form,
+  InstallLink,
+  LanguageChoice,
+  NavigationRow,
+  Notice,
+} from "../ui/kit.etsx";
 import { type AppMessage, Msg } from "./messages";
 import type { AppModel } from "./model";
 
@@ -261,6 +270,20 @@ const Directory = (props: { readonly members: Members | null; readonly offline: 
   );
 };
 
+/** Units are part of the synced household, so they also work offline. */
+const UnitsLink = () => (
+  <section
+    aria-label={t("Recepty a nákup", "Рецепти та покупки")}
+    class="rounded-2xl bg-white px-2"
+  >
+    <NavigationRow
+      title={t("Jednotky", "Одиниці")}
+      detail={t("Názvy, převody a obsah balení", "Назви, переведення та вміст упаковок")}
+      onClick={Msg.OpenedUnits()}
+    />
+  </section>
+);
+
 /** Settings that work before and after sign-in: language and the Android app. */
 const Device = () => (
   <div class="contents">
@@ -283,6 +306,7 @@ export const HouseholdScreen = (props: ScreenProps): Out => {
       <MembersStatus loading={props.model.members === null} offline={props.model.client.offline} />
       <Directory members={props.model.members} offline={props.model.client.offline} />
       <Invite model={props.model} />
+      <UnitsLink />
       <Device />
       <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
         {t("Odhlásit se", "Вийти")}

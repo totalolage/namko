@@ -11,6 +11,7 @@ import { locale, t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
+import { newUnits, resolveUnit } from "../units/units";
 import { amountError } from "./kitchen";
 import type { Photo } from "./photo";
 
@@ -84,6 +85,8 @@ export interface IngredientDraft {
   readonly amount: string;
   readonly unit: string;
   readonly photo: Photo | undefined;
+  /** Seasoned to taste: no amount or unit. */
+  readonly toTaste: boolean;
 }
 
 export interface RecipeDraft {
@@ -97,6 +100,7 @@ export const emptyIngredient: IngredientDraft = {
   amount: "",
   unit: "",
   photo: undefined,
+  toTaste: false,
 };
 
 /** Names a row. A chosen photo belongs to the item it was taken for, so a new name drops it. */
@@ -128,6 +132,7 @@ export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
       amount: i.amount === null ? "" : formatNumber(i.amount),
       unit: i.unit,
       photo: undefined,
+      toTaste: i.toTaste === true,
     })),
   };
 }
@@ -140,20 +145,31 @@ export const ingredientOptions = (query: string) => (catalog: ReadonlyMap<string
 type RecipeIntent = Extract<Intent, { kind: "recipe" }>;
 type IngredientLine = NonNullable<RecipeIntent["ingredients"]>[number];
 
+/** How a row is measured: to taste, unmeasured, or an amount with a household unit. */
+function measure(
+  draft: IngredientDraft,
+  units: readonly string[],
+): Option.Option<Pick<IngredientLine, "amount" | "unit" | "toTaste">> {
+  if (draft.toTaste) return Option.some({ amount: null, unit: "", toTaste: true });
+  return Option.map(parseAmount(draft.amount), (amount) => ({
+    amount,
+    unit: amount === null ? "" : resolveUnit(units)(draft.unit),
+  }));
+}
+
 function ingredient(
   draft: IngredientDraft,
   catalog: Map<string, string>,
-  id: () => string,
+  context: { readonly id: () => string; readonly units: readonly string[] },
   photo: string | undefined,
 ): Checked<IngredientLine> {
   const name = Str.trim(draft.name);
-  const amount = parseAmount(draft.amount);
-  if (Option.isNone(amount)) return { ok: false, error: amountError(name) };
-  const item = draft.item ?? ingredientNamed(name)(catalog) ?? id();
-  const unit = amount.value === null ? "" : Str.trim(draft.unit);
+  const measured = measure(draft, context.units);
+  if (Option.isNone(measured)) return { ok: false, error: amountError(name) };
+  const item = draft.item ?? ingredientNamed(name)(catalog) ?? context.id();
   const label = catalog.get(item) ?? name;
   catalog.set(item, label);
-  const line = { item, name: label, amount: amount.value, unit };
+  const line = { item, name: label, ...measured.value };
   return { ok: true, value: photo === undefined ? line : { ...line, itemPhoto: photo } };
 }
 
@@ -163,7 +179,11 @@ const sameIngredients = (a: readonly IngredientLine[], b: readonly Ingredient[])
   Arr.every(
     Arr.zip(a, b),
     ([x, y]) =>
-      x.item === y.item && x.amount === y.amount && x.unit === y.unit && x.itemPhoto === undefined,
+      x.item === y.item &&
+      x.amount === y.amount &&
+      x.unit === y.unit &&
+      (x.toTaste === true) === (y.toTaste === true) &&
+      x.itemPhoto === undefined,
   );
 
 /**
@@ -177,8 +197,10 @@ export function recipeIntent(input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly id: () => string;
   readonly photos?: ReadonlyMap<number, string>;
+  /** Household unit names; typed units resolve to them ignoring case and diacritics. */
+  readonly units?: readonly string[];
 }): Checked<Option.Option<RecipeIntent>> {
-  const { recipe, draft, catalog, id, photos = new Map<number, string>() } = input;
+  const { recipe, draft, catalog, id, photos = new Map<number, string>(), units = [] } = input;
   const name = Str.trim(draft.name);
   if (name === "") return { ok: false, error: t("Zadejte název jídla.", "Введіть назву страви.") };
   const filled = Arr.filter(
@@ -187,7 +209,9 @@ export function recipeIntent(input: {
   );
   // Later rows can reuse an item introduced earlier in this draft.
   const items = new Map(catalog);
-  const parsed = Arr.map(filled, ({ line, photo }) => ingredient(line, items, id, photo));
+  const parsed = Arr.map(filled, ({ line, photo }) =>
+    ingredient(line, items, { id, units }, photo),
+  );
   const failure = Arr.findFirst(parsed, (p) => !p.ok);
   if (Option.isSome(failure) && !failure.value.ok) return failure.value;
   const ingredients = Arr.flatMap(parsed, (p) => (p.ok ? [p.value] : []));
@@ -210,6 +234,17 @@ export const recipeChanges = (
   result: Checked<Option.Option<RecipeIntent>>,
 ): Checked<readonly Intent[]> =>
   result.ok ? { ok: true, value: Option.toArray(result.value) } : result;
+
+/** Records units the saved ingredients introduce first, so the household keeps the new terms. */
+export const withNewUnits =
+  (units: readonly string[]) =>
+  (result: Checked<readonly Intent[]>): Checked<readonly Intent[]> => {
+    if (!result.ok) return result;
+    const used = Arr.flatMap(result.value, (intent) =>
+      intent.kind === "recipe" ? Arr.map(intent.ingredients ?? [], (i) => i.unit) : [],
+    );
+    return { ok: true, value: [...newUnits(units)(used), ...result.value] };
+  };
 
 /** Replaces the ingredient at `index`, or appends one at the end. */
 export const withIngredient =

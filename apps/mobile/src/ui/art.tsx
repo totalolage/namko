@@ -28,6 +28,7 @@ const paths = {
   bag: "M4 8h16l1 13H3zM8 9V7a4 4 0 0 1 8 0v2",
   close: "M6 6l12 12M6 18 18 6",
   up: "M6 14l6-6 6 6",
+  open: "M6 9l6 6 6-6",
   more: "M5 10v3m7-3v3m7-3v3",
   camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
 };

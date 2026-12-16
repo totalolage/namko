@@ -17,6 +17,20 @@ test("photo references stay separate from the bytes and keep the edit base", () 
     { ...edit, photo: "photo" },
   ]);
 });
+test("a recipe photo keeps the unit terms recorded before the recipe", () => {
+  const unit = { kind: "unit", unit: "hrnek" } as const;
+  const edit = { kind: "recipe", recipe: "r", base: "", name: "Polévka" } as const;
+  expect(withPhoto({ recipe: undefined, edits: [unit, edit], id: "photo" })).toEqual([
+    unit,
+    { ...edit, photo: "photo" },
+  ]);
+  const saved = { recipe: "r", base: "b", name: "Polévka", photo: "", ingredients: [] };
+  expect(withPhoto({ recipe: saved, edits: [unit], id: "photo" })).toEqual([
+    unit,
+    { kind: "recipe", recipe: "r", base: "b", photo: "photo" },
+  ]);
+  expect(withPhoto({ recipe: undefined, edits: [unit], id: "photo" })).toEqual([unit]);
+});
 test("generated and picked bytes share one bound and preview as data URIs", () => {
   const photo = { bytes: new Uint8Array([1, 2]), type: "image/jpeg" };
   expect(boundedPhoto(photo)).toBe(photo);

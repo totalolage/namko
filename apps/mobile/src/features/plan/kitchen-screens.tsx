@@ -1,17 +1,20 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
 import { useState } from "react";
+import { View } from "react-native";
+import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
+import { Slider } from "../../ui/slider";
 import { Text } from "../../ui/text";
 import type { Need } from "../core";
 import { ErrorNote } from "../error-note";
-import { formatQuantity } from "../format";
 import { useHousehold } from "../session/hooks";
+import { quantityText, toTaste } from "../units/units";
 import { useSubmit } from "../use-submit";
 import {
   amountOf,
@@ -20,11 +23,18 @@ import {
   needDetail,
   needGroups,
   needKey,
+  needLine,
+  needTitle,
   proposedTotal,
   reviewIntent,
-  shortages,
+  showsStock,
+  stockedShortages,
+  stockOutcome,
+  stockRange,
+  toBuy,
   toggleKey,
   withAmount,
+  withStock,
 } from "./kitchen";
 
 function NeedAmount(props: {
@@ -34,7 +44,12 @@ function NeedAmount(props: {
 }) {
   const { need, amounts } = props;
   if (need.amount === null)
-    return <Row detail={t("Bez množství", "Без кількості")} title={need.name} />;
+    return (
+      <Row
+        detail={need.toTaste === true ? toTaste() : t("Bez množství", "Без кількості")}
+        title={need.name}
+      />
+    );
   return (
     <Field
       keyboard="decimal"
@@ -49,12 +64,16 @@ const toList = () => router.navigate("/");
 
 function Amounts({
   needs,
+  stock,
   onBack,
 }: {
   readonly needs: readonly Need[];
+  readonly stock: ReadonlyMap<string, number>;
   readonly onBack: () => void;
 }) {
-  const [amounts, setAmounts] = useState<ReadonlyMap<string, string>>(() => shortages(needs));
+  const [amounts, setAmounts] = useState<ReadonlyMap<string, string>>(() =>
+    stockedShortages(stock)(needs),
+  );
   const { error, submit } = useSubmit(toList);
   return (
     <Page
@@ -81,40 +100,122 @@ function Amounts({
   );
 }
 
-function Checklist(props: {
+/** A checked measured need's home stock: what is at home and what is left to buy. */
+function Stock(props: {
+  readonly need: Need;
+  readonly amount: number;
+  readonly onChange: (amount: number) => void;
+}) {
+  const { need, amount } = props;
+  const quantity = useQuantity();
+  const { max, step } = stockRange(need);
+  const have = quantity({ amount, unit: need.unit });
+  const outcome = stockOutcome(quantity)(amount)(need);
+  return (
+    <View className="gap-1 border-t border-outline pt-3">
+      <View className="flex-row flex-wrap justify-between gap-2">
+        <Text>{t("Máme doma", "Маємо вдома")}</Text>
+        <Text variant="strong">{have}</Text>
+      </View>
+      <Slider
+        label={t(`${need.name}: máme doma`, `${need.name}: маємо вдома`)}
+        max={max}
+        onChange={props.onChange}
+        step={step}
+        value={amount}
+        valueText={have}
+      />
+      <View className="flex-row justify-between">
+        <Text variant="small">{quantity({ amount: 0, unit: need.unit })}</Text>
+        <Text variant="small">{quantity({ amount: max, unit: need.unit })}</Text>
+      </View>
+      <View accessibilityLiveRegion="polite" className="flex-row flex-wrap justify-between gap-2">
+        <Text variant="strong">{outcome.label}</Text>
+        <Text variant="strong">{outcome.amount}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** Quantities with the household's unit labels. */
+function useQuantity() {
+  const { list } = useHousehold();
+  return quantityText((unit, amount) => unitLabel(list.units, unit, amount));
+}
+
+interface ChecklistProps {
   readonly needs: readonly Need[];
   readonly missing: ReadonlySet<string>;
+  readonly stock: ReadonlyMap<string, number>;
   readonly toggle: (need: Need) => void;
-}) {
+  readonly setStock: (need: Need, amount: number) => void;
+}
+
+function Checklist(props: ChecklistProps) {
   return Arr.map(needGroups(props.needs), (group) => (
     <Section key={group.item}>
       {Arr.map(group.needs, (need) => (
-        <Choice
-          detail={needDetail(need)}
-          key={needKey(need)}
-          onPress={() => props.toggle(need)}
-          selected={props.missing.has(needKey(need))}
-          title={`${need.name} ${formatQuantity(need)}`}
-        />
+        <NeedCheck key={needKey(need)} need={need} {...props} />
       ))}
     </Section>
   ));
 }
 
+function NeedCheck(props: ChecklistProps & { readonly need: Need }) {
+  const { need } = props;
+  const quantity = useQuantity();
+  return (
+    <View className="gap-2">
+      <Choice
+        detail={needLine(quantity)(need)}
+        onPress={() => props.toggle(need)}
+        selected={props.missing.has(needKey(need))}
+        title={needTitle(quantity)(need)}
+      />
+      {showsStock(props.missing)(need) && (
+        <Stock
+          amount={props.stock.get(needKey(need)) ?? 0}
+          need={need}
+          onChange={(next) => props.setStock(need, next)}
+        />
+      )}
+    </View>
+  );
+}
+
 /** P5 kitchen check and P7 amounts to buy. Starts fresh for each trip. */
 export function KitchenScreen() {
+  const [editing, setEditing] = useState(false);
+  const check = useKitchenCheck();
+  if (editing === true)
+    return <Amounts needs={check.selected} onBack={() => setEditing(false)} stock={check.stock} />;
+  return <Missing {...check} count={check.selected.length} next={() => setEditing(true)} />;
+}
+
+/** What is missing and how much is at home, kept only for this check. */
+function useKitchenCheck() {
   const { list } = useHousehold();
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
-  const [editing, setEditing] = useState(false);
-  const selected = Arr.filter(list.kitchen, (n) => missing.has(needKey(n)));
-  if (editing === true) return <Amounts needs={selected} onBack={() => setEditing(false)} />;
+  const [stock, setStock] = useState<ReadonlyMap<string, number>>(new Map());
+  return {
+    needs: list.kitchen,
+    missing,
+    stock,
+    selected: toBuy({ needs: list.kitchen, missing, stock }),
+    toggle: (need: Need) => setMissing(toggleKey(needKey(need))(missing)),
+    setStock: (need: Need, amount: number) => setStock(withStock({ need, amount })(stock)),
+  };
+}
+
+function Missing(props: ChecklistProps & { readonly count: number; readonly next: () => void }) {
+  const { count } = props;
   return (
     <Page
       footer={
         <Button
-          disabled={selected.length === 0}
-          label={t(`Pokračovat (${selected.length})`, `Продовжити (${selected.length})`)}
-          onPress={() => setEditing(true)}
+          disabled={count === 0}
+          label={t(`Pokračovat (${count})`, `Продовжити (${count})`)}
+          onPress={props.next}
         />
       }
       onBack={router.back}
@@ -122,20 +223,17 @@ export function KitchenScreen() {
     >
       <Text>
         {t(
-          "Vyberte jen to, co chybí. Množství upravíte v dalším kroku.",
-          "Виберіть лише те, чого бракує. Кількість зміните на наступному кроці.",
+          "Označte, co chybí, a nastavte, kolik máte doma.",
+          "Позначте, чого бракує, і вкажіть, скільки маєте вдома.",
         )}
       </Text>
-      <Checklist
-        missing={missing}
-        needs={list.kitchen}
-        toggle={(need) => setMissing(toggleKey(needKey(need))(missing))}
-      />
+      <Checklist {...props} />
     </Page>
   );
 }
 
 function Review({ need }: { readonly need: Need }) {
+  const formatQuantity = useQuantity();
   const [total, setTotal] = useState(() => proposedTotal(need));
   const { error, submit } = useSubmit(() => undefined);
   const confirm = () => submit(reviewIntent(total)(need));

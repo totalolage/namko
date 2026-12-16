@@ -2,11 +2,15 @@ import * as Schema from "effect/Schema";
 
 const text = Schema.NonEmptyString.check(Schema.isMaxLength(256));
 const number = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1e9 }));
+const positive = number.check(Schema.isGreaterThan(0));
 const amount = Schema.NullOr(number);
 const quantity = { item: text, unit: Schema.String, amount };
 const ingredient = { ...quantity, name: text };
 const itemPhoto = Schema.optional(Schema.String.check(Schema.isPattern(/^[\w-]{1,128}$/)));
 const pictured = { ...ingredient, itemPhoto };
+const recipeLine = Schema.Struct({ ...pictured, toTaste: Schema.optional(Schema.Boolean) }).check(
+  Schema.makeFilter((line) => line.toTaste !== true || (line.amount === null && line.unit === "")),
+);
 const meta = {
   v: Schema.Literal(1),
   id: text,
@@ -30,12 +34,20 @@ export const Operation = Schema.Union([
   event("resolve", { conflict: Schema.NonEmptyString, choice: text }),
   event("merge", { item: text, into: text }),
   event("skip", { item: text, forever: Schema.Boolean }),
+  event("unit", { unit: text }),
+  event("link", {
+    from: text,
+    to: text,
+    fromAmount: positive,
+    toAmount: positive,
+    forItem: Schema.optional(text),
+  }),
   event("recipe", {
     recipe: text,
     base: Schema.String,
     name: Schema.optional(text),
     photo: Schema.optional(Schema.String),
-    ingredients: Schema.Struct(pictured).pipe(Schema.Array, Schema.optional),
+    ingredients: recipeLine.pipe(Schema.Array, Schema.optional),
   }),
   event("plan", { recipe: text, batch: text, multiplier: number }),
   event("check", { ...ingredient, share: amount, expected: amount }),

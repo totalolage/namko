@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
-import { baseUnit, type Intent, type List, type Row } from "../core";
+import { measure } from "../../../../../packages/core/src/unit-catalog";
+import type { Intent, List, Row } from "../core";
 import { rowKey } from "./list-view";
 
 export interface Removal {
@@ -12,12 +13,13 @@ export const canRestore =
   ({ membership, list }: { readonly membership: string; readonly list: List }) =>
   (removal: Removal) => {
     const { row } = removal;
+    const base = (unit: string) => measure(list.units, row.item, unit).base;
     return (
       membership === removal.membership &&
       list.trip === removal.trip &&
       !Arr.some(
         list.rows,
-        (current) => current.item === row.item && baseUnit(current.unit) === baseUnit(row.unit),
+        (current) => current.item === row.item && base(current.unit) === base(row.unit),
       )
     );
   };

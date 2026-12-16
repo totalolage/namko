@@ -1,0 +1,301 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import * as Str from "effect/String";
+import {
+  linkError,
+  unitLabel,
+  unitNames,
+  unitScope,
+  unitSuggestions,
+} from "../../../../../packages/core/src/unit-catalog";
+import { setLocale } from "../../locale";
+import { household } from "../operations-fixture";
+import {
+  itemChoices,
+  type LinkDraft,
+  linkCheck,
+  linkDraft,
+  linkPreview,
+  linkScope,
+  linkSubmission,
+  newUnits,
+  quantityText,
+  resolveUnit,
+  toTaste,
+  unchanged,
+  unitChoices,
+  unitDirectory,
+  unitFieldText,
+  unitIntent,
+  unitOptions,
+} from "./units";
+
+afterEach(() => setLocale("cs"));
+
+const names = ["g", "kg", "konzerva", "lžíce", "lžička"];
+const ok = { fault: () => undefined } as const;
+const draft = (change: Partial<LinkDraft> = {}): LinkDraft => ({
+  from: "kg",
+  to: "g",
+  fromAmount: "1",
+  toAmount: "1000",
+  forItem: "",
+  ...change,
+});
+
+describe("unit terms", () => {
+  test("typed units resolve to household names ignoring case and diacritics", () => {
+    expect(resolveUnit(names)(" LZICE ")).toBe("lžíce");
+    expect(resolveUnit(names)(" hrnek ")).toBe("hrnek");
+    expect(resolveUnit(names)("PL")).toBe("lžíce");
+    expect(resolveUnit(names)("konzervy")).toBe("konzerva");
+    expect(resolveUnit(names)("")).toBe("");
+  });
+
+  test("searching offers matches and adds only a term the household lacks", () => {
+    expect(unitOptions(names)("")).toEqual({ matches: names, create: undefined });
+    expect(unitOptions(names)("lz")).toEqual({ matches: ["lžíce", "lžička"], create: "lz" });
+    expect(unitOptions(names)("Lžíce").matches).toContain("lžíce");
+    expect(unitOptions(names)("Lžíce").create).toBeUndefined();
+    expect(unitOptions(names)("PL")).toEqual({ matches: ["lžíce"], create: undefined });
+    expect(unitOptions(names)("hrnek ")).toEqual({ matches: [], create: "hrnek" });
+  });
+
+  test("the dropdown lists all matches, then the term to add", () => {
+    const many = ["a1", "a2", "a3", "a4", "a5", "a6", "a7"];
+    expect(unitChoices(many)("a")).toHaveLength(8);
+    expect(unitChoices(many)("a").at(-1)).toEqual({
+      key: "\u0000add",
+      title: "+ Přidat „a“",
+      unit: "a",
+      add: true,
+    });
+    expect(unitChoices(names)("kg")).toEqual([
+      { key: "kg", title: "kilogram", unit: "kg", add: false },
+    ]);
+    setLocale("uk");
+    expect(unitChoices(names)("hrnek").at(-1)?.title).toBe("+ Додати «hrnek»");
+  });
+
+  test("the unit field shows the raw term while editing and the plural otherwise", () => {
+    const label = (unit: string) => `${unit}y`;
+    expect(unitFieldText({ editing: true, unit: "konzerva", label })).toBe("konzerva");
+    expect(unitFieldText({ editing: false, unit: "konzerva", label })).toBe("konzervay");
+  });
+
+  test("a recipe records each new term once and skips known or empty units", () => {
+    expect(newUnits(names)(["hrnek", "", "g", "Hrnek", "špetka"])).toEqual([
+      { kind: "unit", unit: "hrnek" },
+      { kind: "unit", unit: "špetka" },
+    ]);
+    expect(newUnits(names)([])).toEqual([]);
+  });
+
+  test("adding a unit needs a new, bounded name", () => {
+    expect(unitIntent(names)(" hrnek ")).toEqual({
+      ok: true,
+      value: { kind: "unit", unit: "hrnek" },
+    });
+    expect(unitIntent(names)("  ")).toEqual({ ok: false, error: "Zadejte název jednotky." });
+    expect(unitIntent(names)("KG")).toEqual({ ok: false, error: "Jednotka „KG“ už existuje." });
+    expect(unitIntent(names)("kg").ok).toBe(false);
+    expect(unitIntent(names)("PL")).toEqual({ ok: false, error: "Jednotka „PL“ už existuje." });
+    expect(unitIntent(names)(Str.repeat(257)("x")).ok).toBe(false);
+    setLocale("uk");
+    expect(unitIntent(names)("")).toEqual({ ok: false, error: "Введіть назву одиниці." });
+  });
+
+  test("quantities read with household labels and to-taste has its own label", () => {
+    const text = quantityText((unit, amount) => (amount === 2 ? `${unit}y` : unit));
+    expect(text({ amount: 2, unit: "konzerva" })).toBe("2 konzervay");
+    expect(text({ amount: 1.5, unit: "" })).toBe("1,5");
+    expect(text({ amount: null, unit: "g" })).toBe("");
+    expect(toTaste()).toBe("Podle chuti");
+    setLocale("uk");
+    expect(toTaste()).toBe("За смаком");
+  });
+});
+
+describe("household units screen", () => {
+  test("search covers names, details and suggestions", () => {
+    const shown = unitDirectory({
+      names,
+      detail: (unit) => (unit === "lžíce" ? "PL · 15 ml" : ""),
+      suggestions: [{ from: "konzerva", to: "konzervy" }],
+      query: "pl",
+    });
+    expect(shown).toEqual({ units: ["lžíce"], suggestions: [] });
+    expect(
+      unitDirectory({
+        names,
+        detail: () => "",
+        suggestions: [{ from: "konzerva", to: "konzervy" }],
+        query: "konz",
+      }),
+    ).toEqual({ units: ["konzerva"], suggestions: [{ from: "konzerva", to: "konzervy" }] });
+  });
+
+  test("items for package contents are sorted by name", () => {
+    const catalog = new Map([
+      ["b", "Čerstvé fazole"],
+      ["a", "Loupaná rajčata"],
+      ["c", "brambory"],
+    ]);
+    expect(itemChoices(catalog)).toEqual([
+      { value: "c", label: "brambory" },
+      { value: "b", label: "Čerstvé fazole" },
+      { value: "a", label: "Loupaná rajčata" },
+    ]);
+  });
+});
+
+describe("linking units", () => {
+  test("forms open from a suggestion, a unit row or empty", () => {
+    expect(linkDraft({ from: "konzerva", to: "konzervy", fromAmount: "1", toAmount: "1" })).toEqual(
+      { from: "konzerva", to: "konzervy", fromAmount: "1", toAmount: "1", forItem: "" },
+    );
+    expect(linkDraft({ from: "kg" })).toEqual({
+      from: "kg",
+      to: "",
+      fromAmount: "1",
+      toAmount: "",
+      forItem: "",
+    });
+    expect(linkDraft({ to: "g" }).toAmount).toBe("1");
+    const start = linkDraft({});
+    expect(unchanged(start)(start)).toBe(true);
+    expect(unchanged(start)({ ...start, forItem: "x" })).toBe(false);
+  });
+
+  test("local checks come first, in order", () => {
+    const error = (change: Partial<LinkDraft>, scope: "item" | "global" = "global") => {
+      const result = linkCheck({ draft: draft(change), scope, ...ok });
+      return result.ok ? "" : result.error;
+    };
+    expect(error({ fromAmount: "0" })).toBe("Zadejte dvě kladná množství.");
+    expect(error({ toAmount: "x" })).toBe("Zadejte dvě kladná množství.");
+    expect(error({ toAmount: "" })).toBe("Zadejte dvě kladná množství.");
+    expect(error({ to: "" })).toBe("Vyberte dvě jednotky.");
+    expect(error({ to: "kg" })).toBe("Vyberte dvě různé jednotky.");
+    expect(error({}, "item")).toBe("Vyberte surovinu pro tento převod.");
+    expect(error({})).toBe("");
+  });
+
+  test("household faults read as messages and valid links become intents", () => {
+    const fault = (kind: "invalid" | "conflict" | "duplicate") => {
+      const result = linkCheck({ draft: draft(), scope: "global", fault: () => kind });
+      return result.ok ? "" : result.error;
+    };
+    expect(fault("invalid")).toBe("Tento poměr nelze použít.");
+    expect(fault("conflict")).toBe("Zkontrolujte poměr. Odporuje dřívějšímu propojení.");
+    expect(fault("duplicate")).toBe("Tyto jednotky už jsou propojené.");
+    const scoped = linkCheck({
+      draft: draft({ from: "konzerva", toAmount: "400", forItem: "tom" }),
+      scope: "item",
+      ...ok,
+    });
+    expect(scoped).toEqual({
+      ok: true,
+      value: { from: "konzerva", to: "g", fromAmount: 1, toAmount: 400, forItem: "tom" },
+    });
+    expect(linkSubmission(scoped)).toEqual({
+      ok: true,
+      value: {
+        kind: "link",
+        from: "konzerva",
+        to: "g",
+        fromAmount: 1,
+        toAmount: 400,
+        forItem: "tom",
+      },
+    });
+    expect(linkSubmission({ ok: false, error: "x" })).toEqual({ ok: false, error: "x" });
+    const scopeOf = () => "item" as const;
+    expect(linkScope(scopeOf)({ from: "", to: "g" })).toBe("global");
+    expect(linkScope(scopeOf)({ from: "konzerva", to: "" })).toBe("global");
+    expect(linkScope(scopeOf)({ from: "konzerva", to: "g" })).toBe("item");
+  });
+
+  test("the preview names the ratio, the item it applies to or the problem", () => {
+    const label = (unit: string) => unit;
+    const itemName = (item: string) => (item === "tom" ? "Loupaná rajčata" : "");
+    expect(linkPreview({ check: { ok: false, error: "Chyba" }, label, itemName })).toEqual({
+      failed: true,
+      title: "Nelze propojit",
+      body: "Chyba",
+      hint: "",
+    });
+    expect(
+      linkPreview({
+        check: { ok: true, value: { from: "l", to: "ml", fromAmount: 0.5, toAmount: 500 } },
+        label,
+        itemName,
+      }),
+    ).toEqual({ failed: false, title: "Poměr 0,5 : 500", body: "0,5 l = 500 ml", hint: "" });
+    const units = household().list().units;
+    const example = (from: string, to: string) =>
+      linkPreview({
+        check: { ok: true, value: { from, to, fromAmount: 1, toAmount: 1 } },
+        label: (unit, amount) => unitLabel(units, unit, amount),
+        itemName,
+      });
+    const cans = {
+      failed: false,
+      title: "Poměr 1 : 1",
+      body: "1 konzerva + 2 konzervy = 3 konzervy",
+      hint: "Množství se sečtou jen u stejné suroviny.",
+    };
+    expect(example("konzerva", "konzervy")).toEqual(cans);
+    expect(example("konzervy", "konzerva")).toEqual(cans);
+    expect(example("hrnek", "šálek").body).toBe("1 hrnek + 2 šálky = 3 hrnky");
+    const scoped = linkPreview({
+      check: {
+        ok: true,
+        value: { from: "konzerva", to: "g", fromAmount: 1, toAmount: 400, forItem: "tom" },
+      },
+      label,
+      itemName,
+    });
+    expect(scoped).toEqual({
+      failed: false,
+      title: "Loupaná rajčata",
+      body: "1 konzerva = 400 g",
+      hint: "U ostatních surovin se nic nezmění.",
+    });
+    setLocale("uk");
+    expect(linkPreview({ check: { ok: false, error: "x" }, label, itemName }).title).toBe(
+      "Неможливо пов’язати",
+    );
+  });
+
+  test("against a real household: new terms, suggestions, scopes and faults", () => {
+    const home = household();
+    expect(newUnits(unitNames(home.list().units))(["konzerva", "konzervy"])).toEqual([
+      { kind: "unit", unit: "konzerva" },
+    ]);
+    // An older journal can hold a plural form as its own unit.
+    home.send("f", { kind: "unit", unit: "konzerva" });
+    home.send("f", { kind: "unit", unit: "konzervy" });
+    const units = home.list().units;
+    expect(unitNames(units)).toContain("konzervy");
+    expect(unitSuggestions(units)).toEqual([{ from: "konzerva", to: "konzervy" }]);
+    const fault = (link: Parameters<typeof linkError>[1]) => linkError(units, link);
+    const global = linkCheck({
+      draft: draft({ toAmount: "900" }),
+      scope: unitScope(units, "kg", "g"),
+      fault,
+    });
+    expect(global).toEqual({
+      ok: false,
+      error: "Zkontrolujte poměr. Odporuje dřívějšímu propojení.",
+    });
+    const can = draft({ from: "konzerva", toAmount: "400", forItem: "tom" });
+    const scope = unitScope(units, can.from, can.to);
+    expect(scope).toBe("item");
+    const checked = linkCheck({ draft: can, scope, fault });
+    expect(checked.ok).toBe(true);
+    const sent = linkSubmission(checked);
+    if (!sent.ok) throw new Error(sent.error);
+    home.send("f", sent.value);
+    expect(unitLabel(home.list().units, "konzerva", 2)).toBe("konzervy");
+  });
+});

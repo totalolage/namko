@@ -37,6 +37,9 @@ export function parseAmount(text: string): Option.Option<number | null> {
   return Number.isFinite(value) && value >= 0 && value <= 1e9 ? Option.some(value) : Option.none();
 }
 
+/** A typed amount as a number, or null while it is blank or invalid. */
+export const amountValue = (text: string) => Option.getOrNull(parseAmount(text));
+
 export { searchKey } from "../../../../packages/core/src/ingredient-lookup";
 
 /** Whether a name matches a search query. An empty query matches everything. */

@@ -6,6 +6,8 @@ import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
 import type { Operation } from "../../../packages/core/src/operations";
+import { baseAmount } from "../../../packages/core/src/stock";
+import { measure, type UnitCatalog, unitLabel } from "../../../packages/core/src/unit-catalog";
 import { locale, t } from "./locale";
 
 export type { Buy, Row } from "../../../packages/core/src/list";
@@ -48,19 +50,27 @@ export const plural = (counted: {
 /** Case-insensitive search text. */
 export const fold = (text: string) => lower(Str.trim(text));
 
-interface Quantity {
+export interface Quantity {
   readonly amount: number | null;
   readonly unit: string;
 }
 
+/** A unit in the form its amount calls for. No unit has no text. */
+export const unitText =
+  (units: UnitCatalog) =>
+  ({ amount, unit }: Quantity) =>
+    unit === "" ? "" : unitLabel(units, unit, amount);
+
 /** An unmeasured amount has no text, so a plain name always reads on its own. */
-export const amountText = ({ amount, unit }: Quantity) => {
-  if (amount === null) return "";
-  return unit === "" ? numberText(amount) : `${numberText(amount)} ${unit}`;
+export const amountText = (units: UnitCatalog) => (quantity: Quantity) => {
+  if (quantity.amount === null) return "";
+  return Str.trim(`${numberText(quantity.amount)} ${unitText(units)(quantity)}`);
 };
 
-export const sizeText = (buy: Pick<Buy, "amount" | "unit" | "label">) => {
-  const total = amountText(buy);
+export const tasteText = () => t("Podle chuti", "За смаком");
+
+export const sizeText = (units: UnitCatalog) => (buy: Pick<Buy, "amount" | "unit" | "label">) => {
+  const total = amountText(units)(buy);
   if (buy.label === undefined) return total;
   return total === "" ? buy.label : `${buy.label} · ${total}`;
 };
@@ -84,26 +94,32 @@ export const tap = (row: Row): Tap => {
 };
 
 /** "1 l zbývá · 12-pack · 12 l obvykle" when a single usual size differs from the need. */
-export const rowDetail = (row: Row) => {
-  const need = amountText({ amount: row.due, unit: row.unit });
+export const rowDetail = (units: UnitCatalog) => (row: Row) => {
+  const need = amountText(units)({ amount: row.due, unit: row.unit });
   const [usual, competing] = row.usual;
   if (usual === undefined || competing !== undefined || usual.amount === row.due) return need;
-  const size = sizeText(usual);
+  const size = sizeText(units)(usual);
   return need === ""
     ? t(`${size} obvykle`, `${size} зазвичай`)
     : t(`${need} zbývá · ${size} obvykle`, `${need} залишилося · ${size} зазвичай`);
 };
 
-export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
+const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
+
+/** Whether two amounts of one item count in units that convert to each other. */
+export const sameMeasure =
+  (units: UnitCatalog) => (a: Pick<Row, "item" | "unit">, b: Pick<Row, "item" | "unit">) =>
+    a.item === b.item &&
+    measure(units, a.item, a.unit).base === measure(units, b.item, b.unit).base;
 
 /** Purchases of one row in the current trip, oldest first. */
 export const boughtNow = (input: {
-  readonly shop: Pick<Projection, "purchases" | "trip">;
+  readonly shop: Pick<Projection, "purchases" | "trip" | "units">;
   readonly row: Pick<Row, "item" | "unit">;
 }) =>
   Arr.filter(
     input.shop.purchases,
-    (b) => b.trip === input.shop.trip && b.item === input.row.item && b.unit === input.row.unit,
+    (b) => b.trip === input.shop.trip && sameMeasure(input.shop.units)(b, input.row),
   );
 
 /** Rows in the shopper's order: the next purchase is the last outstanding row. */
@@ -136,47 +152,40 @@ const exact: Readonly<Record<string, readonly [base: string, factor: number]>> =
 const larger: Readonly<Record<string, string>> = { g: "kg", ml: "l" };
 
 /** Combine only exactly convertible units: 500 g + 1 kg + 3 ks reads 1,5 kg + 3 ks. */
-export const combine = (quantities: ReadonlyArray<Quantity>) => {
-  const totals = new Map<string, { amount: number; units: Set<string> }>();
+export const combine = (units: UnitCatalog) => (quantities: ReadonlyArray<Quantity>) => {
+  const text = amountText(units);
+  const totals = new Map<string, { amount: number; given: Set<string> }>();
   for (const { amount, unit } of quantities) {
     if (amount === null) continue;
     const [base, factor] = exact[Str.toLowerCase(unit)] ?? [unit, 1];
-    const total = totals.get(base) ?? { amount: 0, units: new Set<string>() };
+    const total = totals.get(base) ?? { amount: 0, given: new Set<string>() };
     total.amount += amount * factor;
-    total.units.add(unit);
+    total.given.add(unit);
     totals.set(base, total);
   }
-  const parts = Arr.map([...totals.entries()], ([base, { amount, units }]) => {
+  const parts = Arr.map([...totals.entries()], ([base, { amount, given }]) => {
     const large = larger[base];
     const factor = large === undefined ? 1 : (exact[large]?.[1] ?? 1);
-    if (large === undefined || !(units.has(large) || amount >= factor))
-      return amountText({ amount, unit: base });
-    return amountText({ amount: Number((amount / factor).toFixed(6)), unit: large });
+    if (large === undefined || !(given.has(large) || amount >= factor))
+      return text({ amount, unit: base });
+    return text({ amount: Number((amount / factor).toFixed(6)), unit: large });
   });
   return Arr.join(parts, " + ");
 };
 
 /** Kitchen check rows grouped by household item. */
-export const groupNeeds = (needs: readonly Need[]) => {
+export const groupNeeds = (units: UnitCatalog) => (needs: readonly Need[]) => {
   const groups = new Map<string, Need[]>();
   for (const need of needs) groups.set(need.item, [...(groups.get(need.item) ?? []), need]);
   return Arr.map([...groups.values()], (members) => ({
     item: members[0]?.item ?? "",
     name: members[0]?.name ?? "",
     needs: members,
-    total: combine(members),
+    total: combine(units)(members),
   }));
 };
 
-/** The list amount that stays when the recipe contribution is replaced. */
-export const baseAmount = (need: Need) => Math.max(0, (need.current ?? 0) - (need.share ?? 0));
-
-/** The recipe contribution offered by default: the proposal when reviewing, else the need. */
-export const defaultShare = (need: Need) => {
-  if (need.amount === null) return null;
-  if (need.proposed !== null) return Math.max(0, need.proposed - baseAmount(need));
-  return need.amount;
-};
+export { baseAmount, defaultShare } from "../../../packages/core/src/stock";
 
 /** Confirm a kitchen need: the full list total keeps non-recipe amounts and replaces the share. */
 export const checkIntent = (input: { readonly need: Need; readonly share: number | null }) => ({

@@ -2,6 +2,8 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { stockStops } from "../../../../packages/core/src/stock";
+import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
 import { t } from "../locale";
 import type { Batch, Need, Projection, Recipe } from "../present";
 import {
@@ -9,16 +11,29 @@ import {
   amountText,
   baseAmount,
   combine,
-  defaultShare,
   fold,
   groupNeeds,
   lookup,
   multipliers,
   multiplierText,
   numberText,
-  rowKey,
+  parseAmount,
+  tasteText,
+  unitText,
 } from "../present";
-import { Button, Combobox, Dialog, Field, Form, Notice, Photo } from "../ui/kit.etsx";
+import {
+  Button,
+  ChoiceCard,
+  Combobox,
+  Dialog,
+  Field,
+  Form,
+  Notice,
+  Photo,
+  Slider,
+  SwitchBox,
+} from "../ui/kit.etsx";
+import { unitLookup, unitName, unitNamed } from "../units";
 import {
   type AppMessage,
   type DraftIngredient,
@@ -37,6 +52,7 @@ import {
 import { inEditor } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
+type Units = Projection["units"];
 interface ScreenProps {
   readonly model: AppModel;
   readonly shop: Projection;
@@ -45,10 +61,11 @@ interface ScreenProps {
 const cancel = () => t("Zrušit", "Скасувати");
 const ingredientsLabel = () => t("Suroviny", "Інгредієнти");
 const cookingTitle = () => t("Co vaříme", "Що готуємо");
+const optional = () => t("Volitelné", "Необов’язково");
 const kitchenCheck = () => t("Kontrola v kuchyni", "Перевірка на кухні");
 
-const ingredientText = (ingredient: Recipe["ingredients"][number]) => {
-  const amount = amountText(ingredient);
+const ingredientText = (units: Units) => (ingredient: Recipe["ingredients"][number]) => {
+  const amount = ingredient.toTaste === true ? tasteText() : amountText(units)(ingredient);
   return amount === "" ? ingredient.name : `${ingredient.name} · ${amount}`;
 };
 
@@ -65,7 +82,7 @@ const IngredientLine = (props: {
   return (
     <li key={`${ingredient.item}/${ingredient.unit}`} class="flex min-h-11 items-center gap-3">
       {photo !== "" && <Photo src={photoUrl(photo)} alt="" size="icon" />}
-      <span>{ingredientText(ingredient)}</span>
+      <span>{ingredientText(props.shop.units)(ingredient)}</span>
     </li>
   );
 };
@@ -211,7 +228,7 @@ const IngredientLookup = (props: {
   readonly catalog: Projection["catalog"];
 }) => {
   const { line, index } = props;
-  const open = props.lookup?.line === index;
+  const open = props.lookup?.line === index && props.lookup.field === "name";
   const fresh = line.item === "" && Str.trim(line.name) !== "";
   return (
     <Combobox
@@ -223,7 +240,7 @@ const IngredientLookup = (props: {
       active={open ? (props.lookup?.active ?? -1) : -1}
       options={() => lookupOptions(props)}
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "name", value })}
-      onOpen={(active) => Msg.OpenedIngredientLookup({ index, active })}
+      onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "name", active })}
       onClose={Msg.ClosedIngredientLookup()}
       hint={
         fresh && !open
@@ -233,12 +250,135 @@ const IngredientLookup = (props: {
             )
           : undefined
       }
-      class="basis-full grow sm:basis-0"
+      aside={
+        <SwitchBox
+          label={tasteText()}
+          checked={line.toTaste}
+          onToggle={Msg.ToggledToTaste({ index })}
+        />
+      }
+      class="grow"
+    />
+  );
+};
+
+/** Household units for an ingredient line, plus the typed word as a new unit. */
+const unitOptions = (props: {
+  readonly text: string;
+  readonly index: number;
+  readonly units: Units;
+}) => {
+  const { index } = props;
+  const { matches, create } = unitLookup(props.units)(props.text);
+  const known = Arr.map(matches, ({ unit, name, detail }) => ({
+    key: unit,
+    label: name,
+    detail,
+    onPick: Msg.PickedUnit({ index, unit }),
+  }));
+  return create === null
+    ? known
+    : [
+        ...known,
+        {
+          key: "",
+          label: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
+          onPick: Msg.PickedUnit({ index, unit: create }),
+          kind: "create" as const,
+        },
+      ];
+};
+
+/** The unit in the form its amount calls for, except while it is being typed. */
+const UnitLookup = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lookup: IngredientLookupState | null;
+  readonly units: Units;
+}) => {
+  const { line, index, units, lookup: shown } = props;
+  const open = shown?.line === index && shown.field === "unit";
+  const typed = open ? shown.typed : null;
+  const amount = parseAmount(line.amount);
+  const fresh = Str.trim(line.unit) !== "" && unitNamed(units)(line.unit) === null;
+  return (
+    <Combobox
+      id={`unit-${index}`}
+      kind="select"
+      label={t("Jednotka", "Одиниця")}
+      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
+      placeholder={optional()}
+      value={
+        typed ?? unitText(units)({ amount: amount === "invalid" ? null : amount, unit: line.unit })
+      }
+      open={open}
+      active={open ? shown.active : -1}
+      options={() => unitOptions({ text: typed ?? "", index, units })}
+      onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
+      onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "unit", active })}
+      onClose={Msg.ClosedIngredientLookup()}
+      hint={
+        fresh && !open
+          ? t("Nová jednotka, uloží se s receptem.", "Нова одиниця, збережеться з рецептом.")
+          : undefined
+      }
+      class="grow basis-0"
     />
   );
 };
 
 const isIngredient = (target: PhotoTarget) => target._tag === "Ingredient";
+
+/** One ingredient line. An ingredient added to taste has no amount or unit to fill in. */
+const IngredientEditor = (
+  props: ScreenProps & {
+    readonly line: DraftIngredient;
+    readonly index: number;
+    readonly lookup: IngredientLookupState | null;
+  },
+) => {
+  const { line, index } = props;
+  return (
+    <div key={String(index)} class="flex flex-col gap-2 border-t border-line pt-3">
+      <div class="flex items-start gap-2">
+        <IngredientLookup
+          line={line}
+          index={index}
+          lookup={props.lookup}
+          catalog={props.shop.catalog}
+        />
+        <ItemPhoto
+          model={props.model}
+          target={{ _tag: "Ingredient", line: index }}
+          saved={itemPhoto(props.shop, line.item)}
+          class="mt-6"
+        />
+        <Button
+          size="compact"
+          variant="quiet"
+          label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
+          onClick={Msg.ClickedRemoveIngredient({ index })}
+          class="mt-6"
+        >
+          <span aria-hidden="true">×</span>
+        </Button>
+      </div>
+      {!line.toTaste && (
+        <div class="flex items-start gap-2">
+          <Field
+            label={t("Množství", "Кількість")}
+            mode="decimal"
+            placeholder={optional()}
+            value={line.amount}
+            onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
+            class="grow basis-0"
+          />
+          <UnitLookup line={line} index={index} lookup={props.lookup} units={props.shop.units} />
+        </div>
+      )}
+    </div>
+  );
+};
 
 const RecipeEditor = (props: ScreenProps) => {
   const editor = props.model.editor;
@@ -264,45 +404,16 @@ const RecipeEditor = (props: ScreenProps) => {
           onInput={(name) => Msg.UpdatedRecipeName({ name })}
         />
         <RecipePhoto model={props.model} />
-        <fieldset class="flex flex-col gap-2">
+        <fieldset class="flex min-w-0 flex-col gap-4">
           <legend class="font-bold">{ingredientsLabel()}</legend>
           {Arr.map(lines, (line, index) => (
-            <div key={String(index)} class="flex flex-wrap items-start gap-2 sm:flex-nowrap">
-              <IngredientLookup
-                line={line}
-                index={index}
-                lookup={editor?.lookup ?? null}
-                catalog={props.shop.catalog}
-              />
-              <ItemPhoto
-                model={props.model}
-                target={{ _tag: "Ingredient", line: index }}
-                saved={itemPhoto(props.shop, line.item)}
-                class="mt-6"
-              />
-              <Field
-                label={t("Množství", "Кількість")}
-                mode="decimal"
-                value={line.amount}
-                onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
-                class="w-20"
-              />
-              <Field
-                label={t("Jednotka", "Одиниця")}
-                value={line.unit}
-                onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
-                class="w-20"
-              />
-              <Button
-                size="compact"
-                variant="quiet"
-                label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
-                onClick={Msg.ClickedRemoveIngredient({ index })}
-                class="mt-6"
-              >
-                <span aria-hidden="true">×</span>
-              </Button>
-            </div>
+            <IngredientEditor
+              line={line}
+              index={index}
+              lookup={editor?.lookup ?? null}
+              model={props.model}
+              shop={props.shop}
+            />
           ))}
           <BriefPhotoNote picture={props.model.picture} owns={isIngredient} />
           <Button variant="quiet" onClick={Msg.ClickedAddIngredient()}>
@@ -326,88 +437,195 @@ const RecipeEditor = (props: ScreenProps) => {
   );
 };
 
-const NeedLine = (props: {
+/** Where an already listed or changed need stands, or what it equals in another unit. */
+const needDetail = (units: Units) => (need: Need) => {
+  const text = amountText(units);
+  const changed = need.changed && need.share !== null;
+  const before = text({ amount: need.share, unit: need.unit });
+  const parts = [
+    need.toTaste === true ? tasteText() : "",
+    need.equivalent === undefined
+      ? ""
+      : t(`${text(need.equivalent)} celkem`, `${text(need.equivalent)} загалом`),
+    need.current === null
+      ? ""
+      : t(
+          `Na seznamu ${text({ amount: need.current, unit: need.unit })}`,
+          `У списку ${text({ amount: need.current, unit: need.unit })}`,
+        ),
+    changed
+      ? t(
+          `recept dřív ${before}, teď ${text(need)}`,
+          `рецепт раніше ${before}, тепер ${text(need)}`,
+        )
+      : "",
+  ];
+  return Arr.join(
+    Arr.filter(parts, (part) => part !== ""),
+    " · ",
+  );
+};
+
+interface NeedProps {
   readonly need: Need;
   readonly model: AppModel;
-  readonly editing: boolean;
-}) => {
-  const { need } = props;
-  const key = rowKey(need);
-  const selected = !props.model.excluded.includes(key);
-  const share = props.model.shares[key] ?? amountInput(defaultShare(need));
-  const current = amountText({ amount: need.current, unit: need.unit });
+  readonly units: Units;
+}
+
+const stockOf = (model: AppModel, need: Need) => model.stock[needKey(need)] ?? 0;
+
+/** How much is at home, and what that leaves to buy. */
+const StockSlider = (props: NeedProps & { readonly amount: number }) => {
+  const { need, units, amount } = props;
+  const key = needKey(need);
+  const stock = Math.min(stockOf(props.model, need), amount);
+  const stops = stockStops({ amount, unit: need.unit });
+  const left = remainder({ need, stock }) ?? 0;
+  const text = (value: number) => stockText(units)({ amount: value, unit: need.unit });
   return (
-    <li key={key} class="flex flex-col gap-2 rounded-2xl bg-white p-3">
-      <div class="flex items-center gap-3">
-        <Button
-          size="compact"
-          variant={selected ? "leaf" : "secondary"}
-          current={selected}
-          label={
-            selected
-              ? t(`Nekupovat ${need.name} ${need.unit}`, `Не купувати ${need.name} ${need.unit}`)
-              : t(`Koupit ${need.name} ${need.unit}`, `Купити ${need.name} ${need.unit}`)
-          }
-          onClick={Msg.ToggledNeed({ key })}
-        >
-          <span aria-hidden="true">{selected ? "✓" : "+"}</span>
-        </Button>
-        <div class="flex grow flex-col">
-          <span class="font-semibold">
-            {need.name} {amountText(need)}
+    <div class="mx-3 flex flex-col gap-3 border-t border-line py-3">
+      <Slider
+        id={`stock-${encodeURIComponent(key)}`}
+        label={t("Máme doma", "Є вдома")}
+        value={stock}
+        max={amount}
+        step={stockStep({ amount, stops })}
+        text={text(stock)}
+        least={numberText(0)}
+        most={text(amount)}
+        onInput={(value) => Msg.UpdatedStock({ key, amount: stockAt({ value, amount, stops }) })}
+      />
+      <p
+        aria-live="polite"
+        class="flex flex-wrap justify-between gap-2 text-sm font-bold tabular-nums text-leaf"
+      >
+        {left === 0 ? (
+          <span>{t("Máme dost", "Маємо достатньо")}</span>
+        ) : (
+          <span class="flex grow flex-wrap justify-between gap-2">
+            <span>{t("Dokoupit", "Докупити")}</span>
+            <span>{text(left)}</span>
           </span>
-          <span class="text-sm tabular-nums text-muted">
-            {current === ""
-              ? t("Není na seznamu", "Немає у списку")
-              : t(`Na seznamu ${current}`, `У списку ${current}`)}
-            {need.changed &&
-              need.share !== null &&
-              t(
-                ` · recept dřív ${amountText({ amount: need.share, unit: need.unit })}, teď ${amountText(need)}`,
-                ` · рецепт раніше ${amountText({ amount: need.share, unit: need.unit })}, тепер ${amountText(need)}`,
-              )}
-          </span>
-        </div>
-      </div>
-      {props.editing && selected && need.amount !== null && (
-        <Field
-          label={t(`Koupit kvůli receptům (${need.unit})`, `Купити для рецептів (${need.unit})`)}
-          mode="decimal"
-          value={share}
-          onInput={(value) => Msg.UpdatedNeedShare({ key, value })}
-          hint={t(
-            `Celkem na seznamu: ${amountText({ amount: baseAmount(need), unit: need.unit })} + toto množství`,
-            `Разом у списку: ${amountText({ amount: baseAmount(need), unit: need.unit })} + ця кількість`,
-          )}
-        />
-      )}
+        )}
+      </p>
+    </div>
+  );
+};
+
+/** The recipe contribution, editable before it is added to anything already listed. */
+const ShareField = (props: NeedProps) => {
+  const { need, units } = props;
+  const key = needKey(need);
+  const base = baseAmount(need);
+  const kept = amountText(units)({ amount: base, unit: need.unit });
+  const name = need.unit === "" ? "" : ` (${unitName(units)(need.unit)})`;
+  return (
+    <Field
+      label={t(`Koupit kvůli receptům${name}`, `Купити для рецептів${name}`)}
+      mode="decimal"
+      value={
+        props.model.shares[key] ??
+        amountInput(remainder({ need, stock: stockOf(props.model, need) }))
+      }
+      onInput={(value) => Msg.UpdatedNeedShare({ key, value })}
+      hint={
+        base === 0
+          ? undefined
+          : t(
+              `Celkem na seznamu: ${kept} + toto množství`,
+              `Разом у списку: ${kept} + ця кількість`,
+            )
+      }
+    />
+  );
+};
+
+const needTitle = (units: Units) => (need: Need) => {
+  const amount = amountText(units)(need);
+  return amount === "" ? need.name : `${need.name} · ${amount}`;
+};
+
+/** A need to mark as missing. Reviews edit its amount directly; a fresh check asks for stock. */
+const NeedCard = (props: NeedProps & { readonly reviewing: boolean }) => {
+  const { need, model, units } = props;
+  const key = needKey(need);
+  const chosen = model.missing.includes(key);
+  return (
+    <li key={key}>
+      <ChoiceCard
+        title={needTitle(units)(need)}
+        detail={needDetail(units)(need)}
+        chosen={chosen}
+        onToggle={Msg.ToggledNeed({ key })}
+      >
+        {chosen && need.amount !== null && !props.reviewing && (
+          <StockSlider need={need} amount={need.amount} model={model} units={units} />
+        )}
+        {chosen && need.amount !== null && props.reviewing && (
+          <div class="px-3 pb-3">
+            <ShareField need={need} model={model} units={units} />
+          </div>
+        )}
+      </ChoiceCard>
     </li>
   );
 };
 
+/** Needs kept together by item. Amounts that don't convert share a heading with their total. */
 const KitchenNeeds = (props: {
   readonly needs: readonly Need[];
-  readonly editing: boolean;
-  readonly model: ScreenProps["model"];
+  readonly reviewing: boolean;
+  readonly model: AppModel;
+  readonly units: Units;
 }) => (
-  <ul class="flex flex-col gap-2">
-    {Arr.map(groupNeeds(props.needs), (group) => (
+  <ul class="flex flex-col gap-3">
+    {Arr.map(groupNeeds(props.units)(props.needs), (group) => (
       <li key={group.item} class="flex flex-col gap-1">
-        <h3 class="font-bold">
-          {group.name} <span class="tabular-nums font-normal text-muted">{group.total}</span>
-        </h3>
+        {group.needs.length > 1 && (
+          <h3 class="font-bold">
+            {group.name} <span class="tabular-nums font-normal text-muted">{group.total}</span>
+          </h3>
+        )}
         <ul class="flex flex-col gap-2">
           {Arr.map(group.needs, (need) => (
-            <NeedLine need={need} model={props.model} editing={props.editing} />
+            <NeedCard
+              need={need}
+              model={props.model}
+              units={props.units}
+              reviewing={props.reviewing}
+            />
           ))}
         </ul>
       </li>
     ))}
   </ul>
 );
-/** A changed plan asks only about affected needs; otherwise the check starts with every need. */
-const kitchenCopy = (input: { readonly changed: boolean; readonly editing: boolean }) => {
-  if (input.changed)
+
+/** The last step before the list: what is left to buy, still editable. */
+const KitchenAmounts = (props: {
+  readonly needs: readonly Need[];
+  readonly model: AppModel;
+  readonly units: Units;
+}) => (
+  <ul class="flex flex-col gap-3">
+    {Arr.map(props.needs, (need) => (
+      <li key={needKey(need)} class="flex flex-col gap-2 rounded-2xl border border-line p-3">
+        <h3 class="font-bold">{need.name}</h3>
+        {need.amount === null ? (
+          <p class="text-sm text-muted">
+            {need.toTaste === true ? tasteText() : t("bez množství", "без кількості")}
+          </p>
+        ) : (
+          <ShareField need={need} model={props.model} units={props.units} />
+        )}
+      </li>
+    ))}
+  </ul>
+);
+
+/** A changed plan asks only about affected needs; otherwise the check asks what is missing. */
+const kitchenCopy = (input: { readonly reviewing: boolean; readonly editing: boolean }) => {
+  if (input.reviewing)
     return {
       title: t("Změněné suroviny", "Змінені інгредієнти"),
       intro: t(
@@ -415,45 +633,76 @@ const kitchenCopy = (input: { readonly changed: boolean; readonly editing: boole
         "План змінився. Підтвердьте лише змінені інгредієнти. Кількість у списку залишиться, доки ви не підтвердите.",
       ),
     };
-  const intro = t(
-    "Vyberte jen to, co doma chybí. Ostatní odznačte.",
-    "Виберіть лише те, чого вдома бракує. Решту зніміть.",
-  );
-  return { title: input.editing ? t("Kolik koupit", "Скільки купити") : kitchenCheck(), intro };
+  if (input.editing)
+    return {
+      title: t("Kolik koupit", "Скільки купити"),
+      intro: t(
+        "Množství můžete ještě upravit, než se přidá na seznam.",
+        "Кількість ще можна змінити, перш ніж додати до списку.",
+      ),
+    };
+  return {
+    title: t("Co doma chybí?", "Чого бракує вдома?"),
+    intro: t(
+      "Označte, co chybí, a nastavte, kolik máte doma.",
+      "Позначте, чого бракує, і вкажіть, скільки є вдома.",
+    ),
+  };
 };
 
-const KitchenActions = (props: { readonly offerAmounts: boolean }) => (
+const KitchenActions = (props: {
+  readonly step: "stock" | "confirm" | "review";
+  readonly count: number;
+}) => (
   <div class="flex flex-wrap justify-end gap-2">
-    <Button variant="quiet" onClick={Msg.ClosedKitchen()}>
-      {cancel()}
-    </Button>
-    {props.offerAmounts && (
-      <Button onClick={Msg.ClickedAmounts()}>{t("Upravit množství", "Змінити кількість")}</Button>
+    {props.step === "confirm" ? (
+      <Button variant="quiet" onClick={Msg.ClickedBackToStock()}>
+        {t("Zpět", "Назад")}
+      </Button>
+    ) : (
+      <Button variant="quiet" onClick={Msg.ClosedKitchen()}>
+        {cancel()}
+      </Button>
     )}
-    <Button variant="primary" onClick={Msg.ConfirmedKitchen()}>
-      {t("Přidat na seznam", "Додати до списку")}
-    </Button>
+    {props.step === "stock" ? (
+      <Button variant="primary" disabled={props.count === 0} onClick={Msg.ClickedAmounts()}>
+        {t(`Pokračovat (${numberText(props.count)})`, `Продовжити (${numberText(props.count)})`)}
+      </Button>
+    ) : (
+      <Button variant="primary" disabled={props.count === 0} onClick={Msg.ConfirmedKitchen()}>
+        {props.step === "review"
+          ? t("Potvrdit změny", "Підтвердити зміни")
+          : t("Přidat na seznam", "Додати до списку")}
+      </Button>
+    )}
   </div>
 );
 
+const kitchenStep = (input: { readonly reviewing: boolean; readonly editing: boolean }) => {
+  if (input.reviewing) return "review";
+  return input.editing ? "confirm" : "stock";
+};
+
 const KitchenCheck = (props: ScreenProps) => {
-  const editing = props.model.kitchen === "amounts";
-  const changed = Arr.filter(props.shop.kitchen, (need) => need.changed);
-  const reviewing = changed.length > 0;
-  const copy = kitchenCopy({ changed: reviewing, editing });
+  const { model, shop } = props;
+  const { reviewing, needs } = kitchenNeeds(shop.kitchen);
+  const step = kitchenStep({ reviewing, editing: model.kitchen === "amounts" });
+  const copy = kitchenCopy({ reviewing, editing: step === "confirm" });
+  const chosen = Arr.filter(
+    needs,
+    (need) =>
+      model.missing.includes(needKey(need)) &&
+      (reviewing || toBuy({ need, stock: stockOf(model, need) })),
+  );
   return (
-    <Dialog
-      open={props.model.kitchen !== "closed"}
-      title={copy.title}
-      onClose={Msg.ClosedKitchen()}
-    >
+    <Dialog open={model.kitchen !== "closed"} title={copy.title} onClose={Msg.ClosedKitchen()}>
       <p class="text-sm text-muted">{copy.intro}</p>
-      <KitchenNeeds
-        needs={reviewing ? changed : props.shop.kitchen}
-        editing={editing || reviewing}
-        model={props.model}
-      />
-      <KitchenActions offerAmounts={!(editing || reviewing)} />
+      {step === "confirm" ? (
+        <KitchenAmounts needs={chosen} model={model} units={shop.units} />
+      ) : (
+        <KitchenNeeds needs={needs} reviewing={reviewing} model={model} units={shop.units} />
+      )}
+      <KitchenActions step={step} count={chosen.length} />
     </Dialog>
   );
 };
@@ -492,7 +741,7 @@ const NextMeals = (props: { readonly shop: Projection }) => {
       {planned && (
         <p class="text-sm tabular-nums text-muted">
           {t("Celkem surovin: ", "Усього інгредієнтів: ")}
-          {combine(props.shop.kitchen) || t("bez množství", "без кількості")}
+          {combine(props.shop.units)(props.shop.kitchen) || t("bez množství", "без кількості")}
         </p>
       )}
     </section>
@@ -535,7 +784,7 @@ const Recipes = (props: ScreenProps) => {
         </Button>
       </div>
       <RecipeSearch model={props.model} shop={props.shop} />
-      <ul class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      <ul class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
         {Arr.map(recipes, (recipe) => (
           <RecipeCard recipe={recipe} planned={planned(recipe.recipe)} />
         ))}
@@ -626,7 +875,7 @@ const CookingDetail = (props: { readonly batch: Batch; readonly shop: Projection
     Arr.findFirst(props.shop.recipes, (r) => r.recipe === props.batch.recipe),
   );
   const scaledText = (ingredient: Recipe["ingredients"][number]) =>
-    ingredientText({
+    ingredientText(props.shop.units)({
       ...ingredient,
       amount:
         ingredient.amount === null

@@ -12,7 +12,7 @@ import {
 } from "./history";
 import { planning } from "./meals";
 import type { Operation } from "./operations";
-import { baseUnit, factor, rounded } from "./units";
+import { type Quantities, quantities, rounded } from "./units";
 
 export type { Buy, Row } from "./history";
 
@@ -115,31 +115,30 @@ function historyOf(ops: Operation[], review: Decisions) {
   }
   return [...active.values()];
 }
-function key(i: Pick<Ingredient, "item" | "unit">) {
-  return parts([i.item, baseUnit(i.unit)]);
-}
-function edit(needs: Map<string, Ingredient>, op: Operation, catalog: Map<string, string>) {
-  if (op.kind === "remove") {
-    needs.delete(key(op));
+function edit(
+  q: Quantities,
+  needs: Map<string, Ingredient>,
+  op: Operation,
+  catalog: Map<string, string>,
+) {
+  if (op.kind === "remove" || (op.kind === "check" && op.amount === 0)) {
+    needs.delete(q.key(op));
     return;
   }
   if (op.kind !== "add" && op.kind !== "set" && op.kind !== "check") return;
   const { item } = op;
-  const old = needs.get(key(op));
+  const old = needs.get(q.key(op));
+  if (op.kind === "check" && op.expected === null && old !== undefined) return;
   const unit = op.kind === "add" ? (old?.unit ?? op.unit) : op.unit;
   const amount =
     op.kind === "add" && old?.amount !== undefined && old.amount !== null
-      ? rounded(old.amount + ((op.amount ?? 0) * factor(op.unit)) / factor(unit))
+      ? rounded(old.amount + ((op.amount ?? 0) * q.scale(op)) / q.scale({ item, unit }))
       : op.amount;
-  needs.set(key(op), { item, unit, amount, name: catalog.get(item) ?? item });
+  needs.set(q.key(op), { item, unit, amount, name: catalog.get(item) ?? item });
 }
-function rowOf(need: Ingredient, buys: Buy[], trip: number): Row {
-  const relevant = Arr.filter(buys, (b) => key(b) === key(need) && b.trip <= trip);
-  const history = Arr.map(relevant, (b) =>
-    b.unit === need.unit || b.amount === null
-      ? b
-      : { ...b, unit: need.unit, amount: rounded((b.amount * factor(b.unit)) / factor(need.unit)) },
-  );
+function rowOf(q: Quantities, need: Ingredient, buys: Buy[], trip: number): Row {
+  const relevant = Arr.filter(buys, (b) => q.key(b) === q.key(need) && b.trip <= trip);
+  const history = Arr.map(relevant, (b) => q.inUnit(b, need.unit));
   const current = Arr.filter(history, (b) => b.trip === trip);
   const bought = Arr.reduce(current, 0, (sum, b) => sum + (b.amount ?? 0));
   const due = need.amount === null ? null : Math.max(0, Number((need.amount - bought).toFixed(9)));
@@ -155,15 +154,20 @@ function move(rows: Row[], op: Operation) {
   const [row] = rows.splice(index, 1);
   if (row !== undefined) rows.splice(Math.max(0, op.index), 0, row);
 }
-function carry(rows: Row[]) {
+function carry(q: Quantities, rows: Row[]) {
   const needs = new Map<string, Ingredient>();
-  for (const row of rows) if (!row.done) needs.set(key(row), { ...row, amount: row.due });
+  for (const row of rows) if (!row.done) needs.set(q.key(row), { ...row, amount: row.due });
   return needs;
 }
 type Addition = Extract<Operation, { kind: "add" }>;
-function overlaps(op: Addition, additions: Map<string, Addition>, review: Decisions) {
-  const previous = additions.get(key(op));
-  additions.set(key(op), op);
+function overlaps(
+  q: Quantities,
+  op: Addition,
+  additions: Map<string, Addition>,
+  review: Decisions,
+) {
+  const previous = additions.get(q.key(op));
+  additions.set(q.key(op), op);
   if (
     previous === undefined ||
     op.seen?.includes(previous.id) !== false ||
@@ -177,6 +181,7 @@ function overlaps(op: Addition, additions: Map<string, Addition>, review: Decisi
   return choice === "Pouze jednou";
 }
 function reconcile(
+  q: Quantities,
   op: Extract<Operation, { kind: "set" }>,
   purchases: Buy[],
   review: Decisions,
@@ -184,7 +189,7 @@ function reconcile(
 ) {
   const late = Arr.filter(
     purchases,
-    (b) => b.trip === op.trip - 1 && key(b) === key(op) && op.seen?.includes(b.id) === false,
+    (b) => b.trip === op.trip - 1 && q.key(b) === q.key(op) && op.seen?.includes(b.id) === false,
   );
   if (late.length === 0) return op;
   const id = parts(["carry", op.id]);
@@ -199,44 +204,89 @@ function reconcile(
   const bought = Arr.reduce(
     late,
     0,
-    (sum, b) => sum + ((b.amount ?? 0) * factor(b.unit)) / factor(op.unit),
+    (sum, b) => sum + ((b.amount ?? 0) * q.scale(b)) / q.scale(op),
   );
   return { ...op, amount: Math.max(0, rounded(op.amount - bought)) };
 }
+type Timeline = ReturnType<typeof quantities>;
+type Check = Extract<Operation, { kind: "check" }>;
+const checkKey = (q: Quantities, c: Check) => parts([q.key(c), c.expected === null]);
+function rekeyNeeds(q: Quantities, needs: Map<string, Ingredient>) {
+  const before = [...needs.values()];
+  needs.clear();
+  for (const i of before) {
+    const old = needs.get(q.key(i));
+    if (old === undefined || old.amount === null) needs.set(q.key(i), i);
+    else
+      needs.set(q.key(i), {
+        ...old,
+        amount: rounded(old.amount + q.convert(i, i.amount ?? 0, old.unit)),
+      });
+  }
+}
+function rekeyChecks(q: Quantities, checks: Map<string, Check>) {
+  const before = [...checks.values()];
+  checks.clear();
+  for (const c of before) {
+    const old = checks.get(checkKey(q, c));
+    if (old === undefined) checks.set(checkKey(q, c), c);
+    else
+      checks.set(checkKey(q, c), {
+        ...old,
+        share: rounded((old.share ?? 0) + q.convert(c, c.share ?? 0, old.unit)),
+        expected: rounded((old.expected ?? 0) + q.convert(c, c.expected ?? 0, old.unit)),
+      });
+  }
+}
 function applyEdits(
+  timeline: Timeline,
+  initial: Quantities,
   events: Operation[],
   needs: Map<string, Ingredient>,
   catalog: Map<string, string>,
   purchases: Buy[],
   review: Decisions,
 ) {
+  let q = initial;
+  const checks = new Map<string, Check>();
   const additions = new Map<string, Addition>();
   for (const op of events) {
-    if (op.kind === "add" && op.trip > 0 && overlaps(op, additions, review)) continue;
+    if (op.kind === "link") {
+      q = timeline.advance();
+      rekeyNeeds(q, needs);
+      rekeyChecks(q, checks);
+      continue;
+    }
+    if (op.kind === "check") checks.set(checkKey(q, op), op);
+    if (op.kind === "add" && op.trip > 0 && overlaps(q, op, additions, review)) continue;
     if (op.kind === "set" && op.photoOnly === true) continue;
-    edit(needs, op.kind === "set" ? reconcile(op, purchases, review, catalog) : op, catalog);
+    edit(q, needs, op.kind === "set" ? reconcile(q, op, purchases, review, catalog) : op, catalog);
   }
+  return { q, checks: [...checks.values()] };
 }
 function shopping(
+  timeline: Timeline,
   ops: Operation[],
   catalog: Map<string, string>,
   purchases: Buy[],
   review: Decisions,
 ) {
+  let q = timeline.initial;
   let needs = new Map<string, Ingredient>();
   const trips = new Map<number, Row[]>();
   for (let trip = 0; ; trip++) {
     const events = Arr.filter(ops, (o) => o.trip === trip);
     const state = participantsOf(events);
-    applyEdits(events, needs, catalog, purchases, review);
+    const edited = applyEdits(timeline, q, events, needs, catalog, purchases, review);
+    q = edited.q;
     const rows = learning.arrange(
-      Arr.map([...needs.values()], (n) => rowOf(n, purchases, trip)),
+      Arr.map([...needs.values()], (n) => rowOf(edited.q, n, purchases, trip)),
       learning.route(purchases, trip),
     );
     for (const op of events) move(rows, op);
     trips.set(trip, rows);
-    if (!state.closed) return { ...state, trip, rows, trips };
-    needs = carry(rows);
+    if (!state.closed) return { ...state, trip, rows, trips, checks: edited.checks };
+    needs = carry(q, rows);
   }
 }
 export function project(operations: readonly Operation[]) {
@@ -250,16 +300,19 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const ops = Arr.map(unique, (o) => ("item" in o ? { ...o, item: root(o.item) } : o)).sort(
     (a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+  const timeline = quantities({ ops: [...ops].sort((a, b) => a.trip - b.trip), root });
+  const q = timeline.current;
   const purchases = historyOf(ops, review);
-  const shop = shopping(ops, catalog, purchases, review);
-  const restock = learning.replenish(ops, purchases, shop.trip, catalog, now);
+  const { checks, ...shop } = shopping(timeline, ops, catalog, purchases, review);
+  const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
     ...shop,
+    units: q.units,
     catalog,
     itemPhotos: photosOf(ops, root),
     purchases,
     restock,
     conflicts: review.conflicts,
-    ...planning.meals(ops, shop, review, root, catalog),
+    ...planning.meals(ops, { ...shop, q, checks }, review, root, catalog),
   };
 };

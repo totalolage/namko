@@ -75,7 +75,12 @@ export interface PullRequest extends Scoped {
 export const pull = Effect.fn("pull")(function* (request: PullRequest) {
   const client = yield* HttpClient.HttpClient;
   const response = yield* client.get(`${request.origin}/api/sync/pull`, {
-    urlParams: { membership: request.membership, cursor: String(request.cursor), itemPhotos: "1" },
+    urlParams: {
+      membership: request.membership,
+      cursor: String(request.cursor),
+      itemPhotos: "1",
+      recipeUnits: "1",
+    },
   });
   if (response.status !== 200) return failure(response.status);
   return yield* HttpClientResponse.schemaBodyJson(PullBody)(response);

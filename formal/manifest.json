@@ -161,9 +161,9 @@
       "timeoutSeconds": 60,
       "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
-        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "45f1978",
+      "syncCommit": "4f11ef0",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -242,27 +242,43 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "6877f1d7e93368c1e90aa3b0924ef16d7f693d9d7479dfac432600ba4ec447fe"
+          "sha256": "c2130d0ae535b8700c1e6014c3106d455841f84a8129beb2f14f055c3f169f11"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "1f8c1c32df8ba49abe2881e59f0037fd1d463ac85a7ad0d95fef702306eb6af7"
+          "sha256": "dd3b2c2108ac60a386bc8b8e30bffc417d2a15f32c274743c3432716e4f956fb"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "17c2a151c7ca9501e64f6e966bb0c4414c9aebd898cde2de54a2f7e80c495b11"
+          "sha256": "eb9b63e94a44026c76cad653f906e0f8f0fb338e7f8919f7d37ad064c1dcf4c7"
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "5e88da76bc54578d1580fc2adb35e58e56a88b5ab773c1f15286b2d0199ef9eb"
+          "sha256": "0321948cd859921f7df3828b39b328d5fed67ace1d3ce9a22b74734fcf78beb3"
         },
         {
           "path": "packages/core/src/purchases.ts",
           "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
         },
         {
+          "path": "packages/core/src/unit-catalog.ts",
+          "sha256": "41635c29be5d5ae2d24e4e8466d6a7346088cc389a482b3776507a11f5b2ac17"
+        },
+        {
+          "path": "packages/core/src/unit-forms.ts",
+          "sha256": "0c93ffe744e7a2023048ac69b1da2ab4d33105b2a0234274895e04dcacfda85f"
+        },
+        {
+          "path": "packages/core/src/unit-graph.ts",
+          "sha256": "92bc1bb6c4688c101c846afae150fec0216e0bbc7b715089a2c0b9aa4115d3b8"
+        },
+        {
+          "path": "packages/core/src/unit-seeds.ts",
+          "sha256": "008a46d65acc9d8d528d6c77bb46edd43b48b9138a7f8a181ebf92512f176d8b"
+        },
+        {
           "path": "packages/core/src/units.ts",
-          "sha256": "b6b5e97f0a35c63d58397efbe9dbaaac7a83f7f30ff02e56267622275a3ad29d"
+          "sha256": "cc9f5308c1b9d638e024b27e8a286532e5696f3dd60e9e35c0a1ac5ef4d5bab9"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -277,40 +293,56 @@
       "timeoutSeconds": 60,
       "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
-        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. No new additions, conversions or decisions."
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "45f1978",
+      "syncCommit": "4f11ef0",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "f86348a75f503af5f5996d5ff1129f03a56d87325dd825d0150fa46060b85cd8"
+          "sha256": "fb8d74ad74c03534c6e66133c74e021ffef1dc9cc5ca7f250c64ae85969dbec6"
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "6877f1d7e93368c1e90aa3b0924ef16d7f693d9d7479dfac432600ba4ec447fe"
+          "sha256": "c2130d0ae535b8700c1e6014c3106d455841f84a8129beb2f14f055c3f169f11"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "1f8c1c32df8ba49abe2881e59f0037fd1d463ac85a7ad0d95fef702306eb6af7"
+          "sha256": "dd3b2c2108ac60a386bc8b8e30bffc417d2a15f32c274743c3432716e4f956fb"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "17c2a151c7ca9501e64f6e966bb0c4414c9aebd898cde2de54a2f7e80c495b11"
+          "sha256": "eb9b63e94a44026c76cad653f906e0f8f0fb338e7f8919f7d37ad064c1dcf4c7"
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "5e88da76bc54578d1580fc2adb35e58e56a88b5ab773c1f15286b2d0199ef9eb"
+          "sha256": "0321948cd859921f7df3828b39b328d5fed67ace1d3ce9a22b74734fcf78beb3"
         },
         {
           "path": "packages/core/src/purchases.ts",
           "sha256": "89d014768e01fe8401b9ebbc02b0866da70db220b0a6a5a0e4f37ab8967e9002"
         },
         {
+          "path": "packages/core/src/unit-catalog.ts",
+          "sha256": "41635c29be5d5ae2d24e4e8466d6a7346088cc389a482b3776507a11f5b2ac17"
+        },
+        {
+          "path": "packages/core/src/unit-forms.ts",
+          "sha256": "0c93ffe744e7a2023048ac69b1da2ab4d33105b2a0234274895e04dcacfda85f"
+        },
+        {
+          "path": "packages/core/src/unit-graph.ts",
+          "sha256": "92bc1bb6c4688c101c846afae150fec0216e0bbc7b715089a2c0b9aa4115d3b8"
+        },
+        {
+          "path": "packages/core/src/unit-seeds.ts",
+          "sha256": "008a46d65acc9d8d528d6c77bb46edd43b48b9138a7f8a181ebf92512f176d8b"
+        },
+        {
           "path": "packages/core/src/units.ts",
-          "sha256": "b6b5e97f0a35c63d58397efbe9dbaaac7a83f7f30ff02e56267622275a3ad29d"
+          "sha256": "cc9f5308c1b9d638e024b27e8a286532e5696f3dd60e9e35c0a1ac5ef4d5bab9"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",

@@ -23,6 +23,7 @@ import {
 } from "../src/present";
 import { by, op } from "./fixtures";
 
+const { units } = projection([]);
 const need = (fields: Partial<Need>): Need => ({
   item: "milk",
   name: "Mléko",
@@ -38,11 +39,11 @@ const need = (fields: Partial<Need>): Need => ({
 
 describe("amounts", () => {
   test("format Czech decimals and leave unmeasured amounts blank", () => {
-    expect(amountText({ amount: 1.5, unit: "kg" })).toBe("1,5 kg");
-    expect(amountText({ amount: 3, unit: "" })).toBe("3");
-    expect(amountText({ amount: null, unit: "" })).toBe("");
-    expect(sizeText({ amount: 12, unit: "l", label: "12-pack" })).toBe("12-pack · 12 l");
-    expect(sizeText({ amount: null, unit: "", label: "Velké balení" })).toBe("Velké balení");
+    expect(amountText(units)({ amount: 1.5, unit: "kg" })).toBe("1,5 kg");
+    expect(amountText(units)({ amount: 3, unit: "" })).toBe("3");
+    expect(amountText(units)({ amount: null, unit: "" })).toBe("");
+    expect(sizeText(units)({ amount: 12, unit: "l", label: "12-pack" })).toBe("12-pack · 12 l");
+    expect(sizeText(units)({ amount: null, unit: "", label: "Velké balení" })).toBe("Velké balení");
   });
 
   test("parse typed amounts with a decimal comma and reject non-numbers", () => {
@@ -54,16 +55,16 @@ describe("amounts", () => {
 
   test("combine only exact conversions: 500 g, 1 kg and 3 ks", () => {
     expect(
-      combine([
+      combine(units)([
         { amount: 500, unit: "g" },
         { amount: 1, unit: "kg" },
         { amount: 3, unit: "ks" },
         { amount: null, unit: "" },
       ]),
     ).toBe("1,5 kg + 3 ks");
-    expect(combine([{ amount: 500, unit: "g" }])).toBe("500 g");
+    expect(combine(units)([{ amount: 500, unit: "g" }])).toBe("500 g");
     expect(
-      combine([
+      combine(units)([
         { amount: 2, unit: "dl" },
         { amount: 1, unit: "l" },
       ]),
@@ -98,7 +99,7 @@ describe("taps follow the household's purchase sizes", () => {
     ]);
     const row = shop.rows[0];
     expect(row && tap(row)).toEqual({ kind: "buy", amount: 12, unit: "l", label: "12-pack" });
-    expect(row && rowDetail(row)).toBe("1 l zbývá · 12-pack · 12 l obvykle");
+    expect(row && rowDetail(shop.units)(row)).toBe("1 l zbývá · 12-pack · 12 l obvykle");
   });
 
   test("competing sizes open the picker", () => {
@@ -184,7 +185,7 @@ describe("kitchen check", () => {
   });
 
   test("groups needs by item and combines their units", () => {
-    const groups = groupNeeds([
+    const groups = groupNeeds(units)([
       need({ item: "potato", name: "Brambory", unit: "g", amount: 500 }),
       need({ item: "potato", name: "Brambory", unit: "kg", amount: 1 }),
       need({ item: "potato", name: "Brambory", unit: "ks", amount: 3 }),
