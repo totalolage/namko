@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { KeyboardAvoidingView, Modal, Platform, View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Page, Pair } from "../../ui/layout";
@@ -115,19 +116,32 @@ export function EditScreen() {
   const params = useLocalSearchParams<{ item?: string; unit?: string }>();
   const { list } = useHousehold();
   const row = findRow({ item: param(params.item), unit: param(params.unit) })(list.rows);
-  if (Option.isNone(row))
-    return (
-      <Page
-        onBack={router.back}
-        title={t("Položka už není na seznamu", "Товару вже немає у списку")}
-      />
-    );
+  const focused = useIsFocused();
+  const missing = t("Položka už není na seznamu", "Товару вже немає у списку");
   return (
-    <Editor
-      current={list.itemPhotos.get(row.value.item) ?? ""}
-      key={`${row.value.item}:${row.value.unit}`}
-      row={row.value}
-      rows={list.rows}
-    />
+    <Modal
+      accessibilityLabel={Option.isSome(row) ? row.value.name : missing}
+      onRequestClose={() => router.back()}
+      transparent
+      visible={focused}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "android" ? "padding" : undefined}
+        className="flex-1 items-center justify-center bg-black/40 p-3"
+      >
+        <View className="max-h-170 w-full max-w-xl flex-1 overflow-hidden rounded-hero bg-paper">
+          {Option.isNone(row) ? (
+            <Page onBack={router.back} title={missing} />
+          ) : (
+            <Editor
+              current={list.itemPhotos.get(row.value.item) ?? ""}
+              key={`${row.value.item}:${row.value.unit}`}
+              row={row.value}
+              rows={list.rows}
+            />
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }

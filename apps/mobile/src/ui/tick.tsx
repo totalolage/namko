@@ -2,6 +2,7 @@ import { Pressable, View } from "react-native";
 import { t } from "../locale";
 import { Icon } from "./art";
 import { cn } from "./cn";
+import { tactile, useHoldFeedback } from "./haptics";
 
 export interface TickProps {
   readonly checked: boolean;
@@ -21,10 +22,9 @@ export function Tick({ checked, label, onPress, onLongPress }: TickProps) {
         "Утримайте, щоб вибрати упаковку або іншу кількість",
       )}
       accessibilityState={{ checked }}
-      delayLongPress={400}
+      {...useHoldFeedback({ delayLongPress: 400, onHold: onLongPress })}
       hitSlop={8}
-      onLongPress={onLongPress}
-      onPress={onPress}
+      onPress={tactile(onPress)}
       className="size-11 items-center justify-center"
     >
       <View

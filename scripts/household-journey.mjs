@@ -701,6 +701,19 @@ async function packageLink(page) {
   await button("Zpět").click();
 }
 
+async function captureHaptics(page) {
+  await page.evaluate(() => {
+    globalThis.pulses = [];
+    Object.defineProperty(navigator, "vibrate", {
+      configurable: true,
+      value: (pulse) => {
+        globalThis.pulses.push(pulse);
+        return true;
+      },
+    });
+  });
+}
+
 async function swipeRemoval(page) {
   const row = page.getByText("Hrušky", { exact: true });
   await row.scrollIntoViewIfNeeded();
@@ -748,8 +761,20 @@ async function swipeRemoval(page) {
   await row.waitFor({ state: "hidden" });
   await toast.click();
   await page.getByLabel("Fotka: Hrušky", { exact: true }).waitFor();
+  const editor = page.getByRole("dialog", { name: "Hrušky" });
+  await captureHaptics(page);
+  await row.hover();
+  await page.mouse.down();
+  await editor.waitFor();
+  await page.mouse.up();
+  const pulses = await page.evaluate(() => globalThis.pulses);
+  if (pulses.length !== 3 || !Array.isArray(pulses[0]) || pulses[1] !== 0 || pulses[2] !== 10)
+    throw new Error(`Expected a rumble, stop and one opening tick, got ${JSON.stringify(pulses)}`);
+  await page.locator('[aria-label="Koupeno Hrušky"]').waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await editor.waitFor({ state: "hidden" });
   await row.click();
-  await page.getByRole("button", { name: "Odebrat ze seznamu" }).click();
+  await editor.getByRole("button", { name: "Odebrat ze seznamu" }).click();
   await toast.waitFor();
   const start = Date.now();
   await toast.waitFor({ state: "hidden", timeout: 8000 });
@@ -888,10 +913,13 @@ async function installed() {
   await page.context().setOffline(true);
   await page.reload();
   await page.getByText("Молоко", { exact: true }).first().waitFor();
+  await captureHaptics(page);
   await page.getByLabel("Koupeno Молоко", { exact: true }).click();
   const undo = page.getByLabel("Vrátit Молоко", { exact: true });
   await undo.waitFor();
   await basketTitle.waitFor();
+  const taps = await page.evaluate(() => globalThis.pulses);
+  if (taps.length !== 1 || taps[0] !== 10) throw new Error("Expected just one purchase tick");
   await emptyCart.waitFor({ state: "detached" });
   await page.reload();
   await undo.waitFor();

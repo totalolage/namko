@@ -62,7 +62,8 @@
       ["expo-image-picker", { "microphonePermission": false }],
       ["expo-camera", { "recordAudioAndroid": false, "barcodeScannerEnabled": false }],
       "expo-updates",
-      "./plugins/with-android-apk-updater.cjs"
+      "./plugins/with-android-apk-updater.cjs",
+      "./plugins/with-android-haptics.cjs"
     ],
     "experiments": {
       "baseUrl": "/app"

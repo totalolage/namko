@@ -4,6 +4,7 @@ import { useState } from "react";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
+import { tactile } from "../../ui/haptics";
 import { Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import type { Row } from "../core";
@@ -43,7 +44,7 @@ type Size = Parameters<typeof packageDraft>[0];
 
 function Package({ row, size }: { readonly row: Row; readonly size: Size }) {
   const [draft, setDraft] = useState(() => packageDraft(size)(row));
-  const { error, submit } = useSubmit();
+  const { error, submit } = useSubmit(tactile(() => router.back()));
   const save = () => submit(customPurchase({ row, draft, id: freshId }));
   return (
     <Page

@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { t } from "../locale";
 import { cn } from "./cn";
 import { Food } from "./food";
+import { tactile, useHoldFeedback } from "./haptics";
 import { Tick } from "./tick";
 
 export interface GroceryRowProps {
@@ -31,6 +32,7 @@ export function GroceryRow({
   onHold,
   onOpen,
 }: GroceryRowProps) {
+  const hold = useHoldFeedback({ delayLongPress: 500, onHold: onOpen });
   return (
     <View
       className={cn(
@@ -42,7 +44,8 @@ export function GroceryRow({
       <Pressable
         accessibilityRole="button"
         accessibilityHint={t("Upravit položku", "Змінити товар")}
-        onPress={onOpen}
+        {...(checked ? { onLongPress: tactile(onOpen) } : hold)}
+        onPress={checked ? tactile(onOpen) : onOpen}
         className="min-h-11 flex-1 justify-center"
       >
         <Text

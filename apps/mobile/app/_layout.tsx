@@ -68,11 +68,14 @@ export default function RootLayout() {
                 screenLayout={({ children, navigation }) => (
                   <SectionView navigation={navigation}>{children}</SectionView>
                 )}
-                screenOptions={{
+                screenOptions={({ route }) => ({
                   headerShown: false,
-                  contentStyle: { backgroundColor: "#fffefa" },
-                  animation: rail ? "none" : "default",
-                }}
+                  presentation: route.name === "item" ? "transparentModal" : "card",
+                  contentStyle: {
+                    backgroundColor: route.name === "item" ? "transparent" : "#fffefa",
+                  },
+                  animation: rail || route.name === "item" ? "none" : "default",
+                })}
               />
             </HouseholdShell>
           </SessionGate>

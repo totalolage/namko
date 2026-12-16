@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
+import { tactile } from "../../ui/haptics";
 import type { Row } from "../core";
 import { host } from "../session/app-session";
 import { useHousehold, useSend } from "../session/hooks";
@@ -31,10 +32,10 @@ function Toast({
       accessibilityRole="button"
       accessibilityLabel={`${message}. ${undo}`}
       className="mx-3 mb-2 min-h-12 flex-row items-center gap-3 rounded-control bg-ink px-4 py-3"
-      onPress={() => {
+      onPress={tactile(() => {
         dismiss(removal);
         send(restoreIntent(removal.row));
-      }}
+      })}
     >
       <Text className="flex-1 text-base text-white" numberOfLines={1}>
         {message}
