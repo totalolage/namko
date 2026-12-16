@@ -82,12 +82,12 @@ describe("loadStoredPhoto", () => {
     });
   });
 
-  test("retries 404 up to 5 times while an upload is finishing and settles ready on success", async () => {
+  test("keeps checking a slow upload beyond the initial fast retries", async () => {
     const { seen, client } = mockHttp((request, attempt) =>
       Effect.succeed(
         HttpClientResponse.fromWeb(
           request,
-          attempt <= 5
+          attempt <= 7
             ? photoResponse(404, new Uint8Array())
             : photoResponse(200, new Uint8Array([1, 2]), "image/webp"),
         ),
@@ -97,15 +97,7 @@ describe("loadStoredPhoto", () => {
       kind: "ready",
       uri: "data:image/webp;base64,AQI=",
     });
-    expect(seen).toHaveLength(6);
-  });
-
-  test("settles as unavailable after exhausting all 5 not-ready retries", async () => {
-    const { seen, client } = mockHttp((request) =>
-      Effect.succeed(HttpClientResponse.fromWeb(request, photoResponse(404, new Uint8Array()))),
-    );
-    expect(await runLoad("missing", client)).toEqual({ kind: "unavailable" });
-    expect(seen).toHaveLength(6);
+    expect(seen).toHaveLength(8);
   });
 
   test.each([401, 403, 500, 503])(

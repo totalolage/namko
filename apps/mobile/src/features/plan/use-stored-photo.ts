@@ -11,8 +11,6 @@ import {
 } from "./stored-photo";
 
 const isOnline = () => !host.snapshot().client.offline;
-const clearRecord = (previous: StoredPhotoRecord | undefined) =>
-  previous === undefined ? previous : undefined;
 const nextAttempt = (count: number) => count + 1;
 const loadPhoto = (id: string) => loadStoredPhoto({ origin: api.origin, id });
 
@@ -36,7 +34,7 @@ export function useStoredPhoto(id: string): StoredPhoto {
         attempt,
         load: loadPhoto,
         fork,
-        clear: () => setRecord(clearRecord),
+        clear: () => setRecord(undefined),
         settle: setRecord,
       }),
     [id, attempt],

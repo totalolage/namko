@@ -11,7 +11,7 @@ import { useSession } from "../session/hooks";
 import type { Photo } from "./photo";
 import { type PhotoProblem, type PhotoStep, photoMessage, photoSheetOpen } from "./photo-choice";
 import { ChoiceSheet } from "./photo-field";
-import { itemPhotoLabels, recipePhotoLabels } from "./photo-labels";
+import { holdHint, itemPhotoLabels, recipePhotoLabels } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 import { attach, requestFor, type Target } from "./photo-target";
 import { usePhotoChoice } from "./use-photo-choice";
@@ -76,8 +76,14 @@ function EmptyPhoto({ id, target, className, onPress }: Props) {
         {...hold}
         className={className}
         accessibilityRole="button"
-        accessibilityLabel={"recipe" in target ? `${title} · ${target.recipe.name}` : title}
-        accessibilityHint={t("Podržením přidáte fotku", "Утримуйте, щоб додати фото")}
+        accessibilityLabel={
+          onPress !== undefined && "recipe" in target
+            ? t(`Otevřít recept: ${target.recipe.name}`, `Відкрити рецепт: ${target.recipe.name}`)
+            : title
+        }
+        accessibilityActions={[{ name: "longpress", label: title }]}
+        onAccessibilityAction={busy === undefined ? choice.toggle : undefined}
+        accessibilityHint={holdHint()}
         disabled={busy !== undefined}
         accessibilityState={{ busy: busy !== undefined }}
         onPress={onPress ?? choice.toggle}

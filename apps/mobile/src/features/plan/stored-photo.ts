@@ -1,4 +1,4 @@
-import type * as Duration from "effect/Duration";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Fn from "effect/Function";
@@ -30,7 +30,6 @@ const emptyPhoto: StoredPhoto = { kind: "empty" };
 const loadingPhoto: StoredPhoto = { kind: "loading" };
 const unavailablePhoto: StoredPhotoOutcome = { kind: "unavailable" };
 
-const notReadyRetries = 5;
 const defaultRetryBase: Duration.Input = "250 millis";
 
 class PhotoNotReady extends Schema.TaggedError<PhotoNotReady, { readonly brand: unique symbol }>()(
@@ -73,8 +72,12 @@ export const loadStoredPhoto = Effect.fn("recipe.loadStoredPhoto")(
     loadOnce(input).pipe(
       Effect.retry({
         while: (error) => error._tag === "PhotoNotReady",
-        times: notReadyRetries,
-        schedule: Schedule.exponential(input.retryBase ?? defaultRetryBase),
+        // The mounted slot owns the retry fiber. Uploads can outlast the initial fast retries.
+        schedule: Schedule.exponential(input.retryBase ?? defaultRetryBase).pipe(
+          Schedule.modifyDelay(({ duration }) =>
+            duration.pipe(Duration.min(Duration.seconds(30)), Effect.succeed),
+          ),
+        ),
       }),
       Effect.match({
         onFailure: (): StoredPhotoOutcome => unavailablePhoto,

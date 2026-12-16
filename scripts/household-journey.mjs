@@ -228,13 +228,17 @@ async function checkCookbook(page) {
   await page.getByLabel("Název jídla", { exact: true }).fill("Rizoto");
   await page.getByRole("button", { name: "Uložit recept" }).click();
   const second = page.getByRole("link", { name: "Rizoto", exact: true });
-  const placeholder = page.getByRole("button", { name: "Přidat fotku receptu · Rizoto" });
+  const placeholder = page.getByRole("button", { name: "Otevřít recept: Rizoto" });
   await placeholder.waitFor();
   const first = page.getByRole("link", { name: "Bramboráky", exact: true });
   const a = await first.boundingBox();
   const b = await placeholder.boundingBox();
   if (!(a && b) || Math.abs(a.y - b.y) > 1 || a.x + a.width > b.x)
     throw new Error("Recipe cards must share a row without overlapping");
+  await placeholder.click();
+  await page.getByRole("heading", { name: "Rizoto", exact: true }).waitFor();
+  if (await page.getByRole("dialog").isVisible()) throw new Error("Tap opened photo choices");
+  await page.getByRole("link", { name: "Zpět" }).click();
   await addByHolding(page, placeholder);
   await second.locator('img[alt="Fotka receptu"]').waitFor();
 }

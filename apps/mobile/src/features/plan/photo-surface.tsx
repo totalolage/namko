@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Text, View } from "react-native";
 import { t } from "../../locale";
 import { CameraMark, Icon } from "../../ui/art";
 import { type Photo, photoUri } from "./photo";
+import { holdHint } from "./photo-labels";
 import { useStoredPhoto } from "./use-stored-photo";
 
 const leaf = "#14573b";
@@ -13,7 +14,7 @@ const status = {
   loading: () => t("Načítám fotku…", "Завантажую фото…"),
   unavailable: () => t("Fotka není dostupná", "Фото недоступне"),
   empty: () => t("Přidat fotku", "Додати фото"),
-  hold: () => t("Podržením přidáte fotku", "Утримуйте, щоб додати фото"),
+  hold: holdHint,
 };
 
 function Placeholder({

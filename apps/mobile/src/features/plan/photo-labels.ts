@@ -29,3 +29,5 @@ export const itemPhotoLabels = (name: string): PhotoLabels => {
 /** A tile with a photo offers to change it; an empty one offers to add one. */
 export const tileLabel = (tile: { readonly labels: PhotoLabels; readonly hasPhoto: boolean }) =>
   tile.hasPhoto ? tile.labels.change : tile.labels.add;
+
+export const holdHint = () => t("Podržením přidáte fotku", "Утримуйте, щоб додати фото");
