@@ -33,10 +33,19 @@ test("all shopping traces through length five, including retries and late delive
   }
 });
 
-function replay(trace: Trace) {
+function replay(trace: Trace, itemPhoto?: string) {
   const meta = { v: 1, membership: "m", trip: 0, at: 0 } as const;
   const ops: Operation[] = [
-    { ...meta, id: "milk", kind: "add", name: "Milk", item: "milk", unit: "l", amount: 3 },
+    {
+      ...meta,
+      id: "milk",
+      kind: "add",
+      name: "Milk",
+      itemPhoto,
+      item: "milk",
+      unit: "l",
+      amount: 3,
+    },
     { ...meta, id: "bread", kind: "add", name: "Bread", item: "bread", unit: "ks", amount: 1 },
     { ...meta, id: "join", kind: "join" },
   ];
@@ -52,6 +61,10 @@ function replay(trace: Trace) {
 test("a repeated one litre tick cannot consume more milk or affect bread", () => {
   for (const trace of traces([])) {
     const state = replay(trace);
+    const pictured = replay(trace, "carton");
+    expect(pictured.itemPhotos.get("milk")).toBe("carton");
+    expect(pictured.rows).toEqual(state.rows);
+    expect(pictured.purchases).toEqual(state.purchases);
     let remaining = 3;
     for (const id of ["a", "b"]) {
       if (
