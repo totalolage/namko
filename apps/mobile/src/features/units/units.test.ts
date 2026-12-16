@@ -60,16 +60,18 @@ describe("unit terms", () => {
     expect(unitOptions(names)("hrnek ")).toEqual({ matches: [], create: "hrnek" });
   });
 
-  test("the dropdown lists up to six matches, then the term to add", () => {
+  test("the dropdown lists all matches, then the term to add", () => {
     const many = ["a1", "a2", "a3", "a4", "a5", "a6", "a7"];
-    expect(unitChoices(many)("a")).toHaveLength(7);
+    expect(unitChoices(many)("a")).toHaveLength(8);
     expect(unitChoices(many)("a").at(-1)).toEqual({
       key: "\u0000add",
       title: "+ Přidat „a“",
       unit: "a",
       add: true,
     });
-    expect(unitChoices(names)("kg")).toEqual([{ key: "kg", title: "kg", unit: "kg", add: false }]);
+    expect(unitChoices(names)("kg")).toEqual([
+      { key: "kg", title: "kilogram", unit: "kg", add: false },
+    ]);
     setLocale("uk");
     expect(unitChoices(names)("hrnek").at(-1)?.title).toBe("+ Додати «hrnek»");
   });
@@ -229,6 +231,17 @@ describe("linking units", () => {
         itemName,
       }),
     ).toEqual({ failed: false, title: "Poměr 0,5 : 500", body: "0,5 l = 500 ml", hint: "" });
+    const units = household().list().units;
+    expect(
+      linkPreview({
+        check: {
+          ok: true,
+          value: { from: "konzerva", to: "konzervy", fromAmount: 1, toAmount: 1 },
+        },
+        label: (unit, amount) => unitLabel(units, unit, amount),
+        itemName,
+      }).body,
+    ).toBe("1 konzerva + 2 konzervy = 3 konzervy");
     const scoped = linkPreview({
       check: {
         ok: true,

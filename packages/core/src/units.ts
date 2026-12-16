@@ -1,6 +1,6 @@
 import * as Str from "effect/String";
 import type { Operation } from "./operations";
-import { buildUnits, measure, type UnitLink } from "./unit-catalog";
+import { buildUnits, measure, type UnitLink, unitReplay } from "./unit-catalog";
 
 export const rounded = (n: number) => Number(n.toFixed(9));
 interface Dimension {
@@ -31,18 +31,12 @@ export function quantities({
   const all = [...names];
   const current = measures(() => buildUnits(all, links));
   // A set/remove predating a link addressed only its original row.
-  let index = 0;
-  function atVersion(count: number) {
-    return count === links.length ? current : measures(() => buildUnits([], links.slice(0, count)));
-  }
-  return {
-    current,
-    initial: atVersion(0),
-    advance: () => {
-      index++;
-      return atVersion(index);
-    },
+  const replay = unitReplay(links);
+  const advance = () => {
+    const snapshot = replay();
+    return snapshot === undefined ? current : measures(snapshot);
   };
+  return { current, initial: advance(), advance };
 }
 function measures(build: () => ReturnType<typeof buildUnits>) {
   let cached: ReturnType<typeof buildUnits> | undefined;

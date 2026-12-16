@@ -211,16 +211,28 @@ const start = (names: readonly string[]): Graphs => ({
   items: new Map(),
 });
 
+const extend = (graphs: Graphs, link: UnitLink) =>
+  check(graphs, link) === undefined ? apply(graphs, link) : graphs;
+
+/** Each snapshot sees the links before the next change, even if it is read later. */
+export const unitReplay = (links: readonly UnitLink[]) => {
+  let graphs = start([]);
+  const events = links.values();
+  return () => {
+    const next = events.next();
+    if (next.done === true) return;
+    const before = graphs;
+    graphs = extend(graphs, next.value);
+    return () => finish(before);
+  };
+};
+
 /** Applies links in order and skips any that linkError would reject. */
 export const buildUnits: {
   (links: readonly UnitLink[]): (names: readonly string[]) => UnitCatalog;
   (names: readonly string[], links: readonly UnitLink[]): UnitCatalog;
 } = Fn.dual(2, (names: readonly string[], links: readonly UnitLink[]) =>
-  finish(
-    Arr.reduce(links, start(names), (graphs, link) =>
-      check(graphs, link) === undefined ? apply(graphs, link) : graphs,
-    ),
-  ),
+  finish(Arr.reduce(links, start(names), extend)),
 );
 
 export const unitNames = (catalog: UnitCatalog): readonly string[] => catalog.names;

@@ -1,6 +1,12 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import { stockStops } from "../../../../../packages/core/src/stock";
+import {
+  baseAmount as kept,
+  needKey,
+  toBuy as needsCheck,
+  remainder,
+  stockStops,
+} from "../../../../../packages/core/src/stock";
 import { t } from "../../locale";
 import type { Intent, Need } from "../core";
 import { formatNumber, formatQuantity, parseAmount } from "../format";
@@ -28,26 +34,13 @@ export function needGroups(needs: readonly Need[]): NeedGroup[] {
   return groups;
 }
 
-/** A selectable need's key. */
-export const needKey = (need: Pick<Need, "item" | "unit" | "amount">) =>
-  `${need.item}\u0000${need.unit}\u0000${need.amount === null ? "any" : "measured"}`;
+export { needKey };
 
 /** A typed amount that is not a number, named by its ingredient. */
 export const amountError = (name: string) =>
   t(`Množství u „${name}“ musí být číslo.`, `Кількість для «${name}» має бути числом.`);
 
-/** The part of the list total that did not come from the recipes. */
-const kept = (need: Need) => Math.max(0, (need.current ?? 0) - (need.share ?? 0));
-
-/** The proposed shortfall before anything at home counts, or null when unmeasured. */
-const shortfall = (need: Need) =>
-  need.amount === null || need.proposed === null ? null : Math.max(0, need.proposed - kept(need));
-
-/** What is still to buy once `stock` at home counts against the shortfall. */
-export const remaining = (stock: number) => (need: Need) => {
-  const short = shortfall(need);
-  return short === null ? null : Math.max(0, Number((short - stock).toFixed(9)));
-};
+export const remaining = (stock: number) => (need: Need) => remainder({ need, stock });
 
 /** The shortfall left after home stock, as typed text (P7). */
 export const shortageAfter = (stock: number) => (need: Need) => {
@@ -73,8 +66,7 @@ export const toBuy = (input: {
   Arr.filter(input.needs, (need) => {
     const key = needKey(need);
     if (!input.missing.has(key)) return false;
-    const left = remaining(input.stock.get(key) ?? 0)(need);
-    return left === null || left > 0 || (need.share ?? 0) > 0;
+    return needsCheck({ need, stock: input.stock.get(key) ?? 0 });
   });
 
 type Quantity = (quantity: { readonly amount: number | null; readonly unit: string }) => string;

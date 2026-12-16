@@ -4,6 +4,7 @@ import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import type { UnitLink } from "../../../../../packages/core/src/unit-catalog";
 import { aliases, namedUnit } from "../../../../../packages/core/src/unit-lookup";
+import { seedOf } from "../../../../../packages/core/src/unit-seeds";
 import { t } from "../../locale";
 import type { Intent } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
@@ -48,14 +49,14 @@ export interface UnitChoice {
   readonly add: boolean;
 }
 
-/** Up to six matching units, then the typed term when the household lacks it. */
+/** All matching units, then the typed term when the household lacks it. */
 export const unitChoices =
   (names: readonly string[]) =>
   (query: string): UnitChoice[] => {
     const { matches, create } = unitOptions(names)(query);
-    const found = Arr.map(Arr.take(matches, 6), (unit) => ({
+    const found = Arr.map(matches, (unit) => ({
       key: unit,
-      title: unit,
+      title: seedOf.get(unit)?.name ?? unit,
       unit,
       add: false,
     }));
@@ -215,6 +216,15 @@ export const linkPreview = (input: {
     };
   const link = check.value;
   const quantity = quantityText(label);
+  if (link.forItem === undefined && link.fromAmount === link.toAmount) {
+    const from = (amount: number) => quantity({ amount, unit: link.from });
+    return {
+      failed: false,
+      title: t("Stejné jednotky", "Однакові одиниці"),
+      body: `${from(1)} + 2 ${link.to} = ${from(3)}`,
+      hint: t("Množství se budou sčítat.", "Кількості додаватимуться."),
+    };
+  }
   const body = `${quantity({ amount: link.fromAmount, unit: link.from })} = ${quantity({ amount: link.toAmount, unit: link.to })}`;
   if (link.forItem === undefined)
     return {

@@ -15,7 +15,7 @@ const potatoNeed = /Brambory.*2 ks/;
 const potatoSlider = /Brambory/;
 const householdUnits = /^Jednotky/;
 const seasoningNeed = /Majoránka.*Podle chuti/;
-const pieceOption = /^ks( |$)/;
+const pieceOption = /^kus( |$)/;
 const pendingCount = /^Synchronizace, čeká/;
 async function railJourney(page) {
   const pane = page.getByTestId("section-pane");

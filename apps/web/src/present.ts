@@ -6,6 +6,7 @@ import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
 import type { Operation } from "../../../packages/core/src/operations";
+import { baseAmount } from "../../../packages/core/src/stock";
 import { measure, type UnitCatalog, unitLabel } from "../../../packages/core/src/unit-catalog";
 import { locale, t } from "./locale";
 
@@ -66,7 +67,7 @@ export const amountText = (units: UnitCatalog) => (quantity: Quantity) => {
   return Str.trim(`${numberText(quantity.amount)} ${unitText(units)(quantity)}`);
 };
 
-export const tasteText = () => t("Podle chuti", "До смаку");
+export const tasteText = () => t("Podle chuti", "За смаком");
 
 export const sizeText = (units: UnitCatalog) => (buy: Pick<Buy, "amount" | "unit" | "label">) => {
   const total = amountText(units)(buy);
@@ -103,7 +104,7 @@ export const rowDetail = (units: UnitCatalog) => (row: Row) => {
     : t(`${need} zbývá · ${size} obvykle`, `${need} залишилося · ${size} зазвичай`);
 };
 
-export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
+const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
 
 /** Whether two amounts of one item count in units that convert to each other. */
 export const sameMeasure =
@@ -184,15 +185,7 @@ export const groupNeeds = (units: UnitCatalog) => (needs: readonly Need[]) => {
   }));
 };
 
-/** The list amount that stays when the recipe contribution is replaced. */
-export const baseAmount = (need: Need) => Math.max(0, (need.current ?? 0) - (need.share ?? 0));
-
-/** The recipe contribution offered by default: the proposal when reviewing, else the need. */
-export const defaultShare = (need: Need) => {
-  if (need.amount === null) return null;
-  if (need.proposed !== null) return Math.max(0, need.proposed - baseAmount(need));
-  return need.amount;
-};
+export { baseAmount, defaultShare } from "../../../packages/core/src/stock";
 
 /** Confirm a kitchen need: the full list total keeps non-recipe amounts and replaces the share. */
 export const checkIntent = (input: { readonly need: Need; readonly share: number | null }) => ({

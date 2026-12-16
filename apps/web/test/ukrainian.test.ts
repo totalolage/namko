@@ -229,11 +229,11 @@ describe("Ukrainian shopping", () => {
           s.expectMount(RevealOption({ key: "unit-0-options" }));
           s.click(HtmlLocator.role("option", { name: "+ Додати «щіпка»" }));
           s.expect(Locator.text("Нова одиниця, збережеться з рецептом.")).toExist();
-          s.click(HtmlLocator.role("checkbox", { name: "До смаку" }));
+          s.click(HtmlLocator.role("checkbox", { name: "За смаком" }));
           s.expect(unit).toBeAbsent();
           s.click(button("Скасувати")).click(button("Перевірка на кухні"));
           s.expect(dialog("Чого бракує вдома?")).toExist();
-          s.expect(button("Сіль До смаку")).toExist();
+          s.expect(button("Сіль За смаком")).toExist();
           s.click(button("Буряк · 1 kg"));
           const stock = HtmlLocator.role("slider", { name: "Є вдома" });
           s.type(stock, "0.4").expect(Locator.text("0,6 kg")).toExist();

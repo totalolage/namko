@@ -1,6 +1,6 @@
 import * as Arr from "effect/Array";
 import { type ReactNode, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Icon } from "./art";
 import { cn } from "./cn";
 
@@ -26,7 +26,11 @@ export interface MenuOption {
 /** An inline option list under a field. An add option is emphasised. */
 export function Menu({ options }: { readonly options: readonly MenuOption[] }) {
   return (
-    <View className="overflow-hidden rounded-xl border border-outline bg-white">
+    <ScrollView
+      nestedScrollEnabled
+      keyboardShouldPersistTaps="handled"
+      className="max-h-72 overflow-hidden rounded-xl border border-outline bg-white"
+    >
       {Arr.map(options, (option) => (
         <Pressable
           accessibilityRole="button"
@@ -50,7 +54,7 @@ export function Menu({ options }: { readonly options: readonly MenuOption[] }) {
           )}
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 

@@ -227,3 +227,35 @@ test("seasoning and a unitless count in the same plan keep independent review st
     { reviewed: true, changed: false, share: 2 },
   ]);
 });
+
+test("clearing a kilogram check after halving the recipe reviews the gram requirement", () => {
+  const potato = { ...grams, amount: 1500 };
+  const ops = [
+    event(3, { kind: "recipe", recipe: "r", name: "Soup", base: "", ingredients: [potato] }),
+    plan,
+    event(5, { kind: "check", ...potato, unit: "kg", amount: 1.5, expected: 1.5, share: 1.5 }),
+    event(6, { kind: "plan", recipe: "r", batch: "a", multiplier: 0.5 }),
+    event(7, { kind: "check", ...potato, unit: "kg", amount: 0, expected: 0.75, share: 0 }),
+  ];
+  const state = project(ops);
+  expect(state.rows).toEqual([]);
+  expect(state.kitchen).toMatchObject([
+    { unit: "g", amount: 750, reviewed: true, changed: false, share: 0 },
+  ]);
+});
+test("mixed spoons and liquid use millilitres in either order", () => {
+  const ingredients = [
+    { ...can, amount: 3, unit: "lžíce" },
+    { ...can, amount: 100, unit: "ml" },
+  ];
+  for (const lines of [ingredients, [...ingredients].reverse()]) {
+    const recipe = event(3, {
+      kind: "recipe",
+      recipe: "r",
+      name: "Soup",
+      base: "",
+      ingredients: lines,
+    });
+    expect(project([recipe, plan]).kitchen).toMatchObject([{ unit: "ml", amount: 145 }]);
+  }
+});

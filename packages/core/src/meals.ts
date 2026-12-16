@@ -101,6 +101,11 @@ const sameLines = Arr.makeEquivalence<Ingredient>(
 interface Requirement extends Ingredient {
   readonly equivalent?: { amount: number; unit: string };
 }
+const spoons = new Set(["lžíce", "lžička"]);
+function combinedUnit(previous: string | undefined, unit: string, base: string) {
+  if (previous === undefined || previous === unit) return unit;
+  return spoons.has(previous) && spoons.has(unit) ? "lžíce" : base;
+}
 function combine(
   q: Quantities,
   totals: Map<string, Ingredient>,
@@ -114,7 +119,11 @@ function combine(
     return;
   }
   const amount = i.amount * multiplier * q.scale(i) + (old?.amount ?? 0);
-  totals.set(key, { ...i, unit: old?.unit ?? i.unit, amount });
+  totals.set(key, {
+    ...i,
+    unit: combinedUnit(old?.unit, i.unit, q.base(i)),
+    amount,
+  });
 }
 function displayUnit(i: Ingredient, base: string) {
   if (base === "g") {
@@ -130,7 +139,7 @@ function display(i: Ingredient, { rows, q }: Shop): Requirement {
   const existing = Option.getOrUndefined(Arr.findFirst(rows, (r) => q.key(r) === q.key(i)))?.unit;
   const base = q.base(i);
   const pack = packageUnit(q.units, i.item, base);
-  const spoon = i.unit === "lžíce" || i.unit === "lžička" ? i.unit : undefined;
+  const spoon = spoons.has(i.unit) ? i.unit : undefined;
   const preferred = pack ?? spoon;
   const unit = existing ?? preferred ?? displayUnit(i, base);
   const result = { ...i, unit, amount: rounded(i.amount / q.scale({ ...i, unit })) };
@@ -146,7 +155,7 @@ function matches(a: Ingredient, b: Ingredient) {
   return a.item === b.item && a.unit === b.unit;
 }
 type Check = Extract<Operation, { kind: "check" }>;
-function checkInListUnit(c: Check, { rows, q }: Shop) {
+function checkInDisplayUnit(c: Check, { rows, q }: { rows: readonly Ingredient[]; q: Quantities }) {
   const unit = Option.getOrUndefined(Arr.findFirst(rows, (r) => q.key(r) === q.key(c)))?.unit;
   if (unit === undefined || unit === c.unit) return c;
   return {
@@ -182,8 +191,9 @@ function kitchen(plan: Batch[], recipes: Map<string, Recipe>, shop: Shop) {
     for (const i of recipes.get(batch.recipe)?.ingredients ?? [])
       combine(shop.q, totals, i, batch.multiplier);
   }
-  const checks = Arr.map(shop.checks, (c) => checkInListUnit(c, shop));
   const all = Arr.map([...totals.values()], (i) => display(i, shop));
+  const rows = [...all, ...shop.rows];
+  const checks = Arr.map(shop.checks, (c) => checkInDisplayUnit(c, { rows, q: shop.q }));
   for (const check of checks)
     if (!Arr.some(all, (i) => matches(i, check))) all.push({ ...check, amount: 0 });
   return Arr.map(all, (i) => need(i, checks, shop.rows));

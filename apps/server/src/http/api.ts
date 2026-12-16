@@ -36,7 +36,19 @@ const needsItemPhotos = Schema.is(
     }),
   ]),
 );
+const hasTaste = Schema.is(Schema.Struct({ toTaste: Schema.Boolean }));
+const needsRecipeUnits = Schema.is(
+  Schema.Union([
+    Schema.Struct({ kind: Schema.Literals(["link", "unit"]) }),
+    Schema.Struct({
+      ingredients: Schema.Array(Schema.Unknown).check(
+        Schema.makeFilter((lines) => Arr.some(lines, hasTaste)),
+      ),
+    }),
+  ]),
+);
 const PullQuery = Schema.Struct({
+  recipeUnits: Schema.optional(Schema.Literal("1")),
   itemPhotos: Schema.optional(Schema.Literal("1")),
   membership: nonEmpty,
   cursor: Schema.optional(Count),
@@ -212,6 +224,11 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.recipeUnits === undefined && Arr.some(page.operations, needsRecipeUnits))
+    return json(
+      { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 3 },
+      426,
+    );
   if (input.itemPhotos === undefined && Arr.some(page.operations, needsItemPhotos))
     return json(
       { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 2 },
