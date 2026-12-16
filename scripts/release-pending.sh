@@ -2,12 +2,10 @@
 # Called only for main pushes under the release lock, after a full checkout.
 set -euo pipefail
 
-tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
-if [[ "$tip" != "$GITHUB_SHA" ]]; then
-  echo "A newer push will check the outstanding changes." >&2
-  echo false
-  exit 0
-fi
+# Later pushes can queue while this commit builds. Reject rewritten history.
+git fetch --quiet --no-tags origin "$GITHUB_REF"
+git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+if [[ "${1:-}" == --verify-source ]]; then exit 0; fi
 
 # Publication ends with a stable GitHub release. A tag alone can be partial.
 # A rollback restores an older target without advancing the main baseline.
@@ -20,8 +18,15 @@ if [[ -z "$tag" ]]; then
   exit 0
 fi
 
+baseline=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+if git merge-base --is-ancestor "$GITHUB_SHA" "$baseline"; then
+  echo "Already covered by $tag." >&2
+  echo false
+  exit 0
+fi
+git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
 echo "Checking changes since $tag" >&2
-changes=$(git diff --name-only --no-renames "refs/tags/$tag^{commit}" "$GITHUB_SHA" -- \
+changes=$(git diff --name-only --no-renames "$baseline" "$GITHUB_SHA" -- \
   apps packages assets patches bun.lock bunfig.toml package.json 'tsconfig*.json' turbo.json \
   deploy/Dockerfile deploy/household.yaml deploy/package.sh \
   scripts/release.ts scripts/release-smoke.sh scripts/release-pending.sh .github/workflows/release.yml \
