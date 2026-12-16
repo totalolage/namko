@@ -115,10 +115,34 @@ export function shouldRetryPhoto(input: {
   return !(input.record?.id === input.id && input.record.outcome.kind === "ready");
 }
 
+/** Bound retained base64 characters per active household. Map order tracks recent mounts. */
+export function createPhotoCache(limit = 24 * 1024 * 1024) {
+  const photos = new Map<string, Extract<StoredPhotoOutcome, { kind: "ready" }>>();
+  let size = 0;
+  function remove(id: string) {
+    size -= photos.get(id)?.uri.length ?? 0;
+    photos.delete(id);
+  }
+  return {
+    peek: (id: string) => photos.get(id),
+    remember(id: string, outcome: StoredPhotoOutcome) {
+      if (outcome.kind !== "ready" || outcome.uri.length > limit) return;
+      remove(id);
+      photos.set(id, outcome);
+      size += outcome.uri.length;
+      for (const key of photos.keys()) {
+        if (size <= limit) break;
+        remove(key);
+      }
+    },
+  };
+}
+
 /** Starts loading one photo ID and returns a cancel handle that ignores stale completions. */
 export function startStoredPhoto<R>(input: {
   readonly id: string;
   readonly attempt: number;
+  readonly cache: ReturnType<typeof createPhotoCache>;
   readonly load: (id: string) => Effect.Effect<StoredPhotoOutcome, never, R>;
   readonly fork: (effect: Effect.Effect<void, never, R>) => () => void;
   readonly clear: () => void;
@@ -126,12 +150,21 @@ export function startStoredPhoto<R>(input: {
 }): () => void {
   input.clear();
   if (input.id === "") return Fn.constVoid;
+  const settle = (outcome: StoredPhotoOutcome) => {
+    input.cache.remember(input.id, outcome);
+    input.settle({ id: input.id, attempt: input.attempt, outcome });
+  };
+  const cached = input.cache.peek(input.id);
+  if (cached !== undefined) {
+    settle(cached);
+    return Fn.constVoid;
+  }
   let active = true;
   const stop = input.fork(
     input.load(input.id).pipe(
       Effect.tap((outcome) =>
         Effect.sync(() => {
-          if (active) input.settle({ id: input.id, attempt: input.attempt, outcome });
+          if (active) settle(outcome);
         }),
       ),
       Effect.asVoid,
