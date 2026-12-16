@@ -18,3 +18,5 @@ At 5acb58f the versioned projection in packages/core/src/list.ts also replays th
 At 6b85a8f the one-unit-per-tick case is unchanged after unit normalization. The new units.ts scales exact volume and weight units. The generated grid in household.test.ts compares mixed litre and millilitre inputs against an independent integer oracle. TLC still uses whole litres only.
 
 At 73abe7e the model still abstracts away catalog images. The replay now runs every bounded trace with and without a photo ID on the initial milk addition. Both runs must agree on rows and purchases, and the pictured run must retain the ID. In a scratch copy replace the value stored by photosOf with a different ID to check that the replay detects a lost reference. The household tests cover merges and recipe edits. The replay does not check image bytes or delivery.
+
+At 45f1978 the pictured replay also replaces the photo with a stale amount after each trace. Only the image ID may change. The quantity model is unchanged. Removing the photoOnly guard from applyEdits in a scratch copy must fail row equality.

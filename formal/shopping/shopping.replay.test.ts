@@ -56,13 +56,25 @@ function replay(trace: Trace, itemPhoto?: string) {
       ops.push({ ...event, kind: "buy", item: a.item, purchase: a.id, unit: "l", amount: 1 });
     else ops.push({ ...event, kind: "undo", purchase: a.id });
   }
+  if (itemPhoto !== undefined)
+    ops.push({
+      ...meta,
+      kind: "set",
+      item: "milk",
+      id: "replacement",
+      at: 6,
+      amount: 1,
+      unit: "l",
+      itemPhoto: "bottle",
+      photoOnly: true,
+    });
   return project(ops);
 }
 test("a repeated one litre tick cannot consume more milk or affect bread", () => {
   for (const trace of traces([])) {
     const state = replay(trace);
     const pictured = replay(trace, "carton");
-    expect(pictured.itemPhotos.get("milk")).toBe("carton");
+    expect(pictured.itemPhotos.get("milk")).toBe("bottle");
     expect(pictured.rows).toEqual(state.rows);
     expect(pictured.purchases).toEqual(state.purchases);
     let remaining = 3;
