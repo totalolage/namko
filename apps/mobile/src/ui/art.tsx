@@ -14,6 +14,8 @@ const paths = {
   people:
     "M15 21v-2a6 6 0 0 0-12 0v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m7-7a4 4 0 0 1 0 7m2 4q4 1 4 7",
   check: "M4 12l5 5L20 6",
+  trash:
+    "M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5.5 6l.9 13a2 2 0 0 0 2 2h7.2a2 2 0 0 0 2-2l.9-13M10 10v7m4-7v7",
   plus: "M12 4v16M4 12h16",
   pencil: "M3 21l1-5L16.5 3.5a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20zM14 6l4 4",
   back: "M14 5l-7 7 7 7",
@@ -57,6 +59,8 @@ export function Icon({
     </Svg>
   );
 }
+export const TrashMark = () => <Icon name="trash" size={24} color={tomato} />;
+
 /** The empty photo tile's mark: a gray camera outline. */
 export const CameraMark = ({ size }: { readonly size: number }) => (
   <Icon name="camera" size={size} color={stone} />

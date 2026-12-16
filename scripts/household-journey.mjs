@@ -666,6 +666,10 @@ async function swipeRemoval(page) {
       document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
     );
   });
+  await trash.locator("svg").waitFor();
+  const target = await trash.boundingBox();
+  if (!target || target.width < 44 || target.height < 44 || (await trash.textContent())?.trim())
+    throw new Error("Expected an icon-only delete button with a full touch target");
   await trash.click();
   const toast = page.getByRole("button", { name: "Odebráno: Hrušky. Vrátit" });
   await row.waitFor({ state: "hidden" });

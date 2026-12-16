@@ -1,7 +1,7 @@
 import * as Fn from "effect/Function";
 
 /** Width of the delete action revealed behind a swiped row. */
-export const actionWidth = 88;
+export const actionWidth = 64;
 
 /** Resting horizontal offsets: closed at 0 and open with the whole action shown. */
 export const snapOffsets: readonly number[] = [0, actionWidth];

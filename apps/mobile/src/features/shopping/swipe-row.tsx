@@ -4,12 +4,11 @@ import {
   Pressable,
   ScrollView,
   type ScrollViewInstance,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
 import { t, useLocale } from "../../locale";
-import { TrashIcon } from "../../ui/icon-trash";
+import { TrashMark } from "../../ui/art";
 import { actionWidth, type Swipe, type SwipeEvent, snapOffsets, step } from "./swipe";
 
 export interface SwipeRowProps {
@@ -43,6 +42,7 @@ function useSwipe(onDelete: () => void) {
  */
 export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
   useLocale();
+  const [inset, setInset] = useState(0);
   const screen = useWindowDimensions();
   const [width, setWidth] = useState(screen.width);
   const { swipe, scroller, send } = useSwipe(onDelete);
@@ -61,11 +61,16 @@ export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onScroll={(event) => send({ kind: "scroll", offset: event.nativeEvent.contentOffset.x })}
+        onScroll={(event) => {
+          const offset = event.nativeEvent.contentOffset.x;
+          setInset(offset);
+          send({ kind: "scroll", offset });
+        }}
       >
         {/* Until the first layout, the window width keeps the row from collapsing. */}
         <View className="px-2" style={{ width }}>
-          {children}
+          {/* Keep the name in view as the action slides in. */}
+          <View style={{ marginLeft: inset }}>{children}</View>
           {swipe === "open" && (
             // Catches the closing tap so it never ticks or opens the item.
             <Pressable
@@ -76,18 +81,18 @@ export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
             />
           )}
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
-          onPress={() => send({ kind: "press" })}
-          onFocus={() => send({ kind: "focus" })}
-          onBlur={() => send({ kind: "blur" })}
-          style={{ width: actionWidth }}
-          className="grow items-center justify-center gap-1 bg-action"
-        >
-          <TrashIcon />
-          <Text className="text-xs font-bold text-white">{t("Odebrat", "Видалити")}</Text>
-        </Pressable>
+        <View className="grow items-center justify-center" style={{ width: actionWidth }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
+            onPress={() => send({ kind: "press" })}
+            onFocus={() => send({ kind: "focus" })}
+            onBlur={() => send({ kind: "blur" })}
+            className="size-12 items-center justify-center rounded-full bg-mild active:bg-selected"
+          >
+            <TrashMark />
+          </Pressable>
+        </View>
       </ScrollView>
     </View>
   );
