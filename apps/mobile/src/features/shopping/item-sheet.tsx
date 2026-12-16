@@ -57,7 +57,7 @@ function Form(props: FormProps) {
           autoFocus={adding}
           placeholder={adding ? t("Např. jogurt", "Напр., йогурт") : ""}
           onChangeText={props.onName}
-          onSubmit={adding ? props.submit : undefined}
+          {...(adding ? { onSubmit: props.submit } : {})}
           value={draft.name}
         />
       </ItemPhotoTile>
