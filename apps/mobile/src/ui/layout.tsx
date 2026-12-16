@@ -68,8 +68,8 @@ function PageHeader({ title, onBack, onEdit }: PageProps) {
         style={{
           fontSize: width >= 600 ? 26 : 20,
           lineHeight: width >= 600 ? 34 : 26,
-          marginLeft: !onBack && onEdit ? inset : 0,
-          marginRight: onBack && !onEdit ? inset : 0,
+          marginLeft: onBack === undefined && onEdit !== undefined ? inset : 0,
+          marginRight: onBack !== undefined && onEdit === undefined ? inset : 0,
         }}
       >
         {title}
