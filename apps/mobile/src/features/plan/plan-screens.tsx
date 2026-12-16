@@ -20,6 +20,7 @@ import { ItemPhoto } from "./item-photo";
 import { ItemPhotoField } from "./item-photo-field";
 import { changedNeeds } from "./kitchen";
 import type { Photo } from "./photo";
+import { updateBusyRows } from "./photo-choice";
 import {
   type Dish,
   dishes,
@@ -364,21 +365,7 @@ function IngredientList(props: {
 /** Which ingredient rows wait on a camera, picker or generator. Saving waits for none. */
 function useBusyRows() {
   const [rows, setRows] = useState<ReadonlySet<number>>(new Set());
-  const [reporters] = useState(() => new Map<number, (busy: boolean) => void>());
-  const reporter = (index: number) => {
-    const known = reporters.get(index);
-    if (known !== undefined) return known;
-    const report = (busy: boolean) =>
-      setRows((old) => {
-        if (old.has(index) === busy) return old;
-        const next = new Set(old);
-        if (busy) next.add(index);
-        else next.delete(index);
-        return next;
-      });
-    reporters.set(index, report);
-    return report;
-  };
+  const reporter = (index: number) => (busy: boolean) => setRows(updateBusyRows(index)(busy));
   return { busy: rows.size > 0, reporter };
 }
 

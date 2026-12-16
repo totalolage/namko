@@ -161,12 +161,7 @@ function ListTop({
 }
 
 function Todo({ view, photos }: { readonly view: ListView; readonly photos: List["itemPhotos"] }) {
-  const send = useSend();
-  const onTick = (row: Row) => {
-    const action = tap(freshId)(row);
-    if (action.kind === "buy") send(action.intent);
-    else openSizes(row);
-  };
+  const onTick = useTick();
   if (view.everythingBought)
     return (
       <Stack>
@@ -196,6 +191,15 @@ function Todo({ view, photos }: { readonly view: ListView; readonly photos: List
       ))}
     </>
   );
+}
+
+function useTick() {
+  const send = useSend();
+  return (row: Row) => {
+    const action = tap(freshId)(row);
+    if (action.kind === "buy") send(action.intent);
+    else openSizes(row);
+  };
 }
 
 function Basket({

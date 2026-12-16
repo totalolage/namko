@@ -94,3 +94,11 @@ export function generationNotice(request: GenerationRequest) {
     sent: ingredients === "" ? request.name : `${request.name} · ${ingredients}`,
   };
 }
+
+export const updateBusyRows = (index: number) => (busy: boolean) => (rows: ReadonlySet<number>) => {
+  if (rows.has(index) === busy) return rows;
+  const next = new Set(rows);
+  if (busy) next.add(index);
+  else next.delete(index);
+  return next;
+};

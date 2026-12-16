@@ -1,4 +1,3 @@
-import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -8,9 +7,8 @@ import type { Intent } from "../core";
 import type { Photo } from "../plan/photo";
 import { host } from "../session/app-session";
 import { useSend } from "../session/hooks";
-import { submit } from "../submit";
 import { withItemPhoto } from "./draft";
-import type { Checked } from "./purchase";
+import { submitItem } from "./item-save";
 
 /** Queues the photo locally first, so the save works offline, then records the intents. */
 const record = Effect.fn("item.save")(function* (photo: Photo, intents: readonly Intent[]) {
@@ -27,27 +25,29 @@ const record = Effect.fn("item.save")(function* (photo: Photo, intents: readonly
  */
 export function useItemSave() {
   const send = useSend();
-  const [saving, setPending] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
   const [photoBusy, onBusy] = useState<boolean>(false);
   const [error, setError] = useState("");
-  const pending = saving ? true : photoBusy;
-  const save = (result: Checked<Intent | readonly Intent[]>, photo: Photo | undefined) => {
-    if (pending) return;
-    if (photo === undefined || !result.ok)
-      return submit({ send, fail: setError, done: router.back })(result);
+  const pending = saving || photoBusy;
+  const queue = queuePhoto(setSaving, setError);
+  const save = submitItem({ send, fail: setError, done: router.back, queue, pending });
+  return { save, pending, saving, onBusy, error };
+}
+
+function queuePhoto(setSaving: (value: boolean) => void, setError: (message: string) => void) {
+  return (photo: Photo, edits: readonly Intent[]) => {
     setError("");
-    setPending(true);
+    setSaving(true);
     fork(
-      record(photo, Arr.ensure(result.value)).pipe(
+      record(photo, edits).pipe(
         Effect.match({
           onSuccess: () => router.back(),
           onFailure: () => {
-            setPending(false);
+            setSaving(false);
             setError(t("Položku se nepodařilo uložit.", "Не вдалося зберегти товар."));
           },
         }),
       ),
     );
   };
-  return { save, pending, saving, onBusy, error };
 }

@@ -8,6 +8,7 @@ import {
   photoBusy,
   photoMessage,
   pickedPhoto,
+  updateBusyRows,
 } from "./photo-choice";
 
 afterEach(() => setLocale("cs"));
@@ -83,4 +84,13 @@ test("an ingredient confirmation sends only the item name", () => {
   expect(czech.sent).toBe("mouka");
   setLocale("uk");
   expect(generationNotice(item).body).not.toBe(czech.body);
+});
+
+test("finishing one of two photo choices keeps saving blocked until the other finishes", () => {
+  const first = updateBusyRows(1)(true)(new Set());
+  expect(updateBusyRows(1)(true)(first)).toBe(first);
+  const both = updateBusyRows(2)(true)(first);
+  const remaining = updateBusyRows(2)(false)(both);
+  expect([...remaining]).toEqual([1]);
+  expect(updateBusyRows(1)(false)(remaining).size).toBe(0);
 });
