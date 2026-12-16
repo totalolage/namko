@@ -19,7 +19,7 @@ export function quantities({
   const names = new Set<string>();
   const links: UnitLink[] = [];
   for (const op of ops) {
-    if ("unit" in op && Str.trim(op.unit) !== "") names.add(op.unit);
+    if (op.kind !== "move" && "unit" in op && Str.trim(op.unit) !== "") names.add(op.unit);
     if (op.kind === "recipe")
       for (const line of op.ingredients ?? []) if (Str.trim(line.unit) !== "") names.add(line.unit);
     if (op.kind === "link") {

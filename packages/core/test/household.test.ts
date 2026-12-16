@@ -312,7 +312,7 @@ test("drag moves only the selected unit and teaches no route", () => {
   const drag = event(4, { kind: "move", item: "milk", unit: "karton", index: 2 });
   const events = [add, carton, bread];
   const moved = project([...events, drag]);
-  expect(moved.rows.map((row) => row.unit)).toEqual(["l", "ks", "karton"]);
+  expect(Arr.map(moved.rows, (row) => row.unit)).toEqual(["l", "ks", "karton"]);
   expect(moved.participants).toEqual([]);
   const finish = event(6, { kind: "finish", everyone: true });
   const joined = event(5, { kind: "join" });
