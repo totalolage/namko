@@ -7,9 +7,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { setLocale } from "../locale";
 import { versionedClient } from "../runtime/versioned-http";
 import type { OtaFetchResult } from "./ota-update";
 import type { AppStateSource } from "./update-check";
+import { optionalAction } from "./update-copy";
 import { makeFakeUpdater, releaseOffer, startReleaseServer } from "./update-fixture";
 import { type ForkEffect, UpdateSession, type UpdateSessionEnvironment } from "./update-session";
 import { appVersionHeaders, makeUpgradeStore } from "./upgrade-floors";
@@ -327,7 +329,8 @@ describe("optional updates", () => {
       const { backgroundProgress, prompt } = session.snapshot();
       if (backgroundProgress === undefined) return;
       expect(prompt).toBeUndefined();
-      fractions.push(backgroundProgress);
+      expect(backgroundProgress.offer).toEqual(releaseOffer(5));
+      fractions.push(backgroundProgress.fraction);
     });
     const stop = session.start();
     await waitFor(() => session.snapshot().prompt?.kind === "native-release", "prepared prompt");
@@ -346,6 +349,52 @@ describe("optional updates", () => {
     unsubscribe();
     stop();
   });
+
+  test("a dismissed metered offer stays hidden when Wi-Fi later downloads it", async () => {
+    const fake = makeFakeUpdater();
+    const { session, appState, advance } = setup({ fake, httpsRelease: releaseOffer(5) });
+    const stop = session.start();
+    await waitFor(() => session.snapshot().downloadRequired, "metered offer");
+    session.dismiss();
+    const visible: string[] = [];
+    const unsubscribe = session.subscribe(() => {
+      const { prompt, backgroundProgress } = session.snapshot();
+      if (prompt !== undefined || backgroundProgress !== undefined) visible.push("banner");
+    });
+    fake.state.unmetered = true;
+    advance(16 * 60 * 1000);
+    appState.emit("active");
+    await waitFor(() => fake.log.includes("unlisten"), "background download");
+    unsubscribe();
+    stop();
+    expect(visible).toEqual([]);
+  });
+
+  for (const [locale, label] of [
+    ["cs", "Aktualizovat"],
+    ["uk", "Оновити"],
+  ] as const) {
+    test(`the ${locale} install label stays stable across completion`, async () => {
+      const fake = makeFakeUpdater({ unmetered: true });
+      const { session } = setup({ fake, httpsRelease: releaseOffer(5) });
+      setLocale(locale);
+      const labels = new Set<string>();
+      const unsubscribe = session.subscribe(() => {
+        const snapshot = session.snapshot();
+        if (snapshot.backgroundProgress !== undefined) labels.add(optionalAction(snapshot));
+      });
+      const stop = session.start();
+      try {
+        await waitFor(() => session.snapshot().prompt?.kind === "native-release", "ready offer");
+        expect([...labels]).toEqual([label]);
+        expect(optionalAction(session.snapshot())).toBe(label);
+      } finally {
+        unsubscribe();
+        stop();
+        setLocale("cs");
+      }
+    });
+  }
 
   test("an uncached metered offer asks for a download without transferring bytes", async () => {
     const fake = makeFakeUpdater();

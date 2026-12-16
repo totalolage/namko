@@ -2,6 +2,7 @@ import { t } from "../locale";
 import type { UpgradeRequired } from "./app-version";
 import type { UpdateActivity } from "./update-activity";
 import type { UpdatePrompt } from "./update-prompt";
+import type { UpdateSnapshot } from "./update-session";
 
 /** Update copy in the active language. Unsent changes survive every path, so the screens say so. */
 export const updateCopy = {
@@ -77,3 +78,22 @@ export const bannerMessage = (prompt: UpdatePrompt): string => {
 /** A busy action hides the buttons so a second tap cannot start another one. */
 export const actionsEnabled = (activity: UpdateActivity): boolean =>
   activity.kind === "idle" || activity.kind === "error";
+
+export function bannerContent({
+  snapshot,
+  fraction,
+}: {
+  readonly snapshot: Pick<UpdateSnapshot, "activity" | "backgroundProgress" | "prompt">;
+  readonly fraction: number | undefined;
+}) {
+  const { activity, backgroundProgress, prompt } = snapshot;
+  const background =
+    activity.kind === "idle" && fraction === undefined ? backgroundProgress : undefined;
+  const displayedPrompt =
+    background === undefined ? prompt : { ...background.offer, kind: "native-release" as const };
+  if (displayedPrompt === undefined && fraction === undefined) return null;
+  const showActions =
+    displayedPrompt !== undefined && fraction === undefined && actionsEnabled(activity);
+  const message = activityMessage(activity) ?? (displayedPrompt && bannerMessage(displayedPrompt));
+  return { background, message, showActions };
+}

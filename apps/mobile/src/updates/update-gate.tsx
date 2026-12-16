@@ -8,7 +8,7 @@ import { apiOrigin, updateEnvironment } from "./native-environment";
 import {
   actionsEnabled,
   activityMessage,
-  bannerMessage,
+  bannerContent,
   optionalAction,
   progressPercent,
   requiredAction,
@@ -33,14 +33,17 @@ function Button({
   label,
   onPress,
   secondary = false,
+  disabled = false,
 }: {
   readonly label: string;
   readonly onPress: () => void;
   readonly secondary?: boolean;
+  readonly disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={disabled}
       className={
         secondary
           ? "min-h-12 justify-center rounded-full bg-sage px-4 py-3"
@@ -150,36 +153,54 @@ function UpdatingScreen(props: UpdateSurface) {
   );
 }
 
+const hiddenPrompt = {
+  style: { opacity: 0 },
+  pointerEvents: "none",
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+} as const;
+
 function UpdateBanner(props: UpdateSurface) {
   const { snapshot, session } = props;
-  const { activity, backgroundProgress, prompt } = snapshot;
   const fraction = foregroundProgress(props);
-  if (activity.kind === "idle" && fraction === undefined && backgroundProgress !== undefined) {
-    return (
-      <View className="bg-cream px-3 py-2">
-        <UpdateProgress fraction={backgroundProgress} />
-      </View>
-    );
-  }
-  if (prompt === undefined && fraction === undefined) return null;
+  const content = bannerContent({ snapshot, fraction });
+  if (content === null) return null;
+  const { background, message, showActions } = content;
+  const downloading = background !== undefined;
   return (
-    <View className="mx-3 my-2 gap-2 rounded-2xl border border-line bg-cream p-3">
-      <UpdateStatus
-        fraction={fraction}
-        message={activityMessage(activity) ?? (prompt && bannerMessage(prompt))}
-      />
-      {prompt !== undefined && fraction === undefined && actionsEnabled(activity) && (
-        <>
-          <View className="flex-row flex-wrap justify-center gap-2">
-            <Button label={updateCopy.later()} onPress={session.dismiss} secondary />
-            <Button
-              label={optionalAction({ activity, downloadRequired: snapshot.downloadRequired })}
-              onPress={session.accept}
-            />
+    <View className="bg-cream px-3 py-2">
+      <View>
+        {/* Reserve the exact prompt height even when translated labels wrap. */}
+        <View
+          className="min-h-12 flex-row items-center justify-center gap-2"
+          {...(downloading && hiddenPrompt)}
+        >
+          <View className={fraction === undefined ? "shrink" : "flex-1"}>
+            <UpdateStatus fraction={fraction} message={message} />
           </View>
-          <FallbackLink {...props} />
-        </>
-      )}
+          {showActions && (
+            <View className="max-w-[65%] flex-row flex-wrap justify-center gap-2">
+              <Button
+                disabled={downloading}
+                label={updateCopy.later()}
+                onPress={session.dismiss}
+                secondary
+              />
+              <Button
+                disabled={downloading}
+                label={optionalAction(snapshot)}
+                onPress={session.accept}
+              />
+            </View>
+          )}
+        </View>
+        {background !== undefined && (
+          <View className="absolute inset-0 justify-center">
+            <UpdateProgress fraction={background.fraction} />
+          </View>
+        )}
+      </View>
+      {showActions && <FallbackLink {...props} />}
     </View>
   );
 }
