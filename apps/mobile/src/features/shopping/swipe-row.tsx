@@ -42,12 +42,12 @@ function useSwipe(onDelete: () => void) {
  */
 export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
   useLocale();
-  const [inset, setInset] = useState(0);
   const screen = useWindowDimensions();
   const [width, setWidth] = useState(screen.width);
   const { swipe, scroller, send } = useSwipe(onDelete);
   return (
-    <View className="-mx-2">
+    // Extend the scroll viewport through the left gutter. The inset travels with the row.
+    <View className="-ml-5 -mr-2">
       <ScrollView
         ref={scroller}
         horizontal
@@ -61,16 +61,11 @@ export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onScroll={(event) => {
-          const offset = event.nativeEvent.contentOffset.x;
-          setInset(offset);
-          send({ kind: "scroll", offset });
-        }}
+        onScroll={(event) => send({ kind: "scroll", offset: event.nativeEvent.contentOffset.x })}
       >
         {/* Until the first layout, the window width keeps the row from collapsing. */}
-        <View className="px-2" style={{ width }}>
-          {/* Keep the name in view as the action slides in. */}
-          <View style={{ marginLeft: inset }}>{children}</View>
+        <View className="pl-5 pr-2" style={{ width }}>
+          {children}
           {swipe === "open" && (
             // Catches the closing tap so it never ticks or opens the item.
             <Pressable
