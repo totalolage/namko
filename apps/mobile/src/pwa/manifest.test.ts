@@ -64,10 +64,15 @@ describe("PWA manifest and web shell icons", () => {
 
   test("patches the Expo web shell with favicons, Apple home screen icon and manifest", () => {
     const expoHtml =
-      '<!doctype html><html lang="en"><head><meta charset="utf-8" /><link rel="icon" href="/app/favicon.ico" /></head><body></body></html>';
+      '<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" /><link rel="icon" href="/app/favicon.ico" /></head><body></body></html>';
     const patched = patchWebShell({ base: "/app/", name: "Ňamko" })(expoHtml);
     expect(patched).toContain('<html lang="cs">');
     expect(patched).not.toContain("favicon.ico");
+    expect(patched).toContain(
+      '<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, interactive-widget=resizes-content" />',
+    );
+    expect(patched).not.toContain("user-scalable=no");
+    expect(patched).not.toContain("maximum-scale=");
     expect(patched).toContain(headLinks({ base: "/app/", name: "Ňamko" }));
     expect(patched).toContain('<meta name="theme-color" content="#fff8ea">');
     expect(patched).toContain('<meta name="apple-mobile-web-app-capable" content="yes">');

@@ -9,6 +9,8 @@ import {
   actionsEnabled,
   activityMessage,
   bannerMessage,
+  optionalAction,
+  progressPercent,
   requiredAction,
   requiredTitle,
   updateCopy,
@@ -22,90 +24,175 @@ interface SurfaceProps {
   readonly snapshot: UpdateSnapshot;
   readonly session: UpdateSession;
   readonly children: ReactNode;
+  readonly expoProgress: number | undefined;
 }
 
-function Button({ label, onPress }: { readonly label: string; readonly onPress: () => void }) {
+type UpdateSurface = Omit<SurfaceProps, "children">;
+
+function Button({
+  label,
+  onPress,
+  secondary = false,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly secondary?: boolean;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
-      className="rounded-full bg-tomato px-6 py-3"
+      className={
+        secondary
+          ? "min-h-12 justify-center rounded-full bg-sage px-4 py-3"
+          : "min-h-12 justify-center rounded-full bg-tomato px-4 py-3"
+      }
       onPress={onPress}
     >
-      <Text className="text-center text-lg font-bold text-cream">{label}</Text>
+      <Text
+        className={
+          secondary ? "text-center font-bold text-leaf" : "text-center font-bold text-cream"
+        }
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
-function FallbackLink({ snapshot, session }: Omit<SurfaceProps, "children">) {
+function FallbackLink({ snapshot, session }: UpdateSurface) {
   if (snapshot.fallbackUrl === undefined) return null;
   return (
-    <Pressable accessibilityRole="link" onPress={session.openFallback}>
+    <Pressable
+      accessibilityRole="link"
+      className="min-h-12 justify-center px-2"
+      onPress={session.openFallback}
+    >
       <Text className="text-center text-leaf underline">{updateCopy.browser()}</Text>
     </Pressable>
   );
 }
 
-function RequiredUpdateScreen({ snapshot, session }: Omit<SurfaceProps, "children">) {
+function foregroundProgress({ snapshot, expoProgress }: UpdateSurface) {
+  return snapshot.activity.kind === "downloading" ? snapshot.activity.fraction : expoProgress;
+}
+
+function UpdateProgress({ fraction }: { readonly fraction: number }) {
+  const percent = progressPercent(fraction);
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={updateCopy.downloading()}
+      accessibilityValue={{ min: 0, max: 100, now: percent }}
+      className="h-2 w-full overflow-hidden rounded-full bg-track"
+    >
+      <View className="h-full rounded-full bg-progress" style={{ width: `${percent}%` }} />
+    </View>
+  );
+}
+
+function UpdateStatus({
+  fraction,
+  message,
+}: {
+  readonly fraction: number | undefined;
+  readonly message: string | undefined;
+}) {
+  if (fraction !== undefined) {
+    return (
+      <View className="w-full gap-2">
+        <Text className="text-center text-leaf">
+          {activityMessage({ kind: "downloading", fraction })}
+        </Text>
+        <UpdateProgress fraction={fraction} />
+      </View>
+    );
+  }
+  if (message === undefined) return null;
+  return (
+    <Text accessibilityLiveRegion="polite" className="text-center text-leaf">
+      {message}
+    </Text>
+  );
+}
+
+function RequiredUpdateScreen(props: UpdateSurface) {
+  const { snapshot, session } = props;
   const requirement = snapshot.requirement;
   if (requirement === undefined) return null;
+  const fraction = foregroundProgress(props);
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-cream px-6">
       <Text accessibilityRole="header" className="text-center text-2xl font-black text-tomato">
         {requiredTitle(requirement)}
       </Text>
       <Text className="text-center text-leaf">{updateCopy.keptWork()}</Text>
-      <Text accessibilityLiveRegion="polite" className="text-center text-leaf">
-        {activityMessage(snapshot.activity)}
-      </Text>
-      {actionsEnabled(snapshot.activity) && (
-        <Button label={requiredAction(snapshot.activity)} onPress={session.accept} />
+      <UpdateStatus fraction={fraction} message={activityMessage(snapshot.activity)} />
+      {fraction === undefined && actionsEnabled(snapshot.activity) && (
+        <View className="items-center gap-2">
+          <Button label={requiredAction(snapshot.activity)} onPress={session.accept} />
+          <FallbackLink {...props} />
+        </View>
       )}
-      <FallbackLink session={session} snapshot={snapshot} />
     </View>
   );
 }
 
-function UpdatingScreen({ snapshot }: Omit<SurfaceProps, "children">) {
+function UpdatingScreen(props: UpdateSurface) {
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-cream px-6">
       <Text className="text-5xl font-black italic text-tomato">{t("Ňamko", "Нямко")}</Text>
-      <Text accessibilityLiveRegion="polite" className="text-center text-lg text-leaf">
-        {activityMessage(snapshot.activity) ?? updateCopy.updating()}
-      </Text>
+      <UpdateStatus
+        fraction={foregroundProgress(props)}
+        message={activityMessage(props.snapshot.activity) ?? updateCopy.updating()}
+      />
     </View>
   );
 }
 
-function UpdateBanner({ snapshot, session }: Omit<SurfaceProps, "children">) {
-  const prompt = snapshot.prompt;
-  if (prompt === undefined) return null;
-  return (
-    <View className="absolute inset-x-3 bottom-6 gap-2 rounded-2xl bg-leaf p-4">
-      <Text className="text-cream">
-        {activityMessage(snapshot.activity) ?? bannerMessage(prompt)}
-      </Text>
-      <View className="flex-row items-center justify-end gap-4">
-        <Pressable accessibilityRole="button" onPress={session.dismiss}>
-          <Text className="text-cream">{updateCopy.later()}</Text>
-        </Pressable>
-        <FallbackLink session={session} snapshot={snapshot} />
-        {actionsEnabled(snapshot.activity) && (
-          <Button label={updateCopy.install()} onPress={session.accept} />
-        )}
+function UpdateBanner(props: UpdateSurface) {
+  const { snapshot, session } = props;
+  const { activity, backgroundProgress, prompt } = snapshot;
+  const fraction = foregroundProgress(props);
+  if (activity.kind === "idle" && fraction === undefined && backgroundProgress !== undefined) {
+    return (
+      <View className="bg-cream px-3 py-2">
+        <UpdateProgress fraction={backgroundProgress} />
       </View>
+    );
+  }
+  if (prompt === undefined && fraction === undefined) return null;
+  return (
+    <View className="mx-3 my-2 gap-2 rounded-2xl border border-line bg-cream p-3">
+      <UpdateStatus
+        fraction={fraction}
+        message={activityMessage(activity) ?? (prompt && bannerMessage(prompt))}
+      />
+      {prompt !== undefined && fraction === undefined && actionsEnabled(activity) && (
+        <>
+          <View className="flex-row flex-wrap justify-center gap-2">
+            <Button label={updateCopy.later()} onPress={session.dismiss} secondary />
+            <Button
+              label={optionalAction({ activity, downloadRequired: snapshot.downloadRequired })}
+              onPress={session.accept}
+            />
+          </View>
+          <FallbackLink {...props} />
+        </>
+      )}
     </View>
   );
 }
 
 const surfaces = {
-  required: (props) => <RequiredUpdateScreen session={props.session} snapshot={props.snapshot} />,
-  updating: (props) => <UpdatingScreen session={props.session} snapshot={props.snapshot} />,
+  required: (props) => <RequiredUpdateScreen {...props} />,
+  updating: (props) => <UpdatingScreen {...props} />,
   checking: () => null,
   restoring: () => null,
   ready: (props) => (
     <View className="flex-1">
+      <UpdateBanner {...props} />
       {props.children}
-      <UpdateBanner session={props.session} snapshot={props.snapshot} />
     </View>
   ),
 } satisfies Record<LaunchGate, (props: SurfaceProps) => ReactNode>;
@@ -119,7 +206,8 @@ function SessionGate({
   readonly fork: ForkEffect;
   readonly origin: string;
 }) {
-  const { restartCount } = Updates.useUpdates();
+  const { restartCount, isDownloading, downloadProgress } = Updates.useUpdates();
+  const expoProgress = isDownloading ? downloadProgress : undefined;
   const [session] = useState(
     () => new UpdateSession(updateEnvironment({ origin, fork, restartCount })),
   );
@@ -129,7 +217,7 @@ function SessionGate({
   useEffect(() => {
     if (settled) SplashScreen.hide();
   }, [settled]);
-  return surfaces[snapshot.gate]({ snapshot, session, children });
+  return surfaces[snapshot.gate]({ snapshot, session, children, expoProgress });
 }
 
 function HideSplash({ children }: { readonly children: ReactNode }) {

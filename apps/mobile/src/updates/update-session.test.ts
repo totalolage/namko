@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import { versionedClient } from "../runtime/versioned-http";
@@ -103,6 +104,7 @@ const setup = (
     readonly build?: string;
     readonly installer?: string | null;
     readonly updates?: ReturnType<typeof makeUpdates>;
+    readonly httpsRelease?: ReturnType<typeof releaseOffer>;
     readonly fake?: ReturnType<typeof makeFakeUpdater>;
   } = {},
 ) => {
@@ -121,12 +123,22 @@ const setup = (
       versionCode: options.build ?? "4",
     }),
   }).pipe(Layer.provide(FetchHttpClient.layer));
-  const forks = makeFork(http);
+  const release = options.httpsRelease;
+  const forks = makeFork(
+    release === undefined
+      ? http
+      : Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(release))),
+          ),
+        ),
+  );
   const opened: string[] = [];
   const env: UpdateSessionEnvironment = {
     platform: options.platform ?? "android",
     dev: options.dev === true,
-    origin: server.origin,
+    origin: release === undefined ? server.origin : "https://namko.test",
     updates: ota.updates,
     appInfo: {
       versionCode: options.build ?? "4",
@@ -307,6 +319,46 @@ describe("required upgrades", () => {
 });
 
 describe("optional updates", () => {
+  test("background progress precedes the install action and accepting reuses the verified file", async () => {
+    const fake = makeFakeUpdater({ unmetered: true });
+    const { session } = setup({ fake, httpsRelease: releaseOffer(5) });
+    const fractions: number[] = [];
+    const unsubscribe = session.subscribe(() => {
+      const { backgroundProgress, prompt } = session.snapshot();
+      if (backgroundProgress === undefined) return;
+      expect(prompt).toBeUndefined();
+      fractions.push(backgroundProgress);
+    });
+    const stop = session.start();
+    await waitFor(() => session.snapshot().prompt?.kind === "native-release", "prepared prompt");
+    expect(fractions).toContain(0.5);
+    expect(session.snapshot().fallbackUrl).toBeUndefined();
+    expect(session.snapshot().backgroundProgress).toBeUndefined();
+    expect(session.snapshot().downloadRequired).toBe(false);
+    session.accept();
+    await waitFor(() => fake.log.includes("install /cache/updates/5.apk"), "install");
+    expect(fake.log).toEqual([
+      "listen",
+      "download https://namko.test/api/mobile/releases/0.5.0/apk unmetered=true",
+      "unlisten",
+      "install /cache/updates/5.apk",
+    ]);
+    unsubscribe();
+    stop();
+  });
+
+  test("an uncached metered offer asks for a download without transferring bytes", async () => {
+    const fake = makeFakeUpdater();
+    const { session, server } = setup({ fake });
+    server.publish(releaseOffer(5));
+    const stop = session.start();
+    await waitFor(() => session.snapshot().prompt?.kind === "native-release", "download prompt");
+    expect(session.snapshot().downloadRequired).toBe(true);
+    expect(session.snapshot().backgroundProgress).toBeUndefined();
+    expect(fake.log).toEqual([]);
+    stop();
+  });
+
   test("offers a verified cached APK, then remembers a dismissal for the session", async () => {
     const fake = makeFakeUpdater({ cached: true, unmetered: true });
     const { session, server, appState, advance } = setup({ fake });
@@ -314,6 +366,7 @@ describe("optional updates", () => {
     const stop = session.start();
     await waitFor(() => session.snapshot().prompt?.kind === "native-release", "native prompt");
     expect(fake.log).toEqual([]);
+    expect(session.snapshot().downloadRequired).toBe(false);
     session.dismiss();
     expect(session.snapshot().prompt).toBeUndefined();
     advance(16 * 60 * 1000);

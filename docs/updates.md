@@ -39,9 +39,9 @@ No new packages are needed. The modules use `expo-updates`, `expo-constants`, `e
 
 | Situation | Result |
 | --- | --- |
-| Cold start, production build, OTA enabled | Splash stays up for at most 5 s while the manifest is checked. A found update downloads for at most 15 s and reloads once. Timeouts and errors open the cached app. A late download becomes the restart banner. `restartCount > 0`, web and development builds skip the check. |
+| Cold start, production build, OTA enabled | Splash stays up for at most 5 s while the manifest is checked. A found update shows download progress when Expo reports it and has 15 s to finish before the app opens. A ready update reloads once. Timeouts and errors open the cached app. A late download becomes the restart banner. `restartCount > 0`, web and development builds skip the check. |
 | Foreground after 15 minutes | Checks OTA and native release independently. One banner at a time, a newer APK first. A dismissal holds per offer for the session. |
-| Optional APK | Downloads in the background only on unmetered Wi-Fi. Metered networks wait for a tap. Apps installed by Obtainium, F-Droid clients or stores get no in-app banner. |
+| Optional APK | On an unmetered connection a compact progress bar tracks the background download. The Update action appears once the APK is verified. On a metered connection an uncached APK offers Download first. Tapping it downloads and verifies the file before Android asks for installation confirmation. The banner hides both actions while busy. Apps installed by Obtainium, F-Droid clients or stores get no in-app banner. |
 | Release metadata, mobile config or HTTP 426 floors | Recorded in `upgradeStore`. Floors never drop within a session and a native requirement stays native. |
 | Native requirement | Blocking screen. Installs a compatible APK, or opens the managing updater with an APK or Obtainium link. After a failure it offers retry and a browser download. |
 | JS requirement | Reloads into a compatible OTA update once the launch settles. If no update reaches this runtime but a newer APK does, the requirement becomes native. A rollback cannot satisfy it. |

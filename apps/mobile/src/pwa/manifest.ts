@@ -75,6 +75,7 @@ export const headLinks = ({ base, name, locale = "cs" }: ManifestInput) =>
 
 const titleTag = /<title>[^<]*<\/title>/u;
 const noScript = /<noscript>[^<]*<\/noscript>/u;
+const expoViewport = /(<meta name="viewport" content="[^"]*)"/u;
 
 /** Localize the Expo shell before first paint and use server-backed icons. */
 export const patchWebShell = (input: ManifestInput) => (html: string) => {
@@ -90,6 +91,7 @@ export const patchWebShell = (input: ManifestInput) => (html: string) => {
     Str.replace('<html lang="en">', `<html lang="${locale}">`),
     Str.replace(titleTag, `<title>${input.name}</title>`),
     Str.replace(noScript, `<noscript>${enable}</noscript>`),
+    Str.replace(expoViewport, '$1, interactive-widget=resizes-content"'),
     Str.replace("</head>", `${headLinks(input)}</head>`),
   );
 };

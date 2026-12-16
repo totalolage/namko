@@ -7,6 +7,8 @@ import type { UpdatePrompt } from "./update-prompt";
 export const updateCopy = {
   updating: () => t("Aktualizuji…", "Оновлюємо…"),
   install: () => t("Aktualizovat", "Оновити"),
+  download: () => t("Stáhnout", "Завантажити"),
+  downloading: () => t("Stahuji aktualizaci…", "Завантажуємо оновлення…"),
   retry: () => t("Zkusit znovu", "Спробувати ще раз"),
   later: () => t("Teď ne", "Не зараз"),
   browser: () => t("Stáhnout v prohlížeči", "Завантажити в браузері"),
@@ -14,10 +16,13 @@ export const updateCopy = {
     t("Neodeslané změny zůstanou v telefonu.", "Ненадіслані зміни залишаться в телефоні."),
 } as const;
 
+export const progressPercent = (fraction: number): number =>
+  Number.isFinite(fraction) ? Math.round(Math.max(0, Math.min(1, fraction)) * 100) : 0;
+
 export const activityMessage = (activity: UpdateActivity): string | undefined => {
   switch (activity.kind) {
     case "downloading":
-      return `${t("Stahuji aktualizaci…", "Завантажуємо оновлення…")} ${Math.round(activity.fraction * 100)} %`;
+      return `${updateCopy.downloading()} ${progressPercent(activity.fraction)} %`;
     case "working":
       return updateCopy.updating();
     case "permission":
@@ -42,6 +47,15 @@ export const requiredTitle = (requirement: UpgradeRequired): string =>
 
 export const requiredAction = (activity: UpdateActivity): string =>
   activity.kind === "error" ? updateCopy.retry() : updateCopy.install();
+
+export const optionalAction = ({
+  activity,
+  downloadRequired,
+}: {
+  readonly activity: UpdateActivity;
+  readonly downloadRequired: boolean;
+}): string =>
+  downloadRequired && activity.kind === "idle" ? updateCopy.download() : requiredAction(activity);
 
 export const bannerMessage = (prompt: UpdatePrompt): string => {
   switch (prompt.kind) {

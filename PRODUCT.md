@@ -35,6 +35,8 @@ Start with recipes, restock suggestions or a typed item. All feed the same live 
 
 Keep the bottommost unchecked item at the bottom of the screen. As items are checked, scroll the view so checked items fall below the fold. Shoppers can scroll back to undo a tick.
 
+On mobile, swipe an unchecked item left to reveal a trash button. Tap it to remove the item. Removing an item here or in its editor shows a five-second Undo message above the bottom navigation, even after removing the last item. Tapping the message restores the need and keeps purchases already in the basket.
+
 Place items with no learned position at the bottom where they’re immediately visible. Let shoppers drag items into place for this trip. Keep the current order stable while shopping. Apply newly learned preferences to the next trip, including items carried over.
 
 Learn one shared household order from the relative order of actual ticks. Treat each participant’s sequence independently, even during the same trip. If one person picks bread before milk and another picks apples before eggs, learn those relationships without inferring an order between bread and apples.

@@ -169,6 +169,28 @@ async function potatoPhoto(page) {
   await checkWidth(page);
 }
 
+// Simulate the layout viewport shrinking while the last ingredient has focus.
+async function checkKeyboardResize(page, unit) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size.width, height: 440 });
+  const save = page.getByRole("button", { name: "Uložit recept" });
+  await page.waitForFunction(
+    ([input, button]) => {
+      const field = input.getBoundingClientRect();
+      const footer = button.getBoundingClientRect();
+      return (
+        document.activeElement === input &&
+        field.top >= 0 &&
+        field.bottom <= footer.top &&
+        footer.bottom <= window.innerHeight
+      );
+    },
+    [await unit.elementHandle(), await save.elementHandle()],
+    { timeout: 3000 },
+  );
+  await page.setViewportSize(size);
+}
+
 async function editRecipe(page) {
   const edit = page.getByRole("button", { name: "Upravit", exact: true });
   await edit.locator("svg").waitFor();
@@ -305,6 +327,7 @@ async function planRecipe(page) {
   const unit = page.getByLabel("Jednotka", { exact: true }).last();
   await amount.fill("500");
   await unit.fill("g");
+  await checkKeyboardResize(page, unit);
   await field.click();
   const potato = page.getByRole("button", { name: "Brambory", exact: true });
   await potato.waitFor();
@@ -635,6 +658,7 @@ async function shoppingPhoto(potatoId) {
   const saved = pushed(mobile, "add", "itemPhoto");
   await mobile.getByRole("button", { name: "Přidat na seznam" }).click();
   await saved;
+  await swipeRemoval(mobile);
   await mobile.close();
 }
 
@@ -662,6 +686,45 @@ async function packageLink(page) {
   await button("Propojit jednotky").click();
   await linked;
   await button("Zpět").click();
+}
+
+async function swipeRemoval(page) {
+  const row = page.getByText("Hrušky", { exact: true });
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  if (!box) throw new Error("Missing shopping row");
+  const session = await page.context().newCDPSession(page);
+  const y = box.y + box.height / 2;
+  for (const x of [220, 195, 160, 120, 80]) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: x === 220 ? "touchStart" : "touchMove",
+      touchPoints: [{ x, y }],
+    });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
+  const trash = page.locator('[aria-label^="Odebrat"][aria-label*="Hrušky"]');
+  // Wait for a real hit target before Playwright can scroll the action into view.
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[aria-label^="Odebrat"][aria-label*="Hrušky"]');
+    if (!button) return false;
+    const rect = button.getBoundingClientRect();
+    return button.contains(
+      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+    );
+  });
+  await trash.click();
+  const toast = page.getByRole("button", { name: "Odebráno: Hrušky. Vrátit" });
+  await row.waitFor({ state: "hidden" });
+  await toast.click();
+  await page.getByLabel("Fotka: Hrušky", { exact: true }).waitFor();
+  await row.click();
+  await page.getByRole("button", { name: "Odebrat ze seznamu" }).click();
+  await toast.waitFor();
+  const start = Date.now();
+  await toast.waitFor({ state: "hidden", timeout: 8000 });
+  if (Date.now() - start < 4000 || (await row.isVisible()))
+    throw new Error("Unexpected Undo expiry");
 }
 
 async function desktop() {

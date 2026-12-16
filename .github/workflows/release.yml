@@ -326,7 +326,10 @@ jobs:
             publish=$(bash scripts/release-pending.sh)
             if [[ "$publish" != true ]]; then exit 0; fi
           fi
-          docker push "$IMAGE:$version"
+          docker push "$IMAGE:$version" | tee "$RUNNER_TEMP/push.log"
+          # Pins the package to the pushed manifest before latest moves or the release exists.
+          bash scripts/release-digest.sh "$IMAGE" "$version" "$RUNNER_TEMP/push.log" "$PACKAGE"
+          cat "$PACKAGE/image.txt"
           docker tag "$IMAGE:$version" "$IMAGE:latest"
           docker push "$IMAGE:latest"
           gh release create "v$version" "$PACKAGE"/* --target "$GITHUB_SHA" \
