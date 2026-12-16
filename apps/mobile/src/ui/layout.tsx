@@ -30,6 +30,7 @@ export function Pair({ children }: { readonly children: ReactNode }) {
 export interface PageProps {
   readonly title: string;
   readonly onBack?: (() => void) | undefined;
+  readonly onEdit?: (() => void) | undefined;
   readonly footer?: ReactNode;
   readonly children?: ReactNode;
 }
@@ -42,7 +43,7 @@ function pageMetrics(width: number) {
 }
 
 /** Equal side insets keep the title centered independently of the back label. */
-function PageHeader({ title, onBack }: PageProps) {
+function PageHeader({ title, onBack, onEdit }: PageProps) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 380;
   const inset = compact ? 44 : 76;
@@ -67,16 +68,29 @@ function PageHeader({ title, onBack }: PageProps) {
         style={{
           fontSize: width >= 600 ? 26 : 20,
           lineHeight: width >= 600 ? 34 : 26,
-          marginRight: onBack !== undefined ? inset : 0,
+          marginLeft: !onBack && onEdit ? inset : 0,
+          marginRight: onBack && !onEdit ? inset : 0,
         }}
       >
         {title}
       </Text>
+      {onEdit !== undefined && (
+        <View className="items-end" style={{ width: inset }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("Upravit", "Редагувати")}
+            onPress={onEdit}
+            className="size-11 items-center justify-center"
+          >
+            <Icon name="pencil" color={leaf} />
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
-export function Page({ title, onBack, footer, children }: PageProps) {
+export function Page({ title, onBack, onEdit, footer, children }: PageProps) {
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
   return (
@@ -86,7 +100,7 @@ export function Page({ title, onBack, footer, children }: PageProps) {
         contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
       >
-        <PageHeader title={title} onBack={onBack} />
+        <PageHeader title={title} onBack={onBack} onEdit={onEdit} />
         {children}
       </ScrollView>
       {footer !== undefined && (
