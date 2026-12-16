@@ -859,6 +859,7 @@ async function shoppingPhoto(potatoId) {
   await mobile.getByRole("button", { name: "Přidat na seznam" }).click();
   await saved;
   await swipeRemoval(mobile);
+  await scrolledSwipe(mobile);
   await mobile.close();
 }
 
@@ -901,10 +902,14 @@ async function captureHaptics(page) {
   });
 }
 
-async function revealActions(page, row) {
+async function revealActions(page, row, name = "Hrušky") {
   await row.scrollIntoViewIfNeeded();
   const box = await row.boundingBox();
   if (!box) throw new Error("Missing shopping row");
+  const pencil = page.getByLabel(`Upravit ${name}`, { exact: true });
+  const underneath = await pencil.boundingBox();
+  const item = page.getByLabel(`Koupeno ${name}`, { exact: true });
+  const closed = await item.boundingBox();
   const session = await page.context().newCDPSession(page);
   const y = box.y + box.height / 2;
   for (const x of [220, 195, 160, 120, 80]) {
@@ -917,7 +922,7 @@ async function revealActions(page, row) {
   await session.detach();
   for (const verb of ["Upravit", "Odebrat"]) {
     await page.waitForFunction((label) => {
-      const button = document.querySelector(`[aria-label^="${label}"][aria-label*="Hrušky"]`);
+      const button = document.querySelector(`[aria-label="${label}"]`);
       if (!button) return false;
       const rect = button.getBoundingClientRect();
       return (
@@ -927,11 +932,37 @@ async function revealActions(page, row) {
           document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
         )
       );
-    }, verb);
-    const action = page.locator(`[aria-label^="${verb}"][aria-label*="Hrušky"]`);
+    }, `${verb} ${name}`);
+    const action = page.getByLabel(`${verb} ${name}`, { exact: true });
     await action.locator("svg").waitFor();
     if ((await action.textContent())?.trim()) throw new Error("Expected an icon-only action");
   }
+  const opened = await row.boundingBox();
+  const edit = await pencil.boundingBox();
+  const card = await item.boundingBox();
+  if (!(card && edit) || edit.x !== underneath?.x || card.x + card.width > edit.x)
+    throw new Error("The card must slide clear of stationary actions");
+  if (!(opened && closed) || card.x >= closed.x || opened.x - box.x !== card.x - closed.x)
+    throw new Error("The contents must travel the same distance as the card");
+}
+
+async function scrolledSwipe(page) {
+  const name = "Rajčata cherry loupaná v plechovce 400 g";
+  for (const item of [name, ...Array.from({ length: 9 }, (_, i) => `Jablko ${i}`)]) {
+    await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+    await page.getByPlaceholder("Např. jogurt").fill(item);
+    await page.getByRole("button", { name: "Přidat na seznam", exact: true }).click();
+    await page.getByText(item, { exact: true }).waitFor();
+  }
+  const list = page.getByLabel("Položky", { exact: true });
+  const row = page.getByText(name, { exact: true });
+  await row.scrollIntoViewIfNeeded();
+  const top = await list.evaluate((node) => node.scrollTop);
+  await revealActions(page, row, name);
+  if ((await list.evaluate((node) => node.scrollTop)) !== top)
+    throw new Error("Revealing actions on a wrapped name moved the list");
+  const next = "Jablko 8";
+  await revealActions(page, page.getByText(next, { exact: true }), next);
 }
 
 async function holdAndDrag(page, row) {
