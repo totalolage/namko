@@ -30,7 +30,7 @@ const { Perform } = await import("../src/app/perform");
 const { ChooseLanguage } = await import("../src/ui/language");
 const { amountText, plural, rowDetail, projection } = await import("../src/present");
 const { obtainium } = await import("../src/install/obtainium");
-const { RevealNext } = await import("../src/ui/reveal.etsx");
+const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
 const cancelsJana = /Невикористані запрошення буде скасовано: jana@example.com\./;
 const carriesMilk = /Перейде до наступних покупок.*Mléko/s;
@@ -179,6 +179,27 @@ describe("Ukrainian shopping", () => {
           s.click(button("Додати товар"));
           s.expect(HtmlLocator.role("alert")).toHaveText("Кількість має бути невід’ємним числом.");
           s.expect(textbox("Товар")).toHaveValue("Йогурт");
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the ingredient lookup offers a new household item in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("План")).click(button("+ Новий рецепт"));
+          const ingredient = HtmlLocator.role("combobox", { name: "Інгредієнт" });
+          s.focus(ingredient);
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toExist();
+          s.type(ingredient, "Кріп").click(
+            HtmlLocator.role("option", { name: "+ Новий товар «Кріп»" }),
+          );
+          s.expect(
+            Locator.text("Новий товар домівки, з’явиться після збереження рецепта."),
+          ).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

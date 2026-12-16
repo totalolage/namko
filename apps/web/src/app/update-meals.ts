@@ -1,13 +1,14 @@
+import { Command } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { ingredientNamed } from "../../../../packages/core/src/ingredient-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
 import {
   amountInput,
   checkIntent,
   defaultShare,
-  itemNamed,
   parseAmount,
   projection,
   type Recipe,
@@ -15,7 +16,9 @@ import {
 } from "../present";
 import { AppDef } from "./def";
 import type { DraftIngredient, RecipeDraft } from "./messages";
+import { PhotoWork } from "./photo";
 import { invalidAmount, perform, record } from "./update-list";
+import { blankPicture, photoUpdates, releasing } from "./update-photo";
 
 const blank: DraftIngredient = { item: "", name: "", amount: "", unit: "" };
 
@@ -24,7 +27,8 @@ const draftOf = (recipe: Recipe): RecipeDraft => ({
   base: recipe.base,
   name: recipe.name,
   photo: recipe.photo,
-  uploading: false,
+  picture: blankPicture,
+  lookup: null,
   ingredients: Arr.map(recipe.ingredients, (i) => ({
     item: i.item,
     name: i.name,
@@ -40,16 +44,20 @@ interface Parsed {
   readonly amount: number | null;
 }
 
-const parseIngredients = (draft: RecipeDraft): Parsed[] | null => {
+const parseIngredients = (
+  draft: RecipeDraft,
+  catalog: ReadonlyMap<string, string>,
+): Parsed[] | null => {
   const parsed: Parsed[] = [];
   for (const line of draft.ingredients) {
     const name = Str.trim(line.name);
     if (name === "") continue;
     const amount = parseAmount(line.amount);
     if (amount === "invalid") return null;
+    const item = line.item || (ingredientNamed(name)(catalog) ?? "");
     parsed.push({
-      item: line.item,
-      name,
+      item,
+      name: catalog.get(item) ?? name,
       unit: amount === null ? "" : Str.trim(line.unit),
       amount,
     });
@@ -70,17 +78,18 @@ const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
   if (draft === null) return $.model;
   const name = Str.trim(draft.name);
   if (name === "") return $.evolve({ editorError: t("Pojmenujte jídlo.", "Назвіть страву.") });
-  if (draft.uploading)
+  if (draft.picture.work !== "idle")
     return $.evolve({
       editorError: t(
         "Počkejte, než se fotka uloží do fronty.",
         "Зачекайте, доки фото додасться до черги.",
       ),
     });
-  const ingredients = parseIngredients(draft);
+  const shop = projection($.model.client.operations);
+  const ingredients = parseIngredients(draft, shop.catalog);
   if (ingredients === null) return $.evolve({ editorError: invalidAmount() });
   const previous = Option.getOrUndefined(
-    Arr.findFirst(projection($.model.client.operations).recipes, (r) => r.recipe === draft.recipe),
+    Arr.findFirst(shop.recipes, (r) => r.recipe === draft.recipe),
   );
   const changed = {
     name: previous?.name === name ? null : name,
@@ -93,12 +102,17 @@ const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
     changed.name === null &&
     changed.photo === null &&
     changed.ingredients === null;
-  const next = $.evolve({ editor: null, editorError: null, viewing: previous?.recipe ?? null });
+  const next = $.evolve({
+    editor: null,
+    editorError: null,
+    viewing: previous?.recipe ?? null,
+  }).run(...releasing(draft.picture.preview));
   return nothing
     ? next
     : next.run(perform({ _tag: "SaveRecipe", recipe: draft.recipe, base: draft.base, ...changed }));
 });
 
+/** Typing a name filters its lookup; a typed exact name still refers to that household item. */
 const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field, value }) => {
   const catalog = projection($.model.client.operations).catalog;
   return $.evolve({
@@ -108,14 +122,32 @@ const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field,
         ? null
         : {
             ...editor,
+            lookup: field === "name" ? { line: index, active: -1 } : null,
             ingredients: Arr.map(editor.ingredients, (line, at) => {
               if (at !== index) return line;
               if (field !== "name") return { ...line, [field]: value };
-              return { ...line, name: value, item: itemNamed({ catalog, name: value }) ?? "" };
+              return { ...line, name: value, item: ingredientNamed(value)(catalog) ?? "" };
             }),
           },
   });
 });
+
+/** A picked household item keeps its identity and name; an empty item is created on save. */
+const pickedIngredient = AppDef.update("PickedIngredient", ($, { index, item, name }) =>
+  $.evolve({
+    editorError: null,
+    editor: (editor) =>
+      editor === null
+        ? null
+        : {
+            ...editor,
+            lookup: null,
+            ingredients: Arr.map(editor.ingredients, (line, at) =>
+              at === index ? { ...line, item, name } : line,
+            ),
+          },
+  }),
+);
 
 const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
   const excluded = new Set($.model.excluded);
@@ -135,14 +167,6 @@ const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
     intents.push(checkIntent({ need, share }));
   }
   return $.evolve({ kitchen: "closed", excluded: [], shares: {} }).run(...Arr.map(intents, record));
-});
-
-const pickedPhoto = AppDef.update("PickedPhoto", ($, { files }) => {
-  const [file] = files;
-  if (file === undefined || $.model.editor === null) return $.model;
-  return $.evolve({
-    editor: (editor) => (editor === null ? null : { ...editor, uploading: true }),
-  }).run(perform({ _tag: "Photo", file }));
 });
 
 const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => {
@@ -165,21 +189,39 @@ const confirmedMerge = AppDef.update("ConfirmedMerge", ($) => {
   );
 });
 
-const failedPhoto = AppDef.update("FailedPhoto", ($, { reason }) =>
-  $.evolve({
-    editor: (editor) => (editor === null ? null : { ...editor, uploading: false }),
-    editorError:
-      reason === "offline"
-        ? t(
-            "Až budete online, zkuste fotku uložit znovu.",
-            "Підключіться до інтернету й спробуйте зберегти фото ще раз.",
-          )
-        : t(
-            "Fotku se nepodařilo uložit. Zkuste jinou.",
-            "Не вдалося зберегти фото. Спробуйте інше.",
-          ),
-  }),
-);
+/** Applies a change to the open recipe editor; without one there is nothing to change. */
+const editing =
+  (change: (editor: RecipeDraft) => RecipeDraft) =>
+  (editor: RecipeDraft | null): RecipeDraft | null =>
+    editor === null ? null : change(editor);
+
+const lookupUpdates = {
+  OpenedIngredientLookup: AppDef.update("OpenedIngredientLookup", ($, { index, active }) =>
+    $.evolve({ editor: editing((editor) => ({ ...editor, lookup: { line: index, active } })) }),
+  ),
+  ClosedIngredientLookup: AppDef.update("ClosedIngredientLookup", ($) =>
+    $.evolve({ editor: editing((editor) => ({ ...editor, lookup: null })) }),
+  ),
+  PickedIngredient: pickedIngredient,
+  ClickedAddIngredient: AppDef.update("ClickedAddIngredient", ($) =>
+    $.evolve({
+      editor: editing((editor) => ({
+        ...editor,
+        lookup: null,
+        ingredients: [...editor.ingredients, blank],
+      })),
+    }),
+  ),
+  ClickedRemoveIngredient: AppDef.update("ClickedRemoveIngredient", ($, { index }) =>
+    $.evolve({
+      editor: editing((editor) => ({
+        ...editor,
+        lookup: null,
+        ingredients: Arr.remove(editor.ingredients, index),
+      })),
+    }),
+  ),
+} as const;
 
 export const mealUpdates = {
   UpdatedRecipeSearch: AppDef.update("UpdatedRecipeSearch", ($, { query }) =>
@@ -189,7 +231,15 @@ export const mealUpdates = {
   ClosedRecipe: AppDef.update("ClosedRecipe", ($) => $.evolve({ viewing: null })),
   ClickedNewRecipe: AppDef.update("ClickedNewRecipe", ($) =>
     $.evolve({
-      editor: { recipe: "", base: "", name: "", photo: "", ingredients: [blank], uploading: false },
+      editor: {
+        recipe: "",
+        base: "",
+        name: "",
+        photo: "",
+        ingredients: [blank],
+        picture: blankPicture,
+        lookup: null,
+      },
       editorError: null,
     }),
   ),
@@ -201,29 +251,17 @@ export const mealUpdates = {
     }),
   ),
   UpdatedIngredient: updatedIngredient,
-  ClickedAddIngredient: AppDef.update("ClickedAddIngredient", ($) =>
-    $.evolve({
-      editor: (editor) =>
-        editor === null ? null : { ...editor, ingredients: [...editor.ingredients, blank] },
-    }),
-  ),
-  ClickedRemoveIngredient: AppDef.update("ClickedRemoveIngredient", ($, { index }) =>
-    $.evolve({
-      editor: (editor) =>
-        editor === null ? null : { ...editor, ingredients: Arr.remove(editor.ingredients, index) },
-    }),
-  ),
-  PickedPhoto: pickedPhoto,
-  UploadedPhoto: AppDef.update("UploadedPhoto", ($, { photo }) =>
-    $.evolve({
-      editor: (editor) => (editor === null ? null : { ...editor, photo, uploading: false }),
-    }),
-  ),
-  FailedPhoto: failedPhoto,
+  ...lookupUpdates,
+  ...photoUpdates,
   SubmittedRecipe: submittedRecipe,
-  CancelledRecipe: AppDef.update("CancelledRecipe", ($) =>
-    $.evolve({ editor: null, editorError: null }),
-  ),
+  CancelledRecipe: AppDef.update("CancelledRecipe", ($) => {
+    const picture = $.model.editor?.picture ?? blankPicture;
+    const working = picture.work === "idle" ? [] : [Command.interrupt(PhotoWork)];
+    return $.evolve({ editor: null, editorError: null }).run(
+      ...working,
+      ...releasing(picture.preview),
+    );
+  }),
   ClickedPlanRecipe: AppDef.update("ClickedPlanRecipe", ($, { recipe }) =>
     $.run(perform({ _tag: "Plan", recipe })),
   ),

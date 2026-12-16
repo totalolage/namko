@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
+import * as Str from "effect/String";
 import { type Harness, run, startHarness } from "./harness";
 
 let harness: Harness;
@@ -74,6 +76,31 @@ test(
       expect(Arr.map(statuses, (response) => response.status)).toEqual([
         400, 400, 400, 400, 413, 403, 403, 201,
       ]);
+    }),
+  ),
+);
+
+test(
+  "generation requires a current member, bounded recipe data and server configuration",
+  run(
+    Effect.gen(function* () {
+      const path = "/api/photos/generate";
+      const member = harness.as(rootEmail);
+      const dish = { membership: root, name: "Krabí salát", ingredients: ["Kukuřice"] };
+      const post = (body: Schema.Json) => member.call("POST", path, body);
+      const responses = yield* Effect.all(
+        [
+          harness.anonymous.call("POST", path, dish),
+          harness.as("guest@example.test").call("POST", path, dish),
+          post({ ...dish, membership: "stale" }),
+          post({ ...dish, name: " " }),
+          post({ ...dish, ingredients: [Str.repeat("x", 257)] }),
+          post({ ...dish, ingredients: Arr.replicate("x", 65) }),
+          post(dish),
+        ],
+        { concurrency: 1 },
+      );
+      expect(Arr.map(responses, (r) => r.status)).toEqual([401, 403, 403, 400, 400, 400, 503]);
     }),
   ),
 );

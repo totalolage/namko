@@ -72,8 +72,8 @@ async function connect(page) {
     );
     await route.fulfill({
       status: response.status,
-      body: await response.text(),
-      contentType: "application/json",
+      body: Buffer.from(await response.arrayBuffer()),
+      contentType: response.headers.get("content-type") ?? "application/json",
     });
   });
 }
@@ -105,11 +105,68 @@ async function checkWidth(page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     throw new Error("Horizontal overflow");
 }
+async function photoOptions(page) {
+  const tile = page.getByRole("button", { name: "Přidat fotku receptu" });
+  await tile.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Vyfotit" }).click();
+  const camera = await chooser;
+  if ((await camera.element().getAttribute("capture")) !== "environment")
+    throw new Error("Take photo should request the rear camera");
+  await camera.setFiles([]);
+  await tile.click();
+  await page.getByRole("button", { name: "Nahrát obrázek" }).waitFor();
+  await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
+  await page.getByText("Vygenerovat obrázek pomocí OpenAI?").waitFor();
+  await page.getByRole("button", { name: "Zrušit", exact: true }).click();
+  await page.getByRole("button", { name: "Odeslat a vygenerovat" }).waitFor({ state: "hidden" });
+  await tile.click();
+  await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
+  const unavailable = page.waitForResponse(
+    (r) => r.url().endsWith("/api/photos/generate") && r.status() === 503,
+  );
+  await page.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
+  await unavailable;
+  await page.getByText("Vytváření obrázků teď není dostupné.").waitFor();
+  const jpeg = await page.evaluate(
+    () => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1],
+  );
+  await page.route(
+    `${origin}/api/photos/generate`,
+    (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(jpeg, "base64") }),
+    { times: 1 },
+  );
+  await tile.click();
+  await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
+  await page.getByRole("button", { name: "Odeslat a vygenerovat" }).click();
+  await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
+  await checkWidth(page);
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
+  const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
+  const back = await page.getByRole("link", { name: "Zpět" }).boundingBox();
+  if (
+    !(heading && back) ||
+    Math.abs(heading.x + heading.width / 2 - page.viewportSize().width / 2) > 2 ||
+    Math.abs(heading.y + heading.height / 2 - back.y - back.height / 2) > 2 ||
+    back.x + back.width > heading.x + 1
+  )
+    throw new Error("Recipe title and back link must share a centered header");
   await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
+  await photoOptions(page);
   await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
+  await page.getByRole("button", { name: "+ Přidat „Brambory“" }).click();
+  for (const name of ["Vejce", "Mouka", "Česnek", "Majoránka"]) {
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    await page.getByLabel("Surovina", { exact: true }).last().fill(name);
+  }
+  const uploaded = page.waitForResponse(
+    (r) => r.url().includes("/api/photos/") && r.request().method() === "PUT" && r.ok(),
+  );
   await page.getByRole("button", { name: "Uložit recept" }).click();
+  await uploaded;
   const title = page.getByText("Bramboráky", { exact: true });
   const select = page.getByRole("button", { name: "Vybrat Bramboráky" });
   await title.waitFor();
@@ -122,7 +179,28 @@ async function planRecipe(page) {
   await page.setViewportSize({ width: 320, height: 640 });
   await checkWidth(page);
   await title.click();
-  await page.getByRole("button", { name: "Upravit", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Upravit", exact: true }).click();
+  await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
+  await page.getByRole("button", { name: "+ Další surovina" }).click();
+  const names = page.getByLabel("Surovina", { exact: true });
+  const field = names.last();
+  const amount = page.getByLabel("Množství", { exact: true }).last();
+  const unit = page.getByLabel("Jednotka", { exact: true }).last();
+  await amount.fill("500");
+  await unit.fill("g");
+  await field.click();
+  const potato = page.getByRole("button", { name: "Brambory", exact: true });
+  await potato.waitFor();
+  await field.fill("bram");
+  await potato.click();
+  if ((await field.inputValue()) !== "Brambory") throw new Error("Ingredient lookup failed");
+  await potato.waitFor({ state: "hidden" });
+  if ((await amount.inputValue()) !== "500" || (await unit.inputValue()) !== "g")
+    throw new Error("Selecting an ingredient changed the quantity");
+  await field.fill("Sůl");
+  await page.getByRole("button", { name: "+ Přidat „Sůl“" }).click();
+  if ((await names.first().inputValue()) !== "Brambory" || (await field.inputValue()) !== "Sůl")
+    throw new Error("Ingredient selection changed the wrong row");
 }
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844);
@@ -289,6 +367,102 @@ async function languages() {
   await checkWidth(page);
   await page.close();
 }
+async function checkIngredientChoices(page) {
+  const visible = await page.getByRole("option").evaluateAll(
+    (nodes) =>
+      nodes.every((node) => {
+        const box = node.getBoundingClientRect();
+        return [box.top + 2, box.bottom - 2].every((y) =>
+          node.contains(document.elementFromPoint(box.x + box.width / 2, y)),
+        );
+      }) && nodes.length >= 5,
+  );
+  if (!visible) throw new Error("Recipe dialog clipped the ingredient choices");
+}
+async function desktopPhoto(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  // Headless Chromium has no capture device. Supply a real video track from a test canvas.
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = ({ video, audio }) => {
+      if (!video || audio) throw new Error("Expected camera only");
+      const canvas = document.createElement("canvas");
+      const stream = canvas.captureStream(10);
+      const context = canvas.getContext("2d");
+      const draw = () => {
+        if (!stream.active) return;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        requestAnimationFrame(draw);
+      };
+      draw();
+      return Promise.resolve(stream);
+    };
+  });
+  await button("Přidat fotku jídla").click();
+  await button("Vygenerovat obrázek").waitFor();
+  await button("Vyfotit").click();
+  await page.waitForFunction(() => document.querySelector("video")?.videoWidth > 0);
+  const track = await page
+    .locator("video")
+    .evaluateHandle((video) => video.srcObject.getVideoTracks()[0]);
+  await button("Vyfotit").click();
+  const tile = button("Změnit fotku jídla");
+  await tile.waitFor();
+  if (await track.evaluate((t) => t.readyState !== "ended"))
+    throw new Error("Camera remained open after capture");
+  const preview = tile.locator("img");
+  const captured = await preview.getAttribute("src");
+  await tile.click();
+  const chooser = page.waitForEvent("filechooser");
+  await button("Nahrát obrázek").click();
+  const buffer = await page.screenshot({ type: "jpeg" });
+  await (await chooser).setFiles({ name: "test.jpg", mimeType: "image/jpeg", buffer });
+  await page.waitForFunction((previous) => {
+    const image = document.querySelector('[aria-label="Změnit fotku jídla"] img');
+    return image && image.src !== previous && image.naturalWidth > 0;
+  }, captured);
+}
+
+async function desktopIngredients() {
+  const page = await visit("/?desktop=1", 1280, 800);
+  await page.getByRole("button", { name: "Plán", exact: true }).click();
+  await page.getByRole("button", { name: "+ Nový recept" }).click();
+  await desktopPhoto(page);
+  const field = page.getByRole("combobox", { name: "Surovina" });
+  await field.click();
+  const potato = page.getByRole("option", { name: "Brambory", exact: true });
+  await potato.waitFor();
+  await checkIngredientChoices(page);
+  await field.pressSequentially("bram");
+  await field.press("ArrowDown");
+  if (
+    (await potato.getAttribute("aria-selected")) !== "true" ||
+    (await potato.getAttribute("tabindex")) !== "-1" ||
+    (await field.getAttribute("aria-activedescendant")) !== (await potato.getAttribute("id"))
+  )
+    throw new Error("Keyboard highlight is missing from the ingredient list");
+  await field.press("Enter");
+  await potato.waitFor({ state: "hidden" });
+  if ((await field.inputValue()) !== "Brambory") throw new Error("Keyboard lookup failed");
+  await field.fill("Sůl");
+  await page.getByRole("option", { name: "Sůl" }).click();
+  if (!(await field.evaluate((node) => node === document.activeElement)))
+    throw new Error("Picking an ingredient lost focus");
+  if ((await field.inputValue()) !== "Sůl") throw new Error("New ingredient lost");
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "+ Další surovina" }).click();
+  await field.nth(1).click();
+  await potato.waitFor();
+  await page.getByRole("button", { name: "Odebrat surovinu Sůl" }).click();
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
+  if ((await field.count()) !== 1) throw new Error("Removing an ingredient failed");
+  await page.setViewportSize({ width: 1280, height: 600 });
+  for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "+ Další surovina" }).click();
+  await field.first().evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await field.first().click();
+  await potato.waitFor();
+  await checkIngredientChoices(page);
+  await page.close();
+}
 async function desktop() {
   const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
@@ -448,6 +622,7 @@ try {
   await ukrainianFirstVisit();
   await emptyShopping();
   await landing();
+  await desktopIngredients();
   await desktop();
   await languages();
   await androidInstall();

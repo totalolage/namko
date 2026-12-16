@@ -7,6 +7,7 @@ import {
   defaultShare,
   groupNeeds,
   itemNamed,
+  lookup,
   moveIndex,
   type Need,
   parseAmount,
@@ -208,6 +209,19 @@ describe("household vocabulary", () => {
     expect(suggest({ catalog, text: "  " })).toEqual([]);
     expect(itemNamed({ catalog, name: " jogurt " })).toBe("3");
     expect(itemNamed({ catalog, name: "Sýr" })).toBeNull();
+  });
+
+  test("ingredient lookup lists every item for blank text and offers new only for unknown names", () => {
+    const names = (text: string) => Arr.map(lookup({ catalog, text }).matches, (m) => m.name);
+    expect(names("  ")).toEqual(["Jogurt", "Mléčná rýže", "Mléko"]);
+    expect(lookup({ catalog, text: "  " }).create).toBeNull();
+    expect(names("ml")).toEqual(["Mléčná rýže", "Mléko"]);
+    expect(lookup({ catalog, text: "ml" }).create).toBe("ml");
+    expect(lookup({ catalog, text: " mléko " })).toEqual({
+      matches: [{ item: "1", name: "Mléko" }],
+      create: null,
+    });
+    expect(lookup({ catalog, text: " Sýr " })).toEqual({ matches: [], create: "Sýr" });
   });
 
   test("past purchases are searchable newest first, one per size", () => {

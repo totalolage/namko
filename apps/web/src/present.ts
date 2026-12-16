@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
 import type { Operation } from "../../../packages/core/src/operations";
@@ -216,6 +217,11 @@ export const suggest = (input: {
   const ordered = Arr.sort(matches, Order.combine(byRank, byName));
   return Arr.map(Arr.take(ordered, 6), ([item, name]) => ({ item, name }));
 };
+
+export const lookup = (input: {
+  readonly catalog: ReadonlyMap<string, string>;
+  readonly text: string;
+}) => ingredientLookup({ text: input.text, locale })(input.catalog);
 
 /** The catalog item an exact name refers to, ignoring case. */
 export const itemNamed = (input: {

@@ -1,6 +1,7 @@
 import { Command, Subscription } from "@effect/ui";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
 import { fresh, Household, type HouseholdError, type Intent } from "../household";
 import { Action, AppMessage } from "./messages";
 
@@ -9,17 +10,27 @@ const withName = (name: string | null) => (name === null ? {} : { name });
 const withPhoto = (photo: string | null) => (photo === null ? {} : { photo });
 const withIngredients = <A>(ingredients: A | null) => (ingredients === null ? {} : { ingredients });
 
-const ingredientIds = (ingredients: Extract<Action, { _tag: "SaveRecipe" }>["ingredients"]) =>
-  ingredients === null
-    ? Effect.succeed(null)
-    : Effect.forEach(
-        ingredients,
-        (ingredient) =>
-          ingredient.item === ""
-            ? Effect.map(fresh, (item) => ({ ...ingredient, item }))
-            : Effect.succeed(ingredient),
-        { concurrency: 1 },
-      );
+type Ingredients = Extract<Action, { _tag: "SaveRecipe" }>["ingredients"];
+
+/** New ingredients get fresh items, one per name, so a recipe never mints two items named alike. */
+const ingredientIds = (ingredients: Ingredients) => {
+  if (ingredients === null) return Effect.succeed(null);
+  const minted = new Map<string, { readonly item: string; readonly name: string }>();
+  return Effect.forEach(
+    ingredients,
+    (ingredient) => {
+      if (ingredient.item !== "") return Effect.succeed(ingredient);
+      const name = searchKey(ingredient.name);
+      const known = minted.get(name);
+      if (known !== undefined) return Effect.succeed({ ...ingredient, ...known });
+      return Effect.map(fresh, (item) => {
+        minted.set(name, { item, name: ingredient.name });
+        return { ...ingredient, item };
+      });
+    },
+    { concurrency: 1 },
+  );
+};
 
 /** Builds the intent for an action that needs fresh identities, or null for non-journal work. */
 const intentOf = Effect.fn("intentOf")(function* (action: Action) {
@@ -78,10 +89,6 @@ const online = (
 ): Effect.Effect<AppMessage, HouseholdError> => {
   const done = AppMessage.SucceededAction({ action: action._tag });
   switch (action._tag) {
-    case "Photo":
-      return Effect.map(household.photo(action.file), (photo) =>
-        AppMessage.UploadedPhoto({ photo }),
-      );
     case "Sync":
       return Effect.as(household.sync, done);
     case "SignIn":
@@ -122,13 +129,11 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
         (effect, { action }) =>
           Effect.catchTag(effect, "HouseholdError", (error) =>
             Effect.succeed(
-              action._tag === "Photo"
-                ? AppMessage.FailedPhoto({ reason: error.reason })
-                : AppMessage.FailedAction({
-                    action: action._tag,
-                    reason: error.reason,
-                    detail: error.detail,
-                  }),
+              AppMessage.FailedAction({
+                action: action._tag,
+                reason: error.reason,
+                detail: error.detail,
+              }),
             ),
           ),
       );

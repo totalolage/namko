@@ -1,0 +1,75 @@
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Schema from "effect/Schema";
+import * as Str from "effect/String";
+import { dishOf } from "../../../../../packages/core/src/recipe-image";
+import { boundedPhoto } from "./photo";
+import type { RecipeDraft } from "./plan";
+
+/** Exactly what leaves the device for an image: the dish name and ingredient names. */
+export interface GenerationRequest {
+  readonly membership: string;
+  readonly name: string;
+  readonly ingredients: readonly string[];
+}
+
+export type GenerationProblem = "name" | "nameLength";
+
+export type CheckedRequest =
+  | { readonly ok: true; readonly value: GenerationRequest }
+  | { readonly ok: false; readonly error: GenerationProblem };
+
+/** Builds the request from the draft, or says why the draft cannot be sent. */
+export const generationRequest =
+  (membership: string) =>
+  (draft: RecipeDraft): CheckedRequest => {
+    const check = dishOf(draft);
+    if (check._tag === "Unnamed") return { ok: false, error: "name" };
+    if (check._tag === "TooLong") return { ok: false, error: "nameLength" };
+    return { ok: true, value: { membership, ...check.dish } };
+  };
+
+export type GenerationReason = "offline" | "unconfigured" | "busy" | "failed";
+
+/** The image was not generated. Nothing retries automatically. */
+class GenerationFailed extends Schema.TaggedError<
+  GenerationFailed,
+  { readonly brand: unique symbol }
+>()("GenerationFailed", {
+  reason: Schema.Literals(["offline", "unconfigured", "busy", "failed"]),
+}) {}
+
+const statusReasons: Readonly<Record<number, GenerationReason>> = {
+  503: "unconfigured",
+  429: "busy",
+};
+
+/** 200 succeeds; 503 and 429 have their own reasons and every other status failed. */
+export const generationReason = (status: number): GenerationReason | undefined =>
+  status === 200 ? undefined : (statusReasons[status] ?? "failed");
+
+const fail = (reason: GenerationReason) => GenerationFailed.make({ reason });
+
+/** Asks the server to draw the dish. The returned JPEG saves like any chosen photo. */
+export const generatePhoto = Effect.fn("recipe.generatePhoto")(function* (
+  origin: string,
+  request: GenerationRequest,
+) {
+  const client = yield* HttpClient.HttpClient;
+  const response = yield* client
+    .execute(
+      HttpClientRequest.post(`${origin}/api/photos/generate`).pipe(
+        HttpClientRequest.bodyJsonUnsafe(request),
+        HttpClientRequest.accept("image/jpeg"),
+      ),
+    )
+    .pipe(Effect.mapError(() => fail("offline")));
+  const reason = generationReason(response.status);
+  if (reason !== undefined) return yield* fail(reason);
+  const type = Str.trim(Str.split(response.headers["content-type"] ?? "", ";")[0] ?? "");
+  const bytes = yield* response.arrayBuffer.pipe(Effect.mapError(() => fail("failed")));
+  const photo = boundedPhoto({ bytes: new Uint8Array(bytes), type: Str.toLowerCase(type) });
+  if (photo === undefined || photo.type !== "image/jpeg") return yield* fail("failed");
+  return photo;
+});

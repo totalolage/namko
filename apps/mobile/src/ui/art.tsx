@@ -3,6 +3,7 @@ import { locale, t } from "../locale";
 
 const tomato = "#d81308";
 const sprout = "#105529";
+const stone = "#596358";
 
 // Approved line art and Czech wordmark from docs/design/screens.html.
 const paths = {
@@ -55,6 +56,8 @@ export function Icon({
     </Svg>
   );
 }
+/** The empty photo tile's mark: a gray camera outline. */
+export const CameraMark = () => <Icon name="camera" size={40} color={stone} />;
 // The Czech "ňam" and the Ukrainian "Ням" share the closing "ko" and its sprout.
 function WordmarkStart() {
   if (locale() === "uk")

@@ -249,9 +249,9 @@ const Household = (props: { readonly model: AppModel }): Out => {
   const shop = projection(props.model.client.operations);
   return (
     <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
-      <header class="flex items-center gap-3 px-4 pt-3 lg:col-span-3">
+      <header class="grid items-center justify-items-center gap-1 px-4 pt-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:[&>span]:justify-self-start lg:col-span-3">
         <Brand />
-        <h1 class="min-w-0 grow text-2xl font-extrabold tracking-tight hyphens-auto wrap-break-word sm:text-3xl lg:text-center">
+        <h1 class="min-w-0 text-center text-2xl font-extrabold tracking-tight hyphens-auto wrap-break-word sm:text-3xl">
           {titles()[props.model.section]}
         </h1>
       </header>

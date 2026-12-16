@@ -23,7 +23,7 @@ const Probe = Html.component({
   view: (_h, model) =>
     tag<Msg, "main">(
       "main",
-      { class: "p-4", "aria-label": "Probe" },
+      { class: "p-4", "aria-label": "Probe", tabIndex: "-1", "aria-selected": "false" },
       ...frag(
         tag<Msg, "input">("input", {
           "aria-label": "Name",
@@ -52,7 +52,8 @@ const Probe = Html.component({
 test("JSX props become controlled values, flags, attributes and typed handlers", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(Probe, {});
-    s.expect(HtmlLocator.role("main", { name: "Probe" })).toExist();
+    s.expect(HtmlLocator.role("main", { name: "Probe" })).toHaveAttribute("tabindex", "-1");
+    s.expect(HtmlLocator.role("main", { name: "Probe" })).toHaveAttribute("aria-selected", "false");
     s.expect(HtmlLocator.role("button", { name: "Hold" })).toBeDisabled();
     s.type(HtmlLocator.role("textbox", { name: "Name" }), "Ada");
     s.expect(HtmlLocator.role("textbox", { name: "Name" })).toHaveValue("Ada");

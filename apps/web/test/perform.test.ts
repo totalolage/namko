@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
 import { AppMessage } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
-import { fresh, Household, HouseholdError, type Intent } from "../src/household";
+import { fresh, GenerationError, Household, HouseholdError, type Intent } from "../src/household";
 
 const sent: Intent[] = [];
 const fake = Layer.succeed(
@@ -25,6 +26,7 @@ const fake = Layer.succeed(
             HouseholdError.make({ reason: "invalid", detail: "The photo could not be read" }),
           )
         : Effect.succeed("photo-1"),
+    generatePhoto: () => Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -80,17 +82,35 @@ test("recipes send only changed fields and give new ingredients item identities"
   expect(recipe?.kind === "recipe" && recipe.ingredients?.[0]?.item).toMatch(uuid);
 });
 
+test("new ingredients named alike share one fresh item", async () => {
+  sent.length = 0;
+  await perform({
+    _tag: "SaveRecipe",
+    recipe: "r1",
+    base: "v1",
+    name: null,
+    photo: null,
+    ingredients: [
+      { item: "", name: "Koriandr", unit: "g", amount: 5 },
+      { item: "milk", name: "Mléko", unit: "l", amount: 1 },
+      { item: "", name: " koriandr", unit: "", amount: null },
+      { item: "", name: "Sůl", unit: "", amount: null },
+    ],
+  });
+  const [recipe] = sent;
+  const items = recipe?.kind === "recipe" ? Arr.map(recipe.ingredients ?? [], (i) => i.item) : [];
+  expect(items[0]).toMatch(uuid);
+  expect(items[1]).toBe("milk");
+  expect(items[2]).toBe(items[0]);
+  expect(items[3]).toMatch(uuid);
+  expect(items[3]).not.toBe(items[0]);
+});
+
 test("refusals become messages the view explains", async () => {
   expect(await perform({ _tag: "Record", intent: { kind: "join" } })).toEqual(
     AppMessage.FailedAction({ action: "Record", reason: "stale", detail: "no household" }),
   );
   expect(await perform({ _tag: "LoadMembers" })).toEqual(
     AppMessage.FailedAction({ action: "LoadMembers", reason: "offline", detail: "offline" }),
-  );
-  expect(await perform({ _tag: "Photo", file: new File([], "empty.jpg") })).toEqual(
-    AppMessage.FailedPhoto({ reason: "invalid" }),
-  );
-  expect(await perform({ _tag: "Photo", file: new File(["x"], "a.jpg") })).toEqual(
-    AppMessage.UploadedPhoto({ photo: "photo-1" }),
   );
 });

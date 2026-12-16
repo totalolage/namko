@@ -7,8 +7,9 @@
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.0",
+    "@namko/db": "workspace:*",
     "better-auth": "1.7.27",
     "effect": "4.2.0",
-    "@namko/db": "workspace:*"
+    "openai": "7.71.0"
   }
 }

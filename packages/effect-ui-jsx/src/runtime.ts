@@ -76,9 +76,14 @@ const attributes = [
   "aria-label",
   "aria-labelledby",
   "aria-describedby",
+  "aria-activedescendant",
+  "aria-autocomplete",
+  "aria-busy",
+  "aria-haspopup",
   "aria-current",
   "aria-checked",
   "aria-pressed",
+  "aria-selected",
   "aria-expanded",
   "aria-controls",
   "aria-hidden",
@@ -91,9 +96,10 @@ type Attributes = { readonly [N in (typeof attributes)[number]]?: string | undef
 const flags = ["disabled", "hidden", "required", "autofocus", "multiple"] as const;
 type Flags = { readonly [N in (typeof flags)[number]]?: boolean | undefined };
 
-interface Controls<K extends string, N> {
+interface Controls<M, K extends string, N> {
   readonly class?: string | false | null | undefined;
   readonly key?: string | undefined;
+  readonly tabIndex?: string | undefined;
   // Events whose default the host cancels when the handler produces a message.
   readonly prevent?: ReadonlyArray<EventName> | undefined;
   readonly value?: K extends "input" | "textarea" | "select" ? string | undefined : never;
@@ -101,13 +107,13 @@ interface Controls<K extends string, N> {
   readonly selected?: K extends "option" ? boolean | undefined : never;
   readonly open?: K extends "details" | "dialog" ? boolean | undefined : never;
   readonly modal?: K extends "dialog" ? boolean | undefined : never;
-  // A silent mount that works with the committed node, such as scrolling it into view.
-  readonly mount?: Mount.Issued<Component.Noop, never, N> | undefined;
+  // Work with the committed node, such as scrolling it into view; it may report messages.
+  readonly mount?: Mount.Issued<M | Component.Noop, never, N, never> | undefined;
 }
 
 export type Props<M, K extends string, N = unknown> = Attributes &
   Flags &
-  Controls<K, N> &
+  Controls<M, K, N> &
   Handlers<M, K>;
 
 // A handler for any payload fits `never`, so every tag's typed handlers share one builder.
@@ -123,7 +129,9 @@ const withHandlers = <M, K extends string, N>(element: Builder<M, N>, props: Pro
   });
 
 const withAttributes = <M, K extends string, N>(element: Builder<M, N>, props: Props<M, K, N>) => {
-  const named = Arr.reduce(attributes, element, (current, name) => current.attr(name, props[name]));
+  const named = Arr.reduce(attributes, element, (current, name) =>
+    current.attr(name, name === "tabindex" ? (props.tabIndex ?? props.tabindex) : props[name]),
+  );
   return Arr.reduce(flags, named, (current, flag) => {
     const value = props[flag];
     return value === undefined ? current : current.attr(flag, value ? "" : undefined);

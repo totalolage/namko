@@ -14,6 +14,7 @@ export interface FieldProps {
   readonly placeholder?: string;
   readonly keyboard?: keyof typeof keyboards;
   readonly autoFocus?: boolean;
+  readonly onFocus?: () => void;
   readonly onSubmit?: () => void;
 }
 
@@ -25,6 +26,7 @@ export function Field({
   placeholder = "",
   keyboard = "text",
   autoFocus = false,
+  onFocus,
   onSubmit,
 }: FieldProps) {
   return (
@@ -37,6 +39,7 @@ export function Field({
         className="min-h-12 rounded-xl border border-muted bg-white px-3 text-base text-ink"
         keyboardType={keyboards[keyboard]}
         onChangeText={onChangeText}
+        onFocus={onFocus}
         onSubmitEditing={onSubmit}
         placeholder={placeholder}
         value={value}

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { Component } from "@effect/ui";
+import { HtmlFiles } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -15,8 +18,10 @@ import { by, op, ready } from "./fixtures";
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
 const { Perform } = await import("../src/app/perform");
-const { RevealNext } = await import("../src/ui/reveal.etsx");
+const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { ChooseLanguage } = await import("../src/ui/language");
+const { ShowCamera } = await import("../src/ui/camera");
+const { PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
 
 const carriesMilk = /Přejde do dalšího nákupu.*Mléko 3 l/s;
 const mentionsMilk = /Mléko/;
@@ -27,6 +32,9 @@ const martaMoves = /Pod Filip přejdou: Marta/;
 const janaInvitation = /jana@example.com/;
 const needsConnection = /vyžaduje připojení/;
 const pendingClose = "Uzavření nákupu čeká na připojení.";
+const sendsOnlyNames = /pošle službě OpenAI jen název jídla a názvy surovin/;
+const generatorBusy = /Generátor je teď vytížený/;
+const cameraDenied = /nemá povolený přístup ke kameře/;
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
@@ -36,6 +44,8 @@ const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.runPromise);
 const button = (name: string) => HtmlLocator.role("button", { name });
 const textbox = (name: string) => HtmlLocator.role("textbox", { name });
+const combobox = (name: string) => HtmlLocator.role("combobox", { name });
+const option = (name: string) => HtmlLocator.role("option", { name });
 const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 const heading = (name: string) => HtmlLocator.role("heading", { name });
 const installLink = HtmlLocator.role("link", { name: "Nainstalovat aplikaci pro Android" });
@@ -401,7 +411,8 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           ).toExist();
           s.click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Bramboráky")
-            .type(textbox("Surovina"), "Brambory")
+            .type(combobox("Surovina"), "Brambory")
+            .expectMount(RevealOption({ key: "ingredient-0-options" }))
             .type(textbox("Množství"), "1")
             .type(textbox("Jednotka"), "kg")
             .click(button("Uložit recept"));
@@ -413,6 +424,277 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
             photo: null,
             ingredients: [{ item: "", name: "Brambory", unit: "kg", amount: 1 }],
           });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  const ingredient = combobox("Surovina");
+  const household = HtmlLocator.role("listbox", { name: "Položky domácnosti" });
+  /** Opens a new recipe named Lívance on a household that knows milk and bread. */
+  const newRecipe = Effect.map(open(ready([milk, bread])), (s) =>
+    s
+      .expectMount(RevealNext({ key: "bread//2/0" }))
+      .click(button("Plán"))
+      .click(button("+ Nový recept"))
+      .type(textbox("Název jídla"), "Lívance"),
+  );
+
+  test("ingredient lookup shows household items on focus and picks one by identity (P0)", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.type(textbox("Množství"), "2").type(textbox("Jednotka"), "l");
+          s.expect(ingredient).toHaveAttribute("aria-expanded", "false");
+          s.focus(ingredient);
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.expect(ingredient).toHaveAttribute("aria-expanded", "true");
+          s.expect(option("Chléb")).toExist();
+          s.expect(option("Mléko")).toExist();
+          s.type(ingredient, "ml");
+          s.expect(option("Chléb")).toBeAbsent();
+          s.expect(option("+ Nová položka „ml“")).toExist();
+          s.click(option("Mléko"));
+          s.expect(household).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Mléko");
+          s.expect(textbox("Množství")).toHaveValue("2");
+          s.expect(textbox("Jednotka")).toHaveValue("l");
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 2 }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("ingredient lookup works from the keyboard and Escape keeps the editor open", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.focus(ingredient);
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.type(ingredient, "mlé").keydown(ingredient, "ArrowDown");
+          s.expectMount(RevealOption({ key: "milk" }));
+          s.expect(ingredient).toHaveAttribute("aria-activedescendant", "ingredient-0-option-0");
+          s.expect(option("Mléko")).toHaveAttribute("aria-selected", "true");
+          s.keydown(ingredient, "Escape");
+          s.expect(household).toBeAbsent();
+          s.expect(dialog("Nový recept")).toExist();
+          s.keydown(ingredient, "ArrowUp");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.expectMount(RevealOption({ key: "" }));
+          s.expect(option("+ Nová položka „mlé“")).toHaveAttribute("aria-selected", "true");
+          s.keydown(ingredient, "ArrowDown");
+          s.expectMount(RevealOption({ key: "milk" }));
+          s.keydown(ingredient, "Enter");
+          s.expect(household).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Mléko");
+          // A typed exact name offers no duplicate and saves as that household item.
+          s.type(ingredient, "chleb");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.expect(option("Chléb")).toExist();
+          s.expect(option("+ Nová položka „chleb“")).toBeAbsent();
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [{ item: "bread", name: "Chléb", unit: "", amount: null }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a new ingredient is offered explicitly and created only when the recipe is saved", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.type(ingredient, "  Koriandr ");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(option("+ Nová položka „Koriandr“"));
+          s.expect(ingredient).toHaveValue("Koriandr");
+          s.expect(Locator.text("Nová položka domácnosti, vznikne po uložení receptu.")).toExist();
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [{ item: "", name: "Koriandr", unit: "", amount: null }],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  const photoDialog = dialog("Fotka jídla");
+  const inPhoto = (name: string) => Locator.inside(photoDialog, button(name));
+  const jpeg = new File([new Uint8Array([1])], "a.jpg", { type: "image/jpeg" });
+  const sentSource = Schema.decodeUnknownOption(Schema.Struct({ source: PhotoSource }));
+  /** The source the newest PhotoWork run was issued with. */
+  const photoSource = (s: Scene) => {
+    s.expectHas(PhotoWork);
+    return Option.getOrUndefined(sentSource(s.pending.at(-1)?.command.args))?.source;
+  };
+  const withPhoto = op({
+    kind: "recipe",
+    recipe: "r1",
+    base: "",
+    name: "Bramboráky",
+    photo: "old",
+    ingredients: [{ item: "potato", name: "Brambory", unit: "kg", amount: 1 }],
+  });
+  /** Opens the editor of a recipe that already has a photo. */
+  const editPhotographed = Effect.map(open(ready([withPhoto])), (s) =>
+    s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit")),
+  );
+
+  test("an uploaded photo previews in the tile and is saved with the recipe", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.expect(button("Přidat fotku jídla")).toHaveAttribute("aria-haspopup", "dialog");
+          s.click(button("Přidat fotku jídla"));
+          s.expect(photoDialog).toExist();
+          s.click(inPhoto("Nahrát obrázek"));
+          s.expectHas(HtmlFiles.Pick);
+          // A dismissed picker changes nothing.
+          s.resolve(HtmlFiles.Pick, { opened: true, files: [] });
+          s.expect(photoDialog).toExist();
+          s.click(inPhoto("Nahrát obrázek"));
+          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          expect(photoSource(s)).toEqual({ _tag: "Chosen", file: jpeg });
+          s.expect(photoDialog).toBeAbsent();
+          s.expect(button("Přidat fotku jídla")).toBeDisabled();
+          s.expect(Locator.text("Fotka se ukládá do fronty…")).toExist();
+          s.click(button("Uložit recept"));
+          s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
+          s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "p1", preview: "blob:one" }));
+          s.expect(button("Změnit fotku jídla")).toBeDisabled(false);
+          s.expect(
+            Locator.inside(button("Změnit fotku jídla"), Locator.tag("img")),
+          ).toHaveAttribute("src", "blob:one");
+          s.click(button("Uložit recept"));
+          s.expectHas(ReleasePreview);
+          s.resolve(ReleasePreview, Component.noop);
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: "p1",
+            ingredients: [],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("generation asks first, names what is sent and keeps the old photo on failure", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editPhotographed;
+          s.expect(
+            Locator.inside(button("Změnit fotku jídla"), Locator.tag("img")),
+          ).toHaveAttribute("src", "/api/photos/old");
+          s.click(button("Změnit fotku jídla")).click(inPhoto("Vygenerovat obrázek"));
+          s.expect(photoDialog).toHaveText(sendsOnlyNames);
+          s.expect(Locator.inside(photoDialog, Locator.text("Brambory"))).toExist();
+          s.expectNone();
+          s.click(inPhoto("Odeslat a vygenerovat"));
+          expect(photoSource(s)).toEqual({
+            _tag: "Generated",
+            dish: { name: "Bramboráky", ingredients: ["Brambory"] },
+          });
+          s.expect(Locator.text("Obrázek se generuje…")).toExist();
+          s.resolve(PhotoWork, Msg.FailedGeneratePhoto({ reason: "busy" }));
+          s.expect(dialog("Upravit recept")).toHaveText(generatorBusy);
+          s.expect(
+            Locator.inside(button("Změnit fotku jídla"), Locator.tag("img")),
+          ).toHaveAttribute("src", "/api/photos/old");
+          // Nothing retries on its own.
+          s.expectNone();
+          s.click(button("Uložit recept"));
+          s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("generation needs a dish name and a cancelled one stops waiting", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.type(textbox("Název jídla"), "  ");
+          s.click(button("Přidat fotku jídla")).click(inPhoto("Vygenerovat obrázek"));
+          s.expect(Locator.text("Nejdřív pojmenujte jídlo.")).toExist();
+          s.expect(inPhoto("Odeslat a vygenerovat")).toBeAbsent();
+          s.click(inPhoto("Zpět"));
+          s.expect(inPhoto("Vyfotit")).toExist();
+          s.fire(photoDialog, "cancel", { cancelable: true });
+          s.expect(photoDialog).toBeAbsent();
+          s.expect(dialog("Nový recept")).toExist();
+          s.type(textbox("Název jídla"), "Lívance");
+          s.click(button("Přidat fotku jídla")).click(inPhoto("Vygenerovat obrázek"));
+          s.click(inPhoto("Odeslat a vygenerovat"));
+          s.expectHas(PhotoWork);
+          s.click(button("Zrušit generování obrázku"));
+          s.expect(button("Přidat fotku jídla")).toBeDisabled(false);
+          // The request stops; nothing it would have answered reaches the editor.
+          expect(Arr.map(s.interrupted, (command) => command.name)).toEqual(["namko/PhotoWork"]);
+          s.expectNone();
+          s.click(button("Uložit recept"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "",
+            base: "",
+            name: "Lívance",
+            photo: null,
+            ingredients: [],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the live camera captures a photo and falls back to the camera app when refused", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* newRecipe;
+          s.click(button("Přidat fotku jídla")).click(inPhoto("Vyfotit"));
+          s.expectMount(ShowCamera({ shot: 0 }));
+          s.expect(Locator.text("Zapínám kameru…")).toExist();
+          s.expect(inPhoto("Vyfotit")).toBeDisabled();
+          s.mounted(ShowCamera, { _tag: "Live" });
+          s.click(inPhoto("Vyfotit"));
+          s.expectMount(ShowCamera({ shot: 1 }));
+          s.mounted(ShowCamera, { _tag: "Captured", file: jpeg });
+          expect(photoSource(s)).toEqual({ _tag: "Chosen", file: jpeg });
+          s.expect(photoDialog).toBeAbsent();
+          s.resolve(PhotoWork, Msg.FailedPhoto({ reason: "offline" }));
+          s.expect(Locator.text("Až budete online, zkuste fotku uložit znovu.")).toExist();
+          s.click(button("Přidat fotku jídla")).click(inPhoto("Vyfotit"));
+          s.expectMount(ShowCamera({ shot: 0 }));
+          s.mounted(ShowCamera, { _tag: "Refused", reason: "denied" });
+          s.expect(photoDialog).toHaveText(cameraDenied);
+          s.click(inPhoto("Otevřít fotoaparát"));
+          s.expectHas(HtmlFiles.Pick);
+          expect(s.pending.at(-1)?.command.args).toMatchObject({ capture: "environment" });
+          s.resolve(HtmlFiles.Pick, { opened: true, files: [] });
+          s.click(inPhoto("Zpět"));
+          s.expect(inPhoto("Nahrát obrázek")).toExist();
+          s.click(inPhoto("Zrušit"));
+          s.expect(photoDialog).toBeAbsent();
         }),
       ),
     ).resolves.toBeUndefined());

@@ -2,7 +2,11 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
-import { t } from "../../locale";
+import {
+  ingredientLookup,
+  ingredientNamed,
+} from "../../../../../packages/core/src/ingredient-lookup";
+import { locale, t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
@@ -95,23 +99,24 @@ export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
   };
 }
 
+export const ingredientOptions = (query: string) => (catalog: ReadonlyMap<string, string>) => {
+  const { matches, create } = ingredientLookup({ text: query, locale: locale() })(catalog);
+  return { choices: Arr.take(matches, 5), create: create ?? undefined };
+};
+
 function ingredient(
   draft: IngredientDraft,
-  catalog: ReadonlyMap<string, string>,
+  catalog: Map<string, string>,
   id: () => string,
 ): Checked<Ingredient> {
   const name = Str.trim(draft.name);
   const amount = parseAmount(draft.amount);
   if (Option.isNone(amount)) return { ok: false, error: amountError(name) };
-  const known = Arr.findFirst(Array.from(catalog), ([, n]) => searchKey(n) === searchKey(name));
-  const item =
-    draft.item ??
-    known.pipe(
-      Option.map(([k]) => k),
-      Option.getOrElse(id),
-    );
+  const item = draft.item ?? ingredientNamed(name)(catalog) ?? id();
   const unit = amount.value === null ? "" : Str.trim(draft.unit);
-  return { ok: true, value: { item, name, amount: amount.value, unit } };
+  const label = catalog.get(item) ?? name;
+  catalog.set(item, label);
+  return { ok: true, value: { item, name: label, amount: amount.value, unit } };
 }
 
 const sameIngredients = (a: readonly Ingredient[], b: readonly Ingredient[]) =>
@@ -137,7 +142,9 @@ export function recipeIntent(input: {
   const name = Str.trim(draft.name);
   if (name === "") return { ok: false, error: t("Zadejte název jídla.", "Введіть назву страви.") };
   const filled = Arr.filter(draft.ingredients, (i) => Str.trim(i.name) !== "");
-  const parsed = Arr.map(filled, (i) => ingredient(i, catalog, id));
+  // Later rows can reuse an item introduced earlier in this draft.
+  const items = new Map(catalog);
+  const parsed = Arr.map(filled, (i) => ingredient(i, items, id));
   const failure = Arr.findFirst(parsed, (p) => !p.ok);
   if (Option.isSome(failure) && !failure.value.ok) return failure.value;
   const ingredients = Arr.flatMap(parsed, (p) => (p.ok ? [p.value] : []));
