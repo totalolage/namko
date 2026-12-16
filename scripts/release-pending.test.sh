@@ -63,15 +63,20 @@ touch package.json
 commit
 GITHUB_SHA=$building
 expect true
-bash "$script" --verify-source
+# Retrying only publication must see a newer release covering the build.
+git tag v1.0.4 HEAD
+releases='[[{"tag_name":"v1.0.4","draft":false,"prerelease":false,"published_at":"2026-01-06"}]]'
+expect false
 # An earlier run cannot republish over a newer release.
 GITHUB_SHA=$(git rev-parse v1.0.0)
 expect false
-git switch -q -c diverged
+git switch -q -c diverged v1.0.0
 touch turbo.json
 commit
-if bash "$script" --verify-source; then exit 1; fi
 if bash "$script"; then exit 1; fi
+git tag v1.0.5
 GITHUB_SHA=$building
+releases='[[{"tag_name":"v1.0.5","draft":false,"prerelease":false,"published_at":"2026-01-07"}]]'
+if bash "$script"; then exit 1; fi
 releases='invalid'
 if bash "$script" >/dev/null 2>&1; then exit 1; fi

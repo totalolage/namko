@@ -5,7 +5,6 @@ set -euo pipefail
 # Later pushes can queue while this commit builds. Reject rewritten history.
 git fetch --quiet --no-tags origin "$GITHUB_REF"
 git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
-if [[ "${1:-}" == --verify-source ]]; then exit 0; fi
 
 # Publication ends with a stable GitHub release. A tag alone can be partial.
 # A rollback restores an older target without advancing the main baseline.

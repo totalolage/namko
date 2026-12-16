@@ -322,7 +322,9 @@ jobs:
           set -euo pipefail
           version=${{ steps.plan.outputs.version }}
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            bash scripts/release-pending.sh --verify-source
+            # A failed-job retry can reuse a previous pending decision.
+            publish=$(bash scripts/release-pending.sh)
+            if [[ "$publish" != true ]]; then exit 0; fi
           fi
           docker push "$IMAGE:$version"
           docker tag "$IMAGE:$version" "$IMAGE:latest"
