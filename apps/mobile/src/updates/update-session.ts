@@ -234,6 +234,7 @@ export class UpdateSession {
       backgroundProgress:
         this.preparing !== undefined &&
         this.preparing === this.release &&
+        !this.dismissals.versionCodes.has(this.preparing.versionCode) &&
         this.backgroundProgress !== undefined
           ? { fraction: this.backgroundProgress, offer: this.preparing }
           : undefined,
