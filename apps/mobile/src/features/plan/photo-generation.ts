@@ -7,15 +7,11 @@ import { dishOf } from "../../../../../packages/core/src/recipe-image";
 import { boundedPhoto } from "./photo";
 import type { RecipeDraft } from "./plan";
 
-/**
- * Exactly what leaves the device for an image: the dish name and ingredient names, or one
- * ingredient's name with `subject: "ingredient"` and no ingredients. `generatePhoto` adds only
- * `fallback: "gemini"`, which lets the server pass the same names to Google Gemini.
- */
 export interface GenerationRequest {
   readonly membership: string;
   readonly name: string;
   readonly ingredients: readonly string[];
+  readonly instructions?: string;
   readonly subject?: "ingredient";
 }
 
@@ -71,7 +67,7 @@ export const generationReason = (status: number): GenerationReason | undefined =
 const fail = (reason: GenerationReason) => GenerationFailed.make({ reason });
 
 /**
- * Asks the server to draw the dish, falling back to Google Gemini as the consent discloses.
+ * Asks the server to draw the dish, falling back to Google Gemini.
  * The returned JPEG saves like any chosen photo.
  */
 export const generatePhoto = Effect.fn("recipe.generatePhoto")(function* (

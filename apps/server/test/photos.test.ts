@@ -3,6 +3,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import * as Str from "effect/String";
+import { dishLimits } from "../../../packages/core/src/recipe-image";
 import { type Harness, run, startHarness } from "./harness";
 
 let harness: Harness;
@@ -87,6 +88,12 @@ test(
       const path = "/api/photos/generate";
       const member = harness.as(rootEmail);
       const dish = { membership: root, name: "Krabí salát", ingredients: ["Kukuřice"] };
+      const ingredient = {
+        membership: root,
+        subject: "ingredient",
+        name: "Mrkev",
+        ingredients: [],
+      };
       const post = (body: Schema.Json) => member.call("POST", path, body);
       const responses = yield* Effect.all(
         [
@@ -94,13 +101,28 @@ test(
           harness.as("guest@example.test").call("POST", path, dish),
           post({ ...dish, membership: "stale" }),
           post({ ...dish, name: " " }),
-          post({ ...dish, ingredients: [Str.repeat("x", 257)] }),
-          post({ ...dish, ingredients: Arr.replicate("x", 65) }),
+          post({ ...dish, ingredients: [Str.repeat("x", dishLimits.length + 1)] }),
+          post({ ...dish, ingredients: Arr.replicate("x", dishLimits.ingredients + 1) }),
+          post({ ...dish, instructions: "" }),
+          post({ ...dish, instructions: "   " }),
+          post({ ...dish, instructions: " V misce" }),
+          post({ ...dish, instructions: "V misce " }),
+          post({ ...dish, instructions: "\nV misce" }),
+          post({ ...dish, instructions: Str.repeat("x", dishLimits.instructions + 1) }),
+          post({ ...dish, instructions: null }),
+          post({ ...dish, instructions: 42 }),
+          post({ ...ingredient, ingredients: ["Sůl"], instructions: "V misce" }),
+          post({ ...dish, instructions: Str.repeat("x", dishLimits.instructions) }),
+          post({ ...dish, instructions: "V misce\nbez ozdoby" }),
+          post({ ...ingredient, instructions: "V misce" }),
           post(dish),
         ],
         { concurrency: 1 },
       );
-      expect(Arr.map(responses, (r) => r.status)).toEqual([401, 403, 403, 400, 400, 400, 503]);
+      expect(Arr.map(responses, (r) => r.status)).toEqual([
+        401, 403, 403, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 503, 503, 503,
+        503,
+      ]);
     }),
   ),
 );

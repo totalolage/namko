@@ -135,6 +135,7 @@ describe("generatePhoto", () => {
       name: "mouka",
       ingredients: [],
       subject: "ingredient",
+      instructions: "V misce",
     } as const;
     await Effect.runPromise(
       generatePhoto("https://namko.test", item).pipe(
@@ -143,7 +144,7 @@ describe("generatePhoto", () => {
     );
     const body = seen[0]?.body;
     expect(body?._tag === "Uint8Array" && new TextDecoder().decode(body.body)).toBe(
-      '{"membership":"m1","name":"mouka","ingredients":[],"subject":"ingredient","fallback":"gemini"}',
+      '{"membership":"m1","name":"mouka","ingredients":[],"subject":"ingredient","instructions":"V misce","fallback":"gemini"}',
     );
   });
   test.each<[number, GenerationReason]>([

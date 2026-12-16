@@ -15,6 +15,8 @@ export interface FieldProps {
   readonly label: string;
   readonly value: string;
   readonly onChangeText: (value: string) => void;
+  readonly multiline?: boolean;
+  readonly maxLength?: number;
   readonly placeholder?: string;
   readonly keyboard?: keyof typeof keyboards;
   readonly autoFocus?: boolean;
@@ -26,11 +28,13 @@ export interface FieldProps {
   readonly dropdown?: boolean;
 }
 
-/** A labelled single-line input. The draft is owned by the screen, so it survives errors. */
+/** A labelled input. The draft is owned by the screen, so it survives errors. */
 export function Field({
   label,
   value,
   onChangeText,
+  multiline = false,
+  maxLength,
   placeholder = "",
   keyboard = "text",
   autoFocus = false,
@@ -40,7 +44,7 @@ export function Field({
   dropdown = false,
 }: FieldProps) {
   return (
-    <View className="flex-1 gap-1.5">
+    <View className={cn(!multiline && "flex-1", "gap-1.5")}>
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Text className="text-sm font-semibold text-ink">{label}</Text>
         {accessory}
@@ -52,9 +56,13 @@ export function Field({
           autoFocus={autoFocus}
           className={cn(
             dropdown && "pr-10",
-            "min-h-12 rounded-xl border border-muted bg-white px-3 text-base text-ink",
+            multiline ? "min-h-24 max-h-40 py-2" : "min-h-12",
+            "rounded-xl border border-muted bg-white px-3 text-base text-ink",
           )}
           keyboardType={keyboards[keyboard]}
+          maxLength={maxLength}
+          multiline={multiline}
+          textAlignVertical={multiline ? "top" : "auto"}
           onChangeText={onChangeText}
           onFocus={onFocus}
           onSubmitEditing={onSubmit}

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Str from "effect/String";
 import type { ImagePickerResult } from "expo-image-picker";
 import type { Photo } from "./photo";
 import { type PhotoProblem, type PhotoStep, pickedPhoto } from "./photo-choice";
@@ -97,14 +98,15 @@ export function photoChoice<R>(ports: ChoicePorts<R>) {
     },
     /** Dismisses the choices or the confirmation without sending anything. */
     close: () => ports.set(closedChoice),
-    /** Sends exactly the request the confirmation showed. */
-    generate: () => {
+    generate: (input = "") => {
       if (step.kind !== "confirm") return;
       if (step.request.subject === "ingredient") {
         const current = ports.request();
         if (!current.ok || current.value.name !== step.request.name) return ports.set(closedChoice);
       }
-      run({ kind: "generating" }, ports.generate(step.request));
+      const instructions = Str.trim(input);
+      const request = instructions === "" ? step.request : { ...step.request, instructions };
+      run({ kind: "generating" }, ports.generate(request));
     },
     /** Stops waiting for an image. The request is not retried. */
     stop: () => {
