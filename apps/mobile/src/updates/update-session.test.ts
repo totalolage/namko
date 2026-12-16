@@ -327,7 +327,8 @@ describe("optional updates", () => {
       const { backgroundProgress, prompt } = session.snapshot();
       if (backgroundProgress === undefined) return;
       expect(prompt).toBeUndefined();
-      fractions.push(backgroundProgress);
+      expect(backgroundProgress.offer).toEqual(releaseOffer(5));
+      fractions.push(backgroundProgress.fraction);
     });
     const stop = session.start();
     await waitFor(() => session.snapshot().prompt?.kind === "native-release", "prepared prompt");

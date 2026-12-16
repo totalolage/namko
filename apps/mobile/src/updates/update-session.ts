@@ -41,7 +41,9 @@ import { observeReleaseFloors, type UpgradeStore } from "./upgrade-floors";
 /** What the gate renders. */
 export interface UpdateSnapshot {
   readonly downloadRequired: boolean;
-  readonly backgroundProgress: number | undefined;
+  readonly backgroundProgress:
+    | { readonly fraction: number; readonly offer: NativeUpdateOffer }
+    | undefined;
   readonly gate: LaunchGate;
   readonly launchPhase: LaunchUpdatePhase;
   readonly requirement: UpgradeRequired | undefined;
@@ -229,7 +231,12 @@ export class UpdateSession {
     });
     return {
       downloadRequired: prompt?.kind === "native-release" && this.prepared?.action === "download",
-      backgroundProgress: this.preparing === this.release ? this.backgroundProgress : undefined,
+      backgroundProgress:
+        this.preparing !== undefined &&
+        this.preparing === this.release &&
+        this.backgroundProgress !== undefined
+          ? { fraction: this.backgroundProgress, offer: this.preparing }
+          : undefined,
       gate,
       launchPhase: this.launchPhase,
       requirement,
