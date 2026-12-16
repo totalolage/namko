@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -22,7 +23,21 @@ const json = <A extends object>(body: A, status = 200) =>
 const nonEmpty = Schema.String.check(Schema.isMinLength(1));
 const MembershipQuery = Schema.Struct({ membership: nonEmpty });
 const Count = Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
+const picturedItem = Schema.Struct({ itemPhoto: Schema.String });
+const hasPhoto = Schema.is(picturedItem);
+const needsItemPhotos = Schema.is(
+  Schema.Union([
+    picturedItem,
+    Schema.Struct({ photoOnly: Schema.Literal(true) }),
+    Schema.Struct({
+      ingredients: Schema.Array(Schema.Unknown).check(
+        Schema.makeFilter((lines) => Arr.some(lines, hasPhoto)),
+      ),
+    }),
+  ]),
+);
 const PullQuery = Schema.Struct({
+  itemPhotos: Schema.optional(Schema.Literal("1")),
   membership: nonEmpty,
   cursor: Schema.optional(Count),
   limit: Schema.optional(Count.check(Schema.isBetween({ minimum: 1, maximum: maxBatch }))),
@@ -196,6 +211,12 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     cursor: input.cursor ?? 0,
     limit: input.limit ?? maxBatch,
   });
+  // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.itemPhotos === undefined && Arr.some(page.operations, needsItemPhotos))
+    return json(
+      { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 2 },
+      426,
+    );
   return json(page);
 });
 

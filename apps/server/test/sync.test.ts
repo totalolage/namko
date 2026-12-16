@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?itemPhotos=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -330,9 +330,33 @@ test(
       const edits = [
         op(root, { kind: "recipe", recipe: "pie", base: "", photo: "pie-1", ingredients: [line] }),
         op(root, { kind: "add", ...line }),
-        op(root, { kind: "set", item: "a", amount: 1, unit: "", itemPhoto: "apple-2" }),
+        op(root, {
+          kind: "set",
+          item: "a",
+          amount: 1,
+          unit: "",
+          itemPhoto: "apple-2",
+          photoOnly: true,
+        }),
       ];
       expect((yield* push(rootEmail, root, edits)).status).toBe(200);
+      const legacy = (cursor: number) =>
+        harness
+          .as(anaEmail)
+          .call("GET", `/api/sync/pull?membership=${ana}&cursor=${cursor}&limit=1`);
+      const beforeSet = yield* page(anaEmail, ana, 0, 2);
+      for (const cursor of [0, beforeSet.cursor]) {
+        const denied = yield* legacy(cursor);
+        expect(denied.status).toBe(426);
+        expect(denied.body).toEqual({
+          _tag: "UpgradeRequired",
+          minSupportedVersionCode: 1,
+          minSupportedJsApiVersion: 2,
+        });
+      }
+      expect((yield* pull(anaEmail, ana, beforeSet.cursor)).body).toMatchObject({
+        operations: edits.slice(2),
+      });
       expect((yield* pull(anaEmail, ana, 0)).body).toMatchObject({ operations: edits });
       const invalid = op(root, { kind: "add", ...line, itemPhoto: "a/b" });
       expect((yield* push(rootEmail, root, [invalid])).status).toBe(400);

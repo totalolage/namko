@@ -280,6 +280,24 @@ describe("shopping item photos", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("changing a photo and quantity together updates both", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Upravit Mléko")).click(button("Změnit fotku položky Mléko"));
+          upload(s, { dialog: "Fotka položky", preview: "jug" });
+          s.type(textbox("Množství (l)"), "5").click(button("Uložit"));
+          releases(s);
+          performed(s, {
+            _tag: "Record",
+            intent: { kind: "set", item: "milk", unit: "l", amount: 5, itemPhoto: "jug" },
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("editing a row saves a new photo with its amount through the usual set", () =>
     expect(
       run(
