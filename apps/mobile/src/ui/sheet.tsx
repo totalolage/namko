@@ -36,7 +36,7 @@ export function Sheet(props: {
           className="w-full max-w-xl self-center rounded-t-3xl bg-paper pt-3"
           style={{ maxHeight: height * 0.85 }}
         >
-          <View className="h-1 w-10 self-center rounded-full bg-outline" />
+          <View className="mb-4 h-1 w-10 self-center rounded-full bg-outline" />
           <ScrollView
             contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingBottom: bottom + 20 }}
             keyboardShouldPersistTaps="handled"
