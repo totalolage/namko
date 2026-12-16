@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { dishLimits } from "../../../../../packages/core/src/recipe-image";
@@ -10,7 +11,7 @@ import { Sheet } from "../../ui/sheet";
 import type { Photo } from "./photo";
 import { type PhotoStep, photoMessage, photoSheetOpen } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
-import { type PhotoLabels, photoProgress, tileLabel } from "./photo-labels";
+import { type PhotoLabels, photoActions, photoProgress, tileLabel } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 
 type Choice = PhotoChoice;
@@ -18,24 +19,17 @@ type Choice = PhotoChoice;
 function Choices({ choice, disabled }: { readonly choice: Choice; readonly disabled: boolean }) {
   return (
     <View className="gap-2.5">
-      <Button
-        disabled={disabled}
-        label={t("Vyfotit", "Сфотографувати")}
-        onPress={choice.take}
-        variant="plain"
-      />
-      <Button
-        disabled={disabled}
-        label={t("Nahrát obrázek", "Завантажити зображення")}
-        onPress={choice.upload}
-        variant="plain"
-      />
-      <Button
-        disabled={disabled}
-        label={t("Vygenerovat obrázek", "Створити зображення")}
-        onPress={choice.askGenerate}
-        variant="plain"
-      />
+      {Arr.map(photoActions(), (action) => (
+        <Button
+          align="start"
+          disabled={disabled}
+          icon={action.icon}
+          key={action.key}
+          label={action.label}
+          onPress={choice[action.key]}
+          variant="plain"
+        />
+      ))}
     </View>
   );
 }
