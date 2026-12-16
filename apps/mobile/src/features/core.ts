@@ -12,3 +12,4 @@ export type Conflict = List["conflicts"][number];
 export type { Client, ClientState } from "../../../../packages/core/src/client";
 export { project } from "../../../../packages/core/src/list";
 export type { Intent } from "../../../../packages/core/src/operations";
+export { baseUnit } from "../../../../packages/core/src/units";

@@ -12,9 +12,10 @@ import { ItemPhotoField } from "../plan/item-photo-field";
 import type { Photo } from "../plan/photo";
 import { useHousehold, useSend } from "../session/hooks";
 import { AmountFields } from "./amount-fields";
-import { draftOf, editIntents, moveIntent, removeIntent } from "./draft";
+import { draftOf, editIntents, moveIntent } from "./draft";
 import { findRow } from "./list-view";
 import { useItemSave } from "./use-item-save";
+import { useRemove } from "./use-remove";
 
 function TripOrder({ row, rows }: { readonly row: Row; readonly rows: readonly Row[] }) {
   const send = useSend();
@@ -55,6 +56,7 @@ function Editor(props: {
   readonly current: string;
 }) {
   const { row, rows } = props;
+  const remove = useRemove();
   const [initial] = useState(() => draftOf(row));
   const [draft, setDraft] = useState(initial);
 
@@ -98,7 +100,10 @@ function Editor(props: {
       <Button
         disabled={pending}
         label={t("Odebrat ze seznamu", "Прибрати зі списку")}
-        onPress={() => save({ ok: true, value: removeIntent(row) }, undefined)}
+        onPress={() => {
+          remove(row);
+          router.back();
+        }}
         variant="mild"
       />
     </Page>

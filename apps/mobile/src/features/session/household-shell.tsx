@@ -10,12 +10,14 @@ import { Choice, Section } from "../../ui/rows";
 import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
 import { listView, progress } from "../shopping/list-view";
+import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
-import { loaded, useHousehold, useRequest } from "./hooks";
+import { loaded, useHousehold, useRequest, useSession } from "./hooks";
 import { SectionPane } from "./section-pane";
 
 function useInitials() {
-  const { membership, snapshot } = useHousehold();
+  const snapshot = useSession();
+  const { membership } = snapshot.client;
   const [state, run] = useRequest<Directory>();
   const online = !snapshot.client.offline;
   useEffect(() => {
@@ -108,7 +110,7 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
         <SectionPane current={current} rail={rail}>
-          {children}
+          <ListRemovals>{children}</ListRemovals>
         </SectionPane>
         {width >= 1050 && <Aside />}
         {!rail && nav}

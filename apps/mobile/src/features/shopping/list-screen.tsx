@@ -20,6 +20,8 @@ import { type SyncView, syncView } from "../sync/sync";
 import { joinIntent } from "./finish";
 import { type ListView, listView, progress, rowAmount, rowDetail, rowKey } from "./list-view";
 import { tap, undo } from "./purchase";
+import { SwipeRow } from "./swipe-row";
+import { useRemove } from "./use-remove";
 
 const openRow = (row: Row) =>
   router.push({ pathname: "/item", params: { item: row.item, unit: row.unit } });
@@ -162,6 +164,7 @@ function ListTop({
 
 function Todo({ view, photos }: { readonly view: ListView; readonly photos: List["itemPhotos"] }) {
   const onTick = useTick();
+  const remove = useRemove();
   if (view.everythingBought)
     return (
       <Stack>
@@ -176,18 +179,19 @@ function Todo({ view, photos }: { readonly view: ListView; readonly photos: List
   return (
     <>
       {Arr.map(view.outstanding, (row) => (
-        <GroceryRow
-          amount={rowAmount(row)}
-          checked={false}
-          detail={rowDetail(view.basket)(row)}
-          key={rowKey(row)}
-          name={row.name}
-          next={row === view.next}
-          onHold={() => openSizes(row)}
-          onOpen={() => openRow(row)}
-          onTick={() => onTick(row)}
-          photo={photoOf(photos, row.item, row.name)}
-        />
+        <SwipeRow key={rowKey(row)} name={row.name} onDelete={() => remove(row)}>
+          <GroceryRow
+            amount={rowAmount(row)}
+            checked={false}
+            detail={rowDetail(view.basket)(row)}
+            name={row.name}
+            next={row === view.next}
+            onHold={() => openSizes(row)}
+            onOpen={() => openRow(row)}
+            onTick={() => onTick(row)}
+            photo={photoOf(photos, row.item, row.name)}
+          />
+        </SwipeRow>
       ))}
     </>
   );
