@@ -116,10 +116,14 @@ async function checkGenerateLabel(generate, expectedLines) {
     const button = label.closest('[role="button"]');
     const box = button.getBoundingClientRect();
     const style = getComputedStyle(button);
-    const available =
-      box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-    if (label.getBoundingClientRect().width < available - 1)
-      throw new Error("Generate label must use the available button width");
+    const icon = button.querySelector("svg").getBoundingClientRect();
+    const textBox = label.getBoundingClientRect();
+    if (
+      Math.abs(icon.left - box.left - Number.parseFloat(style.paddingLeft)) > 1 ||
+      Math.abs(textBox.left - icon.right - 12) > 1 ||
+      Math.abs(textBox.right - box.right + Number.parseFloat(style.paddingRight)) > 1
+    )
+      throw new Error("Generate label must fill the remaining width after the icon and 12px gap");
     const range = document.createRange();
     range.selectNodeContents(label);
     const lines = [range.getBoundingClientRect()];
@@ -135,11 +139,12 @@ async function checkGenerateLabel(generate, expectedLines) {
     }
     for (const line of lines) {
       if (
-        Math.abs(line.left + line.right - box.left - box.right) > 3 ||
+        Math.abs(line.left - textBox.left) > 1 ||
+        line.right > textBox.right + 1 ||
         line.top < box.top ||
         line.bottom > box.bottom
       )
-        throw new Error("Every Generate line must be centered and visible");
+        throw new Error("Every Generate line must be left-aligned and visible");
     }
   }, expectedLines);
 }
