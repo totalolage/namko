@@ -548,7 +548,20 @@ async function emptyShopping() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
-  await page.getByPlaceholder("Např. jogurt").waitFor();
+  const addSheet = page.getByRole("dialog");
+  await addSheet.getByPlaceholder("Např. jogurt").waitFor();
+  await addSheet.getByText("Jen pro tento nákup", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await addSheet.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 965, height: 810 });
+  await page.getByRole("button", { name: "Přidat položku", exact: true }).first().click();
+  await addSheet.getByPlaceholder("Např. jogurt").waitFor();
+  await addSheet
+    .getByRole("button", { name: "Zavřít", exact: true })
+    .filter({ has: page.locator("svg") })
+    .click();
+  await addSheet.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Plán" }).click();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   if (await page.getByTestId("section-pane").getAttribute("data-entry")) {
@@ -558,6 +571,15 @@ async function emptyShopping() {
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   const potatoId = await planRecipe(page);
   await page.close();
+  const linked = await visit("/app/add", 390, 844);
+  const drawer = linked.getByRole("dialog");
+  await drawer.getByPlaceholder("Např. jogurt").waitFor();
+  await linked.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  await linked.getByRole("tab", { name: "Nákup", selected: true }).waitFor();
+  await linked.getByRole("tab", { name: "Plán" }).click();
+  await linked.getByRole("tab", { name: "Plán", selected: true }).waitFor();
+  await linked.close();
   const direct = await visit("/app/restock", 390, 844);
   await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();
   await direct.getByText("Doplnit zásoby", { exact: true }).waitFor();
@@ -812,6 +834,10 @@ async function shoppingPhoto(potatoId) {
   await checkWidth(mobile);
   await mobile.getByRole("button", { name: "Přidat položku", exact: true }).click();
   const field = mobile.getByPlaceholder("Např. jogurt");
+  await field.waitFor();
+  // Saving after a reload also has no previous screen to pop.
+  await mobile.reload();
+  await field.waitFor();
   const unit = mobile.getByLabel("Jednotka", { exact: true });
   if ((await unit.getAttribute("autocapitalize")) !== "none")
     throw new Error("Unit keyboard should start in lowercase");

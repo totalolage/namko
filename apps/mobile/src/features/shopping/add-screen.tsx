@@ -1,20 +1,13 @@
 import * as Arr from "effect/Array";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { sameName } from "../../../../../packages/core/src/ingredient-lookup";
-import { t } from "../../locale";
-import { Button } from "../../ui/button";
-import { Field } from "../../ui/field";
-import { Page } from "../../ui/layout";
 import { Choice, Section } from "../../ui/rows";
-import { ErrorNote } from "../error-note";
 import { freshId } from "../ids";
-import { ItemPhotoField } from "../plan/item-photo-field";
 import type { Photo } from "../plan/photo";
 import { useHousehold } from "../session/hooks";
-import { AmountFields } from "./amount-fields";
 import { addIntent, draftFromParams, type ItemDraft, pendingMatches } from "./draft";
-import { useItemSave } from "./use-item-save";
+import { ItemSheet } from "./item-sheet";
 
 function Matches(props: {
   readonly matches: readonly { readonly item: string; readonly name: string }[];
@@ -40,42 +33,19 @@ export function AddScreen() {
   const { draft, setDraft, chosen, choose, shown, current, onPhoto } = useItemDraft(
     list.itemPhotos,
   );
-  const { error, pending, saving, onBusy, save: record } = useItemSave();
-  const save = () =>
-    record(addIntent({ draft, catalog: list.catalog, id: freshId, chosen }), shown);
   return (
-    <Page
-      footer={
-        <Button
-          disabled={pending}
-          label={t("Přidat na seznam", "Додати до списку")}
-          onPress={save}
-        />
-      }
-      onBack={router.back}
-      title={t("Přidat položku", "Додати товар")}
+    <ItemSheet
+      mode="add"
+      current={current}
+      draft={draft}
+      setDraft={setDraft}
+      onName={(name) => choose(undefined, name)}
+      photo={shown}
+      onPhoto={onPhoto}
+      intents={() => addIntent({ draft, catalog: list.catalog, id: freshId, chosen })}
     >
-      <ItemPhotoField
-        current={current}
-        disabled={saving}
-        name={draft.name}
-        onBusy={onBusy}
-        onPhoto={onPhoto}
-        photo={shown}
-      >
-        <Field
-          autoFocus
-          label={t("Název", "Назва")}
-          onChangeText={(name) => choose(undefined, name)}
-          onSubmit={save}
-          placeholder={t("Např. jogurt", "Напр., йогурт")}
-          value={draft.name}
-        />
-      </ItemPhotoField>
       <Matches choose={choose} matches={pendingMatches({ chosen, draft })(list.catalog)} />
-      <AmountFields draft={draft} onChange={setDraft} unitHint={t("Např. l", "Напр., л")} />
-      <ErrorNote error={error} />
-    </Page>
+    </ItemSheet>
   );
 }
 
