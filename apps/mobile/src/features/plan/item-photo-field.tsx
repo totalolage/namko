@@ -19,13 +19,20 @@ interface TileProps {
  * The item's photo tile leading `children` inside a sheet. Its owner shows the choices in place
  * of the sheet's content while `choice` has them open.
  */
-export function ItemPhotoTile(props: TileProps & { readonly choice: PhotoChoice }) {
+export function ItemPhotoTile(
+  props: TileProps & {
+    readonly choice: PhotoChoice;
+    readonly large?: boolean;
+    readonly embedded?: boolean;
+  },
+) {
   return (
     <PhotoField
       choice={props.choice}
       current={props.current}
       disabled={props.disabled || Str.trim(props.name) === ""}
-      embedded
+      large={props.large ?? false}
+      embedded={props.embedded ?? true}
       labels={itemPhotoLabels(props.name)}
       photo={props.photo}
     >

@@ -35,6 +35,19 @@ export function Row({ start, title, detail, end, onPress }: RowProps) {
         <RowContent detail={detail} end={end} start={start} title={title} />
       </View>
     );
+  if (start !== undefined)
+    return (
+      <View className="flex-row items-center border-b border-line">
+        {start}
+        <Pressable
+          accessibilityRole="button"
+          onPress={onPress}
+          className="min-h-16 flex-1 flex-row items-center gap-3 py-3 pl-3"
+        >
+          <RowContent detail={detail} end={end} title={title} />
+        </Pressable>
+      </View>
+    );
   return (
     <Pressable
       accessibilityRole="button"

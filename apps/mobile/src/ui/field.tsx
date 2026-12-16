@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Text, TextInput, View } from "react-native";
 import { cn } from "./cn";
 import { Chevron } from "./select";
@@ -13,6 +12,7 @@ const keyboards = {
 
 export interface FieldProps {
   readonly label: string;
+  readonly hideLabel?: boolean;
   readonly value: string;
   readonly onChangeText: (value: string) => void;
   readonly multiline?: boolean;
@@ -22,8 +22,6 @@ export interface FieldProps {
   readonly autoFocus?: boolean;
   readonly onFocus?: () => void;
   readonly onSubmit?: () => void;
-  /** A control beside the label, such as a checkbox. */
-  readonly accessory?: ReactNode;
   /** Marks a searchable dropdown: a trailing chevron and the whole text selected on focus. */
   readonly dropdown?: boolean;
 }
@@ -33,6 +31,7 @@ export function Field({
   label,
   value,
   onChangeText,
+  hideLabel = false,
   multiline = false,
   maxLength,
   placeholder = "",
@@ -40,15 +39,11 @@ export function Field({
   autoFocus = false,
   onFocus,
   onSubmit,
-  accessory,
   dropdown = false,
 }: FieldProps) {
   return (
     <View className={cn(!multiline && "flex-1", "gap-1.5")}>
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Text className="text-sm font-semibold text-ink">{label}</Text>
-        {accessory}
-      </View>
+      {!hideLabel && <Text className="text-sm font-semibold text-ink">{label}</Text>}
       <View>
         <TextInput
           accessibilityLabel={label}

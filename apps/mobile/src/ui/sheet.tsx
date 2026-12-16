@@ -43,6 +43,7 @@ const leaf = "#14573b";
 
 interface Props {
   readonly title: string;
+  readonly accessory?: ReactNode;
   /** Runs once the sheet has finished closing; the owner then unmounts it. */
   readonly onClose: () => void;
   /**
@@ -212,7 +213,10 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
           contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingBottom: bottom + 20 }}
           keyboardShouldPersistTaps="handled"
         >
-          <Text variant="title">{props.title}</Text>
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <Text variant="title">{props.title}</Text>
+            {props.accessory}
+          </View>
           {props.children}
         </BottomSheetScrollView>
       </BottomSheet>
@@ -253,14 +257,16 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
             <View className="min-w-0 flex-1">
               <Text variant="title">{props.title}</Text>
             </View>
-            <Pressable
-              accessibilityLabel={t("Zavřít", "Закрити")}
-              accessibilityRole="button"
-              className="-mr-1 size-12 items-center justify-center rounded-full bg-soft"
-              onPress={dismiss}
-            >
-              <Icon color={leaf} name="close" />
-            </Pressable>
+            {props.accessory ?? (
+              <Pressable
+                accessibilityLabel={t("Zavřít", "Закрити")}
+                accessibilityRole="button"
+                className="-mr-1 size-12 items-center justify-center rounded-full bg-soft"
+                onPress={dismiss}
+              >
+                <Icon color={leaf} name="close" />
+              </Pressable>
+            )}
           </View>
           <ScrollView
             contentContainerStyle={{ gap: 12, paddingHorizontal: 24, paddingBottom: 24 }}

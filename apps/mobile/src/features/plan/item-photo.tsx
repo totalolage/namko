@@ -1,5 +1,6 @@
 import { QuickPhoto } from "./quick-photo";
 export function ItemPhoto(props: {
+  readonly onPress?: () => void;
   readonly item: string;
   readonly id: string;
   readonly name: string;
@@ -7,6 +8,7 @@ export function ItemPhoto(props: {
   return (
     <QuickPhoto
       className="size-11 rounded-lg overflow-hidden"
+      onPress={props.onPress}
       id={props.id}
       target={{ item: props.item, name: props.name }}
     />

@@ -125,10 +125,12 @@ export function PhotoField(props: {
   readonly labels: PhotoLabels;
   readonly compact?: boolean;
   readonly embedded?: boolean;
+  readonly large?: boolean;
   readonly children?: ReactNode;
 }) {
   const { choice, embedded = false } = props;
-  const compact = embedded || props.compact === true;
+  const leading = embedded || props.large === true;
+  const compact = leading || props.compact === true;
   const progress = photoProgress(choice.step);
   const busy = progress !== undefined;
   const label = tileLabel({
@@ -149,7 +151,9 @@ export function PhotoField(props: {
         expanded: photoSheetOpen(choice.step),
       }}
       className={cn(
-        tileSize(compact, embedded),
+        props.large === true
+          ? "w-[30%] max-w-32 self-stretch rounded-2xl"
+          : tileSize(compact, embedded),
         "overflow-hidden border border-outline bg-soft",
         !busy && "disabled:opacity-50",
       )}
@@ -164,9 +168,9 @@ export function PhotoField(props: {
     <View className="gap-3">
       {compact ? (
         <View className="flex-row items-end gap-3.5">
-          {embedded && tile}
+          {leading && tile}
           <View className="min-w-0 flex-1">{props.children}</View>
-          {!embedded && tile}
+          {!leading && tile}
         </View>
       ) : (
         tile
