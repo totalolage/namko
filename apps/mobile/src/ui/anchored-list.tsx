@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
@@ -24,6 +24,7 @@ export interface AnchoredListProps {
   readonly todo: ReactNode;
   /** Bought rows, below the unchecked ones. */
   readonly basket: ReactNode;
+  readonly purchaseCount: number;
   readonly label: string;
 }
 
@@ -34,32 +35,27 @@ export interface AnchoredListProps {
  * rows set that anchor, never the basket. Rows can be dragged among the
  * unchecked ones, and the list scrolls near its edges while they are.
  */
-export function AnchoredList({ todo, basket, label }: AnchoredListProps) {
+export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredListProps) {
   const list = useAnimatedRef<NativeScrollView>();
   const [viewport, setViewport] = useState(0);
   const [todoHeight, setTodoHeight] = useState(0);
-  const { reorder, content } = useFollow(list);
-  useAnchor(list, anchorOffset({ todo: todoHeight, viewport }));
+  const reorder = useFollow(list, todoHeight);
+  useAnchor(list, anchorOffset({ todo: todoHeight, viewport }), purchaseCount);
   useSettleAfterDrop(reorder);
   return (
     <ReorderContext value={reorder}>
       <ScrollView
         accessibilityLabel={label}
         contentContainerStyle={styles.content}
-        onContentSizeChange={(_, size) => {
-          content.value = size;
-        }}
         onLayout={height(setViewport)}
         ref={list}
         scrollEventThrottle={16}
         style={styles.fill}
       >
-        <View
-          className="px-5 pb-3"
-          onLayout={height(setTodoHeight)}
-          style={{ minHeight: viewport }}
-        >
-          {todo}
+        <View style={{ minHeight: viewport }}>
+          <View className="px-5 pb-3" onLayout={height(setTodoHeight)}>
+            {todo}
+          </View>
         </View>
         <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
           {/* The list's edge casts a soft shadow onto the basket. */}
@@ -72,9 +68,8 @@ export function AnchoredList({ todo, basket, label }: AnchoredListProps) {
 }
 
 /** Scrolls toward the edge a dragged row nears and tracks where it would land. */
-function useFollow(list: AnimatedRef<NativeScrollView>) {
+function useFollow(list: AnimatedRef<NativeScrollView>, todoHeight: number) {
   const drag = useSharedValue(restingDrag);
-  const content = useSharedValue(0);
   const scroll = useScrollOffset(list);
   const { slots, place } = useSlots();
   const frame = useFrameCallback(() => {
@@ -86,7 +81,7 @@ function useFollow(list: AnimatedRef<NativeScrollView>) {
       top: viewport.pageY,
       height: viewport.height,
       scroll: scroll.value,
-      content: content.value,
+      content: todoHeight,
       slots: slots.value,
     });
     if (next.scrollTo !== undefined) scrollTo(list, 0, next.scrollTo, false);
@@ -102,14 +97,17 @@ function useFollow(list: AnimatedRef<NativeScrollView>) {
       drag.value = restingDrag;
     },
   };
-  return { reorder, content };
+  return reorder;
 }
 
-/** A tick or undo changes the unchecked rows' height, which re-anchors the next row. */
-function useAnchor(list: AnimatedRef<NativeScrollView>, offset: number) {
-  useEffect(() => {
-    list.current?.scrollTo({ y: offset, animated: false });
-  }, [list, offset]);
+/** A purchase or undo can leave the target offset unchanged on a short list. */
+function useAnchor(list: AnimatedRef<NativeScrollView>, y: number, purchaseCount: number) {
+  const previous = useRef<{ y: number; purchaseCount: number } | null>(null);
+  useLayoutEffect(() => {
+    if (previous.current?.y === y && previous.current.purchaseCount === purchaseCount) return;
+    previous.current = { y, purchaseCount };
+    list.current?.scrollTo({ y, animated: false });
+  });
 }
 
 /** A dropped row keeps its place until the new order renders, then everything settles. */

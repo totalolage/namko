@@ -279,6 +279,7 @@ export function ListScreen() {
       <AnchoredList
         basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
+        purchaseCount={view.basket.length}
         todo={<Todo list={list} view={view} />}
       />
       <View className="flex-row items-center gap-2.5 border-t border-line px-5 py-3">

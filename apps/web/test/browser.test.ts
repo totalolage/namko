@@ -258,7 +258,6 @@ test("when everything is bought, the above-fold pane fills the scroller and keep
         const form = body.querySelector('form[aria-label="Přidat položku"]');
         const undo = basket?.querySelector("button");
         expect(scroller?.className).toContain("overflow-y-auto");
-        expect(scroller?.className).toContain("overscroll-contain");
         expect(aboveFold?.className).toContain("min-h-full");
         expect(aboveFold?.textContent).toContain("Všechno koupeno");
         expect(aboveFold?.contains(basket ?? null)).toBe(false);

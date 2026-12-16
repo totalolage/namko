@@ -595,36 +595,43 @@ const Basket = (props: ScreenProps) => {
     </div>
   );
 };
+const EmptyList = () => (
+  <div class="mt-auto flex flex-col gap-2 rounded-3xl bg-white p-5">
+    <h2 class="text-2xl font-extrabold tracking-tight">
+      {t("Seznam je prázdný", "Список порожній")}
+    </h2>
+    <p class="text-muted">
+      {t(
+        "Napište první položku, naplánujte jídla nebo se podívejte, co dochází.",
+        "Напишіть перший товар, сплануйте страви або подивіться, що закінчується.",
+      )}
+    </p>
+    <div class="flex flex-wrap gap-2">
+      <Button onClick={Msg.SelectedSection({ section: "plan" })}>
+        {t("Plánovat jídla", "Планувати страви")}
+      </Button>
+      <Button onClick={Msg.SelectedSection({ section: "restock" })}>
+        {t("Co dochází", "Що закінчується")}
+      </Button>
+    </div>
+  </div>
+);
+
 const Outstanding = (props: ScreenProps) => {
   const { outstanding, bought } = split(props.shop.rows);
   const last = outstanding.at(-1);
   const reveal =
     last === undefined ? null : `${last.item}/${last.unit}/${outstanding.length}/${bought.length}`;
   const empty = props.shop.rows.length === 0;
+  const allBought = !empty && outstanding.length === 0;
   return (
-    <div class="contents">
-      {empty && (
-        <div class="mt-auto flex flex-col gap-2 rounded-3xl bg-white p-5">
-          <h2 class="text-2xl font-extrabold tracking-tight">
-            {t("Seznam je prázdný", "Список порожній")}
-          </h2>
-          <p class="text-muted">
-            {t(
-              "Napište první položku, naplánujte jídla nebo se podívejte, co dochází.",
-              "Напишіть перший товар, сплануйте страви або подивіться, що закінчується.",
-            )}
-          </p>
-          <div class="flex flex-wrap gap-2">
-            <Button onClick={Msg.SelectedSection({ section: "plan" })}>
-              {t("Plánovat jídla", "Планувати страви")}
-            </Button>
-            <Button onClick={Msg.SelectedSection({ section: "restock" })}>
-              {t("Co dochází", "Що закінчується")}
-            </Button>
-          </div>
-        </div>
-      )}
-      {!empty && outstanding.length === 0 && (
+    <div
+      mount={allBought ? RevealNext({ key: "done" }) : undefined}
+      class="flex min-h-full flex-col gap-3 pt-3 pb-2"
+    >
+      <Conflicts model={props.model} shop={props.shop} />
+      {empty && <EmptyList />}
+      {allBought && (
         <div class="mt-auto flex flex-col gap-2 rounded-3xl bg-sage p-5">
           <h2 class="text-2xl font-extrabold tracking-tight">
             {t("Všechno koupeno", "Усе куплено")}
@@ -647,27 +654,18 @@ const Outstanding = (props: ScreenProps) => {
     </div>
   );
 };
-export const ListScreen = (props: ScreenProps) => {
-  const allBought = props.shop.rows.length > 0 && split(props.shop.rows).outstanding.length === 0;
-  return (
-    <section aria-label={t("Nákupní seznam", "Список покупок")} class="flex min-h-0 grow flex-col">
-      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">
-        <div
-          mount={allBought ? RevealNext({ key: "done" }) : undefined}
-          class="flex min-h-full flex-col gap-3 pt-3 pb-2"
-        >
-          <Conflicts model={props.model} shop={props.shop} />
-          <Outstanding model={props.model} shop={props.shop} />
-        </div>
-        <Basket model={props.model} shop={props.shop} />
-      </div>
-      <div class="flex flex-col gap-2 border-t border-line bg-cream px-4 py-3">
-        <TripBar model={props.model} shop={props.shop} />
-        <AddItem model={props.model} shop={props.shop} />
-      </div>
-      <RowEditor model={props.model} shop={props.shop} />
-      <SizePicker model={props.model} shop={props.shop} />
-      <FinishDialog model={props.model} shop={props.shop} />
-    </section>
-  );
-};
+export const ListScreen = (props: ScreenProps) => (
+  <section aria-label={t("Nákupní seznam", "Список покупок")} class="flex min-h-0 grow flex-col">
+    <div class="min-h-0 flex-1 overflow-y-auto px-4">
+      <Outstanding model={props.model} shop={props.shop} />
+      <Basket model={props.model} shop={props.shop} />
+    </div>
+    <div class="flex flex-col gap-2 border-t border-line bg-cream px-4 py-3">
+      <TripBar model={props.model} shop={props.shop} />
+      <AddItem model={props.model} shop={props.shop} />
+    </div>
+    <RowEditor model={props.model} shop={props.shop} />
+    <SizePicker model={props.model} shop={props.shop} />
+    <FinishDialog model={props.model} shop={props.shop} />
+  </section>
+);

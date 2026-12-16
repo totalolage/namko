@@ -1192,6 +1192,12 @@ async function installed() {
   await page.getByRole("button", { name: finishButton }).waitFor();
   await page.getByLabel("Vrátit Chléb", { exact: true }).click();
   await page.getByLabel("Koupeno Chléb", { exact: true }).waitFor();
+  await checkBasketBelowFold(page);
+  await page.waitForFunction(() => {
+    const list = document.querySelector('[aria-label="Položky"]')?.getBoundingClientRect();
+    const row = document.querySelector('[aria-label="Koupeno Chléb"]')?.getBoundingClientRect();
+    return list && row && row.top >= list.top && row.bottom <= list.bottom;
+  });
   await page.reload();
   await undo.waitFor();
   await checkQuietSync(page);
