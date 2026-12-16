@@ -286,7 +286,7 @@
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "e66e0bdb92a521b1add3a5b8d79721ccabe77bc03e497138914cdd3695f54090"
+          "sha256": "f86348a75f503af5f5996d5ff1129f03a56d87325dd825d0150fa46060b85cd8"
         },
         {
           "path": "packages/core/src/history.ts",
