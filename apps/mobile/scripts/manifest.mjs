@@ -36,6 +36,7 @@ async function writeLocale(locale, name) {
     throw new Error("The generated manifest must launch the localized PWA within /app/ with icons");
   if (
     !(
+      shell.includes("interactive-widget=resizes-content") &&
       shell.includes(`<html lang="${locale}">`) &&
       shell.includes(`<title>${name}</title>`) &&
       shell.includes(`rel="manifest" href="/app/${locale}.webmanifest"`) &&
@@ -45,7 +46,9 @@ async function writeLocale(locale, name) {
       !shell.includes("favicon.ico")
     )
   )
-    throw new Error("Missing localized document language, icon links or PWA manifest link");
+    throw new Error(
+      "Missing keyboard resize directive, localized document language, icon links or PWA manifest link",
+    );
 }
 await Promise.all([writeLocale("cs", expo.name), writeLocale("uk", android.app_name)]);
 // Keep the original negotiated URL available for previously installed PWAs.

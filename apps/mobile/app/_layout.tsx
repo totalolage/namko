@@ -3,7 +3,7 @@ import { hasRail } from "../src/ui/navigation";
 import "../global.css";
 import { Stack } from "expo-router";
 import { type ReactNode, useEffect } from "react";
-import { Platform, StatusBar, useWindowDimensions, View } from "react-native";
+import { KeyboardAvoidingView, Platform, StatusBar, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { localeStore } from "../src/features/language/locale-store";
 import { restoreLocale } from "../src/features/language/preference";
@@ -23,14 +23,30 @@ function Updates({ children }: { readonly children: ReactNode }) {
   return <UpdateGate fork={fork}>{children}</UpdateGate>;
 }
 
+// A resized browser viewport can leave the focused field clipped inside its scroll view.
+function revealFocusedField() {
+  if (Platform.OS !== "web") return;
+  const field = Reflect.get(globalThis, "document")?.activeElement;
+  if (field?.matches("input, textarea") === true)
+    field.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 function Insets({ children }: { readonly children: ReactNode }) {
   const { top, bottom, left, right } = useSafeAreaInsets();
   return (
     <View
       className="flex-1 bg-cream"
+      onLayout={revealFocusedField}
       style={{ paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}
     >
-      {children}
+      {/* Measure inside the safe area so only the remaining keyboard overlap is padded. */}
+      {Platform.OS === "android" ? (
+        <KeyboardAvoidingView behavior="padding" className="flex-1">
+          {children}
+        </KeyboardAvoidingView>
+      ) : (
+        children
+      )}
     </View>
   );
 }

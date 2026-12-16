@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { renderLanding } from "../landing";
 
+const viewportMeta =
+  /<meta\s+name="viewport"\s+content="width=device-width, initial-scale=1, interactive-widget=resizes-content"\s*\/>/u;
+
 test("the first document is localized without running client JavaScript", async () => {
   const template = await Bun.file(new URL("../index.html", import.meta.url)).text();
   const uk = renderLanding("uk")(template);
@@ -18,6 +21,9 @@ test("the first document is localized without running client JavaScript", async 
   for (const html of [uk, cs]) {
     expect(html).toContain('href="/app"');
     expect(html).toContain('href="/?install=android"');
+    expect(html).toMatch(viewportMeta);
+    expect(html).not.toContain("user-scalable=no");
+    expect(html).not.toContain("maximum-scale=");
     expect(html).not.toContain("{{");
   }
   expect(() => renderLanding("uk")("{{typo}}")).toThrow("Missing landing translation");
