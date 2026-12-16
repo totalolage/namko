@@ -116,6 +116,20 @@ async function photoOptions(page) {
   const drawer = page.getByRole("dialog");
   const take = drawer.getByRole("button", { name: "Vyfotit" });
   await take.waitFor();
+  if (await drawer.getByRole("button", { name: "Zrušit" }).count())
+    throw new Error("Initial photo options have a redundant cancel action");
+  const generate = drawer.getByRole("button", { name: "Vygenerovat obrázek" });
+  const centered = await generate.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const box = button.getBoundingClientRect();
+    const label = range.getBoundingClientRect();
+    return Math.abs(label.left + label.right - box.left - box.right) < 3;
+  });
+  if (!centered) throw new Error("Generate label must be centered");
+  await drawer.getByRole("button", { name: "Zavřít", exact: true }).click();
+  await drawer.waitFor({ state: "hidden" });
+  await tile.click();
   const chooser = page.waitForEvent("filechooser");
   await take.click();
   const camera = await chooser;
@@ -208,7 +222,27 @@ async function checkKeyboardResize(page, unit) {
   await page.setViewportSize(size);
 }
 
+async function checkRecipeHero(page, media) {
+  const hero = page.getByTestId("recipe-hero");
+  await hero.locator(media).waitFor();
+  const header = await page
+    .getByRole("button", { name: "Upravit", exact: true })
+    .locator("../..")
+    .boundingBox();
+  const box = await hero.boundingBox();
+  if (
+    !(header && box) ||
+    Math.abs(box.width - header.width) > 1 ||
+    box.height < 120 ||
+    box.y < header.y + header.height
+  )
+    throw new Error("Recipe hero must fill the content width below the header");
+  if (await page.getByText("Suroviny pro 1×").isVisible())
+    throw new Error("Recipe repeats the default batch size");
+}
+
 async function editRecipe(page) {
+  await checkRecipeHero(page, 'img[alt="Fotka receptu"]');
   const edit = page.getByRole("button", { name: "Upravit", exact: true });
   await edit.locator("svg").waitFor();
   const button = await edit.boundingBox();
@@ -234,6 +268,10 @@ async function checkCookbook(page) {
   const b = await second.boundingBox();
   if (!(a && b) || Math.abs(a.y - b.y) > 1 || a.x + a.width > b.x)
     throw new Error("Recipe cards must share a row without overlapping");
+  await second.click();
+  await checkRecipeHero(page, "svg");
+  await page.getByRole("link", { name: "Zpět" }).click();
+  await second.waitFor();
 }
 
 async function checkPlanControls(page) {
