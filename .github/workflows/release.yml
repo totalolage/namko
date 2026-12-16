@@ -1,6 +1,8 @@
 # Builds and publishes a Namko release set. The contract is in deploy/release.md.
 name: Namko release
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -25,10 +27,10 @@ permissions:
   packages: write
 concurrency:
   group: namko-release
-  cancel-in-progress: false
+  queue: max
 env:
   IMAGE: ghcr.io/totalolage/namko
-  MODE: ${{ inputs.mode }}
+  MODE: ${{ github.event_name == 'push' && 'auto' || inputs.mode }}
   ROLLBACK_RUNTIME: ${{ inputs.runtime }}
   MIN_VERSION_CODE: ${{ inputs.min_version_code }}
   MIN_JS_API_VERSION: ${{ inputs.min_js_api_version }}
@@ -37,14 +39,38 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
-  release:
+  pending:
     needs: verify
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.diff.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          publish=$(bash scripts/release-pending.sh)
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+  release:
+    needs: [verify, pending]
+    if: >-
+      ${{ !cancelled() && needs.verify.result == 'success' &&
+          (github.event_name == 'workflow_dispatch' ||
+           (needs.pending.result == 'success' && needs.pending.outputs.publish == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Check publication source
-        if: inputs.mode != 'dry-run'
+        if: env.MODE != 'dry-run'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GH_TOKEN: ${{ github.token }}
@@ -290,6 +316,13 @@ jobs:
         run: |
           set -euo pipefail
           version=${{ steps.plan.outputs.version }}
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+            if [[ "$tip" != "$GITHUB_SHA" ]]; then
+              echo "Superseded during build. Leaving publication to the newer push."
+              exit 0
+            fi
+          fi
           docker push "$IMAGE:$version"
           docker tag "$IMAGE:$version" "$IMAGE:latest"
           docker push "$IMAGE:latest"

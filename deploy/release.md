@@ -49,7 +49,13 @@ The update key may be PKCS#8 or PKCS#1 PEM, which `npx expo-updates codesigning:
 
 ## Workflow modes
 
-Run **Namko release** manually with `mode`:
+Every push to `main` runs the full checks in **Namko release**. After verification, the workflow compares the current tip with the most recently published stable version tag by publication time. It runs `auto` for the first release or when [release inputs](../scripts/release-pending.sh) differ. Documentation and tests alone skip publication. A failed publication leaves outstanding changes eligible on the next push. If the release lookup or tag resolution fails, the workflow stops. Fix the lookup or restore the tag before retrying.
+
+Automatic and manual runs share a queue. Superseded pushes skip publication. Rerun a failed workflow while its commit is still current, or dispatch `auto` on the current default branch. Manual dispatch bypasses change detection and defaults to `dry-run`.
+
+Each release packages the server, web clients and signed mobile artifacts together. Publication ends at GHCR and GitHub Releases. [TrueNAS installation](README.md) remains a separate operation using the verified image digest. Phones receive the new release after the household server promotes it.
+
+The workflow accepts these modes:
 
 | Mode | Result |
 | --- | --- |
@@ -71,7 +77,7 @@ When the plan builds an APK, the workflow sets `versionCode` to the sequence and
 
 ### Secrets
 
-None are configured yet. Every mode except `dry-run` stops before building when one is missing.
+Every mode except `dry-run` stops before building when one is missing.
 
 | Secret | Use |
 | --- | --- |
