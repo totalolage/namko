@@ -115,6 +115,22 @@ describe("reorder geometry", () => {
     expect(clampScroll({ y: 40, content: 300, viewport: 600 })).toBe(0);
   });
 
+  test("dragging with the basket in view can scroll back gradually but never further down", () => {
+    const frame = {
+      top: 0,
+      height: 600,
+      content: 300,
+      translation: 0,
+      startScroll: 150,
+      scroll: 150,
+      slots: stack([100, 100, 100]),
+      from: 2,
+    };
+    expect(followFrame({ ...frame, pointer: 300 }).scrollTo).toBeUndefined();
+    expect(followFrame({ ...frame, pointer: 600 }).scrollTo).toBeUndefined();
+    expect(followFrame({ ...frame, pointer: 0 }).scrollTo).toBe(150 - maxScrollStep);
+  });
+
   test("following scrolls only near an edge and counts scrolling as travel", () => {
     const slots = stack([62, 62, 62, 62]);
     const base = {
