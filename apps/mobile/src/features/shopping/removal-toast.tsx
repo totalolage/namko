@@ -46,18 +46,17 @@ function Toast({
 
 type Update = (old: readonly Removal[]) => readonly Removal[];
 
-function useRemover(setEntries: (update: Update) => void) {
-  const { list, membership } = useHousehold();
+function useRemover(setEntries: (update: Update) => void, membership: string, trip: number) {
   return useCallback(
     (row: Row) => {
-      const entry = { row, membership, trip: list.trip };
+      const entry = { row, membership, trip };
       const show = () => {
         if (host.snapshot().failed) return;
         setEntries(showRemoval(entry));
       };
       fork(host.send(removeIntent(row)).pipe(Effect.map(show)));
     },
-    [membership, list.trip, setEntries],
+    [membership, trip, setEntries],
   );
 }
 
@@ -67,7 +66,7 @@ function useRemovals() {
   const dismiss = useCallback((entry: Removal) => {
     setEntries(withoutRemoval(entry));
   }, []);
-  const remove = useRemover(setEntries);
+  const remove = useRemover(setEntries, membership, list.trip);
   const visible = Arr.filter(entries, canRestore({ membership, list }));
   useEffect(() => {
     if (visible.length !== entries.length) {
