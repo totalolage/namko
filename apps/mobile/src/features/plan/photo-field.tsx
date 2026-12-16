@@ -1,20 +1,15 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Image, Pressable, View } from "react-native";
+import { dishLimits } from "../../../../../packages/core/src/recipe-image";
 import { t } from "../../locale";
 import { CameraMark } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
+import { Field } from "../../ui/field";
 import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
-import { Text } from "../../ui/text";
 import { type Photo, photoUri } from "./photo";
-import {
-  generationNotice,
-  type PhotoStep,
-  photoBusy,
-  photoMessage,
-  photoSheetOpen,
-} from "./photo-choice";
+import { type PhotoStep, photoBusy, photoMessage, photoSheetOpen } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
 import { type PhotoLabels, tileLabel } from "./photo-labels";
 import { useStoredPhoto } from "./use-stored-photo";
@@ -56,22 +51,21 @@ function Choices({ choice, disabled }: { readonly choice: Choice; readonly disab
   );
 }
 
-/** The consent step names everything sent to OpenAI, and to Google Gemini as its fallback, before anything leaves. */
-function Confirm(props: {
-  readonly choice: Choice;
-  readonly step: Extract<PhotoStep, { kind: "confirm" }>;
-  readonly disabled: boolean;
-}) {
-  const { choice, step } = props;
-  const notice = generationNotice(step.request);
+function Confirm({ choice, disabled }: { readonly choice: Choice; readonly disabled: boolean }) {
+  const [instructions, setInstructions] = useState("");
   return (
     <View className="gap-2.5">
-      <Text>{notice.body}</Text>
-      <Text variant="strong">{notice.sent}</Text>
+      <Field
+        label={t("Další pokyny (volitelné)", "Додаткові вказівки (необов’язково)")}
+        maxLength={dishLimits.instructions}
+        multiline
+        onChangeText={setInstructions}
+        value={instructions}
+      />
       <Button
-        disabled={props.disabled}
-        label={t("Odeslat a vygenerovat", "Надіслати й створити")}
-        onPress={choice.generate}
+        disabled={disabled}
+        label={t("Vygenerovat", "Створити")}
+        onPress={() => choice.generate(instructions)}
       />
       <Button label={t("Zrušit", "Скасувати")} onPress={choice.close} variant="link" />
     </View>
@@ -112,12 +106,7 @@ function Problem({ problem }: { readonly problem: Choice["problem"] }) {
 }
 
 const sheetTitle = (step: PhotoStep, title: string) =>
-  step.kind === "confirm"
-    ? t(
-        "Vygenerovat obrázek pomocí OpenAI nebo Google Gemini?",
-        "Створити зображення за допомогою OpenAI або Google Gemini?",
-      )
-    : title;
+  step.kind === "confirm" ? t("Vygenerovat obrázek?", "Створити зображення?") : title;
 
 /** The take, upload and generate choices, then the generation consent, in a bottom drawer. */
 function ChoiceSheet(props: {
@@ -131,7 +120,7 @@ function ChoiceSheet(props: {
     <Sheet onClose={choice.close} title={sheetTitle(step, props.title)}>
       <Problem problem={choice.problem} />
       {step.kind === "confirm" ? (
-        <Confirm choice={choice} disabled={props.disabled} step={step} />
+        <Confirm choice={choice} disabled={props.disabled} />
       ) : (
         <Choices choice={choice} disabled={props.disabled} />
       )}

@@ -11,7 +11,7 @@ import { usePhotoChoice } from "./use-photo-choice";
 
 /**
  * A compact photo tile for one household item beside `children`, such as its name. It offers
- * the same take, upload and generate choices as a recipe; generating sends only the name.
+ * the same take, upload and generate choices as a recipe.
  */
 export function ItemPhotoField(props: {
   readonly name: string;

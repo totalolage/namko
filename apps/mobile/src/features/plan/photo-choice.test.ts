@@ -3,7 +3,6 @@ import * as Arr from "effect/Array";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { setLocale } from "../../locale";
 import {
-  generationNotice,
   type PhotoProblem,
   photoBusy,
   photoMessage,
@@ -74,36 +73,6 @@ test("every photo problem has distinct Czech and Ukrainian wording", () => {
   expect(new Set(czech).size).toBe(problems.length);
   expect(new Set(ukrainian).size).toBe(problems.length);
   for (const [index, message] of czech.entries()) expect(ukrainian[index]).not.toBe(message);
-});
-
-/** OpenAI is named as the first recipient and Google Gemini after it as the fallback. */
-const openAiThenGemini = /OpenAI.*Google Gemini/s;
-
-test("the confirmation names OpenAI, then Google Gemini, and lists exactly what is sent", () => {
-  const request = { membership: "m1", name: "Chléb", ingredients: ["mouka", "voda"] };
-  const czech = generationNotice(request);
-  expect(czech.body).toMatch(openAiThenGemini);
-  expect(czech.body).toContain("nejdřív společnosti OpenAI");
-  expect(czech.body).toContain("stejné názvy službě Google Gemini");
-  expect(czech.sent).toBe("Chléb · mouka, voda");
-  expect(generationNotice({ ...request, ingredients: [] }).sent).toBe("Chléb");
-  setLocale("uk");
-  expect(generationNotice(request).body).toMatch(openAiThenGemini);
-  expect(generationNotice(request).body).toContain("ті самі назви");
-  expect(generationNotice(request).body).not.toBe(czech.body);
-});
-
-test("an ingredient confirmation sends only the item name", () => {
-  const item = { membership: "m1", name: "mouka", ingredients: [], subject: "ingredient" } as const;
-  const czech = generationNotice(item);
-  expect(czech.body).toMatch(openAiThenGemini);
-  expect(czech.body).toContain("suroviny");
-  expect(czech.body).toContain("stejný název službě Google Gemini");
-  expect(czech.sent).toBe("mouka");
-  setLocale("uk");
-  expect(generationNotice(item).body).toMatch(openAiThenGemini);
-  expect(generationNotice(item).body).toContain("ту саму назву");
-  expect(generationNotice(item).body).not.toBe(czech.body);
 });
 
 test("finishing one of two photo choices keeps saving blocked until the other finishes", () => {

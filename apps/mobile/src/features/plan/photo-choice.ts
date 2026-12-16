@@ -1,4 +1,3 @@
-import * as Arr from "effect/Array";
 import type { ImagePickerResult } from "expo-image-picker";
 import { t } from "../../locale";
 import { type Photo, selectedPhoto } from "./photo";
@@ -82,26 +81,6 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
 };
 
 export const photoMessage = (problem: PhotoProblem) => t(...messages[problem]);
-
-/** Names everything the confirmation sends to OpenAI, then to Google Gemini if OpenAI cannot draw it. */
-export function generationNotice(request: GenerationRequest) {
-  if (request.subject === "ingredient")
-    return {
-      body: t(
-        "Název suroviny se odešle nejdřív společnosti OpenAI, která podle něj obrázek vytvoří. Když OpenAI obrázek vytvořit nemůže, třeba kvůli vyčerpanému kreditu, odešle se stejný název službě Google Gemini. Nic dalšího se neodesílá.",
-        "Назву інгредієнта спершу буде надіслано компанії OpenAI, яка за нею створить зображення. Якщо OpenAI не може його створити, наприклад через вичерпаний баланс, ту саму назву буде надіслано сервісу Google Gemini. Більше нічого не надсилається.",
-      ),
-      sent: request.name,
-    };
-  const ingredients = Arr.join(request.ingredients, ", ");
-  return {
-    body: t(
-      "Název jídla a názvy surovin se odešlou nejdřív společnosti OpenAI, která podle nich obrázek vytvoří. Když OpenAI obrázek vytvořit nemůže, třeba kvůli vyčerpanému kreditu, odešlou se stejné názvy službě Google Gemini. Nic dalšího se neodesílá.",
-      "Назву страви й назви інгредієнтів спершу буде надіслано компанії OpenAI, яка за ними створить зображення. Якщо OpenAI не може його створити, наприклад через вичерпаний баланс, ті самі назви буде надіслано сервісу Google Gemini. Більше нічого не надсилається.",
-    ),
-    sent: ingredients === "" ? request.name : `${request.name} · ${ingredients}`,
-  };
-}
 
 export const updateBusyRows = (index: number) => (busy: boolean) => (rows: ReadonlySet<number>) => {
   if (rows.has(index) === busy) return rows;

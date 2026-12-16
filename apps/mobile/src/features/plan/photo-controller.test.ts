@@ -111,6 +111,19 @@ test("generation asks first, sends the confirmed request once and keeps the phot
   expect(h.runs).toHaveLength(0);
 });
 
+test("only the current confirmation adds instructions to the request", () => {
+  const h = host();
+  h.choice().askGenerate();
+  h.choice().generate("  Bez omáčky.  ");
+  h.finish();
+  h.choice().askGenerate();
+  h.choice().generate("  ");
+  expect(h.generated).toEqual([
+    { ...GenerationRequestFixture, instructions: "Bez omáčky." },
+    GenerationRequestFixture,
+  ]);
+});
+
 test("generate does nothing unless the confirmation is showing", () => {
   const h = host();
   h.choice().generate();
