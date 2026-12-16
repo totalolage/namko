@@ -81,6 +81,7 @@ const motions = (layout: SheetLayout, reduced: boolean) => ({
  * dismisses on tap. Escape on the web and system Back on Android arrive as `onRequestClose`.
  */
 function Frame(props: {
+  readonly drawerTop?: number;
   readonly scrim: ReturnType<typeof useFade>["style"];
   readonly onDismiss: () => void;
   readonly children: ReactNode;
@@ -104,7 +105,23 @@ function Frame(props: {
           onPress={props.onDismiss}
           style={StyleSheet.absoluteFill}
         />
-        {props.children}
+        {/* The modal has its own window. Give the absolute drawer a resized parent. */}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "android" ? "padding" : undefined}
+          pointerEvents="box-none"
+          style={styles.viewport}
+        >
+          <View
+            pointerEvents="box-none"
+            style={
+              props.drawerTop === undefined
+                ? styles.fill
+                : [styles.drawerArea, { marginTop: props.drawerTop }]
+            }
+          >
+            {props.children}
+          </View>
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -176,11 +193,10 @@ function useDrawer(props: Props & { readonly reduced: boolean }) {
 /** The phone drawer follows the finger and closes when dragged down. */
 function Drawer(props: Props & { readonly reduced: boolean }) {
   const { top, bottom } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
   const { onBack } = props;
   return (
-    <Frame onDismiss={onBack ?? close} scrim={scrim.style}>
+    <Frame drawerTop={top} onDismiss={onBack ?? close} scrim={scrim.style}>
       <BottomSheet
         android_keyboardInputMode="adjustResize"
         animationConfigs={timing(enter.panel)}
@@ -191,7 +207,6 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         index={0}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
-        maxDynamicContentSize={height * 0.85}
         onAnimate={(from, to) => {
           if (to === -1) scrim.to(0, exit.scrim);
           else if (from === -1) scrim.to(1, enter.scrim);
@@ -205,7 +220,6 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
               }
         }
         ref={ref}
-        topInset={top}
       >
         <BottomSheetScrollView
           accessibilityViewIsModal
@@ -222,7 +236,6 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
 
 /** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
 function Dialog(props: Props & { readonly reduced: boolean }) {
-  const { height } = useWindowDimensions();
   const scrim = useFade();
   const panel = useFade();
   const { enter, exit } = motions("dialog", props.reduced);
@@ -240,15 +253,8 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
   const dismiss = onBack ?? close;
   return (
     <Frame onDismiss={dismiss} scrim={scrim.style}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "android" ? "padding" : undefined}
-        pointerEvents="box-none"
-        style={styles.center}
-      >
-        <Animated.View
-          accessibilityViewIsModal
-          style={[styles.dialog, { maxHeight: height * 0.85 }, panel.style]}
-        >
+      <View pointerEvents="box-none" style={styles.center}>
+        <Animated.View accessibilityViewIsModal style={[styles.dialog, panel.style]}>
           <View className="flex-row items-center gap-2 px-6 pt-5 pb-4">
             <View className="min-w-0 flex-1">
               <Text variant="title">{props.title}</Text>
@@ -269,7 +275,7 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
             {props.children}
           </ScrollView>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Frame>
   );
 }
@@ -291,6 +297,8 @@ export function Sheet(props: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  viewport: { flex: 1, justifyContent: "flex-end" },
+  drawerArea: { flex: 1, maxHeight: "85%" },
   drawer: { backgroundColor: paper, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   handle: { paddingTop: 12, paddingBottom: 16 },
   indicator: { backgroundColor: outline, width: 40, height: 4 },
@@ -299,6 +307,7 @@ const styles = StyleSheet.create({
     backgroundColor: paper,
     width: "100%",
     maxWidth: 576,
+    maxHeight: "85%",
     overflow: "hidden",
     borderRadius: 24,
   },
