@@ -279,3 +279,47 @@ test("a photo-only row edit cannot undo another shopper's addition or removal", 
     expect(project(events).itemPhotos.get("milk")).toBe("jug");
   }
 });
+
+test("an explicit household rename survives old recipe labels and out-of-order delivery", () => {
+  const rename = event(4, {
+    kind: "set",
+    ...milk,
+    name: "Plnotučné mléko",
+    amount: 1,
+    photoOnly: true,
+  });
+  const recipe = event(5, {
+    kind: "recipe",
+    recipe: "p",
+    base: "",
+    name: "Pudink",
+    ingredients: [milk],
+  });
+  for (const events of [
+    [add, rename, recipe],
+    [recipe, rename, add],
+  ]) {
+    const list = project(events);
+    expect(list.rows[0]).toMatchObject({ name: "Plnotučné mléko", amount: 3 });
+    expect(list.recipes[0]?.ingredients[0]?.name).toBe("Plnotučné mléko");
+    expect(list.purchases).toEqual([]);
+  }
+});
+
+test("drag moves only the selected unit and teaches no route", () => {
+  const carton = event(2, { kind: "add", ...milk, unit: "karton" });
+  const bread = event(3, { kind: "add", ...milk, item: "bread", name: "Chléb", unit: "ks" });
+  const drag = event(4, { kind: "move", item: "milk", unit: "karton", index: 2 });
+  const events = [add, carton, bread];
+  const moved = project([...events, drag]);
+  expect(moved.rows.map((row) => row.unit)).toEqual(["l", "ks", "karton"]);
+  expect(moved.participants).toEqual([]);
+  const finish = event(6, { kind: "finish", everyone: true });
+  const joined = event(5, { kind: "join" });
+  expect(project([...events, drag, joined, finish]).rows).toEqual(
+    project([...events, joined, finish]).rows,
+  );
+  expect(
+    project([...events, event(4, { kind: "move", item: "milk", index: 2 })]).rows[2]?.unit,
+  ).toBe("l");
+});
