@@ -224,8 +224,7 @@ export function RecipeScreen() {
       onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
       title={dish.name}
     >
-      {dish.photo !== "" && <RecipePhoto key={dish.photo} id={dish.photo} />}
-      <Text variant="strong">{t("Suroviny pro 1×", "Інгредієнти на 1×")}</Text>
+      <RecipePhoto detail id={dish.photo} />
       <Ingredients multiplier={1} recipe={dish} />
     </Page>
   );
