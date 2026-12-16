@@ -53,7 +53,7 @@ Every push to `main` runs the full checks in **Namko release**. After verificati
 
 Automatic and manual runs share a queue. Each eligible push publishes after its checks pass, even if a later commit has reached `main`. Runs already covered by a published release skip. A commit removed from `main` or on a divergent history fails the ancestry check. Rerun a failed workflow while its commit is still eligible, or dispatch `auto` on the current default branch. Manual dispatch bypasses change detection and defaults to `dry-run`.
 
-Each release packages the server, web clients and signed mobile artifacts together. Publication ends at GHCR and GitHub Releases. [TrueNAS installation](README.md) remains a separate operation using the verified image digest. Phones receive the new release after the household server promotes it.
+Each release packages the server, web clients and signed mobile artifacts together. After GitHub publication, the [LAN updater](README.md#automatic-household-updates) installs the newest stable release by digest. Phones receive the new release after the household server promotes it.
 
 The workflow accepts these modes:
 
@@ -94,7 +94,7 @@ The workflow reads the previous set from `ghcr.io/totalolage/namko:latest`. When
 
 It runs `bun run build:server`, assembles the set into `dist/release`, verifies it and builds `deploy/Dockerfile` with context `dist`. [`release-smoke.sh`](../scripts/release-smoke.sh) then starts the image read-only and checks health, the latest release, the APK digest, each runtime's signed manifest or directive and every current asset digest.
 
-Only after that check passes does it push `ghcr.io/totalolage/namko:<version>`, move `:latest` and create GitHub release `v<version>`. The release includes the rendered `namko-<version>.yaml`, the release index, the APK when one was built and `SHA256SUMS`.
+Only after that check passes does it push `ghcr.io/totalolage/namko:<version>`, move `:latest` and create GitHub release `v<version>`. The release includes the rendered `namko-<version>.yaml`, the release index, the APK when one was built, `image.txt` and `SHA256SUMS`. Before moving `:latest`, the workflow checks the versioned push digest against GHCR and adds the immutable image reference to the checksums. The earlier workflow artifact has no published digest.
 
 `release.ts render-compose` renders `deploy/household.yaml` by replacing every `ghcr.io/totalolage/namko:VERSION`. It fails on a template without that placeholder.
 
@@ -117,6 +117,6 @@ Rolling the TrueNAS image back therefore keeps the newer release set. Use the `r
 
 ## Gaps
 
-- The local x86-64 rehearsal exercised Gradle release optimization, alignment, disposable signing, certificate verification and the embedded-runtime check. Run `dry-run` on GitHub before publication. Hosted runner builds, GHCR and GitHub release publication remain unverified.
+- The local x86-64 rehearsal exercised Gradle release optimization, alignment, disposable signing, certificate verification and the embedded-runtime check. Run `dry-run` on GitHub before publication.
 - No device has installed an APK or applied an OTA or rollback from this server.
 - Planning rejects a JS floor above the app’s `JS_API_VERSION`. Verify every retained runtime has a working upgrade before raising a floor.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a new Namko release
+
+[Timer]
+OnStartupSec=1min
+OnUnitInactiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

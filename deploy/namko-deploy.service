@@ -1,0 +1,8 @@
+[Unit]
+Description=Install and verify the published Namko release on TrueNAS
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/.local/lib/namko-deploy/deploy-household.sh
+TimeoutStartSec=30min
+UMask=0077
