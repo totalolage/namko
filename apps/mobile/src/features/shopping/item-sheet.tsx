@@ -1,4 +1,4 @@
-import { router, useIsFocused } from "expo-router";
+import { useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { t } from "../../locale";
@@ -18,7 +18,7 @@ import { useItemPhotoChoice } from "../plan/use-item-photo-choice";
 import { AmountFields } from "./amount-fields";
 import type { ItemDraft } from "./draft";
 import type { Checked } from "./purchase";
-import { useItemSave } from "./use-item-save";
+import { closeItemSheet, useItemSave } from "./use-item-save";
 
 interface ItemSheetProps {
   readonly mode: "add" | "edit";
@@ -110,7 +110,7 @@ export function ItemSheet(props: ItemSheetProps) {
   return (
     <Sheet
       onBack={choosing ? choice.close : undefined}
-      onClose={router.back}
+      onClose={closeItemSheet}
       title={editorTitle(props, choice)}
     >
       {choosing ? (

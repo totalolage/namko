@@ -1,5 +1,5 @@
 import * as Option from "effect/Option";
-import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { t } from "../../locale";
 import { Sheet } from "../../ui/sheet";
@@ -10,6 +10,7 @@ import { useHousehold } from "../session/hooks";
 import { draftOf, editIntents } from "./draft";
 import { ItemSheet } from "./item-sheet";
 import { findRow } from "./list-view";
+import { closeItemSheet } from "./use-item-save";
 
 function Editor({ row, current }: { readonly row: Row; readonly current: string }) {
   const [baseline] = useState(() => draftOf(row));
@@ -39,7 +40,7 @@ export function EditScreen() {
   if (Option.isNone(row))
     return shown ? (
       <Sheet
-        onClose={router.back}
+        onClose={closeItemSheet}
         title={t("Položka už není na seznamu", "Товару вже немає у списку")}
       >
         {null}

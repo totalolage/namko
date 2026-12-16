@@ -571,6 +571,15 @@ async function emptyShopping() {
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   const potatoId = await planRecipe(page);
   await page.close();
+  const linked = await visit("/app/add", 390, 844);
+  const drawer = linked.getByRole("dialog");
+  await drawer.getByPlaceholder("Např. jogurt").waitFor();
+  await linked.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  await linked.getByRole("tab", { name: "Nákup", selected: true }).waitFor();
+  await linked.getByRole("tab", { name: "Plán" }).click();
+  await linked.getByText("Vaše recepty", { exact: true }).waitFor();
+  await linked.close();
   const direct = await visit("/app/restock", 390, 844);
   await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();
   await direct.getByText("Doplnit zásoby", { exact: true }).waitFor();
@@ -825,6 +834,10 @@ async function shoppingPhoto(potatoId) {
   await checkWidth(mobile);
   await mobile.getByRole("button", { name: "Přidat položku", exact: true }).click();
   const field = mobile.getByPlaceholder("Např. jogurt");
+  await field.waitFor();
+  // Saving after a reload also has no previous screen to pop.
+  await mobile.reload();
+  await field.waitFor();
   const unit = mobile.getByLabel("Jednotka", { exact: true });
   if ((await unit.getAttribute("autocapitalize")) !== "none")
     throw new Error("Unit keyboard should start in lowercase");

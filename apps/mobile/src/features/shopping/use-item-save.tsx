@@ -10,6 +10,12 @@ import { useSend } from "../session/hooks";
 import { withItemPhoto } from "./draft";
 import { submitItem } from "./item-save";
 
+/** A link or reload can open the item sheet without a previous screen. */
+export function closeItemSheet() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/");
+}
+
 /** Queues the photo locally first, so the save works offline, then records the intents. */
 const record = Effect.fn("item.save")(function* (photo: Photo, intents: readonly Intent[]) {
   const id = yield* host.photo(photo);
@@ -30,7 +36,7 @@ export function useItemSave() {
   const [error, setError] = useState("");
   const pending = saving || photoBusy;
   const queue = queuePhoto(setSaving, setError);
-  const save = submitItem({ send, fail: setError, done: router.back, queue, pending });
+  const save = submitItem({ send, fail: setError, done: closeItemSheet, queue, pending });
   return { save, pending, saving, onBusy, error };
 }
 
@@ -41,7 +47,7 @@ function queuePhoto(setSaving: (value: boolean) => void, setError: (message: str
     fork(
       record(photo, edits).pipe(
         Effect.match({
-          onSuccess: () => router.back(),
+          onSuccess: closeItemSheet,
           onFailure: () => {
             setSaving(false);
             setError(t("Položku se nepodařilo uložit.", "Не вдалося зберегти товар."));
