@@ -9,7 +9,7 @@ import { host } from "../session/app-session";
 import { useHousehold, useSend } from "../session/hooks";
 import { removeIntent } from "./draft";
 import { rowKey } from "./list-view";
-import { canRestore, type Removal, restoreIntent } from "./removal";
+import { canRestore, type Removal, restoreIntent, showRemoval, withoutRemoval } from "./removal";
 import { Remove } from "./use-remove";
 
 function Toast({
@@ -44,32 +44,41 @@ function Toast({
   );
 }
 
-export function ListRemovals({ children }: { readonly children: ReactNode }) {
+type Update = (old: readonly Removal[]) => readonly Removal[];
+
+function useRemover(setEntries: (update: Update) => void) {
   const { list, membership } = useHousehold();
-  const [entries, setEntries] = useState<readonly Removal[]>([]);
-  const dismiss = useCallback((entry: Removal) => {
-    setEntries((old) => Arr.filter(old, (value) => value !== entry));
-  }, []);
-  const remove = useCallback(
+  return useCallback(
     (row: Row) => {
       const entry = { row, membership, trip: list.trip };
       const show = () => {
         if (host.snapshot().failed) return;
-        setEntries((old) => [
-          ...Arr.filter(old, (value) => rowKey(value.row) !== rowKey(row)),
-          entry,
-        ]);
+        setEntries(showRemoval(entry));
       };
       fork(host.send(removeIntent(row)).pipe(Effect.map(show)));
     },
-    [membership, list.trip],
+    [membership, list.trip, setEntries],
   );
+}
+
+function useRemovals() {
+  const { list, membership } = useHousehold();
+  const [entries, setEntries] = useState<readonly Removal[]>([]);
+  const dismiss = useCallback((entry: Removal) => {
+    setEntries(withoutRemoval(entry));
+  }, []);
+  const remove = useRemover(setEntries);
   const visible = Arr.filter(entries, canRestore({ membership, list }));
   useEffect(() => {
     if (visible.length !== entries.length) {
       setEntries((old) => Arr.filter(old, canRestore({ membership, list })));
     }
   }, [entries.length, visible.length, membership, list]);
+  return { remove, visible, dismiss };
+}
+
+export function ListRemovals({ children }: { readonly children: ReactNode }) {
+  const { remove, visible, dismiss } = useRemovals();
   return (
     <Remove.Provider value={remove}>
       {children}

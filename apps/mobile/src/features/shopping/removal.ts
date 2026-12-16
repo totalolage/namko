@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
 import { baseUnit, type Intent, type List, type Row } from "../core";
+import { rowKey } from "./list-view";
 
 export interface Removal {
   readonly row: Row;
@@ -25,3 +26,11 @@ export const canRestore =
 export function restoreIntent({ item, unit, amount, name }: Row): Intent {
   return { kind: "add", item, unit, amount, name };
 }
+
+export const withoutRemoval = (entry: Removal) => (entries: readonly Removal[]) =>
+  Arr.filter(entries, (value) => value !== entry);
+
+export const showRemoval = (entry: Removal) => (entries: readonly Removal[]) => [
+  ...Arr.filter(entries, (value) => rowKey(value.row) !== rowKey(entry.row)),
+  entry,
+];

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { household } from "../operations-fixture";
 import { removeIntent } from "./draft";
-import { canRestore, restoreIntent } from "./removal";
+import { canRestore, restoreIntent, showRemoval, withoutRemoval } from "./removal";
 
 function removed(amount: number | null) {
   const home = household();
@@ -40,4 +40,13 @@ test("undo expires across membership and trip changes or a replacement in equiva
   );
   home.send("g", { kind: "add", name: "Milk", item: "milk", amount: 250, unit: "ml" });
   expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(false);
+});
+
+test("rapid removals expire independently and an old timer cannot dismiss a new removal", () => {
+  const { entry } = removed(null);
+  const other = { ...entry, row: { ...entry.row, item: "bread" } };
+  const again = { ...entry };
+  const both = showRemoval(other)([entry]);
+  expect(withoutRemoval(entry)(both)).toEqual([other]);
+  expect(withoutRemoval(entry)(showRemoval(again)(both))).toEqual([other, again]);
 });

@@ -19,17 +19,7 @@ export interface SwipeRowProps {
   readonly onDelete: () => void;
 }
 
-/**
- * Swipe left to reveal a delete action; swipe back or tap the row to close it.
- * A horizontal native scroller does the dragging and snapping (scroll snap on
- * the web), so vertical scrolls, taps and holds on the row stay native.
- * Keyboard and screen reader users reach the delete action as an ordinary
- * button, and focusing it opens the row.
- */
-export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
-  useLocale();
-  const screen = useWindowDimensions();
-  const [width, setWidth] = useState(0);
+function useSwipe(onDelete: () => void) {
   const [swipe, setSwipe] = useState<Swipe>("closed");
   const scroller = useRef<ScrollViewInstance>(null);
 
@@ -41,6 +31,21 @@ export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
     if (next.command === "delete") onDelete();
   };
 
+  return { swipe, scroller, send };
+}
+
+/**
+ * Swipe left to reveal a delete action; swipe back or tap the row to close it.
+ * A horizontal native scroller does the dragging and snapping (scroll snap on
+ * the web), so vertical scrolls, taps and holds on the row stay native.
+ * Keyboard and screen reader users reach the delete action as an ordinary
+ * button, and focusing it opens the row.
+ */
+export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
+  useLocale();
+  const screen = useWindowDimensions();
+  const [width, setWidth] = useState(screen.width);
+  const { swipe, scroller, send } = useSwipe(onDelete);
   return (
     <ScrollView
       ref={scroller}
@@ -59,7 +64,7 @@ export function SwipeRow({ children, name, onDelete }: SwipeRowProps) {
       onScroll={(event) => send({ kind: "scroll", offset: event.nativeEvent.contentOffset.x })}
     >
       {/* Until the first layout, the window width keeps the row from collapsing. */}
-      <View className="px-2" style={{ width: width > 0 ? width : screen.width }}>
+      <View className="px-2" style={{ width }}>
         {children}
         {swipe === "open" && (
           // Catches the closing tap so it never ticks or opens the item.
