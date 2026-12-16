@@ -548,7 +548,20 @@ async function emptyShopping() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
-  await page.getByPlaceholder("Např. jogurt").waitFor();
+  const addSheet = page.getByRole("dialog");
+  await addSheet.getByPlaceholder("Např. jogurt").waitFor();
+  await addSheet.getByText("Jen pro tento nákup", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await addSheet.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 965, height: 810 });
+  await page.getByRole("button", { name: "Přidat položku", exact: true }).first().click();
+  await addSheet.getByPlaceholder("Např. jogurt").waitFor();
+  await addSheet
+    .getByRole("button", { name: "Zavřít", exact: true })
+    .filter({ has: page.locator("svg") })
+    .click();
+  await addSheet.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Plán" }).click();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   if (await page.getByTestId("section-pane").getAttribute("data-entry")) {

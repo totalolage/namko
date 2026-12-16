@@ -53,7 +53,8 @@ function Insets({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const isSheet = (name: string) => name === "item" || name === "buy" || name === "custom";
+const isSheet = (name: string) =>
+  name === "add" || name === "item" || name === "buy" || name === "custom";
 
 export default function RootLayout() {
   // The shell, access screens and update prompts re-render here; routes subscribe themselves.
