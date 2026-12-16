@@ -4,7 +4,7 @@ on:
   push:
     # The release workflow calls these checks on every main push.
     branches-ignore: [main]
-    tags: ['**']
+    tags: ["**"]
   pull_request:
   schedule:
     - cron: "15 2 * * *"
