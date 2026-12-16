@@ -20,7 +20,7 @@ function event<K extends string, F extends Schema.Struct.Fields>(kind: K, fields
 }
 export const Operation = Schema.Union([
   event("add", pictured),
-  event("set", { ...quantity, itemPhoto }),
+  event("set", { ...quantity, itemPhoto, photoOnly: Schema.optional(Schema.Literal(true)) }),
   event("remove", { item: text, unit: Schema.String }),
   event("move", { item: text, index: Schema.Int }),
   event("buy", { ...quantity, purchase: text, label: Schema.optional(text) }),

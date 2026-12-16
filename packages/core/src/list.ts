@@ -213,6 +213,7 @@ function applyEdits(
   const additions = new Map<string, Addition>();
   for (const op of events) {
     if (op.kind === "add" && op.trip > 0 && overlaps(op, additions, review)) continue;
+    if (op.kind === "set" && op.photoOnly === true) continue;
     edit(needs, op.kind === "set" ? reconcile(op, purchases, review, catalog) : op, catalog);
   }
 }

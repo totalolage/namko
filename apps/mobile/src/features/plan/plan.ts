@@ -5,6 +5,7 @@ import * as Str from "effect/String";
 import {
   ingredientLookup,
   ingredientNamed,
+  sameName,
 } from "../../../../../packages/core/src/ingredient-lookup";
 import { locale, t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
@@ -100,7 +101,11 @@ export const renamed =
   (draft: IngredientDraft): IngredientDraft => ({
     ...draft,
     ...next,
-    photo: next.name === draft.name && next.item === draft.item ? draft.photo : undefined,
+    photo:
+      sameName({ before: draft.name, after: next.name }) &&
+      (next.item === undefined || draft.item === undefined || next.item === draft.item)
+        ? draft.photo
+        : undefined,
   });
 
 /** Indexes of rows whose newly chosen photo must be queued before the recipe saves. */
@@ -218,7 +223,7 @@ export const withItemPhoto =
   (change: { readonly index: number; readonly name: string; readonly photo: Photo }) =>
   (draft: RecipeDraft): RecipeDraft => {
     const line = draft.ingredients[change.index];
-    if (line === undefined || line.name !== change.name) return draft;
+    if (line === undefined || !sameName({ before: line.name, after: change.name })) return draft;
     return withIngredient({ index: change.index, next: { ...line, photo: change.photo } })(draft);
   };
 

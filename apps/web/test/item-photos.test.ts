@@ -298,13 +298,24 @@ describe("shopping item photos", () => {
             _tag: "Generated",
             dish: { name: "Mléko", ingredients: [], subject: "ingredient" },
           });
+          s.click(button("Uložit"));
+          s.expectHas(PhotoWork);
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
           s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "p6", preview: "blob:p6" }));
           s.expect(Locator.text("Fotka se uloží s tlačítkem Uložit.")).toExist();
           s.click(button("Uložit"));
           releases(s);
           performed(s, {
             _tag: "Record",
-            intent: { kind: "set", item: "milk", unit: "l", amount: 3, itemPhoto: "p6" },
+            intent: {
+              kind: "set",
+              item: "milk",
+              unit: "l",
+              amount: 3,
+              itemPhoto: "p6",
+              photoOnly: true,
+            },
           });
         }),
       ),
@@ -356,3 +367,45 @@ describe("shopping item photos", () => {
       ),
     ).resolves.toBeUndefined());
 });
+
+test("renaming a shopping addition drops the previous item's picture", () =>
+  expect(
+    run(
+      Effect.gen(function* () {
+        const s = yield* open(ready([]));
+        s.type(textbox("Položka"), "Jogurt");
+        s.click(button("Přidat fotku položky Jogurt"));
+        upload(s, { dialog: "Fotka položky", preview: "yogurt" });
+        s.type(textbox("Položka"), "Mléko");
+        releases(s);
+        s.click(button("Přidat položku"));
+        performed(s, { _tag: "AddItem", item: null, name: "Mléko", unit: "", amount: null });
+      }),
+    ),
+  ).resolves.toBeUndefined());
+
+test("removing an earlier line keeps the upload on the right ingredient", () =>
+  expect(
+    run(
+      Effect.gen(function* () {
+        const entry = op({
+          kind: "recipe",
+          recipe: "r1",
+          base: "",
+          name: "Lívance",
+          ingredients: [
+            { item: "a", name: "Vejce", unit: "", amount: null },
+            { item: "b", name: "Mouka", unit: "", amount: null },
+          ],
+        });
+        const s = yield* open(ready([entry]));
+        s.click(button("Plán")).click(button("Lívance")).click(button("Upravit"));
+        s.click(button("Přidat fotku suroviny Mouka"));
+        s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
+        s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+        s.click(button("Odebrat surovinu Vejce"));
+        s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "f", preview: "blob:f" }));
+        s.expect(image(button("Změnit fotku suroviny Mouka"))).toHaveAttribute("src", "blob:f");
+      }),
+    ),
+  ).resolves.toBeUndefined());

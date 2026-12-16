@@ -7,6 +7,9 @@ import type { Locale } from "./locale";
 export const searchKey = (text: string) =>
   Str.toLowerCase(Str.replace(/\p{Diacritic}/gu, "")(Str.normalize("NFD")(Str.trim(text))));
 
+export const sameName = (names: { readonly before: string; readonly after: string }) =>
+  searchKey(names.before) === searchKey(names.after);
+
 type Catalog = ReadonlyMap<string, string>;
 interface Match {
   readonly item: string;

@@ -1,7 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import { ingredientNamed } from "../../../../packages/core/src/ingredient-lookup";
+import { ingredientNamed, sameName } from "../../../../packages/core/src/ingredient-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
 import {
@@ -16,14 +16,7 @@ import {
 import { AppDef } from "./def";
 import type { DraftIngredient, PhotoTarget, RecipeDraft } from "./messages";
 import type { AppModel } from "./model";
-import {
-  invalidAmount,
-  perform,
-  record,
-  releasingDraft,
-  sameName,
-  withItemPhoto,
-} from "./update-list";
+import { invalidAmount, perform, record, releasingDraft, withItemPhoto } from "./update-list";
 import {
   busyFor,
   inEditor,

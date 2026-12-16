@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { sameName } from "../../../../../packages/core/src/ingredient-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
@@ -86,7 +87,7 @@ function itemPreview(input: {
 }) {
   const { photo, name, chosen, photos } = input;
   return {
-    shown: photo.name === name ? photo.photo : undefined,
+    shown: sameName({ before: photo.name, after: name }) ? photo.photo : undefined,
     current: chosen === undefined ? "" : (photos.get(chosen) ?? ""),
   };
 }

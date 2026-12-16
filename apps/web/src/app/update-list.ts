@@ -1,7 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
+import { sameName } from "../../../../packages/core/src/ingredient-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
 import {
@@ -24,10 +24,6 @@ export const record = (intent: Intent) => perform({ _tag: "Record", intent });
 
 export const invalidAmount = () =>
   t("Množství musí být nezáporné číslo.", "Кількість має бути невід’ємним числом.");
-
-/** Whether a rename still names the same thing, so a photo chosen for it still fits. */
-export const sameName = (names: { readonly before: string; readonly after: string }) =>
-  searchKey(names.before) === searchKey(names.after);
 
 /** A queued item photo travels with the intent only when one was chosen. */
 export const withItemPhoto = (photo: string) => (photo === "" ? {} : { itemPhoto: photo });
@@ -76,7 +72,16 @@ const openedRow = AppDef.update("OpenedRow", ($, { item, unit }) => {
   const row = findRow({ rows: projection($.model.client.operations).rows, item, unit });
   return row === null
     ? $.model
-    : $.evolve({ row: { item, unit, amount: amountInput(row.amount), photo: "", preview: "" } });
+    : $.evolve({
+        row: {
+          item,
+          unit,
+          initial: amountInput(row.amount),
+          amount: amountInput(row.amount),
+          photo: "",
+          preview: "",
+        },
+      });
 });
 
 const submittedRowAmount = AppDef.update("SubmittedRowAmount", ($) => {
@@ -86,9 +91,17 @@ const submittedRowAmount = AppDef.update("SubmittedRowAmount", ($) => {
   if (amount === "invalid") return $.evolve({ notice: invalidAmount() });
   if (busyFor(isRow)($.model.picture)) return $.evolve({ notice: waitForPhoto() });
   const closing = closingRow($.model);
+  const edit: Intent = {
+    kind: "set",
+    item: row.item,
+    unit: row.unit,
+    amount,
+    ...withItemPhoto(row.photo),
+  };
+  const photoOnly = row.photo !== "" && row.amount === row.initial;
   return $.evolve({ row: null, picture: closing.picture }).run(
     ...closing.commands,
-    record({ kind: "set", item: row.item, unit: row.unit, amount, ...withItemPhoto(row.photo) }),
+    record(photoOnly ? { ...edit, photoOnly: true } : edit),
   );
 });
 

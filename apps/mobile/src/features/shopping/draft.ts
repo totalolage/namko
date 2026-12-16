@@ -95,13 +95,15 @@ export const draftOf = (row: Row): ItemDraft => ({
 
 /** Saves an edited amount. A unit change replaces the row in the new unit. */
 export const editIntents =
-  (draft: ItemDraft) =>
+  (draft: ItemDraft & { readonly photoOnly?: boolean }) =>
   (row: Row): Checked<readonly Intent[]> => {
     const size = quantity(draft);
     if (!size.ok) return size;
     const { amount, unit } = size.value;
-    if (unit === row.unit)
-      return { ok: true, value: [{ kind: "set", item: row.item, unit, amount }] };
+    if (unit === row.unit) {
+      const edit: Intent = { kind: "set", item: row.item, unit, amount };
+      return { ok: true, value: [draft.photoOnly === true ? { ...edit, photoOnly: true } : edit] };
+    }
     return {
       ok: true,
       value: [

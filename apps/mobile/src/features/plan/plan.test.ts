@@ -329,6 +329,7 @@ describe("ingredient photos", () => {
   test("renaming drops a chosen photo and a late photo never lands on a renamed line", () => {
     const line = { ...emptyIngredient, item: "flour", name: "Mouka", photo };
     expect(renamedLine({ name: "Mouka", item: "flour" })(line).photo).toBe(photo);
+    expect(renamedLine({ name: " mouka ", item: undefined })(line).photo).toBe(photo);
     expect(renamedLine({ name: "Cukr", item: undefined })(line)).toMatchObject({
       name: "Cukr",
       item: undefined,

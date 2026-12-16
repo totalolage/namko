@@ -79,6 +79,7 @@ export const ItemDraft = Schema.Struct({
 
 /** The open list row: its amount being edited and a new photo for its item. */
 export const RowDraft = Schema.Struct({
+  initial: Schema.String,
   item: Schema.String,
   unit: Schema.String,
   amount: Schema.String,

@@ -538,6 +538,23 @@ async function shoppingPhoto(potatoId) {
   const mobile = await visit("/app/", 320, 740);
   await mobile.getByLabel("Fotka: Brambory", { exact: true }).waitFor();
   await checkWidth(mobile);
+  await mobile.getByRole("button", { name: "Přidat položku", exact: true }).click();
+  const field = mobile.getByPlaceholder("Např. jogurt");
+  await field.fill("Hrušky");
+  await mobile.getByRole("button", { name: "Přidat fotku: Hrušky" }).click();
+  const chooser = mobile.waitForEvent("filechooser");
+  await mobile.getByRole("button", { name: "Nahrát obrázek" }).click();
+  const buffer = await mobile.screenshot({ type: "jpeg" });
+  await (await chooser).setFiles({ name: "pear.jpg", mimeType: "image/jpeg", buffer });
+  await mobile.getByRole("button", { name: "Změnit fotku: Hrušky" }).waitFor();
+  await field.fill("hrusky");
+  await mobile.getByRole("button", { name: "Změnit fotku: hrusky" }).waitFor();
+  await field.fill("Jablka");
+  await mobile.getByRole("button", { name: "Přidat fotku: Jablka" }).waitFor();
+  await field.fill("Hrušky");
+  const saved = pushed(mobile, "add", "itemPhoto");
+  await mobile.getByRole("button", { name: "Přidat na seznam" }).click();
+  await saved;
   await mobile.close();
 }
 

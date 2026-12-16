@@ -258,3 +258,24 @@ test("replacing an ingredient photo from a recipe merges with an independent amo
     expect(state.rows).toEqual([]);
   }
 });
+
+test("a photo-only row edit cannot undo another shopper's addition or removal", () => {
+  const change = event(4, {
+    kind: "set",
+    item: "milk",
+    unit: "l",
+    amount: 3,
+    itemPhoto: "jug",
+    photoOnly: true,
+  });
+  const more = event(2, { kind: "add", ...milk, amount: 1 });
+  const removed = event(3, { kind: "remove", item: "milk", unit: "l" });
+  for (const events of [
+    [add, more, change],
+    [change, more, add, change],
+  ]) {
+    expect(project(events).rows[0]?.amount).toBe(4);
+    expect(project([...events, removed]).rows).toEqual([]);
+    expect(project(events).itemPhotos.get("milk")).toBe("jug");
+  }
+});

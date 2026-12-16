@@ -59,11 +59,11 @@ describe("item photos", () => {
     const home = household();
     home.send("f", add("Brambory", "1", "kg"));
     const potato = must(home.list().rows[0]);
-    const same = editIntents(draftOf(potato))(potato);
+    const same = editIntents({ ...draftOf(potato), photoOnly: true })(potato);
     if (!same.ok) throw new Error(same.error);
     const pictured = withItemPhoto("p2")(same.value);
     expect(pictured).toEqual([
-      { kind: "set", item: potato.item, unit: "kg", amount: 1, itemPhoto: "p2" },
+      { kind: "set", item: potato.item, unit: "kg", amount: 1, itemPhoto: "p2", photoOnly: true },
     ]);
     for (const intent of pictured) home.send("f", intent);
     expect(home.list().rows[0]).toMatchObject({ amount: 1, unit: "kg" });

@@ -55,8 +55,12 @@ function Editor(props: {
   readonly current: string;
 }) {
   const { row, rows } = props;
-  const [draft, setDraft] = useState(() => draftOf(row));
+  const [initial] = useState(() => draftOf(row));
+  const [draft, setDraft] = useState(initial);
+
   const [photo, setPhoto] = useState<Photo>();
+  const photoOnly =
+    photo !== undefined && draft.amount === initial.amount && draft.unit === initial.unit;
   const { error, pending, saving, onBusy, save } = useItemSave();
   return (
     <Page
@@ -64,7 +68,7 @@ function Editor(props: {
         <Button
           disabled={pending}
           label={t("Uložit", "Зберегти")}
-          onPress={() => save(editIntents(draft)(row), photo)}
+          onPress={() => save(editIntents({ ...draft, photoOnly })(row), photo)}
         />
       }
       onBack={router.back}
