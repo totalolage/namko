@@ -115,7 +115,11 @@ const setup = (
   const store = makeUpgradeStore({ build: options.build ?? "4", jsApiVersion: 1 });
   const http = versionedClient({
     store,
-    versions: appVersionHeaders({ platform: "android", versionCode: options.build ?? "4" }),
+    versions: appVersionHeaders({
+      platform: "android",
+      jsApiVersion: 1,
+      versionCode: options.build ?? "4",
+    }),
   }).pipe(Layer.provide(FetchHttpClient.layer));
   const forks = makeFork(http);
   const opened: string[] = [];
