@@ -51,7 +51,7 @@ Build on the item, quantity and closed-trip records from milestones 1 and 2.
 Purchase history can start after milestone 2. Include recipe purchases from milestone 3 before accepting the feature.
 
 - **Restock (R0–R2).** Make purchases searchable immediately. Estimate repeat needs from purchase amounts and intervals. Increase an existing row, skip for one trip or hide indefinitely.
-- **Packages (L4–L6).** Learn household shortcuts per item. Weight recent sizes more strongly. A single usual size is visible and used on tap. Competing sizes open the picker. Long press always exposes older and custom sizes.
+- **Packages (L4–L6).** Learn household shortcuts per item. Weight recent sizes more strongly. Tap buys the listed amount. Release a stationary long press to choose a usual, previous or custom size.
 - **Route (L1, L3, L7–L8).** Learn relative order separately for each shopper and combine those observations into one household order. Exclude undone ticks and manual moves. Apply new preferences only to the next trip, including carryovers.
 
 **Exit demo.** Start empty. Replay the product’s package examples, a one-off store detour, a sustained route change and a split shop. Verify a normal tap after a partial purchase adds the displayed usual pack. Document chosen weighting parameters and their test cases. Keep example groceries out of production defaults.

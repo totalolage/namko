@@ -48,7 +48,14 @@ const needsRecipeUnits = Schema.is(
     }),
   ]),
 );
+const needsShoppingEdits = Schema.is(
+  Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("set"), name: Schema.String }),
+    Schema.Struct({ kind: Schema.Literal("move"), unit: Schema.String }),
+  ]),
+);
 const PullQuery = Schema.Struct({
+  shoppingEdits: Schema.optional(Schema.Literal("1")),
   recipeUnits: Schema.optional(Schema.Literal("1")),
   itemPhotos: Schema.optional(Schema.Literal("1")),
   membership: nonEmpty,
@@ -228,6 +235,11 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.shoppingEdits === undefined && Arr.some(page.operations, needsShoppingEdits))
+    return json(
+      { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 4 },
+      426,
+    );
   if (input.recipeUnits === undefined && Arr.some(page.operations, needsRecipeUnits))
     return json(
       { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 3 },
