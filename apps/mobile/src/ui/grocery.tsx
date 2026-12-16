@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { t } from "../locale";
 import { cn } from "./cn";
@@ -6,6 +7,8 @@ import { Tick } from "./tick";
 
 export interface GroceryRowProps {
   readonly name: string;
+  /** The item's photo, shown in place of the gallery illustration. */
+  readonly photo?: ReactNode;
   readonly detail: string;
   readonly amount: string;
   readonly checked: boolean;
@@ -19,6 +22,7 @@ export interface GroceryRowProps {
 /** A shopping row: open it to edit, tap the circle to buy, hold it for sizes. */
 export function GroceryRow({
   name,
+  photo,
   detail,
   amount,
   checked,
@@ -34,7 +38,7 @@ export function GroceryRow({
         "flex-row items-center gap-2.5 py-1.5",
       )}
     >
-      <Food name={name} />
+      {photo ?? <Food name={name} />}
       <Pressable
         accessibilityRole="button"
         accessibilityHint={t("Upravit položku", "Змінити товар")}

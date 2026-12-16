@@ -5,6 +5,7 @@ import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
+import { Food } from "../../ui/food";
 import { GroceryRow } from "../../ui/grocery";
 import { Hero, Page, Progress, Stack } from "../../ui/layout";
 import { Note } from "../../ui/note";
@@ -13,6 +14,7 @@ import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
 import { formatPurchase } from "../format";
 import { freshId } from "../ids";
+import { ItemPhoto } from "../plan/item-photo";
 import { useHousehold, useSend } from "../session/hooks";
 import { type SyncView, syncView } from "../sync/sync";
 import { joinIntent } from "./finish";
@@ -23,6 +25,13 @@ const openRow = (row: Row) =>
   router.push({ pathname: "/item", params: { item: row.item, unit: row.unit } });
 const openSizes = (row: Row) =>
   router.push({ pathname: "/buy", params: { item: row.item, unit: row.unit } });
+
+/** An item's photo in place of its illustration, which stays while the photo is unavailable. */
+function photoOf(photos: List["itemPhotos"], item: string, name: string) {
+  const id = photos.get(item);
+  if (id === undefined) return;
+  return <ItemPhoto fallback={<Food name={name} />} id={id} name={name} />;
+}
 
 /** L0: an empty household or a cleared list. The catalog is never seeded. */
 function EmptyList() {
@@ -151,7 +160,7 @@ function ListTop({
   );
 }
 
-function Todo({ view }: { readonly view: ListView }) {
+function Todo({ view, photos }: { readonly view: ListView; readonly photos: List["itemPhotos"] }) {
   const send = useSend();
   const onTick = (row: Row) => {
     const action = tap(freshId)(row);
@@ -182,6 +191,7 @@ function Todo({ view }: { readonly view: ListView }) {
           onHold={() => openSizes(row)}
           onOpen={() => openRow(row)}
           onTick={() => onTick(row)}
+          photo={photoOf(photos, row.item, row.name)}
         />
       ))}
     </>
@@ -191,9 +201,11 @@ function Todo({ view }: { readonly view: ListView }) {
 function Basket({
   basket,
   catalog,
+  photos,
 }: {
   readonly basket: readonly Buy[];
   readonly catalog: List["catalog"];
+  readonly photos: List["itemPhotos"];
 }) {
   const send = useSend();
   if (basket.length === 0)
@@ -210,19 +222,23 @@ function Basket({
   return (
     <>
       <Text variant="title">{t("V košíku", "У кошику")}</Text>
-      {Arr.map(basket, (buy) => (
-        <GroceryRow
-          amount={formatPurchase(buy)}
-          checked
-          detail=""
-          key={buy.purchase}
-          name={catalog.get(buy.item) ?? buy.item}
-          next={false}
-          onHold={() => send(undo(buy))}
-          onOpen={() => send(undo(buy))}
-          onTick={() => send(undo(buy))}
-        />
-      ))}
+      {Arr.map(basket, (buy) => {
+        const name = catalog.get(buy.item) ?? buy.item;
+        return (
+          <GroceryRow
+            amount={formatPurchase(buy)}
+            checked
+            detail=""
+            key={buy.purchase}
+            name={name}
+            next={false}
+            onHold={() => send(undo(buy))}
+            onOpen={() => send(undo(buy))}
+            onTick={() => send(undo(buy))}
+            photo={photoOf(photos, buy.item, name)}
+          />
+        );
+      })}
     </>
   );
 }
@@ -244,9 +260,9 @@ export function ListScreen() {
     <View className="flex-1 bg-paper">
       <ListTop failed={snapshot.failed} sync={sync} view={view} />
       <AnchoredList
-        basket={<Basket basket={view.basket} catalog={list.catalog} />}
+        basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
-        todo={<Todo view={view} />}
+        todo={<Todo photos={list.itemPhotos} view={view} />}
       />
       <View className="border-t border-line px-5 py-3">
         <Button

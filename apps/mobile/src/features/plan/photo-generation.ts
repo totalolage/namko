@@ -7,14 +7,18 @@ import { dishOf } from "../../../../../packages/core/src/recipe-image";
 import { boundedPhoto } from "./photo";
 import type { RecipeDraft } from "./plan";
 
-/** Exactly what leaves the device for an image: the dish name and ingredient names. */
+/**
+ * Exactly what leaves the device for an image: the dish name and ingredient names, or one
+ * ingredient's name with `subject: "ingredient"` and no ingredients.
+ */
 export interface GenerationRequest {
   readonly membership: string;
   readonly name: string;
   readonly ingredients: readonly string[];
+  readonly subject?: "ingredient";
 }
 
-export type GenerationProblem = "name" | "nameLength";
+export type GenerationProblem = "name" | "itemName" | "nameLength";
 
 export type CheckedRequest =
   | { readonly ok: true; readonly value: GenerationRequest }
@@ -28,6 +32,19 @@ export const generationRequest =
     if (check._tag === "Unnamed") return { ok: false, error: "name" };
     if (check._tag === "TooLong") return { ok: false, error: "nameLength" };
     return { ok: true, value: { membership, ...check.dish } };
+  };
+
+/** Builds the request for one household item's picture; only its name is sent. */
+export const itemGenerationRequest =
+  (membership: string) =>
+  (name: string): CheckedRequest => {
+    const check = dishOf({ name, ingredients: [] });
+    if (check._tag === "Unnamed") return { ok: false, error: "itemName" };
+    if (check._tag === "TooLong") return { ok: false, error: "nameLength" };
+    return {
+      ok: true,
+      value: { membership, name: check.dish.name, ingredients: [], subject: "ingredient" },
+    };
   };
 
 export type GenerationReason = "offline" | "unconfigured" | "busy" | "failed";

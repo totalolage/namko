@@ -111,6 +111,17 @@ export const editIntents =
     };
   };
 
+/**
+ * Names a newly queued photo on the intents that add or set an item, so a photo saves with
+ * the quantity it was chosen beside, even when the quantity is unchanged.
+ */
+export const withItemPhoto =
+  (photo: string) =>
+  (intents: readonly Intent[]): readonly Intent[] =>
+    Arr.map(intents, (intent) =>
+      intent.kind === "add" || intent.kind === "set" ? { ...intent, itemPhoto: photo } : intent,
+    );
+
 export const removeIntent = (row: Pick<Row, "item" | "unit">): Intent => ({
   kind: "remove",
   item: row.item,

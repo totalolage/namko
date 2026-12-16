@@ -8,11 +8,13 @@ import { Note } from "../../ui/note";
 import { Text } from "../../ui/text";
 import type { Row } from "../core";
 import { param } from "../params";
+import { ItemPhotoField } from "../plan/item-photo-field";
+import type { Photo } from "../plan/photo";
 import { useHousehold, useSend } from "../session/hooks";
-import { useSubmit } from "../use-submit";
 import { AmountFields } from "./amount-fields";
 import { draftOf, editIntents, moveIntent, removeIntent } from "./draft";
 import { findRow } from "./list-view";
+import { useItemSave } from "./use-item-save";
 
 function TripOrder({ row, rows }: { readonly row: Row; readonly rows: readonly Row[] }) {
   const send = useSend();
@@ -47,24 +49,47 @@ function TripOrder({ row, rows }: { readonly row: Row; readonly rows: readonly R
   );
 }
 
-function Editor({ row, rows }: { readonly row: Row; readonly rows: readonly Row[] }) {
+function Editor(props: {
+  readonly row: Row;
+  readonly rows: readonly Row[];
+  readonly current: string;
+}) {
+  const { row, rows } = props;
   const [draft, setDraft] = useState(() => draftOf(row));
-  const { error, submit } = useSubmit();
+  const [photo, setPhoto] = useState<Photo>();
+  const { error, pending, saving, onBusy, save } = useItemSave();
   return (
     <Page
       footer={
-        <Button label={t("Uložit", "Зберегти")} onPress={() => submit(editIntents(draft)(row))} />
+        <Button
+          disabled={pending}
+          label={t("Uložit", "Зберегти")}
+          onPress={() => save(editIntents(draft)(row), photo)}
+        />
       }
       onBack={router.back}
       title={row.name}
     >
+      <ItemPhotoField
+        current={props.current}
+        disabled={saving}
+        name={row.name}
+        onBusy={onBusy}
+        onPhoto={setPhoto}
+        photo={photo}
+      >
+        <Text variant="small">
+          {t("Fotka se ukáže v nákupech i v receptech.", "Фото з’явиться в покупках і в рецептах.")}
+        </Text>
+      </ItemPhotoField>
       <Text variant="small">{t("Na tento nákup", "На цю покупку")}</Text>
       <AmountFields draft={draft} onChange={setDraft} unitHint={t("Volitelná", "Необов’язково")} />
       {error !== "" && <Note title={error} tone="warn" />}
       <TripOrder row={row} rows={rows} />
       <Button
+        disabled={pending}
         label={t("Odebrat ze seznamu", "Прибрати зі списку")}
-        onPress={() => submit({ ok: true, value: removeIntent(row) })}
+        onPress={() => save({ ok: true, value: removeIntent(row) }, undefined)}
         variant="mild"
       />
     </Page>
@@ -83,5 +108,12 @@ export function EditScreen() {
         title={t("Položka už není na seznamu", "Товару вже немає у списку")}
       />
     );
-  return <Editor key={`${row.value.item}:${row.value.unit}`} row={row.value} rows={list.rows} />;
+  return (
+    <Editor
+      current={list.itemPhotos.get(row.value.item) ?? ""}
+      key={`${row.value.item}:${row.value.unit}`}
+      row={row.value}
+      rows={list.rows}
+    />
+  );
 }

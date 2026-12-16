@@ -11,6 +11,7 @@ import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
 import { amountError } from "./kitchen";
+import type { Photo } from "./photo";
 
 /** A dish in the collection with the batches selected for the next shop (P1). */
 export interface Dish {
@@ -71,12 +72,13 @@ export const scaled =
       amount: i.amount === null ? null : Number((i.amount * multiplier).toFixed(9)),
     }));
 
-/** An ingredient row in the recipe editor (P3, P8). */
+/** An ingredient row in the recipe editor (P3, P8). `photo` is a newly chosen item photo. */
 export interface IngredientDraft {
   readonly item: string | undefined;
   readonly name: string;
   readonly amount: string;
   readonly unit: string;
+  readonly photo: Photo | undefined;
 }
 
 export interface RecipeDraft {
@@ -84,7 +86,28 @@ export interface RecipeDraft {
   readonly ingredients: readonly IngredientDraft[];
 }
 
-export const emptyIngredient: IngredientDraft = { item: undefined, name: "", amount: "", unit: "" };
+export const emptyIngredient: IngredientDraft = {
+  item: undefined,
+  name: "",
+  amount: "",
+  unit: "",
+  photo: undefined,
+};
+
+/** Names a row. A chosen photo belongs to the item it was taken for, so a new name drops it. */
+export const renamed =
+  (next: { readonly name: string; readonly item: string | undefined }) =>
+  (draft: IngredientDraft): IngredientDraft => ({
+    ...draft,
+    ...next,
+    photo: next.name === draft.name && next.item === draft.item ? draft.photo : undefined,
+  });
+
+/** Indexes of rows whose newly chosen photo must be queued before the recipe saves. */
+export const queuedPhotos = (draft: RecipeDraft) =>
+  Arr.flatMap(draft.ingredients, (line, index) =>
+    line.photo !== undefined && Str.trim(line.name) !== "" ? [index] : [],
+  );
 
 export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
   if (recipe === undefined) return { name: "", ingredients: [emptyIngredient] };
@@ -95,6 +118,7 @@ export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
       name: i.name,
       amount: i.amount === null ? "" : formatNumber(i.amount),
       unit: i.unit,
+      photo: undefined,
     })),
   };
 }
@@ -104,11 +128,15 @@ export const ingredientOptions = (query: string) => (catalog: ReadonlyMap<string
   return { choices: Arr.take(matches, 5), create: create ?? undefined };
 };
 
+type RecipeIntent = Extract<Intent, { kind: "recipe" }>;
+type IngredientLine = NonNullable<RecipeIntent["ingredients"]>[number];
+
 function ingredient(
   draft: IngredientDraft,
   catalog: Map<string, string>,
   id: () => string,
-): Checked<Ingredient> {
+  photo: string | undefined,
+): Checked<IngredientLine> {
   const name = Str.trim(draft.name);
   const amount = parseAmount(draft.amount);
   if (Option.isNone(amount)) return { ok: false, error: amountError(name) };
@@ -116,35 +144,41 @@ function ingredient(
   const unit = amount.value === null ? "" : Str.trim(draft.unit);
   const label = catalog.get(item) ?? name;
   catalog.set(item, label);
-  return { ok: true, value: { item, name: label, amount: amount.value, unit } };
+  const line = { item, name: label, amount: amount.value, unit };
+  return { ok: true, value: photo === undefined ? line : { ...line, itemPhoto: photo } };
 }
 
-const sameIngredients = (a: readonly Ingredient[], b: readonly Ingredient[]) =>
+/** A new item photo changes its line, so photo-only edits still save the ingredients. */
+const sameIngredients = (a: readonly IngredientLine[], b: readonly Ingredient[]) =>
   a.length === b.length &&
   Arr.every(
     Arr.zip(a, b),
-    ([x, y]) => x.item === y.item && x.amount === y.amount && x.unit === y.unit,
+    ([x, y]) =>
+      x.item === y.item && x.amount === y.amount && x.unit === y.unit && x.itemPhoto === undefined,
   );
-
-type RecipeIntent = Extract<Intent, { kind: "recipe" }>;
 
 /**
  * Saves a recipe locally. A new recipe has base "". An edit names the version it
- * started from and submits only changed fields so independent edits merge.
+ * started from and submits only changed fields so independent edits merge. `photos` maps
+ * a draft row's index to the queued photo id its item gets.
  */
 export function recipeIntent(input: {
   readonly recipe: Recipe | undefined;
   readonly draft: RecipeDraft;
   readonly catalog: ReadonlyMap<string, string>;
   readonly id: () => string;
+  readonly photos?: ReadonlyMap<number, string>;
 }): Checked<Option.Option<RecipeIntent>> {
-  const { recipe, draft, catalog, id } = input;
+  const { recipe, draft, catalog, id, photos = new Map<number, string>() } = input;
   const name = Str.trim(draft.name);
   if (name === "") return { ok: false, error: t("Zadejte název jídla.", "Введіть назву страви.") };
-  const filled = Arr.filter(draft.ingredients, (i) => Str.trim(i.name) !== "");
+  const filled = Arr.filter(
+    Arr.map(draft.ingredients, (line, index) => ({ line, photo: photos.get(index) })),
+    ({ line }) => Str.trim(line.name) !== "",
+  );
   // Later rows can reuse an item introduced earlier in this draft.
   const items = new Map(catalog);
-  const parsed = Arr.map(filled, (i) => ingredient(i, items, id));
+  const parsed = Arr.map(filled, ({ line, photo }) => ingredient(line, items, id, photo));
   const failure = Arr.findFirst(parsed, (p) => !p.ok);
   if (Option.isSome(failure) && !failure.value.ok) return failure.value;
   const ingredients = Arr.flatMap(parsed, (p) => (p.ok ? [p.value] : []));
@@ -178,6 +212,15 @@ export const withIngredient =
         ? [...draft.ingredients, change.next]
         : Arr.map(draft.ingredients, (old, at) => (at === change.index ? change.next : old)),
   });
+
+/** A chosen photo lands on its row only if the row still names what it was chosen for. */
+export const withItemPhoto =
+  (change: { readonly index: number; readonly name: string; readonly photo: Photo }) =>
+  (draft: RecipeDraft): RecipeDraft => {
+    const line = draft.ingredients[change.index];
+    if (line === undefined || line.name !== change.name) return draft;
+    return withIngredient({ index: change.index, next: { ...line, photo: change.photo } })(draft);
+  };
 
 export const recipeTitle = (recipe: Recipe | undefined) =>
   recipe === undefined

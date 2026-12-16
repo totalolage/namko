@@ -96,7 +96,12 @@ export function photoChoice<R>(ports: ChoicePorts<R>) {
     },
     /** Sends exactly the request the confirmation showed. */
     generate: () => {
-      if (step.kind === "confirm") run({ kind: "generating" }, ports.generate(step.request));
+      if (step.kind !== "confirm") return;
+      if (step.request.subject === "ingredient") {
+        const current = ports.request();
+        if (!current.ok || current.value.name !== step.request.name) return ports.set(closedChoice);
+      }
+      run({ kind: "generating" }, ports.generate(step.request));
     },
     /** Stops waiting for an image. The request is not retried. */
     stop: () => {
