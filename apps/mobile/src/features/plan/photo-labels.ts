@@ -25,3 +25,7 @@ export const itemPhotoLabels = (name: string): PhotoLabels => {
     change: t(`Změnit fotku: ${shown}`, `Змінити фото: ${shown}`),
   };
 };
+
+/** A tile with a photo offers to change it; an empty one offers to add one. */
+export const tileLabel = (tile: { readonly labels: PhotoLabels; readonly hasPhoto: boolean }) =>
+  tile.hasPhoto ? tile.labels.change : tile.labels.add;

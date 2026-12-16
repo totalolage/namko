@@ -146,6 +146,7 @@ test("each generation refusal is reported once, without a retry or an upload", a
     "stale",
     "invalid",
     "unconfigured",
+    "quota",
     "busy",
     "failed",
   ];

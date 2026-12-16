@@ -2,8 +2,11 @@ import * as Effect from "effect/Effect";
 import * as Fn from "effect/Function";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { fork } from "../../runtime/request-intent";
 import { api } from "../session/app-session";
+import { nativeCamera, type Page, pageCamera } from "./camera";
+import { takeInAppShot } from "./in-app-camera";
 import type { Photo } from "./photo";
 import { closedChoice, generating, PickFailed, photoChoice, picking } from "./photo-controller";
 import { type CheckedRequest, generatePhoto } from "./photo-generation";
@@ -17,25 +20,19 @@ const library = picking(
   }),
 );
 
-/** Asks for the camera first; a refusal is reported, not retried. On web this is a capture hint. */
-const camera = picking(
-  Effect.tryPromise({
-    try: () => ImagePicker.requestCameraPermissionsAsync(),
-    catch: () => PickFailed.make({ reason: "cameraFailed" }),
-  }).pipe(
-    Effect.filterOrFail(
-      (permission) => permission.granted,
-      () => PickFailed.make({ reason: "cameraDenied" }),
-    ),
-    Effect.andThen(
-      Effect.tryPromise({
-        try: () =>
-          ImagePicker.launchCameraAsync({ ...options, cameraType: ImagePicker.CameraType.back }),
-        catch: () => PickFailed.make({ reason: "cameraFailed" }),
-      }),
-    ),
-  ),
-);
+const native = nativeCamera({
+  permission: ImagePicker.requestCameraPermissionsAsync,
+  launch: () =>
+    ImagePicker.launchCameraAsync({ ...options, cameraType: ImagePicker.CameraType.back }),
+  inApp: takeInAppShot(),
+});
+
+/**
+ * Expo's web camera waits for a permission before opening its input, which loses the press
+ * in mobile browsers; the page's own capture input opens within it.
+ */
+const page: Page | undefined = Reflect.get(globalThis, "document");
+const camera = Platform.OS === "web" && page !== undefined ? pageCamera(page) : native;
 
 const generate = (request: Parameters<typeof generatePhoto>[1]) =>
   generating(generatePhoto(api.origin, request));

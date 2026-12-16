@@ -2,7 +2,7 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { t } from "../locale";
-import { Button, CameraView, Dialog, Notice, PhotoButton, PhotoTile } from "../ui/kit.etsx";
+import { BottomDrawer, Button, CameraView, Notice, PhotoButton, PhotoTile } from "../ui/kit.etsx";
 import { type AppMessage, Msg, type PhotoDraft, type PhotoTarget } from "./messages";
 import type { AppModel } from "./model";
 import { dishProblem, generationOf, holderOf, type Owns } from "./update-photo";
@@ -321,8 +321,8 @@ export const PhotoDialog = (props: { readonly model: AppModel; readonly owns: Ow
   const { picture } = props.model;
   const open = picture.panel !== "closed" && props.owns(picture.target);
   return (
-    <Dialog open={open} title={dialogTitle(picture.target)} onClose={Msg.ClosedPhotoPanel()}>
+    <BottomDrawer open={open} title={dialogTitle(picture.target)} onClose={Msg.ClosedPhotoPanel()}>
       {open && <PhotoPanel model={props.model} />}
-    </Dialog>
+    </BottomDrawer>
   );
 };

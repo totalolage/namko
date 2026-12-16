@@ -152,3 +152,84 @@ test("the ingredient lookup stays open for a tapped option and closes when focus
     Effect.runPromise,
   );
 });
+
+test("photo options open in a bottom drawer without changing centered dialogs", async () => {
+  const body = document.body;
+  body.replaceChildren();
+  const dialogOf = (label: string) => {
+    const found = body.querySelector(`dialog[aria-label="${label}"]`);
+    return found instanceof HTMLElement ? found : undefined;
+  };
+  const press = (name: string) =>
+    Arr.findFirst(
+      Array.from(body.querySelectorAll("button")),
+      (button) =>
+        Str.trim(button.textContent ?? "") === name || button.getAttribute("aria-label") === name,
+    )
+      .pipe(Option.getOrUndefined)
+      ?.click();
+  const settle = Effect.sleep("20 millis");
+  await BrowserHost.mount(App, {}, body).pipe(
+    Layer.build,
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("+ Nový recept"))),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const editor = dialogOf("Nový recept");
+        expect(editor?.hasAttribute("open")).toBe(true);
+        expect(editor?.getAttribute("closedby")).toBeNull();
+        expect(editor?.className).toContain("m-auto");
+        press("Přidat fotku jídla");
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const drawer = dialogOf("Fotka jídla");
+        expect(drawer?.hasAttribute("open")).toBe(true);
+        expect(drawer?.getAttribute("closedby")).toBe("any");
+        expect(drawer?.className).toContain("bottom-0");
+        expect(drawer?.className).toContain("top-auto");
+        expect(drawer?.className).toContain("rounded-t-3xl");
+        expect(drawer?.querySelector('[aria-hidden="true"]')).not.toBeNull();
+        press("Vygenerovat obrázek");
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const drawer = dialogOf("Fotka jídla");
+        expect(drawer?.textContent).toContain("Nejdřív pojmenujte jídlo.");
+        drawer?.dispatchEvent(new Event("cancel", { cancelable: true }));
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(dialogOf("Fotka jídla")?.hasAttribute("open")).toBe(false);
+        expect(dialogOf("Nový recept")?.hasAttribute("open")).toBe(true);
+        press("Přidat fotku jídla");
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const drawer = dialogOf("Fotka jídla");
+        expect(drawer?.hasAttribute("open")).toBe(true);
+        drawer?.dispatchEvent(new Event("close"));
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(dialogOf("Fotka jídla")?.hasAttribute("open")).toBe(false);
+        expect(dialogOf("Nový recept")?.hasAttribute("open")).toBe(true);
+      }),
+    ),
+    Effect.scoped,
+    Effect.runPromise,
+  );
+});

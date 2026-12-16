@@ -125,6 +125,20 @@ test("an absent or blank server key disables generation without contacting OpenA
   }
 });
 
+test.each([
+  { code: "credit_balance_exhausted", type: "insufficient_quota" },
+  { code: "insufficient_quota", type: "other" },
+  { code: "other", type: "insufficient_quota" },
+])("exhausted provider quota is distinct from temporary throttling (%o)", async (detail) => {
+  const rejection = new OpenAI.APIError(429, detail, "private provider detail", new Headers());
+  const error = await generateImage(dish, () => Promise.reject(rejection)).pipe(
+    Effect.flip,
+    Effect.runPromise,
+  );
+  expect(error.status).toBe(402);
+  expect(error.body).toEqual({ error: "generation-quota" });
+});
+
 test("a provider limit returns a single busy response and releases the active slot", async () => {
   const rejection = new OpenAI.APIError(429, {}, "provider detail", new Headers());
   let attempts = 0;

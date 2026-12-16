@@ -148,6 +148,7 @@ describe("generatePhoto", () => {
   });
   test.each<[number, GenerationReason]>([
     [503, "unconfigured"],
+    [402, "quota"],
     [429, "busy"],
     [502, "failed"],
     [500, "failed"],

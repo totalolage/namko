@@ -4,13 +4,19 @@ import { t } from "../../locale";
 import { CameraMark } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
-import { Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
+import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import { type Photo, photoUri } from "./photo";
-import { generationNotice, type PhotoStep, photoBusy, photoMessage } from "./photo-choice";
+import {
+  generationNotice,
+  type PhotoStep,
+  photoBusy,
+  photoMessage,
+  photoSheetOpen,
+} from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
-import type { PhotoLabels } from "./photo-labels";
+import { type PhotoLabels, tileLabel } from "./photo-labels";
 import { useStoredPhoto } from "./use-stored-photo";
 
 type Choice = PhotoChoice;
@@ -27,32 +33,31 @@ function Preview({ uri, compact }: { readonly uri: string; readonly compact: boo
 
 function Choices({ choice, disabled }: { readonly choice: Choice; readonly disabled: boolean }) {
   return (
-    <Pair>
+    <View className="gap-2.5">
       <Button
         disabled={disabled}
         label={t("Vyfotit", "Сфотографувати")}
         onPress={choice.take}
-        size="fit"
         variant="plain"
       />
       <Button
         disabled={disabled}
         label={t("Nahrát obrázek", "Завантажити зображення")}
         onPress={choice.upload}
-        size="fit"
         variant="plain"
       />
       <Button
         disabled={disabled}
         label={t("Vygenerovat obrázek", "Створити зображення")}
         onPress={choice.askGenerate}
-        size="fit"
         variant="plain"
       />
-    </Pair>
+      <Button label={t("Zrušit", "Скасувати")} onPress={choice.close} variant="link" />
+    </View>
   );
 }
 
+/** The consent step names everything sent to OpenAI before anything leaves. */
 function Confirm(props: {
   readonly choice: Choice;
   readonly step: Extract<PhotoStep, { kind: "confirm" }>;
@@ -61,26 +66,16 @@ function Confirm(props: {
   const { choice, step } = props;
   const notice = generationNotice(step.request);
   return (
-    <Note
-      body={notice.body}
-      title={t("Vygenerovat obrázek pomocí OpenAI?", "Створити зображення за допомогою OpenAI?")}
-    >
+    <View className="gap-2.5">
+      <Text>{notice.body}</Text>
       <Text variant="strong">{notice.sent}</Text>
-      <Pair>
-        <Button
-          disabled={props.disabled}
-          label={t("Odeslat a vygenerovat", "Надіслати й створити")}
-          onPress={choice.generate}
-          size="fit"
-        />
-        <Button
-          label={t("Zrušit", "Скасувати")}
-          onPress={choice.toggle}
-          size="fit"
-          variant="plain"
-        />
-      </Pair>
-    </Note>
+      <Button
+        disabled={props.disabled}
+        label={t("Odeslat a vygenerovat", "Надіслати й створити")}
+        onPress={choice.generate}
+      />
+      <Button label={t("Zrušit", "Скасувати")} onPress={choice.close} variant="link" />
+    </View>
   );
 }
 
@@ -97,23 +92,55 @@ function Generating({ choice }: { readonly choice: Choice }) {
   );
 }
 
-function Status({ choice, disabled }: { readonly choice: Choice; readonly disabled: boolean }) {
-  const { step } = choice;
-  if (step.kind === "menu") return <Choices choice={choice} disabled={disabled} />;
-  if (step.kind === "confirm") return <Confirm choice={choice} disabled={disabled} step={step} />;
-  if (step.kind === "generating") return <Generating choice={choice} />;
-  return null;
+/**
+ * The drawer exists only while it is open, so a problem shows once: inside it, or beside the
+ * tile after it closes, next to any running generation.
+ */
+function BesideTile(props: {
+  readonly choice: Choice;
+  readonly disabled: boolean;
+  readonly title: string;
+}) {
+  const { choice } = props;
+  if (photoSheetOpen(choice.step)) return <ChoiceSheet {...props} />;
+  if (choice.step.kind === "generating") return <Generating choice={choice} />;
+  return <Problem problem={choice.problem} />;
 }
 
-/** Problems stay beside the tile, under any choices still open. */
+/** Problems show where the person is looking: in the open drawer, or beside the tile. */
 function Problem({ problem }: { readonly problem: Choice["problem"] }) {
   return problem === "" ? null : <Note title={photoMessage(problem)} tone="warn" />;
 }
 
+const sheetTitle = (step: PhotoStep, title: string) =>
+  step.kind === "confirm"
+    ? t("Vygenerovat obrázek pomocí OpenAI?", "Створити зображення за допомогою OpenAI?")
+    : title;
+
+/** The take, upload and generate choices, then the generation consent, in a bottom drawer. */
+function ChoiceSheet(props: {
+  readonly choice: Choice;
+  readonly disabled: boolean;
+  readonly title: string;
+}) {
+  const { choice } = props;
+  const { step } = choice;
+  return (
+    <Sheet onClose={choice.close} title={sheetTitle(step, props.title)}>
+      <Problem problem={choice.problem} />
+      {step.kind === "confirm" ? (
+        <Confirm choice={choice} disabled={props.disabled} step={step} />
+      ) : (
+        <Choices choice={choice} disabled={props.disabled} />
+      )}
+    </Sheet>
+  );
+}
+
 /**
- * A tile showing the current or newly chosen photo; tapping it offers choices. The wide tile
- * leads a recipe. The compact one sits at the end of `children`, such as an ingredient's
- * name, and its choices open below them at full width.
+ * A tile showing the current or newly chosen photo; tapping it opens the choices in a bottom
+ * drawer. The wide tile leads a recipe. The compact one sits at the end of `children`, such as
+ * an ingredient's name.
  */
 export function PhotoField(props: {
   readonly current: string;
@@ -128,15 +155,17 @@ export function PhotoField(props: {
   const stored = useStoredPhoto(props.current);
   const uri = props.photo === undefined ? stored : photoUri(props.photo);
   const busy = photoBusy(choice.step);
+  const label = tileLabel({
+    labels: props.labels,
+    hasPhoto: props.photo !== undefined || props.current !== "",
+  });
   const tile = (
     <Pressable
       accessibilityHint={t(
         "Nabídne vyfocení, nahrání nebo vytvoření obrázku",
         "Запропонує сфотографувати, завантажити або створити зображення",
       )}
-      accessibilityLabel={
-        props.photo === undefined && props.current === "" ? props.labels.add : props.labels.change
-      }
+      accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{
         busy,
@@ -163,8 +192,7 @@ export function PhotoField(props: {
       ) : (
         tile
       )}
-      <Status choice={choice} disabled={props.disabled} />
-      <Problem problem={choice.problem} />
+      <BesideTile choice={choice} disabled={props.disabled} title={label} />
     </View>
   );
 }

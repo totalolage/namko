@@ -35,6 +35,9 @@ const pendingClose = "Uzavření nákupu čeká na připojení.";
 const sendsOnlyNames = /pošle službě OpenAI jen název jídla a názvy surovin/;
 const generatorBusy = /Generátor je teď vytížený/;
 const cameraDenied = /nemá povolený přístup ke kameře/;
+const bottomDrawerClass = /\bbottom-0\b/;
+const drawerSheetCorners = /\brounded-t-3xl\b/;
+const centeredDialogClass = /\bm-auto\b/;
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
@@ -568,6 +571,13 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(button("Přidat fotku jídla")).toHaveAttribute("aria-haspopup", "dialog");
           s.click(button("Přidat fotku jídla"));
           s.expect(photoDialog).toExist();
+          expect(HtmlLocator.dialogState(s.get(photoDialog))).toBe("modal");
+          s.expect(photoDialog).toHaveAttribute("closedby", "any");
+          s.expect(photoDialog).toHaveAttribute("class", bottomDrawerClass);
+          s.expect(photoDialog).toHaveAttribute("class", drawerSheetCorners);
+          // Unrelated dialogs keep the centered modal presentation without light-dismiss.
+          s.expect(dialog("Nový recept")).toHaveAttribute("closedby", false);
+          s.expect(dialog("Nový recept")).toHaveAttribute("class", centeredDialogClass);
           s.click(inPhoto("Nahrát obrázek"));
           s.expectHas(HtmlFiles.Pick);
           // A dismissed picker changes nothing.
@@ -644,6 +654,12 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.click(inPhoto("Zpět"));
           s.expect(inPhoto("Vyfotit")).toExist();
           s.fire(photoDialog, "cancel", { cancelable: true });
+          s.expect(photoDialog).toBeAbsent();
+          s.expect(dialog("Nový recept")).toExist();
+          // A browser-forced close while open still settles the drawer without closing the editor.
+          s.click(button("Přidat fotku jídla"));
+          s.expect(photoDialog).toExist();
+          s.fire(photoDialog, "close", { returnValue: "" });
           s.expect(photoDialog).toBeAbsent();
           s.expect(dialog("Nový recept")).toExist();
           s.type(textbox("Název jídla"), "Lívance");

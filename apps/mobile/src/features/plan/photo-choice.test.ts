@@ -7,9 +7,11 @@ import {
   type PhotoProblem,
   photoBusy,
   photoMessage,
+  photoSheetOpen,
   pickedPhoto,
   updateBusyRows,
 } from "./photo-choice";
+import { GenerationRequestFixture } from "./photo-controller-fixture";
 
 afterEach(() => setLocale("cs"));
 
@@ -33,6 +35,14 @@ test("a canceled camera or picker keeps the prior photo; only usable images repl
   expect(pickedPhoto({ canceled: false, assets: [] })).toEqual({ kind: "invalid" });
 });
 
+test("only the choices and the generation consent open the drawer", () => {
+  expect(photoSheetOpen({ kind: "menu" })).toBe(true);
+  expect(photoSheetOpen({ kind: "confirm", request: GenerationRequestFixture })).toBe(true);
+  expect(photoSheetOpen({ kind: "closed" })).toBe(false);
+  expect(photoSheetOpen({ kind: "picking" })).toBe(false);
+  expect(photoSheetOpen({ kind: "generating" })).toBe(false);
+});
+
 test("only the camera, the picker and the generator make the choice busy", () => {
   expect(photoBusy({ kind: "picking" })).toBe(true);
   expect(photoBusy({ kind: "generating" })).toBe(true);
@@ -52,6 +62,7 @@ const problems: readonly PhotoProblem[] = [
   "nameLength",
   "offline",
   "unconfigured",
+  "quota",
   "busy",
   "failed",
 ];

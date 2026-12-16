@@ -57,6 +57,7 @@ test("statuses map to the refusals the editor explains", () => {
     [400, "invalid"],
     [401, "stale"],
     [403, "stale"],
+    [402, "quota"],
     [429, "busy"],
     [502, "failed"],
     [503, "unconfigured"],
@@ -107,6 +108,7 @@ test("a generation posts only the membership, names and subject as JSON", () =>
     const empty = yield* Effect.flip(home.generatePhoto({ name: "Prázdné", ingredients: [] }));
     expect(empty.reason).toBe("failed");
     for (const [status, reason] of [
+      ["402", "quota"],
       ["429", "busy"],
       ["502", "failed"],
       ["503", "unconfigured"],

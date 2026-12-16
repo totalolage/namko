@@ -20,6 +20,7 @@ const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
 
 const sendsOnlyItemName = /pošle službě OpenAI jen název položky/;
+const bottomDrawerClass = /\bbottom-0\b/;
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
@@ -122,6 +123,9 @@ describe("ingredient photos", () => {
           s.expect(change).toHaveAttribute("aria-haspopup", "dialog");
           s.click(change);
           s.expect(dialog("Fotka suroviny")).toExist();
+          s.expect(dialog("Fotka suroviny")).toHaveAttribute("closedby", "any");
+          s.expect(dialog("Fotka suroviny")).toHaveAttribute("class", bottomDrawerClass);
+          s.expect(dialog("Upravit recept")).toHaveAttribute("closedby", false);
           upload(s, { dialog: "Fotka suroviny", preview: "p2" });
           s.expect(image(change)).toHaveAttribute("src", "blob:p2");
           s.click(button("Uložit recept"));
@@ -243,6 +247,8 @@ describe("shopping item photos", () => {
           s.type(textbox("Položka"), "Jogurt");
           s.click(button("Přidat fotku položky Jogurt"));
           s.expect(dialog("Fotka položky")).toExist();
+          s.expect(dialog("Fotka položky")).toHaveAttribute("closedby", "any");
+          s.expect(dialog("Fotka položky")).toHaveAttribute("class", bottomDrawerClass);
           s.click(Locator.inside(dialog("Fotka položky"), button("Nahrát obrázek")));
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
           s.click(button("Přidat položku"));
