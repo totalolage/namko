@@ -11,7 +11,13 @@ import { Sheet } from "../../ui/sheet";
 import type { Photo } from "./photo";
 import { photoMessage, photoSheetOpen } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
-import { choiceTitle, type PhotoLabels, photoActions, photoProgress, tileLabel } from "./photo-labels";
+import {
+  choiceTitle,
+  type PhotoLabels,
+  photoActions,
+  photoProgress,
+  tileLabel,
+} from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 
 type Choice = PhotoChoice;
