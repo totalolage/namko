@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "d728a17",
+      "syncCommit": "4f11ef0",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -250,7 +250,7 @@
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "43bd557b1bc925b5139a62ac492b7c2c6fe452830bbf458174ddbe8c39531a0b"
+          "sha256": "eb9b63e94a44026c76cad653f906e0f8f0fb338e7f8919f7d37ad064c1dcf4c7"
         },
         {
           "path": "packages/core/src/operations.ts",
@@ -262,7 +262,7 @@
         },
         {
           "path": "packages/core/src/unit-catalog.ts",
-          "sha256": "095babdc50db1b788439d608cfd006ed8e20f24ddf4dcb03a69f703ae4b0b204"
+          "sha256": "41635c29be5d5ae2d24e4e8466d6a7346088cc389a482b3776507a11f5b2ac17"
         },
         {
           "path": "packages/core/src/unit-forms.ts",
@@ -278,7 +278,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "eb5b16ba01a950a5238debaadbd89584161c965e33fb3eb45d6b0b3c87c013ac"
+          "sha256": "cc9f5308c1b9d638e024b27e8a286532e5696f3dd60e9e35c0a1ac5ef4d5bab9"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "d728a17",
+      "syncCommit": "4f11ef0",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -314,7 +314,7 @@
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "43bd557b1bc925b5139a62ac492b7c2c6fe452830bbf458174ddbe8c39531a0b"
+          "sha256": "eb9b63e94a44026c76cad653f906e0f8f0fb338e7f8919f7d37ad064c1dcf4c7"
         },
         {
           "path": "packages/core/src/operations.ts",
@@ -326,7 +326,7 @@
         },
         {
           "path": "packages/core/src/unit-catalog.ts",
-          "sha256": "095babdc50db1b788439d608cfd006ed8e20f24ddf4dcb03a69f703ae4b0b204"
+          "sha256": "41635c29be5d5ae2d24e4e8466d6a7346088cc389a482b3776507a11f5b2ac17"
         },
         {
           "path": "packages/core/src/unit-forms.ts",
@@ -342,7 +342,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "eb5b16ba01a950a5238debaadbd89584161c965e33fb3eb45d6b0b3c87c013ac"
+          "sha256": "cc9f5308c1b9d638e024b27e8a286532e5696f3dd60e9e35c0a1ac5ef4d5bab9"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",

@@ -24,3 +24,5 @@ At 45f1978 the pictured replay also replaces the photo with a stale amount after
 At c5de09e the replay also buys milk in cartons with one item-specific link of 1 carton to 1000 ml. Every bounded trace must leave the same quantities due as litre purchases. The model still counts one litre per tick. In a scratch copy make the base function in units.ts return carton for that unit and check that row equality fails. This case does not cover arbitrary link graphs or changing ratios. The catalog and shopping tests separately exercise conversion paths, linked forms, scaling, and recipe checks.
 
 At d728a17 kitchen checks can clear fully stocked rows and keep unmeasured checks separate. These decisions are outside the shopping traces. Both the model and the linked replay remain in sync. The unit shopping tests cover those kitchen decisions separately.
+
+At 4f11ef0 replay advances through immutable link snapshots. The same carton and litre observations still agree. Mixed spoon totals and clearing checks across display units are outside the model and covered in unit-shopping.test.ts. Both shopping checks remain in sync.
