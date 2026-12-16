@@ -110,6 +110,39 @@ async function checkWidth(page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     throw new Error("Horizontal overflow");
 }
+async function checkGenerateLabel(generate, expectedLines) {
+  await generate.getByText("Vygenerovat obrázek", { exact: true }).evaluate((label, count) => {
+    const button = label.closest('[role="button"]');
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const available =
+      box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    if (label.getBoundingClientRect().width < available - 1)
+      throw new Error("Generate label must use the available button width");
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const lines = [range.getBoundingClientRect()];
+    if (count === 2) {
+      const text = label.firstChild;
+      const space = text.textContent.indexOf(" ");
+      range.setEnd(text, space);
+      lines[0] = range.getBoundingClientRect();
+      range.setStart(text, space + 1);
+      range.setEnd(text, text.length);
+      lines.push(range.getBoundingClientRect());
+      if (lines[1].top < lines[0].bottom) throw new Error("Generate label did not wrap");
+    }
+    for (const line of lines) {
+      if (
+        Math.abs(line.left + line.right - box.left - box.right) > 3 ||
+        line.top < box.top ||
+        line.bottom > box.bottom
+      )
+        throw new Error("Every Generate line must be centered and visible");
+    }
+  }, expectedLines);
+}
+
 async function photoOptions(page) {
   const tile = page.getByRole("button", { name: "Přidat fotku receptu" });
   await tile.click();
@@ -119,14 +152,11 @@ async function photoOptions(page) {
   if (await drawer.getByRole("button", { name: "Zrušit" }).count())
     throw new Error("Initial photo options have a redundant cancel action");
   const generate = drawer.getByRole("button", { name: "Vygenerovat obrázek" });
-  const centered = await generate.evaluate((button) => {
-    const range = document.createRange();
-    range.selectNodeContents(button);
-    const box = button.getBoundingClientRect();
-    const label = range.getBoundingClientRect();
-    return Math.abs(label.left + label.right - box.left - box.right) < 3;
-  });
-  if (!centered) throw new Error("Generate label must be centered");
+  const size = page.viewportSize();
+  await checkGenerateLabel(generate, 1);
+  await page.setViewportSize({ width: 210, height: size.height });
+  await checkGenerateLabel(generate, 2);
+  await page.setViewportSize(size);
   await drawer.getByRole("button", { name: "Zavřít", exact: true }).click();
   await drawer.waitFor({ state: "hidden" });
   await tile.click();
