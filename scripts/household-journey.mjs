@@ -578,7 +578,7 @@ async function emptyShopping() {
   await drawer.waitFor({ state: "hidden" });
   await linked.getByRole("tab", { name: "Nákup", selected: true }).waitFor();
   await linked.getByRole("tab", { name: "Plán" }).click();
-  await linked.getByText("Vaše recepty", { exact: true }).waitFor();
+  await linked.getByRole("tab", { name: "Plán", selected: true }).waitFor();
   await linked.close();
   const direct = await visit("/app/restock", 390, 844);
   await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();
