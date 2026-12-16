@@ -41,7 +41,6 @@ function Choices({ choice, disabled }: { readonly choice: Choice; readonly disab
         onPress={choice.askGenerate}
         variant="plain"
       />
-      <Button label={t("Zrušit", "Скасувати")} onPress={choice.close} variant="link" />
     </View>
   );
 }

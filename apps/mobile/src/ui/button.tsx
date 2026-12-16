@@ -63,6 +63,7 @@ export function Button({
       {icon !== undefined && <Icon name={icon} color="white" />}
       <Text
         className={cn(
+          size === "full" && icon === undefined && "w-full text-center",
           labels[variant],
           size === "fit" ? "text-sm font-bold" : "text-base font-bold",
         )}

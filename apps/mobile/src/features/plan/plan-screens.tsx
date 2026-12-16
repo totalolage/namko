@@ -224,12 +224,13 @@ export function RecipeScreen() {
       onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
       title={dish.name}
     >
-      <QuickPhoto
-        className="h-48 w-full rounded-2xl overflow-hidden"
-        id={dish.photo}
-        target={{ recipe: dish }}
-      />
-      <Text variant="strong">{t("Suroviny pro 1×", "Інгредієнти на 1×")}</Text>
+      <View testID="recipe-hero" className="w-full">
+        <QuickPhoto
+          className="h-48 w-full rounded-2xl overflow-hidden"
+          id={dish.photo}
+          target={{ recipe: dish }}
+        />
+      </View>
       <Ingredients multiplier={1} recipe={dish} />
     </Page>
   );
