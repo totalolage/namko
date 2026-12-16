@@ -42,6 +42,7 @@ export function GroceryRow({
       <Pressable
         accessibilityRole="button"
         accessibilityHint={t("Upravit položku", "Змінити товар")}
+        onLongPress={onOpen}
         onPress={onOpen}
         className="min-h-11 flex-1 justify-center"
       >

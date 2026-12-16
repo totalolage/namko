@@ -735,8 +735,16 @@ async function swipeRemoval(page) {
   await row.waitFor({ state: "hidden" });
   await toast.click();
   await page.getByLabel("Fotka: Hrušky", { exact: true }).waitFor();
+  const editor = page.getByRole("dialog", { name: "Hrušky" });
+  await row.hover();
+  await page.mouse.down();
+  await editor.waitFor();
+  await page.mouse.up();
+  await page.locator('[aria-label="Koupeno Hrušky"]').waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await editor.waitFor({ state: "hidden" });
   await row.click();
-  await page.getByRole("button", { name: "Odebrat ze seznamu" }).click();
+  await editor.getByRole("button", { name: "Odebrat ze seznamu" }).click();
   await toast.waitFor();
   const start = Date.now();
   await toast.waitFor({ state: "hidden", timeout: 8000 });
