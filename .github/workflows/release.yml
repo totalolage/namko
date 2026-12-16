@@ -69,6 +69,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Check publication source
         if: env.MODE != 'dry-run'
         env:
@@ -77,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then
-            # Pushes check freshness in pending and again immediately before publication.
+            # Pushes check main ancestry in pending and again immediately before publication.
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
               test "$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
             fi
@@ -320,11 +322,9 @@ jobs:
           set -euo pipefail
           version=${{ steps.plan.outputs.version }}
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
-            if [[ "$tip" != "$GITHUB_SHA" ]]; then
-              echo "Superseded during build. Leaving publication to the newer push."
-              exit 0
-            fi
+            # A failed-job retry can reuse a previous pending decision.
+            publish=$(bash scripts/release-pending.sh)
+            if [[ "$publish" != true ]]; then exit 0; fi
           fi
           docker push "$IMAGE:$version"
           docker tag "$IMAGE:$version" "$IMAGE:latest"

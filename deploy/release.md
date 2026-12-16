@@ -49,9 +49,9 @@ The update key may be PKCS#8 or PKCS#1 PEM, which `npx expo-updates codesigning:
 
 ## Workflow modes
 
-Every push to `main` runs the full checks in **Namko release**. After verification, the workflow compares the current tip with the most recently published stable version, excluding releases whose notes start with `Mode rollback,`. This keeps a documentation push from republishing a rolled-back change. It runs `auto` for the first release or when [release inputs](../scripts/release-pending.sh) differ. Documentation and tests alone skip publication. A failed publication leaves outstanding changes eligible on the next push. If the release lookup or tag resolution fails, the workflow stops. Fix the lookup or restore the tag before retrying.
+Every push to `main` runs the full checks in **Namko release**. After verification, the workflow compares the pushed commit with the most recently published stable version, excluding releases whose notes start with `Mode rollback,`. This keeps a documentation push from republishing a rolled-back change. It runs `auto` for the first release or when [release inputs](../scripts/release-pending.sh) differ. Documentation and tests alone skip publication. A failed publication leaves outstanding changes eligible on the next push. If the release lookup or tag resolution fails, the workflow stops. Fix the lookup or restore the tag before retrying.
 
-Automatic and manual runs share a queue. Superseded pushes skip publication. Rerun a failed workflow while its commit is still current, or dispatch `auto` on the current default branch. Manual dispatch bypasses change detection and defaults to `dry-run`.
+Automatic and manual runs share a queue. Each eligible push publishes after its checks pass, even if a later commit has reached `main`. Runs already covered by a published release skip. A commit removed from `main` or on a divergent history fails the ancestry check. Rerun a failed workflow while its commit is still eligible, or dispatch `auto` on the current default branch. Manual dispatch bypasses change detection and defaults to `dry-run`.
 
 Each release packages the server, web clients and signed mobile artifacts together. Publication ends at GHCR and GitHub Releases. [TrueNAS installation](README.md) remains a separate operation using the verified image digest. Phones receive the new release after the household server promotes it.
 
@@ -65,7 +65,7 @@ The workflow accepts these modes:
 | `ota` | Publishes OTA only. Fails when there is no APK yet or the fingerprint differs from the latest APK. |
 | `rollback` | Signs a rollback to the embedded update for `runtime`, or the latest APK's runtime when empty. The runtime must belong to a retained APK. |
 
-Every mode runs the CI checks before signing and builds the server and web clients from the checked-out commit. Publish from the current default branch. Rollback also accepts a published stable version tag so the server can come from an earlier release. A dry run may use a development branch.
+Every mode runs the CI checks before signing and builds the server and web clients from the checked-out commit. Manual publication requires the current default branch tip. Rollback also accepts a published stable version tag so the server can come from an earlier release. A dry run may use a development branch.
 
 `min_version_code` and `min_js_api_version` change the floors. Omitted floors carry forward. The plan rejects a native floor above the APK this release leaves as latest, so a working upgrade path always exists.
 
