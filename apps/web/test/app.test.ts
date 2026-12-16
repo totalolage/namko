@@ -212,6 +212,24 @@ describe("shared list (L0–L3, S1)", () => {
           s.expectMount(RevealNext({ key: "milk/l/1/1" }));
           s.expect(HtmlLocator.role("list", { name: "Zbývá koupit" })).toHaveText(mentionsMilk);
           s.expect(HtmlLocator.role("region", { name: "V košíku" })).toHaveText(mentionsBread);
+          s.click(HtmlLocator.role("checkbox", { name: "Koupit Mléko" }));
+          performed(s, { _tag: "Buy", item: "milk", unit: "l", amount: 3, label: null });
+          s.subscription(
+            "client",
+            Msg.ChangedClient({
+              state: ready([
+                milk,
+                bread,
+                op({ kind: "buy", item: "bread", unit: "", amount: null, purchase: "pb" }),
+                op({ kind: "buy", item: "milk", unit: "l", amount: 3, purchase: "pm" }),
+              ]),
+            }),
+          );
+          s.expectMount(RevealNext({ key: "done" }));
+          s.expect(heading("Všechno koupeno")).toExist();
+          s.expect(HtmlLocator.role("region", { name: "V košíku" })).toHaveText(mentionsMilk);
+          s.expect(button("Dokončit nákup")).toExist();
+          s.expect(button("Přidat položku")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

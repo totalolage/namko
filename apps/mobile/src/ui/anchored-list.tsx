@@ -29,7 +29,7 @@ export interface AnchoredListProps {
 
 /**
  * Lays unchecked rows out from the top, with no space above them, and the
- * basket right below. When the unchecked rows outgrow the viewport, it scrolls
+ * basket below the fold. When the unchecked rows outgrow the viewport, it scrolls
  * so the last one, the next to pick, sits at the bottom edge. Only the unchecked
  * rows set that anchor, never the basket. Rows can be dragged among the
  * unchecked ones, and the list scrolls near its edges while they are.
@@ -54,10 +54,14 @@ export function AnchoredList({ todo, basket, label }: AnchoredListProps) {
         scrollEventThrottle={16}
         style={styles.fill}
       >
-        <View className="px-5 pb-3" onLayout={height(setTodoHeight)}>
+        <View
+          className="px-5 pb-3"
+          onLayout={height(setTodoHeight)}
+          style={{ minHeight: viewport }}
+        >
           {todo}
         </View>
-        <View className="grow overflow-hidden bg-card px-5 pb-6 pt-4.5">
+        <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
           {/* The list's edge casts a soft shadow onto the basket. */}
           <View pointerEvents="none" style={styles.edge} />
           <View className="gap-1">{basket}</View>

@@ -73,7 +73,7 @@ const RowLine = (props: {
       mount={props.reveal === null ? undefined : RevealNext({ key: props.reveal })}
       class={
         props.reveal !== null
-          ? "flex items-center gap-3 rounded-2xl bg-sage px-3 py-2"
+          ? "flex scroll-mb-2 items-center gap-3 rounded-2xl bg-sage px-3 py-2"
           : "flex items-center gap-3 rounded-2xl bg-white px-3 py-2"
       }
     >
@@ -574,7 +574,10 @@ const Basket = (props: ScreenProps) => {
   return (
     <div class="contents">
       {basket.length > 0 && (
-        <section aria-label={t("V košíku", "У кошику")} class="flex flex-col gap-2 pt-24">
+        <section
+          aria-label={t("V košíku", "У кошику")}
+          class="flex flex-col gap-2 border-t border-line pt-4 pb-6"
+        >
           <h2 class="text-sm font-bold uppercase tracking-wide text-muted">
             {t("V košíku", "У кошику")}
           </h2>
@@ -644,19 +647,27 @@ const Outstanding = (props: ScreenProps) => {
     </div>
   );
 };
-export const ListScreen = (props: ScreenProps) => (
-  <section aria-label={t("Nákupní seznam", "Список покупок")} class="flex min-h-0 grow flex-col">
-    <div class="flex min-h-0 grow flex-col gap-3 overflow-y-auto px-4 pt-3 pb-2">
-      <Conflicts model={props.model} shop={props.shop} />
-      <Outstanding model={props.model} shop={props.shop} />
-      <Basket model={props.model} shop={props.shop} />
-    </div>
-    <div class="flex flex-col gap-2 border-t border-line bg-cream px-4 py-3">
-      <TripBar model={props.model} shop={props.shop} />
-      <AddItem model={props.model} shop={props.shop} />
-    </div>
-    <RowEditor model={props.model} shop={props.shop} />
-    <SizePicker model={props.model} shop={props.shop} />
-    <FinishDialog model={props.model} shop={props.shop} />
-  </section>
-);
+export const ListScreen = (props: ScreenProps) => {
+  const allBought = props.shop.rows.length > 0 && split(props.shop.rows).outstanding.length === 0;
+  return (
+    <section aria-label={t("Nákupní seznam", "Список покупок")} class="flex min-h-0 grow flex-col">
+      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">
+        <div
+          mount={allBought ? RevealNext({ key: "done" }) : undefined}
+          class="flex min-h-full flex-col gap-3 pt-3 pb-2"
+        >
+          <Conflicts model={props.model} shop={props.shop} />
+          <Outstanding model={props.model} shop={props.shop} />
+        </div>
+        <Basket model={props.model} shop={props.shop} />
+      </div>
+      <div class="flex flex-col gap-2 border-t border-line bg-cream px-4 py-3">
+        <TripBar model={props.model} shop={props.shop} />
+        <AddItem model={props.model} shop={props.shop} />
+      </div>
+      <RowEditor model={props.model} shop={props.shop} />
+      <SizePicker model={props.model} shop={props.shop} />
+      <FinishDialog model={props.model} shop={props.shop} />
+    </section>
+  );
+};
