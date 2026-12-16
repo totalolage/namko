@@ -666,6 +666,23 @@ async function swipeRemoval(page) {
       document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
     );
   });
+  await page.waitForFunction(() => {
+    const item = document.querySelector('[aria-label="Koupeno Hrušky"]')?.parentElement;
+    const list = document.querySelector('[aria-label="Položky"]');
+    if (!(item && list)) return false;
+    // The open row's tap-to-close overlay sits above the grocery content.
+    const surface = item.parentElement;
+    const rect = item.getBoundingClientRect();
+    const edge = list.getBoundingClientRect().left;
+    return (
+      rect.left < edge &&
+      surface?.contains(document.elementFromPoint(edge + 1, rect.y + rect.height / 2))
+    );
+  });
+  await trash.locator("svg").waitFor();
+  const target = await trash.boundingBox();
+  if (!target || target.width < 44 || target.height < 44 || (await trash.textContent())?.trim())
+    throw new Error("Expected an icon-only delete button with a full touch target");
   await trash.click();
   const toast = page.getByRole("button", { name: "Odebráno: Hrušky. Vrátit" });
   await row.waitFor({ state: "hidden" });
