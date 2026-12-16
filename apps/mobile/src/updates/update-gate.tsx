@@ -187,8 +187,8 @@ function UpdateBanner(props: UpdateSurface) {
 const surfaces = {
   required: (props) => <RequiredUpdateScreen {...props} />,
   updating: (props) => <UpdatingScreen {...props} />,
-  checking: (props) => (props.expoProgress === undefined ? null : <UpdatingScreen {...props} />),
-  restoring: (props) => (props.expoProgress === undefined ? null : <UpdatingScreen {...props} />),
+  checking: () => null,
+  restoring: () => null,
   ready: (props) => (
     <View className="flex-1">
       <UpdateBanner {...props} />
@@ -207,13 +207,13 @@ function SessionGate({
   readonly origin: string;
 }) {
   const { restartCount, isDownloading, downloadProgress } = Updates.useUpdates();
-  const expoProgress = isDownloading ? (downloadProgress ?? 0) : undefined;
+  const expoProgress = isDownloading ? downloadProgress : undefined;
   const [session] = useState(
     () => new UpdateSession(updateEnvironment({ origin, fork, restartCount })),
   );
   useEffect(() => session.start(), [session]);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
-  const settled = snapshot.gate !== "checking" || isDownloading;
+  const settled = snapshot.gate !== "checking";
   useEffect(() => {
     if (settled) SplashScreen.hide();
   }, [settled]);
