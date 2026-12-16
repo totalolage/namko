@@ -20,6 +20,7 @@ export function AmountFields(props: {
         value={draft.amount}
       />
       <Field
+        keyboard="unit"
         label={t("Jednotka", "Одиниця")}
         onChangeText={(unit) => onChange({ ...draft, unit })}
         placeholder={props.unitHint}

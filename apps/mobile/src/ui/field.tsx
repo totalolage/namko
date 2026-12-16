@@ -2,6 +2,7 @@ import { Text, TextInput, View } from "react-native";
 
 const keyboards = {
   text: "default",
+  unit: "default",
   decimal: "decimal-pad",
   number: "number-pad",
   email: "email-address",
@@ -34,7 +35,7 @@ export function Field({
       <Text className="text-sm font-semibold text-ink">{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        autoCapitalize={keyboard === "email" ? "none" : "sentences"}
+        autoCapitalize={keyboard === "text" ? "sentences" : "none"}
         autoFocus={autoFocus}
         className="min-h-12 rounded-xl border border-muted bg-white px-3 text-base text-ink"
         keyboardType={keyboards[keyboard]}
@@ -42,6 +43,7 @@ export function Field({
         onFocus={onFocus}
         onSubmitEditing={onSubmit}
         placeholder={placeholder}
+        placeholderTextColorClassName="accent-muted"
         value={value}
       />
     </View>
