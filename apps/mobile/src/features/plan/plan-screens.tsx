@@ -1,85 +1,68 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
+
 import { Button } from "../../ui/button";
+
 import { Field } from "../../ui/field";
 import { Hero, Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
-import type { Batch, Recipe } from "../core";
+import type { List, Recipe } from "../core";
 import { ErrorNote } from "../error-note";
 import { formatQuantity } from "../format";
-import { freshId } from "../ids";
 import { param } from "../params";
-import { useHousehold, useSend } from "../session/hooks";
+import { useHousehold } from "../session/hooks";
 import { ItemPhoto } from "./item-photo";
 import { ItemPhotoField } from "./item-photo-field";
 import { changedNeeds } from "./kitchen";
 import type { Photo } from "./photo";
 import { updateBusyRows } from "./photo-choice";
 import {
+  cookbookColumns,
   type Dish,
   dishes,
   emptyIngredient,
-  formatMultiplier,
   type IngredientDraft,
   ingredientOptions,
-  multipliers,
   type RecipeDraft,
   recipeDraft,
   recipeTitle,
   renamed,
-  scaleIntent,
-  selectIntent,
   withIngredient,
   withItemPhoto,
 } from "./plan";
+import { PlanControls } from "./plan-controls";
+import { RecipeCard } from "./recipe-card";
 import { RecipePhoto } from "./recipe-photo";
 import { useRecipeEditor } from "./use-recipe-editor";
 
-const openRecipe = (recipe: Pick<Recipe, "recipe">) =>
-  router.push({ pathname: "/recipe", params: { recipe: recipe.recipe } });
-
-function DishChoice({ dish }: { readonly dish: Dish }) {
-  const send = useSend();
-  const selected = dish.batches.length > 0;
+function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
+  const [width, setWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const columns = cookbookColumns({ width, fontScale });
   return (
-    <Pair>
-      <View className="grow basis-44">
-        <Choice
-          detail={
-            selected
-              ? `${t("Vybráno", "Вибрано")} · ${Arr.join(
-                  Arr.map(dish.batches, (b) => formatMultiplier(b.multiplier)),
-                  " + ",
-                )}`
-              : ""
-          }
-          onPress={() => openRecipe(dish.recipe)}
-          selected={selected}
-          title={dish.recipe.name}
-        />
-      </View>
-      <Button
-        accessibilityLabel={t(`Vybrat ${dish.recipe.name}`, `Вибрати ${dish.recipe.name}`)}
-        label={t("+ Vybrat", "+ Вибрати")}
-        onPress={() => send(selectIntent(freshId)(dish.recipe))}
-        size="fit"
-        variant="plain"
-      />
-    </Pair>
+    <View
+      className="flex-row flex-wrap -mx-1"
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    >
+      {Arr.map(shown, (dish) => (
+        <View key={dish.recipe.recipe} className="p-1" style={{ width: `${100 / columns}%` }}>
+          <RecipeCard dish={dish} />
+        </View>
+      ))}
+    </View>
   );
 }
 
 /** P0 empty collection and P1 recipes. A tap on + adds a usual batch at 1×, undated. */
 export function PlanScreen() {
   const { list } = useHousehold();
-  const [query, setQuery] = useState("");
-  const shown = dishes({ recipes: list.recipes, plan: list.plan, query });
+  const count = new Set(Arr.map(list.plan, (b) => b.recipe)).size;
   const review = changedNeeds(list.kitchen).length;
   if (list.recipes.length === 0)
     return (
@@ -104,12 +87,26 @@ export function PlanScreen() {
   return (
     <Page
       footer={
+        <View className="flex-row flex-wrap items-center gap-3">
+          <Text variant="strong">{t(`V plánu: ${count}`, `У плані: ${count}`)}</Text>
+          <View className="grow basis-52">
+            <Button
+              disabled={count === 0}
+              label={t("Zkontrolovat kuchyni", "Перевірити кухню")}
+              onPress={() => router.push("/kitchen")}
+            />
+          </View>
+        </View>
+      }
+      action={
         <Button
-          label={t(`Vybraná jídla (${list.plan.length})`, `Вибрані страви (${list.plan.length})`)}
-          onPress={() => router.push("/meals")}
+          label={t("+ Nový recept", "+ Новий рецепт")}
+          onPress={() => router.push("/recipe-edit")}
+          size="fit"
+          variant="plain"
         />
       }
-      title={t("Co nakoupíme?", "Що купимо?")}
+      title={t("Co uvaříme?", "Що приготуємо?")}
     >
       {review > 0 && (
         <Note
@@ -125,24 +122,52 @@ export function PlanScreen() {
           />
         </Note>
       )}
+      <RecipeList list={list} count={count} />
+    </Page>
+  );
+}
+
+function RecipeList({ list, count }: { readonly list: List; readonly count: number }) {
+  const [query, setQuery] = useState("");
+  const [plannedOnly, setPlannedOnly] = useState(false);
+
+  const shown = dishes({ recipes: list.recipes, plan: list.plan, query, plannedOnly });
+  return (
+    <>
       <Field
         label={t("Hledat recept", "Шукати рецепт")}
         onChangeText={setQuery}
         placeholder={t("Název jídla", "Назва страви")}
         value={query}
       />
-      <Button
-        label={t("+ Nový recept", "+ Новий рецепт")}
-        onPress={() => router.push("/recipe-edit")}
-        size="fit"
-        variant="link"
-      />
-      <Section>
-        {Arr.map(shown, (dish) => (
-          <DishChoice dish={dish} key={dish.recipe.recipe} />
-        ))}
-      </Section>
-    </Page>
+      <Pair>
+        <Button
+          size="fit"
+          selected={plannedOnly === false}
+          variant={plannedOnly === true ? "plain" : "go"}
+          label={t("Všechny recepty", "Усі рецепти")}
+          onPress={() => setPlannedOnly(false)}
+        />
+        <Button
+          size="fit"
+          selected={plannedOnly === true}
+          variant={plannedOnly === true ? "go" : "plain"}
+          label={t(`V plánu (${count})`, `У плані (${count})`)}
+          onPress={() => {
+            setQuery("");
+            setPlannedOnly(true);
+          }}
+        />
+      </Pair>
+      {shown.length === 0 && (
+        <Text>
+          {plannedOnly === true && query === ""
+            ? t("Zatím jste nevybrali žádné jídlo.", "Ви ще не вибрали жодної страви.")
+            : t("Žádný recept neodpovídá hledání.", "Рецептів не знайдено.")}
+        </Text>
+      )}
+      <Cookbook shown={shown} />
+    </>
   );
 }
 
@@ -175,7 +200,7 @@ function Ingredients({
 export function RecipeScreen() {
   const params = useLocalSearchParams<{ recipe?: string }>();
   const { list } = useHousehold();
-  const send = useSend();
+
   const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
   if (Option.isNone(recipe))
     return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
@@ -183,9 +208,10 @@ export function RecipeScreen() {
   return (
     <Page
       footer={
-        <Button
-          label={t("Přidat na příští nákup", "Додати до наступної покупки")}
-          onPress={() => send(selectIntent(freshId)(dish))}
+        <PlanControls
+          detail
+          recipe={dish}
+          batches={Arr.filter(list.plan, (b) => b.recipe === dish.recipe)}
         />
       }
       onBack={router.back}
@@ -193,6 +219,7 @@ export function RecipeScreen() {
       title={dish.name}
     >
       {dish.photo !== "" && <RecipePhoto key={dish.photo} id={dish.photo} />}
+      <Text variant="strong">{t("Suroviny pro 1×", "Інгредієнти на 1×")}</Text>
       <Ingredients multiplier={1} recipe={dish} />
     </Page>
   );
@@ -408,53 +435,6 @@ export function RecipeEditScreen() {
   return <Editor key={param(params.recipe)} recipe={Option.getOrUndefined(recipe)} />;
 }
 
-function BatchRow({ batch }: { readonly batch: Batch }) {
-  const send = useSend();
-  return (
-    <Section>
-      <Text variant="strong">{`${batch.name} · ${formatMultiplier(batch.multiplier)}`}</Text>
-      <Pair>
-        {Arr.map(multipliers, (m) => (
-          <Button
-            key={String(m)}
-            label={formatMultiplier(m)}
-            onPress={() => send(scaleIntent(m)(batch))}
-            size="fit"
-            variant={m === batch.multiplier ? "go" : "plain"}
-          />
-        ))}
-        <Button
-          label={t("Odebrat", "Прибрати")}
-          onPress={() => send(scaleIntent(0)(batch))}
-          size="fit"
-          variant="mild"
-        />
-      </Pair>
-    </Section>
-  );
-}
-
-/** P4: change a batch multiplier or remove a selection. */
-export function MealsScreen() {
-  const { list } = useHousehold();
-  return (
-    <Page
-      footer={
-        <Button
-          disabled={list.plan.length === 0}
-          label={t("Zkontrolovat kuchyni", "Перевірити кухню")}
-          onPress={() => router.push("/kitchen")}
-        />
-      }
-      onBack={router.back}
-      title={t("Příští jídla", "Наступні страви")}
-    >
-      {list.plan.length === 0 && (
-        <Text>{t("Zatím jste nevybrali žádné jídlo.", "Ви ще не вибрали жодної страви.")}</Text>
-      )}
-      {Arr.map(list.plan, (batch) => (
-        <BatchRow batch={batch} key={batch.batch} />
-      ))}
-    </Page>
-  );
+export function MealsRedirect() {
+  return <Redirect href="/plan" />;
 }

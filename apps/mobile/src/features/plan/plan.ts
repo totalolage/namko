@@ -26,14 +26,18 @@ export function dishes(input: {
   readonly recipes: readonly Recipe[];
   readonly plan: readonly Batch[];
   readonly query: string;
+  readonly plannedOnly?: boolean;
 }): Dish[] {
   const { recipes, plan, query } = input;
   const matching = Arr.filter(recipes, (recipe) => matchesQuery(query)(recipe.name));
   return Arr.sort(
-    Arr.map(matching, (recipe) => ({
-      recipe,
-      batches: Arr.filter(plan, (batch) => batch.recipe === recipe.recipe),
-    })),
+    Arr.filter(
+      Arr.map(matching, (recipe) => ({
+        recipe,
+        batches: Arr.filter(plan, (batch) => batch.recipe === recipe.recipe),
+      })),
+      (dish) => input.plannedOnly !== true || dish.batches.length > 0,
+    ),
     byName,
   );
 }
@@ -231,3 +235,46 @@ export const recipeTitle = (recipe: Recipe | undefined) =>
   recipe === undefined
     ? t("Nový recept", "Новий рецепт")
     : t("Upravit recept", "Редагувати рецепт");
+
+export interface PlanChange {
+  readonly recipe: string;
+  readonly batch?: string;
+  readonly quantity: "more" | "less" | number;
+}
+
+function nextQuantity(current: number, quantity: PlanChange["quantity"]) {
+  if (quantity === "more") return Math.floor(current) + 1;
+  if (quantity === "less") return Math.max(0, Math.ceil(current) - 1);
+  return quantity;
+}
+
+/** Resolve rapid taps against the latest committed plan. Never revive a removed batch. */
+export const planChange = (change: PlanChange) => (plan: readonly Batch[], id: () => string) => {
+  const found = Arr.findFirst(
+    plan,
+    (b) => b.recipe === change.recipe && (change.batch === undefined || b.batch === change.batch),
+  );
+  if (Option.isNone(found)) {
+    return change.batch === undefined && change.quantity === "more"
+      ? selectIntent(id)(change)
+      : undefined;
+  }
+  const batch = found.value;
+  const multiplier = nextQuantity(batch.multiplier, change.quantity);
+  return multiplier === batch.multiplier || (multiplier > 3 && multiplier > batch.multiplier)
+    ? undefined
+    : scaleIntent(multiplier)(batch);
+};
+
+/** Leave room for three touch targets, even beside the tablet navigation rail. */
+export function cookbookColumns({
+  width,
+  fontScale,
+}: {
+  readonly width: number;
+  readonly fontScale: number;
+}) {
+  const minimum = 150 * Math.max(1, fontScale);
+  if (width < 2 * minimum) return 1;
+  return Math.max(2, Math.floor(width / (196 * Math.max(1, fontScale))));
+}

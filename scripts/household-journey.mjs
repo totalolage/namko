@@ -179,6 +179,54 @@ async function editRecipe(page) {
   await edit.click();
 }
 
+async function checkCookbook(page) {
+  await page.getByRole("button", { name: "+ Nový recept" }).click();
+  await page.getByLabel("Název jídla", { exact: true }).fill("Rizoto");
+  await page.getByRole("button", { name: "Uložit recept" }).click();
+  const second = page.getByRole("link", { name: "Rizoto", exact: true });
+  await second.locator("svg").waitFor();
+  const first = page.getByRole("link", { name: "Bramboráky", exact: true });
+  const a = await first.boundingBox();
+  const b = await second.boundingBox();
+  if (!(a && b) || Math.abs(a.y - b.y) > 1 || a.x + a.width > b.x)
+    throw new Error("Recipe cards must share a row without overlapping");
+}
+
+async function checkPlanControls(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const kitchen = button("Zkontrolovat kuchyni");
+  if (!(await kitchen.isDisabled())) throw new Error("Empty plan enabled kitchen check");
+  await button("Přidat Bramboráky do plánu").click();
+  const amount = (size) => button(`Množství Bramboráky, ${size}×`);
+  await amount(1).waitFor();
+  const plus = button("Zvýšit Bramboráky");
+  const card = page.getByRole("link", { name: "Bramboráky", exact: true });
+  const image = card.locator('img[alt="Fotka receptu"]');
+  await image.waitFor();
+  const cover = await image.locator("..").boundingBox();
+  const step = await plus.boundingBox();
+  if (!(cover && step) || cover.width < 130 || cover.height < 75 || step.y < cover.y + cover.height)
+    throw new Error("Recipe photo must fill the card above the quantity controls");
+  await plus.click();
+  await amount(2).waitFor();
+  await plus.click();
+  await amount(3).waitFor();
+  if (!(await plus.isDisabled())) throw new Error("Expected a single batch capped at 3×");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await checkCookbook(page);
+  await button("V plánu (1)").click();
+  await page.getByRole("link", { name: "Rizoto" }).waitFor({ state: "hidden" });
+  await amount(3).click();
+  await checkWidth(page);
+  await button("½×").click();
+  await amount("½").waitFor();
+  await checkWidth(page);
+  await kitchen.click();
+  await page.getByRole("heading", { name: "Co doma chybí?" }).waitFor();
+  await page.getByRole("link", { name: "Zpět" }).click();
+  await amount("½").waitFor();
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
@@ -224,16 +272,7 @@ async function planRecipe(page) {
     }),
   );
   const title = page.getByText("Bramboráky", { exact: true });
-  const select = page.getByRole("button", { name: "Vybrat Bramboráky" });
-  await title.waitFor();
-  await select.click();
-  await page.getByText("Vybráno · 1×", { exact: true }).waitFor();
-  const rightEdge = (node) => node.getBoundingClientRect().right;
-  const search = page.getByLabel("Hledat recept", { exact: true });
-  if (Math.abs((await search.evaluate(rightEdge)) - (await select.evaluate(rightEdge))) > 1)
-    throw new Error("Recipe row does not fill the space beside the selection button");
-  await page.setViewportSize({ width: 320, height: 640 });
-  await checkWidth(page);
+  await checkPlanControls(page);
   await title.click();
   await editRecipe(page);
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();

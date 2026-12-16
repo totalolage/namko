@@ -1,4 +1,4 @@
-import Svg, { Path } from "react-native-svg";
+import Svg, { Ellipse, Path } from "react-native-svg";
 import { locale, t } from "../locale";
 
 const tomato = "#d81308";
@@ -102,6 +102,38 @@ export function Wordmark({ large = false }: { readonly large?: boolean }) {
         d="M154 16C135 14 127 45 148 45C167 46 175 15 154 16M153 23C148 23 144 36 149 36C154 36 158 23 153 23"
       />
       <Path fill={sprout} d="M153 18C152 1 161 7 168 1C168 14 157 12 153 18" />
+    </Svg>
+  );
+}
+
+export function CookbookCover() {
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 160 100">
+      <Ellipse cx="80" cy="82" rx="43" ry="5" fill={stone} opacity={0.18} />
+      <Path d="M47 48h66v15q0 18-17 18H64Q47 81 47 63Z" fill={tomato} />
+      <Path d="M49 55H36v6h13m62-6h13v6h-13" fill={stone} />
+      <Path
+        d="M55 56v9q0 8 8 8"
+        stroke="white"
+        opacity={0.6}
+        strokeWidth="4"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path
+        d="M42 43Q48 32 75 29v-7h14v7q20 2 28 14Z"
+        fill={tomato}
+        opacity={0.85}
+        transform="rotate(-9 80 38)"
+      />
+      <Path
+        d="M40 43h79"
+        stroke={stone}
+        strokeWidth="4"
+        strokeLinecap="round"
+        transform="rotate(-9 80 38)"
+      />
+      <Path d="M101 26Q91 13 109 11q0 12-8 15m3 1q8-11 19-6-6 10-19 6" fill={sprout} />
     </Svg>
   );
 }

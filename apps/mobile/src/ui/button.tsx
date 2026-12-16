@@ -29,6 +29,7 @@ export interface ButtonProps {
   readonly variant?: keyof typeof surfaces;
   readonly size?: keyof typeof sizes;
   readonly disabled?: boolean;
+  readonly selected?: boolean;
   readonly accessibilityLabel?: string;
   /** A leading icon, drawn in the label's colour. */
   readonly icon?: "plus";
@@ -41,6 +42,7 @@ export function Button({
   variant = "primary",
   size = "full",
   disabled = false,
+  selected,
   accessibilityLabel,
   icon,
 }: ButtonProps) {
@@ -48,7 +50,8 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
+      aria-selected={selected}
       disabled={disabled}
       onPress={onPress}
       className={cn(

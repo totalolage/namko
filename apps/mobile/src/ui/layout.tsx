@@ -29,6 +29,7 @@ export function Pair({ children }: { readonly children: ReactNode }) {
 
 export interface PageProps {
   readonly title: string;
+  readonly action?: ReactNode;
   readonly onBack?: (() => void) | undefined;
   readonly onEdit?: (() => void) | undefined;
   readonly footer?: ReactNode;
@@ -43,7 +44,7 @@ function pageMetrics(width: number) {
 }
 
 /** Equal side insets keep the title centered independently of the back label. */
-function PageHeader({ title, onBack, onEdit }: PageProps) {
+function PageHeader({ title, action, onBack, onEdit }: PageProps) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 380;
   const inset = compact ? 44 : 76;
@@ -64,7 +65,10 @@ function PageHeader({ title, onBack, onEdit }: PageProps) {
       )}
       <Text
         accessibilityRole="header"
-        className="flex-1 text-center font-extrabold tracking-tight text-ink"
+        className={cn(
+          "flex-1 font-extrabold tracking-tight text-ink",
+          action === undefined && "text-center",
+        )}
         style={{
           fontSize: width >= 600 ? 26 : 20,
           lineHeight: width >= 600 ? 34 : 26,
@@ -86,11 +90,12 @@ function PageHeader({ title, onBack, onEdit }: PageProps) {
           </Pressable>
         </View>
       )}
+      {action}
     </View>
   );
 }
 
-export function Page({ title, onBack, onEdit, footer, children }: PageProps) {
+export function Page({ title, action, onBack, onEdit, footer, children }: PageProps) {
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
   return (
@@ -100,7 +105,7 @@ export function Page({ title, onBack, onEdit, footer, children }: PageProps) {
         contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
       >
-        <PageHeader title={title} onBack={onBack} onEdit={onEdit} />
+        <PageHeader action={action} title={title} onBack={onBack} onEdit={onEdit} />
         {children}
       </ScrollView>
       {footer !== undefined && (

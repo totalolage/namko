@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { setLocale } from "../../locale";
 import type { Intent, Need, Recipe } from "../core";
@@ -20,10 +21,12 @@ import {
   withAmount,
 } from "./kitchen";
 import {
+  cookbookColumns,
   dishes,
   emptyIngredient,
   formatMultiplier,
   ingredientOptions,
+  planChange,
   queuedPhotos,
   recipeChanges,
   recipeDraft,
@@ -36,6 +39,7 @@ import {
   withIngredient,
   withItemPhoto,
 } from "./plan";
+import { makePlanWriter } from "./plan-writer";
 
 const must = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("missing value");
@@ -388,4 +392,73 @@ describe("Ukrainian copy", () => {
     });
     expect(reviewIntent("x")(need).ok).toBe(false);
   });
+});
+
+test("rapid adds resize one batch, including half sizes and removal", () => {
+  const home = household();
+  const recipe = saveRecipe(home, "Salát", [{ name: "Mrkev", amount: "100", unit: "g" }]);
+  saveRecipe(home, "Polévka", []);
+  const id = ids("plan");
+  const more = planChange({ recipe: recipe.recipe, quantity: "more" });
+  for (const multiplier of [1, 2, 3]) {
+    home.send("f", must(more(home.list().plan, id)));
+    expect(home.list().plan).toMatchObject([{ multiplier }]);
+    expect(home.list().kitchen[0]?.amount).toBe(100 * multiplier);
+  }
+  expect(more(home.list().plan, id)).toBeUndefined();
+  const batch = must(home.list().plan[0]);
+  const change = (quantity: "more" | "less" | number) =>
+    planChange({ ...batch, quantity })(home.list().plan, id);
+  const selected = () => dishes({ ...home.list(), query: "", plannedOnly: true });
+  expect(Arr.map(selected(), (d) => d.recipe.name)).toEqual(["Salát"]);
+  for (const [quantity, expected] of [
+    ["less", 2],
+    [0.5, 0.5],
+    ["more", 1],
+  ] as const) {
+    home.send("f", must(change(quantity)));
+    expect(home.list().plan).toMatchObject([{ batch: batch.batch, multiplier: expected }]);
+  }
+  home.send("f", must(change("less")));
+  expect(selected()).toEqual([]);
+  expect(change("more")).toBeUndefined();
+});
+
+test("separate existing batches remain independently editable", () => {
+  const home = household();
+  const recipe = saveRecipe(home, "Salát", []);
+  const id = ids("b");
+  for (const actor of ["f", "s"]) home.send(actor, selectIntent(id)(recipe));
+  const [first, second] = home.list().plan;
+  const intent = planChange({ ...must(second), quantity: 2 })(home.list().plan, id);
+  home.send("f", must(intent));
+  expect(home.list().plan).toEqual([must(first), { ...must(second), multiplier: 2 }]);
+});
+
+test("concurrent taps wait for the preceding local plan write", async () => {
+  const home = household();
+  const recipe = saveRecipe(home, "Salát", []);
+  let membership = "f";
+  const write = makePlanWriter({
+    snapshot: () => ({ client: { membership, operations: home.operations } }),
+    send: (intent) =>
+      Effect.gen(function* () {
+        yield* Effect.yieldNow;
+        home.send(membership, intent);
+      }),
+  });
+  const more = () => write({ recipe: recipe.recipe, quantity: "more" });
+  await Effect.runPromise(Effect.all([more(), more(), more()], { concurrency: "unbounded" }));
+  expect(home.list().plan).toMatchObject([{ multiplier: 3 }]);
+  const stale = write({ recipe: recipe.recipe, quantity: "less" });
+  membership = "s";
+  await Effect.runPromise(stale);
+  expect(home.list().plan).toMatchObject([{ multiplier: 3 }]);
+});
+
+test("cookbook uses available space and keeps controls usable with large text", () => {
+  expect(cookbookColumns({ width: 300, fontScale: 1 })).toBe(2);
+  expect(cookbookColumns({ width: 358, fontScale: 1.5 })).toBe(1);
+  expect(cookbookColumns({ width: 630, fontScale: 1 })).toBe(3);
+  expect(cookbookColumns({ width: 980, fontScale: 1 })).toBe(5);
 });

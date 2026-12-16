@@ -81,7 +81,7 @@ function Aside() {
                 <Choice
                   icon="plan"
                   title={t("Upravit plán", "Змінити план")}
-                  onPress={() => router.navigate("/meals")}
+                  onPress={() => router.navigate("/plan")}
                 />
               </Section>
             </>
