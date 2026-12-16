@@ -49,15 +49,7 @@ import {
   type Release,
   releaseOf,
 } from "./drag-row";
-import {
-  actionsWidth,
-  keyIntent,
-  restingReveal,
-  revealAt,
-  type Swipe,
-  type SwipeEvent,
-  step,
-} from "./swipe";
+import { keyIntent, restingReveal, revealAt, type Swipe, type SwipeEvent, step } from "./swipe";
 
 export interface ShoppingRowProps {
   readonly name: string;
@@ -94,35 +86,41 @@ export function ShoppingRow(props: ShoppingRowProps) {
   const press = usePress(list, props, node, swipe.state === "closed");
   const gesture = useCompetingGestures(useSwipeGesture(swipe), useTap(swipe.send), press.gesture);
   const style = useRowStyle(list, props.index, press.armed);
+  const { reveal } = swipe;
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateX: -reveal.value }],
+  }));
   const place = usePlace(list, props.index);
   return (
     <Animated.View onLayout={place} style={[styles.row, style.lifted]}>
-      <GestureDetector gesture={gesture} touchAction="pan-y">
-        <View
-          ref={node}
-          accessible
-          focusable
-          accessibilityRole="checkbox"
-          accessibilityLabel={checkLabel({ name: props.name, checked: false })}
-          accessibilityValue={{ text: props.amount }}
-          accessibilityState={{ checked: false }}
-          accessibilityActions={accessibilityActions(props)}
-          onAccessibilityAction={onAccessibilityAction(props)}
-          {...swipe.keys}
-        >
-          <GroceryFace
-            amount={props.amount}
-            checked={false}
-            name={props.name}
-            next={props.next}
-            photo={props.photo}
-          />
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.tint, props.next && styles.nextTint, style.tint]}
-          />
-        </View>
-      </GestureDetector>
+      <Animated.View style={[styles.row, styles.foreground, slide]}>
+        <GestureDetector gesture={gesture} touchAction="pan-y">
+          <View
+            ref={node}
+            accessible
+            focusable
+            accessibilityRole="checkbox"
+            accessibilityLabel={checkLabel({ name: props.name, checked: false })}
+            accessibilityValue={{ text: props.amount }}
+            accessibilityState={{ checked: false }}
+            accessibilityActions={accessibilityActions(props)}
+            onAccessibilityAction={onAccessibilityAction(props)}
+            {...swipe.keys}
+          >
+            <GroceryFace
+              amount={props.amount}
+              checked={false}
+              name={props.name}
+              next={props.next}
+              photo={props.photo}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.tint, props.next && styles.nextTint, style.tint]}
+            />
+          </View>
+        </GestureDetector>
+      </Animated.View>
       <Actions name={props.name} next={props.next} swipe={swipe} />
     </Animated.View>
   );
@@ -442,39 +440,31 @@ function Actions({
   readonly swipe: SwipeControl;
 }) {
   const open = swipe.state === "open";
-  const slide = useAnimatedStyle(() => ({
-    opacity: Math.min(1, swipe.reveal.value / 24),
-    transform: [{ translateX: actionsWidth - swipe.reveal.value }],
-  }));
-  // Closed actions stay clipped inside the row, out of the focus order and hidden
-  // from assistive tech, so nothing can scroll the list sideways to reveal them.
   return (
     <View
       aria-hidden={!open}
       pointerEvents={open ? "box-none" : "none"}
-      style={[styles.clip, next && styles.nextClip]}
+      style={[styles.panel, next && styles.nextPanel]}
       {...swipe.keys}
     >
-      <Animated.View style={[styles.panel, next && styles.nextPanel, slide]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t(`Upravit ${name}`, `Змінити ${name}`)}
-          focusable={open}
-          onPress={() => swipe.send({ kind: "edit" })}
-          className="size-12 items-center justify-center rounded-full bg-sage active:bg-mint"
-        >
-          <Icon name="pencil" size={23} color={leaf} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
-          focusable={open}
-          onPress={() => swipe.send({ kind: "delete" })}
-          className="size-12 items-center justify-center rounded-full bg-mild active:bg-selected"
-        >
-          <TrashMark />
-        </Pressable>
-      </Animated.View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(`Upravit ${name}`, `Змінити ${name}`)}
+        focusable={open}
+        onPress={() => swipe.send({ kind: "edit" })}
+        className="size-12 items-center justify-center rounded-full bg-sage active:bg-mint"
+      >
+        <Icon name="pencil" size={23} color={leaf} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
+        focusable={open}
+        onPress={() => swipe.send({ kind: "delete" })}
+        className="size-12 items-center justify-center rounded-full bg-mild active:bg-selected"
+      >
+        <TrashMark />
+      </Pressable>
     </View>
   );
 }
@@ -506,31 +496,21 @@ function onAccessibilityAction(props: ShoppingRowProps) {
 }
 
 const leaf = "#14573b";
-const sage = "#e5f3dd";
 const paper = "#fffefa";
 
 const styles = StyleSheet.create({
   row: { backgroundColor: paper, borderRadius: 14 },
-  tint: { position: "absolute", inset: 0, backgroundColor: leaf, borderRadius: 14 },
-  // The next row's highlight reaches past the row by its margins.
+  foreground: { zIndex: 1 },
   nextTint: { top: 4, left: -8, right: -8, borderRadius: 16 },
-  clip: {
+  tint: { position: "absolute", inset: 0, backgroundColor: leaf, borderRadius: 14 },
+  panel: {
     position: "absolute",
     top: 0,
     bottom: 0,
     right: 0,
-    width: actionsWidth,
-    overflow: "hidden",
-  },
-  nextClip: { top: 4, right: -8, width: actionsWidth + 8, borderRadius: 16 },
-  panel: {
-    flex: 1,
-    paddingLeft: 9,
-    gap: 10,
+    gap: 4,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    backgroundColor: paper,
   },
-  nextPanel: { paddingRight: 8, backgroundColor: sage },
+  nextPanel: { top: 4, right: -8 },
 });

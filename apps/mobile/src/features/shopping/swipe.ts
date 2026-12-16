@@ -1,7 +1,7 @@
 import * as Fn from "effect/Function";
 
-/** Width of the edit and remove actions revealed over the amount and the check. */
-export const actionsWidth = 116;
+/** Two 48-point actions, their four-point gap and eight points of clearance. */
+export const actionsWidth = 108;
 
 /** A release faster than this, in points per second, settles in its direction. */
 export const flingSpeed = 500;
