@@ -58,7 +58,7 @@ function Editor(props: {
   const [initial] = useState(() => draftOf(row));
   const [draft, setDraft] = useState(initial);
 
-  const [photo, setPhoto] = useState<Photo>();
+  const [photo, setPhoto] = useState<Photo | undefined>(undefined);
   const photoOnly =
     photo !== undefined && draft.amount === initial.amount && draft.unit === initial.unit;
   const { error, pending, saving, onBusy, save } = useItemSave();
