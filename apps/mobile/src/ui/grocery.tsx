@@ -2,14 +2,12 @@ import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { t } from "../locale";
 import { cn } from "./cn";
-import { Food } from "./food";
 import { tactile, useHoldFeedback } from "./haptics";
 import { Tick } from "./tick";
 
 export interface GroceryRowProps {
   readonly name: string;
-  /** The item's photo, shown in place of the gallery illustration. */
-  readonly photo?: ReactNode;
+  readonly photo: ReactNode;
   readonly detail: string;
   readonly amount: string;
   readonly checked: boolean;
@@ -40,7 +38,7 @@ export function GroceryRow({
         "flex-row items-center gap-2.5 py-1.5",
       )}
     >
-      {photo ?? <Food name={name} />}
+      {photo}
       <Pressable
         accessibilityRole="button"
         accessibilityHint={t("Upravit položku", "Змінити товар")}

@@ -1,38 +1,46 @@
-import * as Effect from "effect/Effect";
-import * as Base64 from "effect/encoding/Base64";
-import * as HttpClient from "effect/http/HttpClient";
-import * as Schedule from "effect/Schedule";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fork } from "../../runtime/request-intent";
-import { api } from "../session/app-session";
+import { api, host } from "../session/app-session";
+import {
+  loadStoredPhoto,
+  type StoredPhoto,
+  type StoredPhotoRecord,
+  shouldRetryPhoto,
+  startStoredPhoto,
+  storedPhotoState,
+} from "./stored-photo";
 
-const loadPhoto = Effect.fn("recipe.loadPhoto")(function* (id: string) {
-  const client = yield* HttpClient.HttpClient;
-  const response = yield* client.get(`${api.origin}/api/photos/${encodeURIComponent(id)}`);
-  // The recipe can reach the planner before its queued photo finishes uploading.
-  if (response.status === 404) return yield* Effect.fail("PhotoNotReady" as const);
-  if (response.status !== 200) return "";
-  const bytes = yield* response.arrayBuffer;
-  const type = response.headers["content-type"] ?? "image/jpeg";
-  return `data:${type};base64,${Base64.encode(new Uint8Array(bytes))}`;
-});
+const isOnline = () => !host.snapshot().client.offline;
+const clearRecord = (previous: StoredPhotoRecord | undefined) =>
+  previous === undefined ? previous : undefined;
+const nextAttempt = (count: number) => count + 1;
+const loadPhoto = (id: string) => loadStoredPhoto({ origin: api.origin, id });
 
-/** A stored photo as a data URI, or "" while it is missing, loading or unavailable. */
-export function useStoredPhoto(id: string) {
-  const [loaded, setLoaded] = useState({ id: "", uri: "" });
+/** Loads a stored photo by ID, retrying while a fresh upload is not yet ready or after reconnect. */
+export function useStoredPhoto(id: string): StoredPhoto {
+  const online = useSyncExternalStore(host.subscribe, isOnline, isOnline);
+  const [record, setRecord] = useState<StoredPhotoRecord>();
+  const [attempt, setAttempt] = useState(0);
+  const previous = useRef({ id, online });
+
   useEffect(() => {
-    if (id === "") return;
-    return fork(
-      loadPhoto(id).pipe(
-        Effect.retry({
-          while: (error) => error === "PhotoNotReady",
-          times: 5,
-          schedule: Schedule.exponential("250 millis"),
-        }),
-        Effect.tap((uri) => Effect.sync(() => setLoaded({ id, uri }))),
-        Effect.ignore,
-      ),
-    );
-  }, [id]);
-  return loaded.id === id ? loaded.uri : "";
+    const retry = shouldRetryPhoto({ id, previous: previous.current, online, record });
+    previous.current = { id, online };
+    if (retry) setAttempt(nextAttempt);
+  }, [id, online, record]);
+
+  useEffect(
+    () =>
+      startStoredPhoto({
+        id,
+        attempt,
+        load: loadPhoto,
+        fork,
+        clear: () => setRecord(clearRecord),
+        settle: setRecord,
+      }),
+    [id, attempt],
+  );
+
+  return storedPhotoState({ id, attempt, record });
 }

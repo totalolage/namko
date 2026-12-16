@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { t } from "../../locale";
-import { CameraMark } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
 import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
-import { type Photo, photoUri } from "./photo";
+import type { Photo } from "./photo";
 import {
   generationNotice,
   type PhotoStep,
@@ -17,19 +16,9 @@ import {
 } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
 import { type PhotoLabels, tileLabel } from "./photo-labels";
-import { useStoredPhoto } from "./use-stored-photo";
+import { PhotoSurface } from "./photo-surface";
 
 type Choice = PhotoChoice;
-
-function Preview({ uri, compact }: { readonly uri: string; readonly compact: boolean }) {
-  if (uri === "")
-    return (
-      <View className="size-full items-center justify-center">
-        <CameraMark size={compact ? 22 : 40} />
-      </View>
-    );
-  return <Image accessible={false} className="size-full" source={{ uri }} />;
-}
 
 function Choices({ choice, disabled }: { readonly choice: Choice; readonly disabled: boolean }) {
   return (
@@ -121,7 +110,7 @@ const sheetTitle = (step: PhotoStep, title: string) =>
     : title;
 
 /** The take, upload and generate choices, then the generation consent, in a bottom drawer. */
-function ChoiceSheet(props: {
+export function ChoiceSheet(props: {
   readonly choice: Choice;
   readonly disabled: boolean;
   readonly title: string;
@@ -155,8 +144,6 @@ export function PhotoField(props: {
   readonly children?: ReactNode;
 }) {
   const { choice, compact = false } = props;
-  const stored = useStoredPhoto(props.current);
-  const uri = props.photo === undefined ? stored : photoUri(props.photo);
   const busy = photoBusy(choice.step);
   const label = tileLabel({
     labels: props.labels,
@@ -180,9 +167,15 @@ export function PhotoField(props: {
         "overflow-hidden border border-outline bg-soft disabled:opacity-50",
       )}
       disabled={props.disabled || busy}
+      onLongPress={choice.toggle}
       onPress={choice.toggle}
     >
-      <Preview compact={compact} uri={uri} />
+      <PhotoSurface
+        compact={compact}
+        id={props.current}
+        photo={props.photo}
+        busy={choice.step.kind === "picking" ? "picking" : undefined}
+      />
     </Pressable>
   );
   return (

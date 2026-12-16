@@ -1,33 +1,22 @@
 import { router } from "expo-router";
-import { Image, Pressable, View } from "react-native";
-import { t } from "../../locale";
-import { CookbookCover } from "../../ui/art";
+import { Pressable, View } from "react-native";
 import { cn } from "../../ui/cn";
 import { Text } from "../../ui/text";
 import type { Dish } from "./plan";
 import { PlanControls } from "./plan-controls";
-import { useStoredPhoto } from "./use-stored-photo";
-
-function Cover({ id }: { readonly id: string }) {
-  const uri = useStoredPhoto(id);
-  return (
-    <View className="w-full overflow-hidden rounded-xl bg-cream aspect-[8/5]">
-      {uri !== "" ? (
-        <Image
-          accessibilityLabel={t("Fotka receptu", "Фото рецепта")}
-          source={{ uri }}
-          className="size-full"
-          resizeMode="cover"
-        />
-      ) : (
-        <CookbookCover />
-      )}
-    </View>
-  );
-}
+import { QuickPhoto } from "./quick-photo";
 
 export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const { recipe, batches } = dish;
+  const open = () => router.push({ pathname: "/recipe", params: { recipe: recipe.recipe } });
+  const cover = (
+    <QuickPhoto
+      target={{ recipe }}
+      id={recipe.photo}
+      className="w-full overflow-hidden rounded-xl aspect-[8/5]"
+      onPress={open}
+    />
+  );
   return (
     <View
       className={cn(
@@ -35,13 +24,14 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
         batches.length > 0 ? "border-leaf bg-sage" : "border-outline bg-white",
       )}
     >
+      {recipe.photo === "" && cover}
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={recipe.name}
-        onPress={() => router.push({ pathname: "/recipe", params: { recipe: recipe.recipe } })}
+        onPress={open}
         className="grow gap-2"
       >
-        <Cover id={recipe.photo} />
+        {recipe.photo !== "" && cover}
         <View className="px-1 py-1">
           <Text variant="strong">{recipe.name}</Text>
         </View>

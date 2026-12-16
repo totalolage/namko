@@ -20,6 +20,7 @@ import {
   toggleKey,
   withAmount,
 } from "./kitchen";
+import { attach, requestFor } from "./photo-target";
 import {
   cookbookColumns,
   dishes,
@@ -461,4 +462,25 @@ test("cookbook uses available space and keeps controls usable with large text", 
   expect(cookbookColumns({ width: 358, fontScale: 1.5 })).toBe(1);
   expect(cookbookColumns({ width: 630, fontScale: 1 })).toBe(3);
   expect(cookbookColumns({ width: 980, fontScale: 1 })).toBe(5);
+});
+
+test("holding a photo targets just the dish or shared item and preserves shopping quantities", () => {
+  const home = household();
+  const recipe = saveRecipe(home, "Salát", [{ name: "Mrkev", amount: "2", unit: "ks" }]);
+  const carrot = must(recipe.ingredients[0]);
+  home.send("f", { kind: "add", item: carrot.item, name: carrot.name, amount: 3, unit: "ks" });
+  const before = home.list().rows;
+  expect(requestFor("f")({ recipe })).toEqual({
+    ok: true,
+    value: { membership: "f", name: "Salát", ingredients: ["Mrkev"] },
+  });
+  expect(requestFor("f")(carrot)).toEqual({
+    ok: true,
+    value: { membership: "f", subject: "ingredient", name: "Mrkev", ingredients: [] },
+  });
+  home.send("f", attach("dish")({ recipe }));
+  home.send("f", attach("carrot")(carrot));
+  expect(home.list().recipes[0]).toMatchObject({ photo: "dish", ingredients: recipe.ingredients });
+  expect(home.list().itemPhotos.get(carrot.item)).toBe("carrot");
+  expect(home.list().rows).toEqual(before);
 });

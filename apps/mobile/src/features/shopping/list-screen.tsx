@@ -5,7 +5,6 @@ import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
-import { Food } from "../../ui/food";
 import { GroceryRow } from "../../ui/grocery";
 import { Hero, Page, Progress, Stack } from "../../ui/layout";
 import { Note } from "../../ui/note";
@@ -28,11 +27,8 @@ const openRow = (row: Row) =>
 const openSizes = (row: Row) =>
   router.push({ pathname: "/buy", params: { item: row.item, unit: row.unit } });
 
-/** An item's photo in place of its illustration, which stays while the photo is unavailable. */
 function photoOf(photos: List["itemPhotos"], item: string, name: string) {
-  const id = photos.get(item);
-  if (id === undefined) return;
-  return <ItemPhoto fallback={<Food name={name} />} id={id} name={name} />;
+  return <ItemPhoto item={item} id={photos.get(item) ?? ""} name={name} />;
 }
 
 /** L0: an empty household or a cleared list. The catalog is never seeded. */
