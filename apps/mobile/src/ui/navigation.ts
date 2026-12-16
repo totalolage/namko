@@ -17,7 +17,10 @@ const sections = new Map([
     (path) => [path, "/plan"] as const,
   ),
   ...Arr.map(["/history", "/merge"], (path) => [path, "/restock"] as const),
-  ...Arr.map(["/request", "/invite", "/remove"], (path) => [path, "/household"] as const),
+  ...Arr.map(
+    ["/request", "/invite", "/remove", "/units", "/unit-add", "/unit-link"],
+    (path) => [path, "/household"] as const,
+  ),
   ...Arr.map(
     ["/add", "/item", "/buy", "/custom", "/finish", "/sync", "/conflict"],
     (path) => [path, "/"] as const,

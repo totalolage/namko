@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import * as Base64 from "effect/encoding/Base64";
 import * as Result from "effect/Result";
 import type { Intent, Recipe } from "../core";
@@ -32,15 +33,19 @@ export function selectedPhoto(asset: {
 /** A data URI that previews photo bytes before they are saved. */
 export const photoUri = (photo: Photo) => `data:${photo.type};base64,${Base64.encode(photo.bytes)}`;
 
+/** Names the photo on the recipe edit, keeping edits it depends on, such as new units. */
 export const withPhoto = (input: {
   readonly recipe: Recipe | undefined;
   readonly edits: readonly Intent[];
   readonly id: string;
 }): readonly Intent[] => {
-  const first = input.edits[0];
-  if (first?.kind === "recipe") return [{ ...first, photo: input.id }];
+  if (Arr.some(input.edits, (edit) => edit.kind === "recipe"))
+    return Arr.map(input.edits, (edit) =>
+      edit.kind === "recipe" ? { ...edit, photo: input.id } : edit,
+    );
   if (input.recipe === undefined) return input.edits;
   return [
+    ...input.edits,
     { kind: "recipe", recipe: input.recipe.recipe, base: input.recipe.base, photo: input.id },
   ];
 };

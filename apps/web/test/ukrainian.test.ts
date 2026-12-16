@@ -32,6 +32,7 @@ const { amountText, plural, rowDetail, projection } = await import("../src/prese
 const { obtainium } = await import("../src/install/obtainium");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
+const { units } = projection([]);
 const cancelsJana = /Невикористані запрошення буде скасовано: jana@example.com\./;
 const carriesMilk = /Перейде до наступних покупок.*Mléko/s;
 const importedName = Schema.decodeOption(
@@ -56,8 +57,8 @@ const milk = op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 
 
 describe("Ukrainian text and numbers", () => {
   test("amounts keep Ukrainian decimal commas and user-typed units", () => {
-    expect(amountText({ amount: 1.5, unit: "kg" })).toBe("1,5 kg");
-    expect(amountText({ amount: 1234.5, unit: "" })).toBe("1\u00a0234,5");
+    expect(amountText(units)({ amount: 1.5, unit: "kg" })).toBe("1,5 kg");
+    expect(amountText(units)({ amount: 1234.5, unit: "" })).toBe("1\u00a0234,5");
   });
 
   test("a single usual size reads in Ukrainian", () => {
@@ -73,8 +74,9 @@ describe("Ukrainian text and numbers", () => {
         amount: 1,
       }),
     ];
-    const [row] = projection(operations).rows;
-    expect(row === undefined ? "" : rowDetail(row)).toBe(
+    const shop = projection(operations);
+    const [row] = shop.rows;
+    expect(row === undefined ? "" : rowDetail(shop.units)(row)).toBe(
       "1 l залишилося · 12-pack · 12 l зазвичай",
     );
   });
@@ -200,6 +202,50 @@ describe("Ukrainian shopping", () => {
           s.expect(
             Locator.text("Новий товар домівки, з’явиться після збереження рецепта."),
           ).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("recipe units, stock and linking read in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const dish = op({
+            kind: "recipe",
+            recipe: "r1",
+            base: "",
+            name: "Борщ",
+            ingredients: [
+              { item: "beet", name: "Буряк", unit: "kg", amount: 1 },
+              { item: "salt", name: "Сіль", unit: "", amount: null, toTaste: true },
+            ],
+          });
+          const s = yield* open(
+            ready([dish, op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 })]),
+          );
+          s.click(button("План")).click(button("+ Новий рецепт"));
+          const unit = HtmlLocator.role("combobox", { name: "Одиниця" });
+          s.type(unit, "щіпка");
+          s.expectMount(RevealOption({ key: "unit-0-options" }));
+          s.click(HtmlLocator.role("option", { name: "+ Додати «щіпка»" }));
+          s.expect(Locator.text("Нова одиниця, збережеться з рецептом.")).toExist();
+          s.click(HtmlLocator.role("checkbox", { name: "До смаку" }));
+          s.expect(unit).toBeAbsent();
+          s.click(button("Скасувати")).click(button("Перевірка на кухні"));
+          s.expect(dialog("Чого бракує вдома?")).toExist();
+          s.expect(button("Сіль До смаку")).toExist();
+          s.click(button("Буряк · 1 kg"));
+          const stock = HtmlLocator.role("slider", { name: "Є вдома" });
+          s.type(stock, "0.4").expect(Locator.text("0,6 kg")).toExist();
+          s.type(stock, "1").expect(Locator.text("Маємо достатньо")).toExist();
+          s.click(button("Скасувати")).click(button("Домівка"));
+          s.expectHas(Perform);
+          s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
+          s.click(button("Одиниці Назви, переведення та вміст упаковок"));
+          s.click(button("Пов’язати одиниці"));
+          s.expect(Locator.text("Виберіть дві одиниці.")).toExist();
+          s.click(button("Назад"));
+          s.expect(heading("Одиниці домівки")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

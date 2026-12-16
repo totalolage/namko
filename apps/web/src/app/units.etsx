@@ -1,0 +1,274 @@
+import type { View } from "@effect/ui";
+import * as Arr from "effect/Array";
+import * as Order from "effect/Order";
+import * as Str from "effect/String";
+import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
+import { unitNames, unitSuggestions } from "../../../../packages/core/src/unit-catalog";
+import { t } from "../locale";
+import { languageTag, type Projection } from "../present";
+import { Button, Dialog, Field, Form, NavigationRow, Notice, Select } from "../ui/kit.etsx";
+import { blankLink, judgeLink, type LinkState, needsItem, unitLookup, unitName } from "../units";
+import { type AppMessage, type LinkDraft, Msg, type UnitsDraft } from "./messages";
+import { linkChanged } from "./update-units";
+
+type Out = View.Content<AppMessage>;
+interface UnitsProps {
+  readonly units: UnitsDraft;
+  readonly shop: Projection;
+}
+type Linking = NonNullable<UnitsDraft["linking"]>;
+
+const linkUnits = () => t("Propojit jednotky", "Пов’язати одиниці");
+export const unitsTitle = (units: UnitsDraft) =>
+  units.linking === null ? t("Jednotky", "Одиниці") : linkUnits();
+
+const Back = (props: { readonly onClick: AppMessage }) => (
+  <Button variant="quiet" size="compact" class="self-start" onClick={props.onClick}>
+    <span aria-hidden="true">‹</span>
+    {t("Zpět", "Назад")}
+  </Button>
+);
+
+/** Units that look like forms of one word. Linking opens the ratio for a check first. */
+const Suggestions = (props: UnitsProps) => {
+  const key = searchKey(props.units.query);
+  const name = unitName(props.shop.units);
+  const named = Arr.map(unitSuggestions(props.shop.units), ({ from, to }) => ({
+    draft: { ...blankLink, from, to },
+    left: name(from),
+    right: name(to),
+  }));
+  const shown = Arr.filter(named, ({ left, right }) =>
+    Str.includes(key)(searchKey(`${left} ${right}`)),
+  );
+  return (
+    <div class="contents">
+      {Arr.map(shown, ({ draft, left, right }) => (
+        <section
+          key={`${draft.from}/${draft.to}`}
+          aria-label={t(`Návrh: ${left} = ${right}`, `Пропозиція: ${left} = ${right}`)}
+          class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sage p-4"
+        >
+          <div class="flex flex-col gap-1">
+            <span class="text-sm font-bold text-leaf">
+              {t("Navržené propojení · 1 : 1", "Запропонований зв’язок · 1 : 1")}
+            </span>
+            <span class="font-bold">{`${left} = ${right}`}</span>
+          </div>
+          <Button
+            variant="leaf"
+            label={t(`Propojit ${left} a ${right}`, `Пов’язати ${left} та ${right}`)}
+            class="grow sm:grow-0"
+            onClick={Msg.OpenedLink({ draft, suggested: true })}
+          >
+            {t("Propojit", "Пов’язати")}
+          </Button>
+        </section>
+      ))}
+    </div>
+  );
+};
+
+const UnitList = (props: UnitsProps) => {
+  const title = t("Jednotky domácnosti", "Одиниці домівки");
+  const { matches } = unitLookup(props.shop.units)(props.units.query);
+  return (
+    <section aria-label={title} class="flex flex-col gap-1">
+      <h2 class="text-lg font-bold">{title}</h2>
+      {matches.length === 0 && (
+        <p class="text-muted">{t("Žádná jednotka nenalezena.", "Жодної одиниці не знайдено.")}</p>
+      )}
+      <ul class="flex flex-col">
+        {Arr.map(matches, ({ unit, name, detail }) => (
+          <li key={unit} class="border-b border-line">
+            <NavigationRow
+              title={name}
+              detail={detail}
+              onClick={Msg.OpenedLink({ draft: { ...blankLink, from: unit }, suggested: false })}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+const NewUnit = (props: { readonly units: UnitsDraft }) => {
+  const title = t("Přidat jednotku", "Додати одиницю");
+  return (
+    <Dialog open={props.units.adding !== null} title={title} onClose={Msg.ClosedNewUnit()}>
+      <Form label={title} onSubmit={Msg.SubmittedNewUnit()} class="flex flex-col gap-4">
+        <Field
+          label={t("Název jednotky", "Назва одиниці")}
+          value={props.units.adding ?? ""}
+          onInput={(name) => Msg.UpdatedNewUnit({ name })}
+          invalid={props.units.error}
+        />
+        <div class="flex justify-end gap-2">
+          <Button variant="quiet" onClick={Msg.ClosedNewUnit()}>
+            {t("Zrušit", "Скасувати")}
+          </Button>
+          <Button type="submit" variant="primary">
+            {t("Přidat", "Додати")}
+          </Button>
+        </div>
+      </Form>
+    </Dialog>
+  );
+};
+
+const Units = (props: UnitsProps) => {
+  const { create } = unitLookup(props.shop.units)(props.units.query);
+  return (
+    <div class="contents">
+      <Back onClick={Msg.ClosedUnits()} />
+      {props.units.saved !== null && <Notice tone="info">{props.units.saved}</Notice>}
+      <Field
+        label={t("Hledat jednotku", "Шукати одиницю")}
+        type="search"
+        value={props.units.query}
+        onInput={(query) => Msg.UpdatedUnitSearch({ query })}
+      />
+      <Suggestions units={props.units} shop={props.shop} />
+      <UnitList units={props.units} shop={props.shop} />
+      <div class="flex flex-col gap-2">
+        <Button variant="primary" onClick={Msg.OpenedLink({ draft: blankLink, suggested: false })}>
+          {linkUnits()}
+        </Button>
+        <Button onClick={Msg.ClickedAddUnit({ name: create ?? "" })}>
+          {t("+ Přidat jednotku", "+ Додати одиницю")}
+        </Button>
+      </div>
+      <NewUnit units={props.units} />
+    </div>
+  );
+};
+
+interface SideProps {
+  readonly draft: LinkDraft;
+  readonly shop: Projection;
+  readonly amount: "fromAmount" | "toAmount";
+  readonly unit: "from" | "to";
+}
+
+const byName = () => {
+  const collator = new Intl.Collator(languageTag());
+  return Order.make((a: { readonly label: string }, b: { readonly label: string }) =>
+    Order.Number(collator.compare(a.label, b.label), 0),
+  );
+};
+
+/** One side of the equality: an amount and its unit. */
+const Side = (props: SideProps) => (
+  <fieldset
+    aria-label={
+      props.unit === "from"
+        ? t("Levá strana poměru", "Ліва частина співвідношення")
+        : t("Pravá strana poměru", "Права частина співвідношення")
+    }
+    class="grid grid-cols-[1fr_2fr] gap-3"
+  >
+    <Field
+      label={t("Množství", "Кількість")}
+      mode="decimal"
+      value={props.draft[props.amount]}
+      onInput={(value) => Msg.UpdatedLink({ field: props.amount, value })}
+    />
+    <Select
+      label={t("Jednotka", "Одиниця")}
+      placeholder={t("Vyberte jednotku", "Виберіть одиницю")}
+      value={props.draft[props.unit]}
+      options={Arr.sort(
+        Arr.map(unitNames(props.shop.units), (unit) => ({
+          value: unit,
+          label: unitName(props.shop.units)(unit),
+        })),
+        byName(),
+      )}
+      onChange={(value) => Msg.UpdatedLink({ field: props.unit, value })}
+    />
+  </fieldset>
+);
+
+const stateTitle = (state: LinkState) => {
+  if (state.kind === "ready") return state.title;
+  return state.kind === "error"
+    ? t("Nelze propojit", "Неможливо пов’язати")
+    : t("Doplňte propojení", "Доповніть зв’язок");
+};
+
+const LinkPreview = (props: { readonly state: LinkState }) => (
+  <div
+    aria-live="polite"
+    class={
+      props.state.kind === "error"
+        ? "flex flex-col gap-2 rounded-2xl bg-white p-4 text-tomato ring-1 ring-tomato"
+        : "flex flex-col gap-2 rounded-2xl bg-sage p-4 text-leaf"
+    }
+  >
+    <span class="text-sm font-bold">{stateTitle(props.state)}</span>
+    <span class="text-lg font-bold text-balance wrap-anywhere tabular-nums">
+      {props.state.text}
+    </span>
+    {props.state.kind === "ready" && props.state.hint !== null && (
+      <span class="text-sm text-ink">{props.state.hint}</span>
+    )}
+  </div>
+);
+
+/** One form for every relationship. Units that depend on the item also ask which one. */
+const LinkForm = (props: { readonly linking: Linking; readonly shop: Projection }) => {
+  const { draft, suggested } = props.linking;
+  const state = judgeLink(props.shop)(draft);
+  return (
+    <div class="contents">
+      <Back onClick={Msg.ClosedLink()} />
+      <Form label={linkUnits()} onSubmit={Msg.SubmittedLink()} class="flex flex-col gap-4">
+        <Side draft={draft} shop={props.shop} amount="fromAmount" unit="from" />
+        <div class="flex items-center gap-3 text-2xl font-bold text-leaf">
+          <span class="h-px grow bg-line" />
+          =
+          <span class="h-px grow bg-line" />
+        </div>
+        <Side draft={draft} shop={props.shop} amount="toAmount" unit="to" />
+        {needsItem(props.shop.units)(draft) && (
+          <Select
+            label={t("Platí jen pro surovinu", "Діє лише для інгредієнта")}
+            placeholder={t("Vyberte surovinu", "Виберіть інгредієнт")}
+            value={draft.item}
+            options={Arr.sort(
+              Arr.map([...props.shop.catalog], ([value, label]) => ({ value, label })),
+              byName(),
+            )}
+            onChange={(value) => Msg.UpdatedLink({ field: "item", value })}
+          />
+        )}
+        <LinkPreview state={state} />
+        <Button type="submit" variant="primary" disabled={state.kind !== "ready"}>
+          {linkUnits()}
+        </Button>
+        {linkChanged(props.linking) && (
+          <Button variant="quiet" onClick={Msg.ClickedResetLink()}>
+            {suggested
+              ? t("Obnovit návrh", "Відновити пропозицію")
+              : t("Vrátit změny", "Скасувати зміни")}
+          </Button>
+        )}
+      </Form>
+    </div>
+  );
+};
+
+/** The household's units, or the link form opened from them. */
+export const UnitsScreen = (props: UnitsProps): Out => (
+  <section
+    aria-label={unitsTitle(props.units)}
+    class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+  >
+    {props.units.linking === null ? (
+      <Units units={props.units} shop={props.shop} />
+    ) : (
+      <LinkForm linking={props.units.linking} shop={props.shop} />
+    )}
+  </section>
+);

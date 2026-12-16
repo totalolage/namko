@@ -3,16 +3,10 @@ import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { ingredientNamed, sameName } from "../../../../packages/core/src/ingredient-lookup";
 import type { Intent } from "../household";
+import { kitchenNeeds, needKey, remainder, toBuy } from "../kitchen";
 import { t } from "../locale";
-import {
-  amountInput,
-  checkIntent,
-  defaultShare,
-  parseAmount,
-  projection,
-  type Recipe,
-  rowKey,
-} from "../present";
+import { amountInput, checkIntent, parseAmount, projection, type Recipe } from "../present";
+import { unitNamed } from "../units";
 import { AppDef } from "./def";
 import type { DraftIngredient, PhotoTarget, RecipeDraft } from "./messages";
 import type { AppModel } from "./model";
@@ -32,9 +26,12 @@ const blank: DraftIngredient = {
   name: "",
   amount: "",
   unit: "",
+  toTaste: false,
   photo: "",
   preview: "",
 };
+
+const freshKitchen = { missing: [], stock: {}, shares: {} } as const;
 
 /** Every local preview the editor shows. */
 const editorPreviews = (editor: RecipeDraft | null) =>
@@ -63,6 +60,7 @@ const draftOf = (recipe: Recipe): RecipeDraft => ({
     name: i.name,
     unit: i.unit,
     amount: amountInput(i.amount),
+    toTaste: i.toTaste === true,
     photo: "",
     preview: "",
   })),
@@ -73,8 +71,17 @@ interface Parsed {
   readonly name: string;
   readonly unit: string;
   readonly amount: number | null;
+  readonly toTaste?: boolean;
   readonly itemPhoto?: string;
 }
+
+/** A line's amount as saved: to taste drops what was typed, and a unit needs an amount. */
+const parseQuantity = (line: DraftIngredient) => {
+  if (line.toTaste) return { unit: "", amount: null, toTaste: true };
+  const amount = parseAmount(line.amount);
+  if (amount === "invalid") return null;
+  return { unit: amount === null ? "" : Str.trim(line.unit), amount };
+};
 
 const parseIngredients = (
   draft: RecipeDraft,
@@ -84,14 +91,13 @@ const parseIngredients = (
   for (const line of draft.ingredients) {
     const name = Str.trim(line.name);
     if (name === "") continue;
-    const amount = parseAmount(line.amount);
-    if (amount === "invalid") return null;
+    const quantity = parseQuantity(line);
+    if (quantity === null) return null;
     const item = line.item || (ingredientNamed(name)(catalog) ?? "");
     parsed.push({
       item,
       name: catalog.get(item) ?? name,
-      unit: amount === null ? "" : Str.trim(line.unit),
-      amount,
+      ...quantity,
       ...withItemPhoto(line.photo),
     });
   }
@@ -107,6 +113,7 @@ const same = (a: readonly Parsed[], b: Recipe["ingredients"]) =>
       x.item === y.item &&
       x.unit === y.unit &&
       x.amount === y.amount &&
+      (x.toTaste === true) === (y.toTaste === true) &&
       x.itemPhoto === undefined
     );
   });
@@ -181,29 +188,69 @@ const renaming = (
   };
 };
 
-/** Typing a name filters its lookup; a typed exact name still refers to that household item. */
+/** Applies a change to the open recipe editor; without one there is nothing to change. */
+const editing =
+  (change: (editor: RecipeDraft) => RecipeDraft) =>
+  (editor: RecipeDraft | null): RecipeDraft | null =>
+    editor === null ? null : change(editor);
+
+type Lookup = RecipeDraft["lookup"];
+
+/** Changes one line of the open editor, and which lookup is open. */
+const changingLine =
+  (index: number, lookup: Lookup, change: Partial<DraftIngredient>) =>
+  (editor: RecipeDraft | null): RecipeDraft | null =>
+    editor === null
+      ? null
+      : {
+          ...editor,
+          lookup,
+          ingredients: Arr.map(editor.ingredients, (line, at) =>
+            at === index ? { ...line, ...change } : line,
+          ),
+        };
+
+/**
+ * Typing filters the lookup of a name or unit. A typed exact name still refers to that household
+ * item, and any form of a known unit to that unit.
+ */
 const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field, value }) => {
-  if (field !== "name")
-    return $.evolve({
-      editorError: null,
-      editor: (editor) =>
-        editor === null
-          ? null
-          : {
-              ...editor,
-              lookup: null,
-              ingredients: Arr.map(editor.ingredients, (line, at) =>
-                at === index ? { ...line, [field]: value } : line,
-              ),
-            },
-    });
+  if (field === "amount")
+    return $.evolve({ editorError: null, editor: changingLine(index, null, { amount: value }) });
+  const lookup: Lookup = { line: index, field, active: -1, typed: value };
+  if (field === "unit") {
+    const unit = unitNamed(projection($.model.client.operations).units)(value) ?? value;
+    return $.evolve({ editorError: null, editor: changingLine(index, lookup, { unit }) });
+  }
   const catalog = projection($.model.client.operations).catalog;
   const item = ingredientNamed(value)(catalog) ?? "";
-  const next = renaming($.model, index, { item, name: value, lookup: { line: index, active: -1 } });
+  const next = renaming($.model, index, { item, name: value, lookup });
   if (next === null) return $.model;
   return $.evolve({ editorError: null, editor: next.editor, picture: next.picture }).run(
     ...next.commands,
   );
+});
+
+/** Opening keeps the text typed so far only while the same field stays open. */
+const openedIngredientLookup = AppDef.update(
+  "OpenedIngredientLookup",
+  ($, { index, field, active }) =>
+    $.evolve({
+      editor: editing((editor) => {
+        const open = editor.lookup;
+        const typed = open?.line === index && open.field === field ? open.typed : null;
+        return { ...editor, lookup: { line: index, field, active, typed } };
+      }),
+    }),
+);
+
+const toggledToTaste = AppDef.update("ToggledToTaste", ($, { index }) => {
+  const line = $.model.editor?.ingredients[index];
+  if (line === undefined) return $.model;
+  return $.evolve({
+    editorError: null,
+    editor: changingLine(index, null, { toTaste: !line.toTaste }),
+  });
 });
 
 /** A picked household item keeps its identity and name; an empty item is created on save. */
@@ -232,14 +279,16 @@ const clickedRemoveIngredient = AppDef.update("ClickedRemoveIngredient", ($, { i
   }).run(...commands, ...releasing(line.preview));
 });
 
+/** Only needs marked missing reach the list, less what is at home. */
 const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
-  const excluded = new Set($.model.excluded);
+  const { reviewing, needs } = kitchenNeeds(projection($.model.client.operations).kitchen);
   const intents: Intent[] = [];
-  for (const need of projection($.model.client.operations).kitchen) {
-    const key = rowKey(need);
-    if (excluded.has(key)) continue;
+  for (const need of needs) {
+    const key = needKey(need);
+    const stock = $.model.stock[key] ?? 0;
+    if (!($.model.missing.includes(key) && (reviewing || toBuy({ need, stock })))) continue;
     const typed = $.model.shares[key];
-    const share = typed === undefined ? defaultShare(need) : parseAmount(typed);
+    const share = typed === undefined ? remainder({ need, stock }) : parseAmount(typed);
     if (share === "invalid")
       return $.evolve({
         notice: t(
@@ -249,8 +298,45 @@ const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
       });
     intents.push(checkIntent({ need, share }));
   }
-  return $.evolve({ kitchen: "closed", excluded: [], shares: {} }).run(...Arr.map(intents, record));
+  return $.evolve({ ...freshKitchen, kitchen: "closed" }).run(...Arr.map(intents, record));
 });
+
+const without = (shares: AppModel["shares"], key: string) => {
+  const { [key]: _typed, ...rest } = shares;
+  return rest;
+};
+
+const kitchenUpdates = {
+  /** Each check starts fresh. A changed plan starts with every affected need chosen. */
+  OpenedKitchen: AppDef.update("OpenedKitchen", ($) => {
+    const { reviewing, needs } = kitchenNeeds(projection($.model.client.operations).kitchen);
+    return $.evolve({
+      ...freshKitchen,
+      kitchen: "check",
+      missing: reviewing ? Arr.map(needs, needKey) : [],
+    });
+  }),
+  ToggledNeed: AppDef.update("ToggledNeed", ($, { key }) =>
+    $.evolve({
+      missing: (missing) =>
+        Arr.contains(missing, key) ? Arr.filter(missing, (k) => k !== key) : [...missing, key],
+    }),
+  ),
+  /** New stock replaces an amount typed for the old one. */
+  UpdatedStock: AppDef.update("UpdatedStock", ($, { key, amount }) =>
+    $.evolve({
+      stock: (stock) => ({ ...stock, [key]: amount }),
+      shares: (shares) => without(shares, key),
+    }),
+  ),
+  UpdatedNeedShare: AppDef.update("UpdatedNeedShare", ($, { key, value }) =>
+    $.evolve({ shares: (shares) => ({ ...shares, [key]: value }) }),
+  ),
+  ClickedAmounts: AppDef.update("ClickedAmounts", ($) => $.evolve({ kitchen: "amounts" })),
+  ClickedBackToStock: AppDef.update("ClickedBackToStock", ($) => $.evolve({ kitchen: "check" })),
+  ConfirmedKitchen: confirmedKitchen,
+  ClosedKitchen: AppDef.update("ClosedKitchen", ($) => $.evolve({ kitchen: "closed" })),
+} as const;
 
 const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => {
   const found = Arr.findFirst(
@@ -272,20 +358,16 @@ const confirmedMerge = AppDef.update("ConfirmedMerge", ($) => {
   );
 });
 
-/** Applies a change to the open recipe editor; without one there is nothing to change. */
-const editing =
-  (change: (editor: RecipeDraft) => RecipeDraft) =>
-  (editor: RecipeDraft | null): RecipeDraft | null =>
-    editor === null ? null : change(editor);
-
 const lookupUpdates = {
-  OpenedIngredientLookup: AppDef.update("OpenedIngredientLookup", ($, { index, active }) =>
-    $.evolve({ editor: editing((editor) => ({ ...editor, lookup: { line: index, active } })) }),
-  ),
+  OpenedIngredientLookup: openedIngredientLookup,
   ClosedIngredientLookup: AppDef.update("ClosedIngredientLookup", ($) =>
     $.evolve({ editor: editing((editor) => ({ ...editor, lookup: null })) }),
   ),
   PickedIngredient: pickedIngredient,
+  PickedUnit: AppDef.update("PickedUnit", ($, { index, unit }) =>
+    $.evolve({ editorError: null, editor: changingLine(index, null, { unit }) }),
+  ),
+  ToggledToTaste: toggledToTaste,
   ClickedAddIngredient: AppDef.update("ClickedAddIngredient", ($) =>
     $.evolve({
       editor: editing((editor) => ({
@@ -339,21 +421,7 @@ export const mealUpdates = {
   ClickedMultiplier: AppDef.update("ClickedMultiplier", ($, { recipe, batch, multiplier }) =>
     $.run(record({ kind: "plan", recipe, batch, multiplier })),
   ),
-  OpenedKitchen: AppDef.update("OpenedKitchen", ($) =>
-    $.evolve({ kitchen: "check", excluded: [], shares: {} }),
-  ),
-  ToggledNeed: AppDef.update("ToggledNeed", ($, { key }) =>
-    $.evolve({
-      excluded: (excluded) =>
-        Arr.contains(excluded, key) ? Arr.filter(excluded, (k) => k !== key) : [...excluded, key],
-    }),
-  ),
-  UpdatedNeedShare: AppDef.update("UpdatedNeedShare", ($, { key, value }) =>
-    $.evolve({ shares: (shares) => ({ ...shares, [key]: value }) }),
-  ),
-  ClickedAmounts: AppDef.update("ClickedAmounts", ($) => $.evolve({ kitchen: "amounts" })),
-  ConfirmedKitchen: confirmedKitchen,
-  ClosedKitchen: AppDef.update("ClosedKitchen", ($) => $.evolve({ kitchen: "closed" })),
+  ...kitchenUpdates,
   OpenedBatch: AppDef.update("OpenedBatch", ($, { batch }) => $.evolve({ batch })),
   ClosedBatch: AppDef.update("ClosedBatch", ($) => $.evolve({ batch: null })),
   ClickedCooked: AppDef.update("ClickedCooked", ($, { batch }) =>

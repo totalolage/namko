@@ -10,6 +10,7 @@ import {
   Removal,
   RowDraft,
   Section,
+  UnitsDraft,
 } from "./messages";
 
 export const AppModel = Schema.Struct({
@@ -28,7 +29,9 @@ export const AppModel = Schema.Struct({
   editor: Schema.NullOr(RecipeDraft),
   editorError: Schema.NullOr(Schema.String),
   kitchen: Kitchen,
-  excluded: Schema.Array(Schema.String),
+  /** Keys of the needs missing at home, and how much of each is in stock. */
+  missing: Schema.Array(Schema.String),
+  stock: Schema.Record(Schema.String, Schema.Finite),
   shares: Schema.Record(Schema.String, Schema.String),
   batch: Schema.NullOr(Schema.String),
   historyQuery: Schema.String,
@@ -37,6 +40,7 @@ export const AppModel = Schema.Struct({
   inviteEmail: Schema.String,
   inviteError: Schema.NullOr(Schema.String),
   removal: Schema.NullOr(Removal),
+  units: Schema.NullOr(UnitsDraft),
 });
 export type AppModel = typeof AppModel.Type;
 
@@ -74,7 +78,8 @@ export const initial: AppModel = {
   editor: null,
   editorError: null,
   kitchen: "closed",
-  excluded: [],
+  missing: [],
+  stock: {},
   shares: {},
   batch: null,
   historyQuery: "",
@@ -83,4 +88,5 @@ export const initial: AppModel = {
   inviteEmail: "",
   inviteError: null,
   removal: null,
+  units: null,
 };

@@ -1,4 +1,7 @@
+import type { ReactNode } from "react";
 import { Text, TextInput, View } from "react-native";
+import { cn } from "./cn";
+import { Chevron } from "./select";
 
 const keyboards = {
   text: "default",
@@ -17,6 +20,10 @@ export interface FieldProps {
   readonly autoFocus?: boolean;
   readonly onFocus?: () => void;
   readonly onSubmit?: () => void;
+  /** A control beside the label, such as a checkbox. */
+  readonly accessory?: ReactNode;
+  /** Marks a searchable dropdown: a trailing chevron and the whole text selected on focus. */
+  readonly dropdown?: boolean;
 }
 
 /** A labelled single-line input. The draft is owned by the screen, so it survives errors. */
@@ -29,23 +36,35 @@ export function Field({
   autoFocus = false,
   onFocus,
   onSubmit,
+  accessory,
+  dropdown = false,
 }: FieldProps) {
   return (
     <View className="flex-1 gap-1.5">
-      <Text className="text-sm font-semibold text-ink">{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        autoCapitalize={keyboard === "text" ? "sentences" : "none"}
-        autoFocus={autoFocus}
-        className="min-h-12 rounded-xl border border-muted bg-white px-3 text-base text-ink"
-        keyboardType={keyboards[keyboard]}
-        onChangeText={onChangeText}
-        onFocus={onFocus}
-        onSubmitEditing={onSubmit}
-        placeholder={placeholder}
-        placeholderTextColorClassName="accent-muted"
-        value={value}
-      />
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text className="text-sm font-semibold text-ink">{label}</Text>
+        {accessory}
+      </View>
+      <View>
+        <TextInput
+          accessibilityLabel={label}
+          autoCapitalize={keyboard === "text" ? "sentences" : "none"}
+          autoFocus={autoFocus}
+          className={cn(
+            dropdown && "pr-10",
+            "min-h-12 rounded-xl border border-muted bg-white px-3 text-base text-ink",
+          )}
+          keyboardType={keyboards[keyboard]}
+          onChangeText={onChangeText}
+          onFocus={onFocus}
+          onSubmitEditing={onSubmit}
+          placeholder={placeholder}
+          placeholderTextColorClassName="accent-muted"
+          selectTextOnFocus={dropdown}
+          value={value}
+        />
+        {dropdown && <Chevron />}
+      </View>
     </View>
   );
 }

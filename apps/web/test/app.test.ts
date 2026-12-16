@@ -414,8 +414,9 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
             .type(combobox("Surovina"), "Brambory")
             .expectMount(RevealOption({ key: "ingredient-0-options" }))
             .type(textbox("Množství"), "1")
-            .type(textbox("Jednotka"), "kg")
-            .click(button("Uložit recept"));
+            .type(combobox("Jednotka"), "kg");
+          s.expectMount(RevealOption({ key: "unit-0-options" }));
+          s.click(button("Uložit recept"));
           performed(s, {
             _tag: "SaveRecipe",
             recipe: "",
@@ -444,7 +445,8 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* newRecipe;
-          s.type(textbox("Množství"), "2").type(textbox("Jednotka"), "l");
+          s.type(textbox("Množství"), "2").type(combobox("Jednotka"), "l");
+          s.expectMount(RevealOption({ key: "unit-0-options" }));
           s.expect(ingredient).toHaveAttribute("aria-expanded", "false");
           s.focus(ingredient);
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
@@ -458,7 +460,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(household).toBeAbsent();
           s.expect(ingredient).toHaveValue("Mléko");
           s.expect(textbox("Množství")).toHaveValue("2");
-          s.expect(textbox("Jednotka")).toHaveValue("l");
+          s.expect(combobox("Jednotka")).toHaveValue("l");
           s.click(button("Uložit recept"));
           performed(s, {
             _tag: "SaveRecipe",
@@ -738,9 +740,15 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
             ready([recipe, op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 })]),
           );
           s.click(button("Plán")).click(button("Kontrola v kuchyni"));
-          s.expect(dialog("Kontrola v kuchyni")).toExist();
-          s.click(button("Upravit množství"));
-          s.type(textbox("Koupit kvůli receptům (kg)"), "0,5").click(button("Přidat na seznam"));
+          const kitchen = dialog("Co doma chybí?");
+          s.expect(kitchen).toExist();
+          s.expect(button("Pokračovat (0)")).toBeDisabled();
+          s.click(button("Brambory · 1 kg"));
+          s.expect(button("Brambory · 1 kg")).toHaveAttribute("aria-pressed", "true");
+          s.click(button("Pokračovat (1)"));
+          s.expect(dialog("Kolik koupit")).toExist();
+          s.type(textbox("Koupit kvůli receptům (kilogram)"), "0,5");
+          s.click(button("Přidat na seznam"));
           performed(s, {
             _tag: "Record",
             intent: {

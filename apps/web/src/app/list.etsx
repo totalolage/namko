@@ -23,6 +23,7 @@ import type { AppModel } from "./model";
 import { BriefPhotoNote, ItemPhoto, PhotoDialog, PhotoNote, photoUrl } from "./photo-chooser.etsx";
 import { isDraft, isRow } from "./update-photo";
 
+type Units = Projection["units"];
 interface ScreenProps {
   readonly model: AppModel;
   readonly shop: Projection;
@@ -64,8 +65,8 @@ const RowLine = (props: {
   const { row } = props;
   const bought = boughtNow({ shop: props.shop, row });
   const photo = props.shop.itemPhotos.get(row.item) ?? "";
-  const detail = rowDetail(row);
-  const basket = Arr.filter(Arr.map(bought, sizeText), (text) => text !== "");
+  const detail = rowDetail(props.shop.units)(row);
+  const basket = Arr.filter(Arr.map(bought, sizeText(props.shop.units)), (text) => text !== "");
   return (
     <li
       key={`${row.item}/${row.unit}`}
@@ -108,7 +109,7 @@ const RowLine = (props: {
   );
 };
 
-const BoughtLine = (props: { readonly buy: Buy; readonly name: string }) => (
+const BoughtLine = (props: { readonly buy: Buy; readonly name: string; readonly units: Units }) => (
   <li key={props.buy.purchase} class="flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2">
     <span
       aria-hidden="true"
@@ -118,7 +119,9 @@ const BoughtLine = (props: { readonly buy: Buy; readonly name: string }) => (
     </span>
     <div class="flex min-w-0 grow flex-col">
       <span class="truncate font-semibold">{props.name}</span>
-      <span class="text-sm tabular-nums text-muted">{sizeText(props.buy) || unmeasured()}</span>
+      <span class="text-sm tabular-nums text-muted">
+        {sizeText(props.units)(props.buy) || unmeasured()}
+      </span>
     </div>
     <Button
       variant="quiet"
@@ -273,21 +276,22 @@ const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
 type Size = Row["usual"][number];
 type Custom = NonNullable<NonNullable<AppModel["picker"]>["custom"]>;
 
-const dueText = (row: Row) => amountText({ amount: row.due, unit: row.unit });
+const dueText = (units: Units) => (row: Row) =>
+  amountText(units)({ amount: row.due, unit: row.unit });
 
 /** The remaining need, bought as is: "Koupit 2 l", or a plain tick when unmeasured. */
-const BuyDue = (props: { readonly row: Row }) => (
+const BuyDue = (props: { readonly row: Row; readonly units: Units }) => (
   <Button
     variant="leaf"
     onClick={Msg.PickedSize({ amount: props.row.due, unit: props.row.unit, label: null })}
   >
     {props.row.due === null
       ? t("Koupeno bez množství", "Куплено без кількості")
-      : t(`Koupit ${dueText(props.row)}`, `Купити ${dueText(props.row)}`)}
+      : t(`Koupit ${dueText(props.units)(props.row)}`, `Купити ${dueText(props.units)(props.row)}`)}
   </Button>
 );
 
-const UsualSize = (props: { readonly size: Size }) => (
+const UsualSize = (props: { readonly size: Size; readonly units: Units }) => (
   <Button
     key={props.size.purchase}
     onClick={Msg.PickedSize({
@@ -296,12 +300,12 @@ const UsualSize = (props: { readonly size: Size }) => (
       label: props.size.label ?? null,
     })}
   >
-    {sizeText(props.size)}
+    {sizeText(props.units)(props.size)}
   </Button>
 );
 
 /** An older size opens the custom form prefilled, so its count can change. */
-const OlderSize = (props: { readonly size: Size }) => (
+const OlderSize = (props: { readonly size: Size; readonly units: Units }) => (
   <Button
     key={props.size.purchase}
     variant="quiet"
@@ -312,20 +316,24 @@ const OlderSize = (props: { readonly size: Size }) => (
       label: props.size.label ?? "",
     })}
   >
-    {sizeText(props.size)}
+    {sizeText(props.units)(props.size)}
   </Button>
 );
 
-const SizeChoices = (props: { readonly row: Row | undefined; readonly showOlder: boolean }) => {
+const SizeChoices = (props: {
+  readonly row: Row | undefined;
+  readonly showOlder: boolean;
+  readonly units: Units;
+}) => {
   const usual = props.row?.usual ?? [];
   const older = Arr.filter(props.row?.sizes ?? [], (size) => !usual.includes(size));
   return (
     <div class="flex flex-col gap-2">
-      {props.row !== undefined && <BuyDue row={props.row} />}
+      {props.row !== undefined && <BuyDue row={props.row} units={props.units} />}
       {Arr.map(usual, (size) => (
-        <UsualSize size={size} />
+        <UsualSize size={size} units={props.units} />
       ))}
-      {props.showOlder && Arr.map(older, (size) => <OlderSize size={size} />)}
+      {props.showOlder && Arr.map(older, (size) => <OlderSize size={size} units={props.units} />)}
       {!props.showOlder && older.length > 0 && (
         <Button variant="quiet" onClick={Msg.ClickedOlderSizes()}>
           {t("Starší velikosti", "Старіші розміри")}
@@ -405,10 +413,15 @@ const SizePicker = (props: ScreenProps) => {
     >
       {row !== undefined && row.due !== null && (
         <p class="tabular-nums">
-          {t(`Zbývá koupit ${dueText(row)}`, `Залишилося купити ${dueText(row)}`)}
+          {t(
+            `Zbývá koupit ${dueText(props.shop.units)(row)}`,
+            `Залишилося купити ${dueText(props.shop.units)(row)}`,
+          )}
         </p>
       )}
-      {custom === null && <SizeChoices row={row} showOlder={picker?.older === true} />}
+      {custom === null && (
+        <SizeChoices row={row} showOlder={picker?.older === true} units={props.shop.units} />
+      )}
       {custom !== null && <CustomSize custom={custom} error={props.model.pickerError} />}
       <Button variant="quiet" onClick={Msg.ClosedPicker()}>
         {t("Zrušit", "Скасувати")}
@@ -426,7 +439,7 @@ const FinishBought = (props: { readonly shop: Projection }) => {
       <ul class="flex flex-col gap-1 tabular-nums">
         {Arr.map(bought, (buy) => (
           <li key={buy.purchase}>
-            {props.shop.catalog.get(buy.item) ?? buy.item} {sizeText(buy)}
+            {props.shop.catalog.get(buy.item) ?? buy.item} {sizeText(props.shop.units)(buy)}
           </li>
         ))}
       </ul>
@@ -446,7 +459,7 @@ const FinishCarried = (props: { readonly shop: Projection }) => {
       <ul class="flex flex-col gap-1 tabular-nums">
         {Arr.map(outstanding, (row) => (
           <li key={`${row.item}/${row.unit}`}>
-            {row.name} {dueText(row)}
+            {row.name} {dueText(props.shop.units)(row)}
           </li>
         ))}
       </ul>
@@ -567,7 +580,11 @@ const Basket = (props: ScreenProps) => {
           </h2>
           <ul class="flex flex-col gap-2">
             {Arr.map(basket, (buy) => (
-              <BoughtLine buy={buy} name={props.shop.catalog.get(buy.item) ?? buy.item} />
+              <BoughtLine
+                buy={buy}
+                name={props.shop.catalog.get(buy.item) ?? buy.item}
+                units={props.shop.units}
+              />
             ))}
           </ul>
         </section>

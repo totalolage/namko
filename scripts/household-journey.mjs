@@ -11,6 +11,11 @@ const household = await startHarness(seed);
 const shopper = household.as(seed);
 const browser = await chromium.launch();
 const errors = [];
+const potatoNeed = /Brambory.*2 ks/;
+const potatoSlider = /Brambory/;
+const householdUnits = /^Jednotky/;
+const seasoningNeed = /Majoránka.*Podle chuti/;
+const pieceOption = /^ks( |$)/;
 const pendingCount = /^Synchronizace, čeká/;
 async function railJourney(page) {
   const pane = page.getByTestId("section-pane");
@@ -223,6 +228,15 @@ async function checkPlanControls(page) {
   await checkWidth(page);
   await kitchen.click();
   await page.getByRole("heading", { name: "Co doma chybí?" }).waitFor();
+  await page.getByRole("button", { name: potatoNeed }).click();
+  const stock = page.getByRole("slider", { name: potatoSlider });
+  await stock.click();
+  await page.getByText("Dokoupit", { exact: true }).waitFor();
+  await page.getByText("1 ks", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: seasoningNeed }).click();
+  if ((await page.getByRole("slider").count()) !== 1)
+    throw new Error("To taste must not add a quantity slider");
+  await checkWidth(page);
   await page.getByRole("link", { name: "Zpět" }).click();
   await amount("½").waitFor();
 }
@@ -246,6 +260,10 @@ async function planRecipe(page) {
     await page.getByRole("button", { name: "+ Další surovina" }).click();
     await page.getByLabel("Surovina", { exact: true }).last().fill(name);
   }
+  await page.getByRole("checkbox", { name: "Podle chuti" }).last().click();
+  await page.getByLabel("Množství", { exact: true }).first().fill("4");
+  await page.getByLabel("Jednotka", { exact: true }).first().fill("ks");
+  await page.getByRole("button", { name: pieceOption }).first().click();
   await potatoPhoto(page);
   const saved = pushed(page, "recipe", "itemPhoto");
   const uploads = new Set();
@@ -256,6 +274,9 @@ async function planRecipe(page) {
   await page.getByRole("button", { name: "Uložit recept" }).click();
   const operations = (await saved).request().postDataJSON().operations;
   const recipe = operations.find((op) => op.kind === "recipe");
+  const spice = recipe.ingredients.find((line) => line.name === "Majoránka");
+  if (spice?.toTaste !== true || spice.amount !== null || spice.unit !== "")
+    throw new Error("Seasoning to taste must save without a quantity");
   const potatoId = recipe.ingredients.find((line) => line.name === "Brambory").itemPhoto;
   if (!(potatoId && recipe.photo) || potatoId === recipe.photo)
     throw new Error("Dish and ingredient need distinct photos");
@@ -617,6 +638,32 @@ async function shoppingPhoto(potatoId) {
   await mobile.close();
 }
 
+async function packageLink(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: householdUnits }).click();
+  await button("+ Přidat jednotku").click();
+  await page.getByLabel("Název jednotky").fill("pytel");
+  const saved = pushed(page, "unit", "pytel");
+  await button("Přidat").click();
+  await saved;
+  await button("Propojit jednotky").click();
+  const units = page.getByRole("combobox", { name: "Jednotka" });
+  await units.first().selectOption({ label: "pytel" });
+  await units.last().selectOption({ label: "gram" });
+  await page.getByRole("textbox", { name: "Množství" }).last().fill("500");
+  const ingredient = page.getByRole("combobox", { name: "Platí jen pro surovinu" });
+  const inset = await ingredient.evaluate((field) => {
+    const css = getComputedStyle(field);
+    return css.paddingInlineEnd === "40px" && css.backgroundPositionX.includes("14px");
+  });
+  if (!inset) throw new Error("Missing shared select arrow inset");
+  await ingredient.selectOption({ label: "Brambory" });
+  const linked = pushed(page, "link", "forItem");
+  await button("Propojit jednotky").click();
+  await linked;
+  await button("Zpět").click();
+}
+
 async function desktop() {
   const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
@@ -649,6 +696,7 @@ async function desktop() {
   await added;
   await checkQuietSync(page);
   await page.getByRole("button", { name: "Domácnost", exact: true }).click();
+  await packageLink(page);
   await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
   await page.waitForURL(`${origin}/?install=android`);
   await page.close();

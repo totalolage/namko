@@ -11,9 +11,11 @@ import { type AppMessage, Msg, type Section } from "./messages";
 import { type AppModel, initial } from "./model";
 import { clientStates } from "./perform";
 import { RestockScreen } from "./restock.etsx";
+import { UnitsScreen, unitsTitle } from "./units.etsx";
 import { appUpdates } from "./update-app";
 import { listUpdates } from "./update-list";
 import { mealUpdates } from "./update-meals";
+import { unitUpdates } from "./update-units";
 
 const sections = (): ReadonlyArray<readonly [Section, string]> => [
   ["list", t("Seznam", "Список")],
@@ -229,7 +231,11 @@ const Screen = (props: { readonly model: AppModel; readonly shop: Projection }):
     case "cooking":
       return <CookingScreen model={props.model} shop={props.shop} />;
     case "household":
-      return <HouseholdScreen model={props.model} />;
+      return props.model.units === null ? (
+        <HouseholdScreen model={props.model} />
+      ) : (
+        <UnitsScreen units={props.model.units} shop={props.shop} />
+      );
     default:
       return <ListScreen model={props.model} shop={props.shop} />;
   }
@@ -248,11 +254,13 @@ const otherAccount = () => t("Přihlásit jiný účet", "Увійти з інш
 const Household = (props: { readonly model: AppModel }): Out => {
   const shop = projection(props.model.client.operations);
   return (
-    <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div class="grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
       <header class="grid items-center justify-items-center gap-1 px-4 pt-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:[&>span]:justify-self-start lg:col-span-3">
         <Brand />
         <h1 class="min-w-0 text-center text-2xl font-extrabold tracking-tight hyphens-auto wrap-break-word sm:text-3xl">
-          {titles()[props.model.section]}
+          {props.model.units === null
+            ? titles()[props.model.section]
+            : unitsTitle(props.model.units)}
         </h1>
       </header>
       <main class="flex min-h-0 flex-col lg:col-start-2 lg:row-start-2">
@@ -274,7 +282,7 @@ const Household = (props: { readonly model: AppModel }): Out => {
 
 const AppNoDeps = AppDef.make({
   init: () => initial,
-  update: { ...appUpdates, ...listUpdates, ...mealUpdates },
+  update: { ...appUpdates, ...listUpdates, ...mealUpdates, ...unitUpdates },
   subscriptions: () => [clientStates],
   view: (_h, model) =>
     model.client.status === "ready" ? <Household model={model} /> : <AccessScreen model={model} />,
