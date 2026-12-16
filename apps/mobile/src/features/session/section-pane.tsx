@@ -5,36 +5,15 @@ import {
   type ReactNode,
   type RefObject,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { fork } from "../../runtime/request-intent";
 import { sectionEntry } from "../../ui/navigation";
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(true);
-  useEffect(() => {
-    const cancel = fork(
-      Effect.tryPromise({
-        try: () => AccessibilityInfo.isReduceMotionEnabled(),
-        catch: () => "unavailable",
-      }).pipe(
-        Effect.match({ onFailure: () => true, onSuccess: (value) => value }),
-        Effect.map(setReduced),
-      ),
-    );
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
-    return () => {
-      cancel();
-      subscription.remove();
-    };
-  }, []);
-  return reduced;
-}
+import { useReducedMotion } from "../../ui/use-reduced-motion";
 
 const Transition = createContext<
   | {

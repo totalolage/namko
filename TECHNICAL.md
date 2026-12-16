@@ -12,6 +12,10 @@ Follow KvitBit’s local-first design (ADR 0014 at KvitBit revision `af8c487de89
 | Mobile PWA and Android | Expo, React Native and Uniwind |
 | Server | Effect HTTP API, Better Auth, PostgreSQL and Drizzle |
 
+## Photo generation
+
+The server’s `Generation` Effect service owns consent, fallback and the household limit. OpenAI and Gemini adapters translate provider events to JPEGs. The [generation endpoint](docs/api.md#post-apiphotosgenerate) offers an opt-in stream alongside the single JPEG response. OpenAI can return partial images. Gemini thought parts stay private and its final image arrives after a successful finish. Previews exist only in the active choice and never enter storage or sync.
+
 ## Release and deployment
 
 GitHub Actions builds a signed Android APK with the household’s HTTPS origin embedded. Package the APK, web UI, installable PWA and API together in a versioned application image published to GHCR. The website offers the APK for manual download. The Android app checks that same server for newer signed releases and offers installation.

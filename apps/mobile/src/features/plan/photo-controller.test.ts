@@ -7,6 +7,7 @@ import type { Photo } from "./photo";
 import {
   type ChoicePorts,
   type ChoiceState,
+  choiceRun,
   closedChoice,
   generating,
   PickFailed,
@@ -17,6 +18,8 @@ import {
 import { GenerationRequestFixture } from "./photo-controller-fixture";
 
 const prior: Photo = { bytes: new Uint8Array([9]), type: "image/png" };
+const draft1: Photo = { bytes: new Uint8Array([2]), type: "image/jpeg" };
+const draft2: Photo = { bytes: new Uint8Array([3]), type: "image/jpeg" };
 const fresh: Photo = { bytes: new Uint8Array([1]), type: "image/jpeg" };
 
 /** A host that keeps state and photo like the hook, running choices on demand. */
@@ -26,6 +29,12 @@ function host(overrides: Partial<ChoicePorts<never>> = {}) {
   const runs: Effect.Effect<void>[] = [];
   const generated: unknown[] = [];
   let interrupts = 0;
+  const runner = choiceRun<never>((run) => {
+    runs.push(run);
+    return () => {
+      interrupts += 1;
+    };
+  });
   const choice = () =>
     photoChoice<never>({
       state,
@@ -35,12 +44,8 @@ function host(overrides: Partial<ChoicePorts<never>> = {}) {
       onPhoto: (next) => {
         photo = next;
       },
-      start: (run) => {
-        runs.push(run);
-      },
-      interrupt: () => {
-        interrupts += 1;
-      },
+      start: runner.start,
+      interrupt: runner.stop,
       camera: Effect.succeed({ photo: fresh }),
       library: Effect.succeed({}),
       request: () => ({ ok: true, value: GenerationRequestFixture }),
@@ -209,4 +214,138 @@ test("renaming an ingredient after confirmation opens prevents sending the stale
   expect(h.generated).toEqual([
     { ...GenerationRequestFixture, subject: "ingredient", name, ingredients: [] },
   ]);
+});
+
+test("generation exposes incremental previews on the generating step and persists only the final photo", async () => {
+  const gate = await Effect.runPromise(Deferred.make<Settled>());
+  let emit: ((photo: Photo) => Effect.Effect<void>) | undefined;
+  const h = host({
+    generate: (_request, onPreview) => {
+      emit = onPreview;
+      return Deferred.await(gate);
+    },
+  });
+  h.choice().askGenerate();
+  h.choice().generate();
+  expect(h.state()).toEqual({ step: { kind: "generating" }, problem: "" });
+  const fiber = Effect.runFork(h.runs[0] ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  expect(emit).toBeDefined();
+  await Effect.runPromise(emit?.(draft1) ?? Effect.void);
+  expect(h.state()).toEqual({ step: { kind: "generating", preview: draft1 }, problem: "" });
+  expect(h.photo()).toBe(prior);
+  await Effect.runPromise(emit?.(draft2) ?? Effect.void);
+  expect(h.state()).toEqual({ step: { kind: "generating", preview: draft2 }, problem: "" });
+  expect(h.photo()).toBe(prior);
+  await gate.pipe(Deferred.succeed<Settled>({ photo: fresh }), Effect.runPromise);
+  await fiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.photo()).toBe(fresh);
+  expect(h.state()).toEqual(closedChoice);
+  // A late preview arriving after settlement is ignored.
+  await Effect.runPromise(emit?.(draft1) ?? Effect.void);
+  expect(h.state()).toEqual(closedChoice);
+  expect(h.photo()).toBe(fresh);
+});
+
+test("failing after a preview clears the preview and never persists the partial photo", async () => {
+  const gate = await Effect.runPromise(Deferred.make<Settled>());
+  let emit: ((photo: Photo) => Effect.Effect<void>) | undefined;
+  const h = host({
+    generate: (_request, onPreview) => {
+      emit = onPreview;
+      return Deferred.await(gate);
+    },
+  });
+  h.choice().askGenerate();
+  h.choice().generate();
+  const fiber = Effect.runFork(h.runs[0] ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  await Effect.runPromise(emit?.(draft1) ?? Effect.void);
+  expect(h.state().step).toEqual({ kind: "generating", preview: draft1 });
+  expect(h.photo()).toBe(prior);
+  await gate.pipe(Deferred.succeed<Settled>({ problem: "busy" }), Effect.runPromise);
+  await fiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.photo()).toBe(prior);
+  expect(h.state()).toEqual({ step: { kind: "closed" }, problem: "busy" });
+});
+
+test("stopping after a preview ignores stale previews and stale completions", async () => {
+  const gate = await Effect.runPromise(Deferred.make<Settled>());
+  let emit: ((photo: Photo) => Effect.Effect<void>) | undefined;
+  const h = host({
+    generate: (_request, onPreview) => {
+      emit = onPreview;
+      return Deferred.await(gate);
+    },
+  });
+  h.choice().askGenerate();
+  h.choice().generate();
+  const fiber = Effect.runFork(h.runs[0] ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  await Effect.runPromise(emit?.(draft1) ?? Effect.void);
+  expect(h.state().step).toEqual({ kind: "generating", preview: draft1 });
+
+  h.choice().stop();
+  expect(h.interrupts()).toBe(1);
+  expect(h.state()).toEqual(closedChoice);
+  expect(h.photo()).toBe(prior);
+
+  // Even if the stopped run still executes a preview or settles before unwinding, it is ignored.
+  await Effect.runPromise(emit?.(draft2) ?? Effect.void);
+  expect(h.state()).toEqual(closedChoice);
+  await gate.pipe(Deferred.succeed<Settled>({ photo: fresh }), Effect.runPromise);
+  await fiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.photo()).toBe(prior);
+  expect(h.state()).toEqual(closedChoice);
+});
+
+test("starting a new generation invalidates an earlier run and ignores its late previews and result", async () => {
+  const firstGate = await Effect.runPromise(Deferred.make<Settled>());
+  const secondGate = await Effect.runPromise(Deferred.make<Settled>());
+  const gates = [firstGate, secondGate];
+  const emits: Array<(photo: Photo) => Effect.Effect<void>> = [];
+  let index = 0;
+  const h = host({
+    generate: (_request, onPreview) => {
+      emits.push(onPreview);
+      const gate = gates[index];
+      index += 1;
+      return gate === undefined ? Effect.succeed({}) : Deferred.await(gate);
+    },
+  });
+  h.choice().askGenerate();
+  h.choice().generate();
+  const firstFiber = Effect.runFork(h.runs[0] ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+
+  h.choice().stop();
+  h.choice().askGenerate();
+  h.choice().generate();
+  const secondFiber = Effect.runFork(h.runs[1] ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+
+  // Stale run 1 preview and completion do not touch run 2's state or photo.
+  await Effect.runPromise(emits[0]?.(draft1) ?? Effect.void);
+  expect(h.state()).toEqual({ step: { kind: "generating" }, problem: "" });
+  await firstGate.pipe(Deferred.succeed<Settled>({ photo: draft1 }), Effect.runPromise);
+  await firstFiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.state()).toEqual({ step: { kind: "generating" }, problem: "" });
+  expect(h.photo()).toBe(prior);
+
+  // Run 2 previews and settles normally.
+  await Effect.runPromise(emits[1]?.(draft2) ?? Effect.void);
+  expect(h.state()).toEqual({ step: { kind: "generating", preview: draft2 }, problem: "" });
+  await secondGate.pipe(Deferred.succeed<Settled>({ photo: fresh }), Effect.runPromise);
+  await secondFiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.photo()).toBe(fresh);
+  expect(h.state()).toEqual(closedChoice);
+});
+
+test("starting a choice directly interrupts any previous running choice", () => {
+  const h = host();
+  h.choice().askGenerate();
+  h.choice().generate();
+  expect(h.interrupts()).toBe(0);
+  h.choice().take();
+  expect(h.interrupts()).toBe(1);
 });

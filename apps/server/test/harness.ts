@@ -42,6 +42,7 @@ interface Reply {
 }
 
 interface Upload {
+  readonly accept?: string;
   readonly body: Uint8Array<ArrayBuffer>;
   readonly type: string;
 }
@@ -150,6 +151,7 @@ const makeHarness = Effect.fn("makeHarness")(function* (
     const request: Client["request"] = (method, path, upload) =>
       send(
         HttpClientRequest.make(method)(path, {
+          headers: upload?.accept !== undefined ? { accept: upload.accept } : {},
           body:
             upload === undefined ? HttpBody.empty : HttpBody.uint8Array(upload.body, upload.type),
         }),

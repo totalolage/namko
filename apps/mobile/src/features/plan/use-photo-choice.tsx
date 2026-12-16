@@ -1,15 +1,23 @@
 import * as Effect from "effect/Effect";
-import * as Fn from "effect/Function";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { fetch as expoFetch } from "expo/fetch";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { fork } from "../../runtime/request-intent";
 import { api } from "../session/app-session";
 import { nativeCamera, type Page, pageCamera } from "./camera";
 import { takeInAppShot } from "./in-app-camera";
 import type { Photo } from "./photo";
-import { closedChoice, generating, PickFailed, photoChoice, picking } from "./photo-controller";
-import { type CheckedRequest, generatePhoto } from "./photo-generation";
+import {
+  choiceRun,
+  closedChoice,
+  generating,
+  PickFailed,
+  photoChoice,
+  picking,
+} from "./photo-controller";
+import { asFetch, type CheckedRequest, generatePhoto } from "./photo-generation";
 
 const options = { mediaTypes: "images", base64: true, quality: 0.85 } as const;
 
@@ -34,8 +42,17 @@ const native = nativeCamera({
 const page: Page | undefined = Reflect.get(globalThis, "document");
 const camera = Platform.OS === "web" && page !== undefined ? pageCamera(page) : native;
 
-const generate = (request: Parameters<typeof generatePhoto>[1]) =>
-  generating(generatePhoto(api.origin, request));
+const nativeFetch = asFetch(expoFetch);
+
+const generate = (
+  request: Parameters<typeof generatePhoto>[1],
+  onPreview: (photo: Photo) => Effect.Effect<void>,
+) => {
+  const run = generatePhoto(api.origin, request, onPreview);
+  return generating(
+    Platform.OS === "web" ? run : Effect.provideService(run, FetchHttpClient.Fetch, nativeFetch),
+  );
+};
 
 /**
  * Binds the photo choice to React state; leaving the editor interrupts a running choice.
@@ -46,16 +63,14 @@ export function usePhotoChoice(input: {
   readonly onPhoto: (photo: Photo) => void;
 }) {
   const [state, set] = useState(closedChoice);
-  const interrupt = useRef<() => void>(Fn.constVoid);
-  useEffect(() => () => interrupt.current(), []);
+  const [runner] = useState(() => choiceRun(fork));
+  useEffect(() => () => runner.stop(), [runner]);
   return photoChoice({
     state,
     set,
     onPhoto: input.onPhoto,
-    start: (run) => {
-      interrupt.current = fork(run);
-    },
-    interrupt: () => interrupt.current(),
+    start: runner.start,
+    interrupt: runner.stop,
     camera,
     library,
     request: input.request,

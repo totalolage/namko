@@ -1,5 +1,6 @@
 import * as Str from "effect/String";
 import { t } from "../../locale";
+import type { PhotoStep } from "./photo-choice";
 
 /** What a photo tile announces before and after a photo is chosen. */
 export interface PhotoLabels {
@@ -29,5 +30,19 @@ export const itemPhotoLabels = (name: string): PhotoLabels => {
 /** A tile with a photo offers to change it; an empty one offers to add one. */
 export const tileLabel = (tile: { readonly labels: PhotoLabels; readonly hasPhoto: boolean }) =>
   tile.hasPhoto ? tile.labels.change : tile.labels.add;
+
+const status = {
+  picking: () => t("Nahrávám obrázek…", "Завантажую зображення…"),
+  generating: () => t("Vytvářím obrázek…", "Створюю зображення…"),
+  saving: () => t("Ukládám fotku…", "Зберігаю фото…"),
+};
+
+export function photoProgress(step: PhotoStep | { readonly kind: "saving" }) {
+  if (step.kind === "generating")
+    return { label: status.generating(), generating: true, preview: step.preview };
+  return step.kind === "saving" || step.kind === "picking"
+    ? { label: status[step.kind](), generating: false, preview: undefined }
+    : undefined;
+}
 
 export const holdHint = () => t("Podržením přidáte fotku", "Утримуйте, щоб додати фото");

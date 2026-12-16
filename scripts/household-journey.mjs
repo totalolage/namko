@@ -71,6 +71,7 @@ async function connect(page) {
           ? undefined
           : {
               body: new Uint8Array(payload),
+              accept: req.headers().accept,
               type: req.headers()["content-type"] ?? "application/json",
             },
       ),
@@ -183,7 +184,7 @@ async function photoOptions(page) {
   if ((await instructions.inputValue()) !== "") throw new Error("Cancelled instructions persisted");
   await instructions.fill("  S čerstvou bazalkou  ");
   const unavailable = page.waitForResponse(
-    (r) => r.url().endsWith("/api/photos/generate") && r.status() === 503,
+    (r) => r.url().endsWith("/api/photos/generate") && r.status() === 200,
   );
   await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
   const request = (await unavailable).request().postDataJSON();
@@ -201,19 +202,38 @@ async function photoOptions(page) {
   await drawer.getByRole("button", { name: "Vygenerovat", exact: true }).click();
   await drawer.waitFor({ state: "hidden" });
   await page.getByText("Pro vytváření obrázků chybí kredit nebo placený přístup.").waitFor();
+  await streamRecipeImage(page, tile);
+  await checkWidth(page);
+}
+
+async function streamRecipeImage(page, tile) {
   const jpeg = await page.evaluate(
     () => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1],
   );
+  const pending = Promise.withResolvers();
   await page.route(
     `${origin}/api/photos/generate`,
-    (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(jpeg, "base64") }),
+    async (route) => {
+      await pending.promise;
+      await route.fulfill({
+        contentType: "application/x-ndjson",
+        body: `{"type":"preview","image":"${jpeg}"}\n{"type":"complete","image":"${jpeg}"}\n`,
+      });
+    },
     { times: 1 },
   );
   await tile.click();
   await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
   await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
+  try {
+    const generating = page.getByRole("button", { name: "Vytvářím obrázek…" });
+    await generating.getByText("Vytvářím obrázek…").waitFor();
+    await generating.locator("svg").waitFor();
+    if (await page.getByText("Přestat čekat").count()) throw new Error("Unexpected stop action");
+  } finally {
+    pending.resolve();
+  }
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
-  await checkWidth(page);
 }
 
 async function potatoPhoto(page) {

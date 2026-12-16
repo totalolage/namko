@@ -9,9 +9,9 @@ import { Text } from "../../ui/text";
 import { host } from "../session/app-session";
 import { useSession } from "../session/hooks";
 import type { Photo } from "./photo";
-import { type PhotoProblem, type PhotoStep, photoMessage, photoSheetOpen } from "./photo-choice";
+import { type PhotoProblem, photoMessage, photoSheetOpen } from "./photo-choice";
 import { ChoiceSheet } from "./photo-field";
-import { holdHint, itemPhotoLabels, recipePhotoLabels } from "./photo-labels";
+import { holdHint, itemPhotoLabels, photoProgress, recipePhotoLabels } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 import { attach, requestFor, type Target } from "./photo-target";
 import { usePhotoChoice } from "./use-photo-choice";
@@ -26,10 +26,6 @@ interface Props {
   readonly id: string;
   readonly className: string;
   readonly onPress?: (() => void) | undefined;
-}
-
-function running(kind: PhotoStep["kind"]) {
-  return kind === "picking" || kind === "generating" ? kind : undefined;
 }
 
 const choiceProblem = (problem: PhotoProblem | "") => (problem === "" ? "" : photoMessage(problem));
@@ -51,10 +47,10 @@ function useQuickChoice(target: Target) {
       );
     },
   });
-  const { kind } = choice.step;
+
   return {
     choice,
-    busy: saving === "saving" ? "saving" : running(kind),
+    progress: photoProgress(saving === "saving" ? { kind: "saving" } : choice.step),
     problem:
       saving === "failed"
         ? t("Fotku se nepodařilo uložit.", "Не вдалося зберегти фото.")
@@ -66,8 +62,15 @@ function useQuickChoice(target: Target) {
   } as const;
 }
 
+function tapLabel(target: Target, title: string, onPress: Props["onPress"]) {
+  return onPress !== undefined && "recipe" in target
+    ? t(`Otevřít recept: ${target.recipe.name}`, `Відкрити рецепт: ${target.recipe.name}`)
+    : title;
+}
+
 function EmptyPhoto({ id, target, className, onPress }: Props) {
-  const { choice, busy, problem, close } = useQuickChoice(target);
+  const { choice, progress, problem, close } = useQuickChoice(target);
+  const busy = progress !== undefined;
   const hold = useHoldFeedback({ delayLongPress: 500, onHold: choice.toggle });
   const title = "recipe" in target ? recipePhotoLabels().add : itemPhotoLabels(target.name).add;
   return (
@@ -76,19 +79,20 @@ function EmptyPhoto({ id, target, className, onPress }: Props) {
         {...hold}
         className={className}
         accessibilityRole="button"
-        accessibilityLabel={
-          onPress !== undefined && "recipe" in target
-            ? t(`Otevřít recept: ${target.recipe.name}`, `Відкрити рецепт: ${target.recipe.name}`)
-            : title
-        }
+        accessibilityLabel={progress?.label ?? tapLabel(target, title, onPress)}
         accessibilityActions={[{ name: "longpress", label: title }]}
-        onAccessibilityAction={busy === undefined ? choice.toggle : undefined}
+        onAccessibilityAction={busy ? undefined : choice.toggle}
         accessibilityHint={holdHint()}
-        disabled={busy !== undefined}
-        accessibilityState={{ busy: busy !== undefined }}
+        disabled={busy}
+        accessibilityState={{ busy }}
         onPress={onPress ?? choice.toggle}
       >
-        <PhotoSurface id={id} compact={"item" in target} hold={onPress !== undefined} busy={busy} />
+        <PhotoSurface
+          id={id}
+          compact={"item" in target}
+          hold={onPress !== undefined}
+          progress={progress}
+        />
       </Pressable>
       {photoSheetOpen(choice.step) ? (
         <ChoiceSheet title={title} choice={choice} disabled={false} />
