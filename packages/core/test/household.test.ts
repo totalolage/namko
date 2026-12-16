@@ -220,3 +220,41 @@ test("restock scales the next interval by the actual last purchase", () => {
   expect(projectAt(49)(history).restock).toEqual([]);
   expect(projectAt(50)(history).restock).toHaveLength(1);
 });
+
+test("item photos follow merges, survive ordinary edits and never replace the recipe cover", () => {
+  const withPhoto = event(1, { kind: "add", ...milk, itemPhoto: "carton" });
+  const recipe = event(2, {
+    kind: "recipe",
+    recipe: "soup",
+    base: "",
+    photo: "bowl",
+    ingredients: [{ ...milk, item: "alias", itemPhoto: "bottle" }],
+  });
+  const merge = event(3, { kind: "merge", item: "alias", into: "milk" });
+  const quantity = event(4, { kind: "set", item: "milk", amount: 5, unit: "l" });
+  const updated = event(5, { kind: "set", item: "milk", amount: 5, unit: "l", itemPhoto: "jug" });
+  expect(project([withPhoto]).itemPhotos.get("milk")).toBe("carton");
+  const history = [quantity, merge, withPhoto, recipe];
+  const state = project(history);
+  expect([...state.itemPhotos]).toEqual([["milk", "bottle"]]);
+  expect(state.recipes[0]?.photo).toBe("bowl");
+  expect(state.recipes[0]?.ingredients).toEqual([milk]);
+  const retry = project([updated, ...history, updated, recipe]);
+  expect([...retry.itemPhotos]).toEqual([["milk", "jug"]]);
+  expect(retry.rows).toEqual(state.rows);
+  expect(retry.recipes).toEqual(state.recipes);
+});
+
+test("replacing an ingredient photo from a recipe merges with an independent amount edit", () => {
+  const original = event(1, { kind: "recipe", recipe: "soup", base: "", ingredients: [milk] });
+  const edit = { kind: "recipe", recipe: "soup", base: original.id } as const;
+  for (const at of [2, 4]) {
+    const quantity = event(3, { ...edit, ingredients: [{ ...milk, amount: 6 }] });
+    const picture = event(at, { ...edit, ingredients: [{ ...milk, itemPhoto: "milk-photo" }] });
+    const state = project([original, quantity, picture]);
+    expect(state.conflicts).toEqual([]);
+    expect(state.recipes[0]?.ingredients[0]?.amount).toBe(6);
+    expect(state.itemPhotos.get("milk")).toBe("milk-photo");
+    expect(state.rows).toEqual([]);
+  }
+});

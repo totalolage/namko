@@ -46,6 +46,18 @@ function catalogOf(ops: Operation[], root: (item: string) => string) {
   }
   return catalog;
 }
+// Only explicit replacements compete, in the same stable order as other edits.
+function photosOf(ops: Operation[], root: (item: string) => string) {
+  const photos = new Map<string, string>();
+  for (const op of ops) {
+    if ((op.kind === "add" || op.kind === "set") && op.itemPhoto !== undefined)
+      photos.set(op.item, op.itemPhoto);
+    if (op.kind === "recipe")
+      for (const line of op.ingredients ?? [])
+        if (line.itemPhoto !== undefined) photos.set(root(line.item), line.itemPhoto);
+  }
+  return photos;
+}
 function participantsOf(ops: Operation[]) {
   const joined = new Set<string>();
   const finished = new Set<string>();
@@ -243,6 +255,7 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   return {
     ...shop,
     catalog,
+    itemPhotos: photosOf(ops, root),
     purchases,
     restock,
     conflicts: review.conflicts,

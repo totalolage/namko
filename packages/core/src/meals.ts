@@ -49,7 +49,7 @@ function dishes(
 ) {
   function normalize(i: Ingredient) {
     const item = root(i.item);
-    return { ...i, item, name: catalog.get(item) ?? i.name };
+    return { item, name: catalog.get(item) ?? i.name, amount: i.amount, unit: i.unit };
   }
   const recipes = new Map<string, Recipe>();
   const versions = new Map<string, Recipe>();
@@ -65,13 +65,29 @@ function dishes(
     const recipe = { ...old, base: op.id };
     if (op.name !== undefined && take("name", op, old, versions, review)) recipe.name = op.name;
     if (op.photo !== undefined && take("photo", op, old, versions, review)) recipe.photo = op.photo;
-    if (op.ingredients !== undefined && take("ingredients", op, old, versions, review))
-      recipe.ingredients = Arr.map(op.ingredients, normalize);
+    const lines = changedLines(op, versions.get(op.base), normalize);
+    if (lines !== undefined && take("ingredients", op, old, versions, review))
+      recipe.ingredients = lines;
     recipes.set(op.recipe, recipe);
     versions.set(op.id, recipe);
   }
   return recipes;
 }
+function changedLines(
+  op: Edit,
+  base: Recipe | undefined,
+  normalize: (line: Ingredient) => Ingredient,
+) {
+  if (op.ingredients === undefined) return;
+  const lines = Arr.map(op.ingredients, normalize);
+  // A catalog photo change leaves the recipe lines at their original version.
+  if (base !== undefined && sameLines(lines, base.ingredients)) return;
+  return lines;
+}
+const sameLines = Arr.makeEquivalence<Ingredient>(
+  (a, b) => a.item === b.item && a.amount === b.amount && a.unit === b.unit && a.name === b.name,
+);
+
 function combine(totals: Map<string, Ingredient>, i: Ingredient, multiplier: number) {
   const unit = i.amount === null ? "" : baseUnit(i.unit);
   const key = parts([i.item, unit, i.amount === null]);
