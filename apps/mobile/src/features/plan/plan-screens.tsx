@@ -175,21 +175,13 @@ export function RecipeScreen() {
   return (
     <Page
       footer={
-        <>
-          <Button
-            label={t("Přidat na příští nákup", "Додати до наступної покупки")}
-            onPress={() => send(selectIntent(freshId)(dish))}
-          />
-          <Button
-            label={t("Upravit", "Редагувати")}
-            onPress={() =>
-              router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })
-            }
-            variant="plain"
-          />
-        </>
+        <Button
+          label={t("Přidat na příští nákup", "Додати до наступної покупки")}
+          onPress={() => send(selectIntent(freshId)(dish))}
+        />
       }
       onBack={router.back}
+      onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
       title={dish.name}
     >
       {dish.photo !== "" && <RecipePhoto key={dish.photo} id={dish.photo} />}
