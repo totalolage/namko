@@ -125,11 +125,13 @@ A server-sent event stream that prompts pulls. PostgreSQL `NOTIFY` drives it.
 
 A comment line is sent every 20 seconds to keep proxies open. On any error, fall back to polling the pull route.
 
-## Photos
+## Recipe units
 
 Clients supporting recipe units send `recipeUnits=1` alongside `itemPhotos=1` on pulls. A page containing a `unit` or `link` operation or a recipe ingredient with a `toTaste` field requires this capability. Otherwise the server returns HTTP 426 with `minSupportedJsApiVersion: 3` before advancing the cursor. Deploy the server first. Upgrade or reload the client and retry from the same cursor.
 
 A `unit` operation adds a household name in `unit`. A `link` equates positive `fromAmount` of `from` with `toAmount` of `to`. Equal amounts link aliases. Include `forItem` for ingredient-specific package contents. Recipe ingredients marked `toTaste: true` carry `amount: null` and an empty `unit`.
+
+## Photos
 
 Photo bytes live on disk outside the journal and the database. A recipe cover uses `photo`. A shopping `add`, a `set` or a recipe ingredient line can carry `itemPhoto` when attaching or replacing the household item's photo. Use the same ID format as uploads. Omit the field for ordinary edits. A photo-only shopping edit carries `photoOnly: true` on `set`, so replay skips the quantity even when a concurrent addition or removal arrived first. Updated clients send `itemPhotos=1` on pulls. Without it, a page containing an item photo or a photo-only edit returns HTTP 426 (JS API 2) before the old client can discard fields and advance its cursor. Upgrade Android or reload the updated web app to resume at the same cursor. Deploy the server before clients start writing these edits. The latest explicit replacement by operation time and then ID wins across merged items. If several lines in one edit replace the same photo, the last explicit replacement wins. Clients read the resulting ID from `itemPhotos` by canonical item ID.
 

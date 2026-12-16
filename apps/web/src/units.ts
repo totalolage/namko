@@ -12,6 +12,7 @@ import {
   unitScope,
 } from "../../../packages/core/src/unit-catalog";
 import { aliases, namedUnit } from "../../../packages/core/src/unit-lookup";
+import { equalUnitPreview } from "../../../packages/core/src/unit-preview";
 import type { LinkDraft } from "./app/messages";
 import { t } from "./locale";
 import { amountText, languageTag, numberText, parseAmount } from "./present";
@@ -94,21 +95,13 @@ const preview = (
       text: `${text({ amount: 2 * fromAmount, unit: from })} = ${text({ amount: 2 * toAmount, unit: to })}`,
       hint: t("U ostatních surovin se nic nezmění.", "Для інших інгредієнтів нічого не зміниться."),
     };
+  if (fromAmount === toAmount)
+    return equalUnitPreview({ link, quantity: text, number: numberText, t });
   const ratio = `${numberText(fromAmount)} : ${numberText(toAmount)}`;
-  const title = t(`Poměr ${ratio}`, `Співвідношення ${ratio}`);
-  if (fromAmount !== toAmount)
-    return {
-      title,
-      text: `${text({ amount: fromAmount, unit: from })} = ${text({ amount: toAmount, unit: to })}`,
-      hint: null,
-    };
   return {
-    title,
-    text: `${text({ amount: 1, unit: from })} + ${text({ amount: 2, unit: to })} = ${text({ amount: 3, unit: from })}`,
-    hint: t(
-      "Množství se sečtou jen u stejné suroviny.",
-      "Кількості додаються лише для того самого інгредієнта.",
-    ),
+    title: t(`Poměr ${ratio}`, `Співвідношення ${ratio}`),
+    text: `${text({ amount: fromAmount, unit: from })} = ${text({ amount: toAmount, unit: to })}`,
+    hint: null,
   };
 };
 

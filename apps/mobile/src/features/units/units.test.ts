@@ -232,16 +232,21 @@ describe("linking units", () => {
       }),
     ).toEqual({ failed: false, title: "Poměr 0,5 : 500", body: "0,5 l = 500 ml", hint: "" });
     const units = household().list().units;
-    expect(
+    const example = (from: string, to: string) =>
       linkPreview({
-        check: {
-          ok: true,
-          value: { from: "konzerva", to: "konzervy", fromAmount: 1, toAmount: 1 },
-        },
+        check: { ok: true, value: { from, to, fromAmount: 1, toAmount: 1 } },
         label: (unit, amount) => unitLabel(units, unit, amount),
         itemName,
-      }).body,
-    ).toBe("1 konzerva + 2 konzervy = 3 konzervy");
+      });
+    const cans = {
+      failed: false,
+      title: "Poměr 1 : 1",
+      body: "1 konzerva + 2 konzervy = 3 konzervy",
+      hint: "Množství se sečtou jen u stejné suroviny.",
+    };
+    expect(example("konzerva", "konzervy")).toEqual(cans);
+    expect(example("konzervy", "konzerva")).toEqual(cans);
+    expect(example("hrnek", "šálek").body).toBe("1 hrnek + 2 šálky = 3 hrnky");
     const scoped = linkPreview({
       check: {
         ok: true,
