@@ -26,3 +26,5 @@ At c5de09e the replay also buys milk in cartons with one item-specific link of 1
 At d728a17 kitchen checks can clear fully stocked rows and keep unmeasured checks separate. These decisions are outside the shopping traces. Both the model and the linked replay remain in sync. The unit shopping tests cover those kitchen decisions separately.
 
 At 4f11ef0 replay advances through immutable link snapshots. The same carton and litre observations still agree. Mixed spoon totals and clearing checks across display units are outside the model and covered in unit-shopping.test.ts. Both shopping checks remain in sync.
+
+At 7917bfd explicit item names and unit-specific moves leave the purchase model and replay in sync. Manual order no longer carries to the next trip. The bounded traces contain no moves or renames. household.test.ts checks those separately, including carryover and recipe names. A scratch replay that forgot earlier undos on buy failed as expected.
