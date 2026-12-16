@@ -15,6 +15,7 @@ import { maxPhotoBytes, Photos } from "../photos/service";
 import { maxBatch, PushBody, Sync } from "../sync/service";
 import { type SyncSignal, SyncSignal as SyncSignalSchema } from "../sync/signal";
 import { ApiError, invalid, isApiError, signedOut } from "./errors";
+import { imageStream, imageStreamType } from "./image-stream";
 
 const noStore = { "cache-control": "no-store" };
 const json = <A extends object>(body: A, status = 200) =>
@@ -154,6 +155,9 @@ const generate = Effect.fn("generate")(function* (me: Viewer) {
   const generator = yield* Generation;
   const { membership, ...subject } = yield* jsonBody(GenerationBody);
   yield* household.requireMember(me, membership);
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  if (request.headers["accept"] === imageStreamType)
+    return imageStream((preview) => generator.generate(subject, preview));
   const bytes = yield* generator.generate(subject);
   return Response.uint8Array(bytes, { contentType: "image/jpeg", headers: noStore });
 });

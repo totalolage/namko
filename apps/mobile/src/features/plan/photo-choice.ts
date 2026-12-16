@@ -9,7 +9,7 @@ export type PhotoStep =
   | { readonly kind: "menu" }
   | { readonly kind: "picking" }
   | { readonly kind: "confirm"; readonly request: GenerationRequest }
-  | { readonly kind: "generating" };
+  | { readonly kind: "generating"; readonly preview?: Photo };
 
 export type PhotoProblem =
   | GenerationProblem

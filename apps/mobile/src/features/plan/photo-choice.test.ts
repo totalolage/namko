@@ -40,11 +40,20 @@ test("only the choices and the generation consent open the drawer", () => {
   expect(photoSheetOpen({ kind: "closed" })).toBe(false);
   expect(photoSheetOpen({ kind: "picking" })).toBe(false);
   expect(photoSheetOpen({ kind: "generating" })).toBe(false);
+  expect(
+    photoSheetOpen({
+      kind: "generating",
+      preview: { type: "image/jpeg", bytes: new Uint8Array([1]) },
+    }),
+  ).toBe(false);
 });
 
 test("only the camera, the picker and the generator make the choice busy", () => {
   expect(photoBusy({ kind: "picking" })).toBe(true);
   expect(photoBusy({ kind: "generating" })).toBe(true);
+  expect(
+    photoBusy({ kind: "generating", preview: { type: "image/jpeg", bytes: new Uint8Array([1]) } }),
+  ).toBe(true);
   expect(photoBusy({ kind: "closed" })).toBe(false);
   expect(photoBusy({ kind: "menu" })).toBe(false);
   expect(

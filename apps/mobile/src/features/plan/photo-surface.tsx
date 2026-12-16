@@ -2,15 +2,13 @@ import { useState } from "react";
 import { ActivityIndicator, Image, Text, View } from "react-native";
 import { t } from "../../locale";
 import { CameraMark, Icon } from "../../ui/art";
-import { type Photo, photoUri } from "./photo";
-import { holdHint } from "./photo-labels";
+import type { Photo } from "./photo";
+import { holdHint, type photoProgress } from "./photo-labels";
+import { DraftPicture, PhotoProgress } from "./photo-progress";
 import { useStoredPhoto } from "./use-stored-photo";
 
 const leaf = "#14573b";
 const status = {
-  picking: () => t("Načítám obrázek…", "Завантажую зображення…"),
-  generating: () => t("Vytvářím obrázek…", "Створюю зображення…"),
-  saving: () => t("Ukládám fotku…", "Зберігаю фото…"),
   loading: () => t("Načítám fotku…", "Завантажую фото…"),
   unavailable: () => t("Fotka není dostupná", "Фото недоступне"),
   empty: () => t("Přidat fotku", "Додати фото"),
@@ -21,11 +19,11 @@ function Placeholder({
   kind,
   compact,
 }: {
-  readonly kind: keyof typeof status;
+  readonly kind: "loading" | "unavailable" | "empty" | "hold";
   readonly compact: boolean;
 }) {
   const label = status[kind]();
-  const busy = kind !== "unavailable" && kind !== "empty" && kind !== "hold";
+  const busy = kind === "loading";
   const size = compact ? 22 : 30;
   return (
     <View
@@ -71,13 +69,17 @@ export function PhotoSurface(props: {
   readonly compact?: boolean;
   readonly hold?: boolean;
   readonly photo?: Photo | undefined;
-  readonly busy?: "picking" | "generating" | "saving" | undefined;
+  readonly progress?: ReturnType<typeof photoProgress>;
 }) {
-  const stored = useStoredPhoto(props.photo === undefined ? props.id : "");
+  const source = useStoredPhoto(props.photo === undefined ? props.id : "");
   const compact = props.compact ?? false;
-  if (props.busy !== undefined) return <Placeholder kind={props.busy} compact={compact} />;
-  const source =
-    props.photo === undefined ? stored : { kind: "ready" as const, uri: photoUri(props.photo) };
+  const { progress } = props;
+  if (progress !== undefined && progress.preview === undefined)
+    return (
+      <PhotoProgress compact={compact} label={progress.label} generating={progress.generating} />
+    );
+  const draft = progress?.preview ?? props.photo;
+  if (draft !== undefined) return <DraftPicture photo={draft} />;
   if (source.kind === "ready")
     return <Picture key={source.uri} uri={source.uri} label={props.label} compact={compact} />;
   return (

@@ -8,9 +8,9 @@ import { Field } from "../../ui/field";
 import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
 import type { Photo } from "./photo";
-import { type PhotoStep, photoBusy, photoMessage, photoSheetOpen } from "./photo-choice";
+import { type PhotoStep, photoMessage, photoSheetOpen } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
-import { type PhotoLabels, tileLabel } from "./photo-labels";
+import { type PhotoLabels, photoProgress, tileLabel } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 
 type Choice = PhotoChoice;
@@ -61,23 +61,6 @@ function Confirm({ choice, disabled }: { readonly choice: Choice; readonly disab
   );
 }
 
-function Generating({ choice }: { readonly choice: Choice }) {
-  return (
-    <Note title={t("Vytvářím obrázek…", "Створюю зображення…")}>
-      <Button
-        label={t("Přestat čekat", "Не чекати")}
-        onPress={choice.stop}
-        size="fit"
-        variant="plain"
-      />
-    </Note>
-  );
-}
-
-/**
- * The drawer exists only while it is open, so a problem shows once: inside it, or beside the
- * tile after it closes, next to any running generation.
- */
 function BesideTile(props: {
   readonly choice: Choice;
   readonly disabled: boolean;
@@ -85,7 +68,6 @@ function BesideTile(props: {
 }) {
   const { choice } = props;
   if (photoSheetOpen(choice.step)) return <ChoiceSheet {...props} />;
-  if (choice.step.kind === "generating") return <Generating choice={choice} />;
   return <Problem problem={choice.problem} />;
 }
 
@@ -132,7 +114,8 @@ export function PhotoField(props: {
   readonly children?: ReactNode;
 }) {
   const { choice, compact = false } = props;
-  const busy = photoBusy(choice.step);
+  const progress = photoProgress(choice.step);
+  const busy = progress !== undefined;
   const label = tileLabel({
     labels: props.labels,
     hasPhoto: props.photo !== undefined || props.current !== "",
@@ -143,27 +126,23 @@ export function PhotoField(props: {
         "Nabídne vyfocení, nahrání nebo vytvoření obrázku",
         "Запропонує сфотографувати, завантажити або створити зображення",
       )}
-      accessibilityLabel={label}
+      accessibilityLabel={progress?.label ?? label}
       accessibilityRole="button"
       accessibilityState={{
         busy,
         disabled: props.disabled || busy,
-        expanded: choice.step.kind !== "closed",
+        expanded: photoSheetOpen(choice.step),
       }}
       className={cn(
         compact ? "size-12 rounded-control" : "h-44 w-full rounded-2xl",
-        "overflow-hidden border border-outline bg-soft disabled:opacity-50",
+        "overflow-hidden border border-outline bg-soft",
+        !busy && "disabled:opacity-50",
       )}
       disabled={props.disabled || busy}
       onLongPress={choice.toggle}
       onPress={choice.toggle}
     >
-      <PhotoSurface
-        compact={compact}
-        id={props.current}
-        photo={props.photo}
-        busy={choice.step.kind === "picking" ? "picking" : undefined}
-      />
+      <PhotoSurface compact={compact} id={props.current} photo={props.photo} progress={progress} />
     </Pressable>
   );
   return (

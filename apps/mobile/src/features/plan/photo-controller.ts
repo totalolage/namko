@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Fn from "effect/Function";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import type { ImagePickerResult } from "expo-image-picker";
@@ -52,19 +53,94 @@ export interface ChoiceState {
 
 export const closedChoice: ChoiceState = { step: { kind: "closed" }, problem: "" };
 
+/**
+ * Tracks one active choice run across renders. Starting a new run or stopping invalidates
+ * any earlier run and interrupts its fiber so stale previews or completions never apply.
+ */
+export interface ChoiceRun<R> {
+  readonly start: (make: (active: () => boolean) => Effect.Effect<void, never, R>) => void;
+  readonly stop: () => void;
+}
+
+export function choiceRun<R>(
+  fork: (effect: Effect.Effect<void, never, R>) => () => void,
+): ChoiceRun<R> {
+  let token = 0;
+  let cancel: () => void = Fn.constVoid;
+  const stop = () => {
+    token += 1;
+    const previous = cancel;
+    cancel = Fn.constVoid;
+    previous();
+  };
+  return {
+    start: (make) => {
+      stop();
+      const mine = token;
+      cancel = fork(make(() => token === mine));
+    },
+    stop,
+  };
+}
+
 /** What the controller needs from its host; the hook supplies React state and fork. */
 export interface ChoicePorts<R> {
   readonly state: ChoiceState;
   readonly set: (state: ChoiceState) => void;
   readonly onPhoto: (photo: Photo) => void;
-  /** Runs a choice in the background, replacing any interrupt held for the previous one. */
-  readonly start: (run: Effect.Effect<void, never, R>) => void;
-  /** Interrupts the running choice, if any. */
+  /** Runs a choice in the background, replacing and invalidating any previous one. */
+  readonly start: (make: (active: () => boolean) => Effect.Effect<void, never, R>) => void;
+  /** Interrupts and invalidates the running choice, if any. */
   readonly interrupt: () => void;
   readonly camera: Effect.Effect<Settled, never, R>;
   readonly library: Effect.Effect<Settled, never, R>;
   readonly request: () => CheckedRequest;
-  readonly generate: (request: GenerationRequest) => Effect.Effect<Settled, never, R>;
+  readonly generate: (
+    request: GenerationRequest,
+    onPreview: (photo: Photo) => Effect.Effect<void>,
+  ) => Effect.Effect<Settled, never, R>;
+}
+
+const previewSink =
+  <R>(ports: ChoicePorts<R>, live: () => boolean) =>
+  (preview: Photo) =>
+    Effect.sync(() => {
+      if (!live()) return;
+      ports.set({ step: { kind: "generating", preview }, problem: "" });
+    });
+
+function runChoice<R>(
+  ports: ChoicePorts<R>,
+  next: PhotoStep,
+  choice: (live: () => boolean) => Effect.Effect<Settled, never, R>,
+) {
+  ports.set({ step: next, problem: "" });
+  ports.start((active) => {
+    let settled = false;
+    const live = () => !settled && active();
+    return Effect.flatMap(choice(live), (outcome) =>
+      Effect.sync(() => {
+        if (!live()) return;
+        settled = true;
+        if (outcome.photo !== undefined) ports.onPhoto(outcome.photo);
+        ports.set({ step: { kind: "closed" }, problem: outcome.problem ?? "" });
+      }),
+    );
+  });
+}
+
+function startGenerate<R>(ports: ChoicePorts<R>, input: string) {
+  const { step } = ports.state;
+  if (step.kind !== "confirm") return;
+  if (step.request.subject === "ingredient") {
+    const current = ports.request();
+    if (!current.ok || current.value.name !== step.request.name) return ports.set(closedChoice);
+  }
+  const instructions = Str.trim(input);
+  const request = instructions === "" ? step.request : { ...step.request, instructions };
+  runChoice(ports, { kind: "generating" }, (live) =>
+    ports.generate(request, previewSink(ports, live)),
+  );
 }
 
 /**
@@ -72,22 +148,13 @@ export interface ChoicePorts<R> {
  * already shown; only a usable image replaces it, and it saves with the recipe.
  */
 export function photoChoice<R>(ports: ChoicePorts<R>) {
-  const settle = (outcome: Settled) =>
-    Effect.sync(() => {
-      if (outcome.photo !== undefined) ports.onPhoto(outcome.photo);
-      ports.set({ step: { kind: "closed" }, problem: outcome.problem ?? "" });
-    });
-  const run = (next: PhotoStep, choice: Effect.Effect<Settled, never, R>) => {
-    ports.set({ step: next, problem: "" });
-    ports.start(Effect.flatMap(choice, settle));
-  };
   const { step } = ports.state;
   return {
     ...ports.state,
     toggle: () =>
       ports.set({ step: { kind: step.kind === "closed" ? "menu" : "closed" }, problem: "" }),
-    take: () => run({ kind: "picking" }, ports.camera),
-    upload: () => run({ kind: "picking" }, ports.library),
+    take: () => runChoice(ports, { kind: "picking" }, () => ports.camera),
+    upload: () => runChoice(ports, { kind: "picking" }, () => ports.library),
     askGenerate: () => {
       const checked = ports.request();
       ports.set(
@@ -98,16 +165,7 @@ export function photoChoice<R>(ports: ChoicePorts<R>) {
     },
     /** Dismisses the choices or the confirmation without sending anything. */
     close: () => ports.set(closedChoice),
-    generate: (input = "") => {
-      if (step.kind !== "confirm") return;
-      if (step.request.subject === "ingredient") {
-        const current = ports.request();
-        if (!current.ok || current.value.name !== step.request.name) return ports.set(closedChoice);
-      }
-      const instructions = Str.trim(input);
-      const request = instructions === "" ? step.request : { ...step.request, instructions };
-      run({ kind: "generating" }, ports.generate(request));
-    },
+    generate: (input = "") => startGenerate(ports, input),
     /** Stops waiting for an image. The request is not retried. */
     stop: () => {
       ports.interrupt();
