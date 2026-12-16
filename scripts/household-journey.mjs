@@ -164,6 +164,21 @@ async function potatoPhoto(page) {
   await checkWidth(page);
 }
 
+async function editRecipe(page) {
+  const edit = page.getByRole("button", { name: "Upravit", exact: true });
+  await edit.locator("svg").waitFor();
+  const button = await edit.boundingBox();
+  const title = await page.getByRole("heading", { name: "Bramboráky" }).boundingBox();
+  if (
+    !(button && title) ||
+    button.x < title.x + title.width - 1 ||
+    Math.abs(button.y + button.height / 2 - title.y - title.height / 2) > 2 ||
+    Math.abs(title.x + title.width / 2 - page.viewportSize().width / 2) > 2
+  )
+    throw new Error("Recipe edit icon must be right of the centered title");
+  await edit.click();
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
@@ -220,7 +235,7 @@ async function planRecipe(page) {
   await page.setViewportSize({ width: 320, height: 640 });
   await checkWidth(page);
   await title.click();
-  await page.getByRole("button", { name: "Upravit", exact: true }).click();
+  await editRecipe(page);
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
   await page.getByRole("button", { name: "Změnit fotku: Brambory" }).waitFor();
   await page.getByRole("button", { name: "+ Další surovina" }).click();
