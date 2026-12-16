@@ -301,16 +301,34 @@ async function checkCookbook(page) {
   await page.getByLabel("Název jídla", { exact: true }).fill("Rizoto");
   await page.getByRole("button", { name: "Uložit recept" }).click();
   const second = page.getByRole("link", { name: "Rizoto", exact: true });
-  await second.locator("svg").waitFor();
+  const placeholder = page.getByRole("button", { name: "Otevřít recept: Rizoto" });
+  await placeholder.waitFor();
   const first = page.getByRole("link", { name: "Bramboráky", exact: true });
   const a = await first.boundingBox();
-  const b = await second.boundingBox();
+  const b = await placeholder.boundingBox();
   if (!(a && b) || Math.abs(a.y - b.y) > 1 || a.x + a.width > b.x)
     throw new Error("Recipe cards must share a row without overlapping");
-  await second.click();
+  await placeholder.click();
+  await page.getByRole("heading", { name: "Rizoto", exact: true }).waitFor();
+  if (await page.getByRole("dialog").isVisible()) throw new Error("Tap opened photo choices");
   await checkRecipeHero(page, "svg");
   await page.getByRole("link", { name: "Zpět" }).click();
-  await second.waitFor();
+  await addByHolding(page, placeholder);
+  await second.locator('img[alt="Fotka receptu"]').waitFor();
+}
+
+async function addByHolding(page, placeholder) {
+  await placeholder.click({ delay: 750 });
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Vyfotit" }).waitFor();
+  await sheet.getByRole("button", { name: "Vygenerovat obrázek" }).waitFor();
+  const chooser = page.waitForEvent("filechooser");
+  await sheet.getByRole("button", { name: "Nahrát obrázek" }).click();
+  await (await chooser).setFiles({
+    name: "photo.jpg",
+    mimeType: "image/jpeg",
+    buffer: await page.screenshot({ type: "jpeg" }),
+  });
 }
 
 async function checkPlanControls(page) {
@@ -411,6 +429,8 @@ async function planRecipe(page) {
   const title = page.getByText("Bramboráky", { exact: true });
   await checkPlanControls(page);
   await title.click();
+  await addByHolding(page, page.getByRole("button", { name: "Přidat fotku: Vejce" }));
+  await page.getByLabel("Fotka: Vejce", { exact: true }).waitFor();
   await editRecipe(page);
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
   await page.getByRole("button", { name: "Změnit fotku: Brambory" }).waitFor();

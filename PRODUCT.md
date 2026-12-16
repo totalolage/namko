@@ -12,7 +12,7 @@ Suggest existing household items as people type. Let them create new items and m
 
 ## Plan the next shop
 
-A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name, include an amount and unit, or be explicitly marked **Podle chuti** (to taste). To taste hides both quantity fields and never scales. Search existing units without requiring accents or add a new unit from the typed text. Display the appropriate Czech form as the amount changes. Its optional photo belongs to the household item and follows it across recipes and shopping trips. The dish keeps its own photo.
+A recipe contains a dish name, an optional photo and its ingredients. An ingredient can be just a name, include an amount and unit, or be explicitly marked **Podle chuti** (to taste). To taste hides both quantity fields and never scales. Search existing units without requiring accents or add a new unit from the typed text. Display the appropriate Czech form as the amount changes. Its optional photo belongs to the household item and follows it across recipes and shopping trips. The dish keeps its own photo. On Android and the mobile PWA, hold an empty recipe or item photo to take, upload or generate a picture. A tap on the cookbook cover still opens the recipe. A saved photo that is loading or unavailable keeps its place and cannot be mistaken for an empty slot.
 
 Pick dishes for the next shop without assigning dates. Selecting a dish adds its usual batch immediately at **1×**. Change the multiplier to scale the ingredients for a smaller or larger batch.
 

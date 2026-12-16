@@ -41,8 +41,8 @@ import {
   withItemPhoto,
 } from "./plan";
 import { PlanControls } from "./plan-controls";
+import { QuickPhoto } from "./quick-photo";
 import { RecipeCard } from "./recipe-card";
-import { RecipePhoto } from "./recipe-photo";
 import { useRecipeEditor } from "./use-recipe-editor";
 
 function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
@@ -194,7 +194,7 @@ function Ingredients({
               : quantity({ amount: i.amount === null ? null : i.amount * multiplier, unit: i.unit })
           }
           key={`${i.item}:${i.unit}`}
-          start={<ItemPhoto id={list.itemPhotos.get(i.item) ?? ""} name={i.name} />}
+          start={<ItemPhoto item={i.item} id={list.itemPhotos.get(i.item) ?? ""} name={i.name} />}
           title={i.name}
         />
       ))}
@@ -224,7 +224,13 @@ export function RecipeScreen() {
       onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
       title={dish.name}
     >
-      <RecipePhoto detail id={dish.photo} />
+      <View testID="recipe-hero" className="w-full">
+        <QuickPhoto
+          className="h-48 w-full rounded-2xl overflow-hidden"
+          id={dish.photo}
+          target={{ recipe: dish }}
+        />
+      </View>
       <Ingredients multiplier={1} recipe={dish} />
     </Page>
   );

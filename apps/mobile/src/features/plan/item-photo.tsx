@@ -1,24 +1,14 @@
-import type { ReactNode } from "react";
-import { Image } from "react-native";
-import { t } from "../../locale";
-import { useStoredPhoto } from "./use-stored-photo";
-
-/**
- * A household item's stored photo as a small thumbnail. While it is missing, loading or
- * unavailable offline, the row shows `fallback` instead of an empty box.
- */
+import { QuickPhoto } from "./quick-photo";
 export function ItemPhoto(props: {
+  readonly item: string;
   readonly id: string;
   readonly name: string;
-  readonly fallback?: ReactNode;
 }) {
-  const uri = useStoredPhoto(props.id);
-  if (uri === "") return props.fallback ?? null;
   return (
-    <Image
-      accessibilityLabel={t(`Fotka: ${props.name}`, `Фото: ${props.name}`)}
-      className="size-10 rounded-lg"
-      source={{ uri }}
+    <QuickPhoto
+      className="size-11 rounded-lg overflow-hidden"
+      id={props.id}
+      target={{ item: props.item, name: props.name }}
     />
   );
 }
