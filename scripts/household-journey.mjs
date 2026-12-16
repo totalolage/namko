@@ -948,11 +948,19 @@ async function holdAndDrag(page, row) {
   const target = await potato.boundingBox();
   if (!(box && target) || target.y >= box.y) throw new Error("Expected pears below potatoes");
   const moved = pushed(page, "move");
-  await row.hover();
-  await page.mouse.down();
-  await page.waitForTimeout(320);
-  await page.mouse.move(box.x + 10, target.y + 4, { steps: 10 });
-  await page.mouse.up();
+  const session = await page.context().newCDPSession(page);
+  const x = box.x + 8;
+  const y = box.y + box.height / 2;
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await page.waitForTimeout(330);
+  for (let step = 1; step <= 9; step++) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: y + ((target.y - y) * step) / 9 }],
+    });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
   await moved;
   await page.waitForFunction(() => {
     const pears = document.querySelector('[aria-label="Koupeno Hrušky"]');
