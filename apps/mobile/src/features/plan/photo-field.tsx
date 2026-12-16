@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Image, Pressable, View } from "react-native";
 import { t } from "../../locale";
-import { CameraMark, Icon } from "../../ui/art";
+import { CameraMark } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
 import { Pair } from "../../ui/layout";
@@ -19,7 +19,7 @@ function Preview({ uri, compact }: { readonly uri: string; readonly compact: boo
   if (uri === "")
     return (
       <View className="size-full items-center justify-center">
-        {compact ? <Icon name="camera" /> : <CameraMark />}
+        <CameraMark size={compact ? 22 : 40} />
       </View>
     );
   return <Image accessible={false} className="size-full" source={{ uri }} />;

@@ -57,7 +57,9 @@ export function Icon({
   );
 }
 /** The empty photo tile's mark: a gray camera outline. */
-export const CameraMark = () => <Icon name="camera" size={40} color={stone} />;
+export const CameraMark = ({ size }: { readonly size: number }) => (
+  <Icon name="camera" size={size} color={stone} />
+);
 // The Czech "ňam" and the Ukrainian "Ням" share the closing "ko" and its sprout.
 function WordmarkStart() {
   if (locale() === "uk")
