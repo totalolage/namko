@@ -15,17 +15,55 @@ const Amount = Schema.NullOr(Schema.Finite);
  */
 const ItemPicture = { photo: Schema.String, preview: Schema.String };
 
-/** One line of the recipe editor. An empty item is a new household item. */
+/** One common purchase pack size for a new household item. */
+export const CommonPack = Schema.Struct({
+  amount: Schema.Finite,
+  unit: Schema.NonEmptyString,
+});
+export type CommonPack = typeof CommonPack.Type;
+
+/**
+ * One line of the recipe editor. `item` is "" until an existing household item or staged new item
+ * is explicitly chosen; `fresh` distinguishes a staged item in `editor.fresh` from the catalog.
+ */
 export const DraftIngredient = Schema.Struct({
   item: Schema.String,
+  fresh: Schema.Boolean,
   name: Schema.String,
   amount: Schema.String,
   unit: Schema.String,
   /** Seasoned by taste. The typed amount and unit wait here in case that changes. */
   toTaste: Schema.Boolean,
-  ...ItemPicture,
 });
 export type DraftIngredient = typeof DraftIngredient.Type;
+
+/** A new household item staged inside the recipe editor until the recipe saves. */
+export const FreshIngredient = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  ...ItemPicture,
+  commonPacks: Schema.Array(CommonPack),
+});
+export type FreshIngredient = typeof FreshIngredient.Type;
+
+/** The open unit lookup inside the new-ingredient modal. */
+const PackLookup = Schema.Struct({
+  active: Schema.Int,
+  typed: Schema.NullOr(Schema.String),
+});
+
+/** The open modal creating a new household item for one recipe line. */
+export const NewIngredientDraft = Schema.Struct({
+  line: Schema.Int,
+  name: Schema.String,
+  ...ItemPicture,
+  packs: Schema.Array(CommonPack),
+  packAmount: Schema.String,
+  packUnit: Schema.String,
+  packLookup: Schema.NullOr(PackLookup),
+  packError: Schema.NullOr(Schema.String),
+});
+export type NewIngredientDraft = typeof NewIngredientDraft.Type;
 
 const LookupField = Schema.Literals(["name", "unit"]);
 
@@ -47,10 +85,10 @@ const PhotoPanel = Schema.Literals(["closed", "choose", "camera", "consent"]);
 /** The live camera, starting until it shows a picture or is refused. */
 const CameraState = Schema.Union([Schema.Literals(["starting", "live"]), CameraRefusal]);
 
-/** What a photo is for: the open recipe, one of its ingredient lines, the new item or the open row. */
+/** What a photo is for: the open recipe, a new ingredient being created, the new item or the open row. */
 export const PhotoTarget = Schema.Union([
   Schema.TaggedStruct("Recipe", {}),
-  Schema.TaggedStruct("Ingredient", { line: Schema.Int }),
+  Schema.TaggedStruct("NewIngredient", {}),
   Schema.TaggedStruct("Draft", {}),
   Schema.TaggedStruct("Row", {}),
 ]);
@@ -77,11 +115,17 @@ export const RecipeDraft = Schema.Struct({
   photo: Schema.String,
   preview: Schema.String,
   ingredients: Schema.Array(DraftIngredient),
+  fresh: Schema.Array(FreshIngredient),
+  nextFresh: Schema.Int,
+  creating: Schema.NullOr(NewIngredientDraft),
   lookup: Schema.NullOr(IngredientLookup),
+  /** Line whose next focus event comes from closing the modal and must not reopen its listbox. */
+  suppressFocus: Schema.NullOr(Schema.Int),
 });
 export type RecipeDraft = typeof RecipeDraft.Type;
 
 export const ItemDraft = Schema.Struct({
+  active: Schema.NullOr(Schema.Int),
   item: Schema.NullOr(Schema.String),
   name: Schema.String,
   amount: Schema.String,
@@ -175,6 +219,7 @@ export const Action = Schema.Union([
       amount: Amount,
       toTaste: Schema.optionalKey(Schema.Boolean),
       itemPhoto: Schema.optionalKey(Schema.String),
+      commonPacks: CommonPack.pipe(Schema.Array, Schema.optionalKey),
     }).pipe(Schema.Array, Schema.NullOr),
   }),
   Schema.TaggedStruct("Sync", {}),
@@ -202,6 +247,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedSignOut: {},
   ChoseLanguage: { language: Language },
   // List (L0–L9)
+  HighlightedDraftMatch: { active: Schema.NullOr(Schema.Int) },
   UpdatedDraft: { field: Schema.Literals(["name", "amount", "unit"]), value: Schema.String },
   PickedSuggestion: { item: Schema.String, name: Schema.String },
   SubmittedDraft: {},
@@ -247,8 +293,26 @@ export const AppMessage = UiSchema.TaggedEnum({
     value: Schema.String,
   },
   OpenedIngredientLookup: { index: Schema.Int, field: LookupField, active: Schema.Int },
+  FocusedIngredientLookup: { index: Schema.Int },
   ClosedIngredientLookup: {},
-  PickedIngredient: { index: Schema.Int, item: Schema.String, name: Schema.String },
+  PickedIngredient: {
+    index: Schema.Int,
+    item: Schema.String,
+    name: Schema.String,
+    fresh: Schema.Boolean,
+  },
+  OpenedNewIngredient: { index: Schema.Int, name: Schema.String },
+  CancelledNewIngredient: {},
+  UpdatedNewIngredientName: { name: Schema.String },
+  UpdatedPackAmount: { amount: Schema.String },
+  UpdatedPackUnit: { unit: Schema.String },
+  OpenedPackUnitLookup: { active: Schema.Int },
+  ClosedPackUnitLookup: {},
+  PickedPackUnit: { unit: Schema.String },
+  ClickedAddPack: {},
+  ClickedRemovePack: { index: Schema.Int },
+  PickedExistingFromNew: { item: Schema.String, name: Schema.String, fresh: Schema.Boolean },
+  SubmittedNewIngredient: {},
   PickedUnit: { index: Schema.Int, unit: Schema.String },
   ToggledToTaste: { index: Schema.Int },
   ClickedAddIngredient: {},

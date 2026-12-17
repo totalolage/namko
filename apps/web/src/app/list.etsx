@@ -16,7 +16,7 @@ import {
   split,
   suggest,
 } from "../present";
-import { Button, Checkbox, Dialog, Field, Form, Notice, Photo } from "../ui/kit.etsx";
+import { Button, Checkbox, Combobox, Dialog, Field, Form, Notice, Photo } from "../ui/kit.etsx";
 import { RevealNext } from "../ui/reveal.etsx";
 import { Msg } from "./messages";
 import type { AppModel } from "./model";
@@ -139,25 +139,27 @@ const AddItem = (props: ScreenProps) => {
     draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name }) : [];
   return (
     <Form label={addItem()} onSubmit={Msg.SubmittedDraft()} class="flex flex-col gap-2">
-      {matches.length > 0 && (
-        <ul aria-label={t("Položky domácnosti", "Товари домівки")} class="flex flex-wrap gap-2">
-          {Arr.map(matches, (match) => (
-            <li key={match.item}>
-              <Button size="compact" onClick={Msg.PickedSuggestion(match)}>
-                {match.name}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
       <div class="flex flex-wrap items-end gap-2 sm:flex-nowrap">
         <ItemPhoto
           model={props.model}
           target={{ _tag: "Draft" }}
           saved={draft.item === null ? "" : (props.shop.itemPhotos.get(draft.item) ?? "")}
         />
-        <Field
+        <Combobox
+          id="shopping-item"
           label={t("Položka", "Товар")}
+          listLabel={t("Položky domácnosti", "Товари домівки")}
+          open={draft.active !== null}
+          active={draft.active ?? -1}
+          options={() =>
+            Arr.map(matches, (match) => ({
+              key: match.item,
+              label: match.name,
+              onPick: Msg.PickedSuggestion(match),
+            }))
+          }
+          onOpen={(active) => Msg.HighlightedDraftMatch({ active })}
+          onClose={Msg.HighlightedDraftMatch({ active: null })}
           placeholder={t("Co je potřeba?", "Що потрібно?")}
           value={draft.name}
           onInput={(value) => Msg.UpdatedDraft({ field: "name", value })}
@@ -274,6 +276,7 @@ const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
 );
 
 type Size = Row["usual"][number];
+const sizeKey = (size: Size) => `${size.amount ?? ""}\u0000${size.unit}\u0000${size.label ?? ""}`;
 type Custom = NonNullable<NonNullable<AppModel["picker"]>["custom"]>;
 
 const dueText = (units: Units) => (row: Row) =>
@@ -293,7 +296,7 @@ const BuyDue = (props: { readonly row: Row; readonly units: Units }) => (
 
 const UsualSize = (props: { readonly size: Size; readonly units: Units }) => (
   <Button
-    key={props.size.purchase}
+    key={sizeKey(props.size)}
     onClick={Msg.PickedSize({
       amount: props.size.amount,
       unit: props.size.unit,
@@ -307,7 +310,7 @@ const UsualSize = (props: { readonly size: Size; readonly units: Units }) => (
 /** An older size opens the custom form prefilled, so its count can change. */
 const OlderSize = (props: { readonly size: Size; readonly units: Units }) => (
   <Button
-    key={props.size.purchase}
+    key={sizeKey(props.size)}
     variant="quiet"
     onClick={Msg.OpenedCustomSize({
       count: "1",

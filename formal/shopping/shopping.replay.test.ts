@@ -33,7 +33,13 @@ test("all shopping traces through length five, including retries and late delive
   }
 });
 
-function replay(trace: Trace, itemPhoto?: string, replace = false, linked = false) {
+function replay(
+  trace: Trace,
+  itemPhoto?: string,
+  replace = false,
+  linked = false,
+  declared = false,
+) {
   const meta = { v: 1, membership: "m", trip: 0, at: 0 } as const;
   const ops: Operation[] = [
     {
@@ -49,6 +55,16 @@ function replay(trace: Trace, itemPhoto?: string, replace = false, linked = fals
     { ...meta, id: "bread", kind: "add", name: "Bread", item: "bread", unit: "ks", amount: 1 },
     { ...meta, id: "join", kind: "join" },
   ];
+  if (declared) {
+    const milk = {
+      item: "milk",
+      name: "Milk",
+      unit: "l",
+      amount: 1,
+      commonPacks: [{ amount: 500, unit: "ml" }],
+    };
+    ops.push({ ...meta, id: "dish", kind: "recipe", recipe: "r", base: "", ingredients: [milk] });
+  }
   if (linked)
     ops.push({
       ...meta,
@@ -99,6 +115,10 @@ test("a repeated one litre tick cannot consume more milk or affect bread", () =>
     const linked = replay(trace, undefined, false, true);
     expect(Arr.map(linked.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
     expect(pictured.purchases).toEqual(state.purchases);
+    const packed = replay(trace, undefined, false, false, true);
+    expect(packed.purchases).toEqual(state.purchases);
+    expect(Arr.map(packed.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
+    expect(packed.rows[1]?.usual).toContainEqual({ amount: 0.5, unit: "l" });
     let remaining = 3;
     for (const id of ["a", "b"]) {
       if (

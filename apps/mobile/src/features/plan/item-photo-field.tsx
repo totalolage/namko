@@ -14,21 +14,17 @@ interface TileProps {
   readonly children: ReactNode;
 }
 
-/** Item photos lead the fields. An embedded tile leaves the picker to its parent sheet. */
-export function ItemPhotoTile(
-  props: TileProps & {
-    readonly choice: PhotoChoice;
-    readonly large?: boolean;
-    readonly embedded?: boolean;
-  },
-) {
+/**
+ * The item's photo tile leading `children` inside a sheet. Its owner shows the choices in place
+ * of the sheet's content while `choice` has them open.
+ */
+export function ItemPhotoTile(props: TileProps & { readonly choice: PhotoChoice }) {
   return (
     <PhotoField
       choice={props.choice}
       current={props.current}
       disabled={props.disabled || Str.trim(props.name) === ""}
-      large={props.large ?? false}
-      embedded={props.embedded ?? true}
+      embedded
       labels={itemPhotoLabels(props.name)}
       photo={props.photo}
     >

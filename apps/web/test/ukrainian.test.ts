@@ -177,15 +177,18 @@ describe("Ukrainian shopping", () => {
           s.expect(Locator.text("Купує 1 учасник.")).toExist();
           s.expect(HtmlLocator.role("checkbox", { name: "Купити Mléko" })).toExist();
           s.expect(Locator.text("1,5 l")).toExist();
-          s.type(textbox("Товар"), "Йогурт").type(textbox("Кількість"), "два");
+          s.type(HtmlLocator.role("combobox", { name: "Товар" }), "Йогурт").type(
+            textbox("Кількість"),
+            "два",
+          );
           s.click(button("Додати товар"));
           s.expect(HtmlLocator.role("alert")).toHaveText("Кількість має бути невід’ємним числом.");
-          s.expect(textbox("Товар")).toHaveValue("Йогурт");
+          s.expect(HtmlLocator.role("combobox", { name: "Товар" })).toHaveValue("Йогурт");
         }),
       ),
     ).resolves.toBeUndefined());
 
-  test("the ingredient lookup offers a new household item in Ukrainian", () =>
+  test("the ingredient lookup opens the new-ingredient modal in Ukrainian", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -197,11 +200,18 @@ describe("Ukrainian shopping", () => {
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toExist();
           s.type(ingredient, "Кріп").click(
-            HtmlLocator.role("option", { name: "+ Новий товар «Кріп»" }),
+            HtmlLocator.role("option", { name: "+ Новий інгредієнт «Кріп»" }),
           );
+          const modal = dialog("Новий інгредієнт");
+          s.expect(modal).toExist();
+          s.expect(Locator.inside(modal, textbox("Назва"))).toHaveValue("Кріп");
           s.expect(
-            Locator.text("Новий товар домівки, з’явиться після збереження рецепта."),
+            Locator.inside(modal, Locator.text("Звичні упаковки (необов’язково)")),
           ).toExist();
+          s.click(Locator.inside(modal, button("Додати інгредієнт")));
+          s.expect(modal).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Кріп");
+          s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toBeAbsent();
         }),
       ),
     ).resolves.toBeUndefined());

@@ -47,7 +47,7 @@ export const tap =
   (row: Row): BuyIntent =>
     buy(row, { amount: row.due, unit: row.unit }, id());
 
-function choice(row: Row, size: Buy, id: () => string): PurchaseChoice {
+function choice(row: Row, size: Row["sizes"][number], id: () => string): PurchaseChoice {
   const quantity = formatQuantity(size);
   const label = Str.trim(size.label ?? "");
   const title =
@@ -196,7 +196,7 @@ export const packageDraft =
     };
   };
 
-function packChipLabel(size: Buy): string {
+function packChipLabel(size: Row["sizes"][number]): string {
   const named = Str.trim(size.label ?? "");
   if (named === "") {
     const quantity = formatQuantity(size);

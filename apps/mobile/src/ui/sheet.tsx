@@ -2,6 +2,7 @@ import BottomSheet, {
   BottomSheetHandle,
   type BottomSheetHandleProps,
   BottomSheetScrollView,
+  useBottomSheet,
 } from "@gorhom/bottom-sheet";
 import * as Effect from "effect/Effect";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   Easing,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -27,6 +29,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { t } from "../locale";
 import { fork } from "../runtime/request-intent";
 import { Icon } from "./art";
+import { FloatingHost } from "./floating";
+import { useFloatingFollow } from "./floating-context";
 import {
   closeDeadline,
   drawerHeightLimit,
@@ -88,11 +92,15 @@ function Frame(props: {
   readonly onDismiss: () => void;
   readonly children: ReactNode;
 }) {
+  // An open dropdown takes Escape and Back first; the sheet closes on the next press.
+  const dismissList = useRef<() => boolean>(() => false);
   return (
     <Modal
       animationType="none"
       navigationBarTranslucent
-      onRequestClose={props.onDismiss}
+      onRequestClose={() => {
+        if (!dismissList.current()) props.onDismiss();
+      }}
       statusBarTranslucent
       transparent
       visible
@@ -118,11 +126,54 @@ function Frame(props: {
             pointerEvents="box-none"
             style={styles.fill}
           >
-            {props.children}
+            <FloatingHost dismissRef={dismissList}>{props.children}</FloatingHost>
           </View>
         </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+/** Open dropdowns follow the drawer while it is dragged, settles or rides the keyboard. */
+function FollowDrawer() {
+  const follow = useFloatingFollow();
+  const { animatedPosition } = useBottomSheet();
+  useAnimatedReaction(
+    () => animatedPosition.get(),
+    (now, before) => {
+      if (now !== before) scheduleOnRN(follow, 120);
+    },
+  );
+  return null;
+}
+
+/** Scrolling the content moves open dropdowns with their fields. */
+function DrawerContent(props: { readonly bottom: number; readonly children: ReactNode }) {
+  const follow = useFloatingFollow();
+  return (
+    <BottomSheetScrollView
+      accessibilityViewIsModal
+      contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingBottom: props.bottom + 20 }}
+      keyboardShouldPersistTaps="handled"
+      onScroll={() => follow(120)}
+    >
+      <FollowDrawer />
+      {props.children}
+    </BottomSheetScrollView>
+  );
+}
+
+function DialogContent({ children }: { readonly children: ReactNode }) {
+  const follow = useFloatingFollow();
+  return (
+    <ScrollView
+      contentContainerStyle={{ gap: 12, paddingHorizontal: 24, paddingBottom: 24 }}
+      keyboardShouldPersistTaps="handled"
+      onScroll={() => follow(120)}
+      scrollEventThrottle={16}
+    >
+      {children}
+    </ScrollView>
   );
 }
 
@@ -228,17 +279,13 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         ref={ref}
         topInset={top}
       >
-        <BottomSheetScrollView
-          accessibilityViewIsModal
-          contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingBottom: bottom + 20 }}
-          keyboardShouldPersistTaps="handled"
-        >
+        <DrawerContent bottom={bottom}>
           <View className="flex-row flex-wrap items-center justify-between gap-2">
             <Text variant="title">{props.title}</Text>
             {props.accessory}
           </View>
           {props.children}
-        </BottomSheetScrollView>
+        </DrawerContent>
       </BottomSheet>
     </Frame>
   );
@@ -280,12 +327,7 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
               </Pressable>
             )}
           </View>
-          <ScrollView
-            contentContainerStyle={{ gap: 12, paddingHorizontal: 24, paddingBottom: 24 }}
-            keyboardShouldPersistTaps="handled"
-          >
-            {props.children}
-          </ScrollView>
+          <DialogContent>{props.children}</DialogContent>
         </Animated.View>
       </View>
     </Frame>

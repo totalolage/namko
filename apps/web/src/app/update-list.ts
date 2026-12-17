@@ -179,17 +179,24 @@ const renamingDraft = (
 };
 
 export const listUpdates = {
+  HighlightedDraftMatch: AppDef.update("HighlightedDraftMatch", ($, { active }) =>
+    $.evolve({ draft: { ...$.model.draft, active } }),
+  ),
   UpdatedDraft: AppDef.update("UpdatedDraft", ($, { field, value }) => {
     if (field !== "name")
       return $.evolve({ draft: { ...$.model.draft, [field]: value }, draftError: null });
     const next = renamingDraft($.model, { item: null, name: value });
-    return $.evolve({ draft: next.draft, picture: next.picture, draftError: null }).run(
-      ...next.commands,
-    );
+    return $.evolve({
+      draft: { ...next.draft, active: -1 },
+      picture: next.picture,
+      draftError: null,
+    }).run(...next.commands);
   }),
   PickedSuggestion: AppDef.update("PickedSuggestion", ($, named) => {
     const next = renamingDraft($.model, named);
-    return $.evolve({ draft: next.draft, picture: next.picture }).run(...next.commands);
+    return $.evolve({ draft: { ...next.draft, active: null }, picture: next.picture }).run(
+      ...next.commands,
+    );
   }),
   SubmittedDraft: submittedDraft,
   OpenedRow: openedRow,

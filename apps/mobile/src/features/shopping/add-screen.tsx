@@ -2,29 +2,23 @@ import * as Arr from "effect/Array";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { sameName } from "../../../../../packages/core/src/ingredient-lookup";
-import { Choice, Section } from "../../ui/rows";
+import type { MenuOption } from "../../ui/select";
 import { freshId } from "../ids";
 import type { Photo } from "../plan/photo";
 import { useHousehold } from "../session/hooks";
 import { addIntent, draftFromParams, type ItemDraft, pendingMatches } from "./draft";
 import { ItemSheet } from "./item-sheet";
 
-function Matches(props: {
-  readonly matches: readonly { readonly item: string; readonly name: string }[];
-  readonly choose: (item: string, name: string) => void;
-}) {
-  if (props.matches.length === 0) return null;
-  return (
-    <Section>
-      {Arr.map(props.matches, (match) => (
-        <Choice
-          key={match.item}
-          onPress={() => props.choose(match.item, match.name)}
-          title={match.name}
-        />
-      ))}
-    </Section>
-  );
+/** Household items matching the typed name, offered as a dropdown under the name field. */
+function matchOptions(
+  matches: readonly { readonly item: string; readonly name: string }[],
+  choose: (item: string, name: string) => void,
+): readonly MenuOption[] {
+  return Arr.map(matches, (match) => ({
+    key: match.item,
+    title: match.name,
+    onPress: () => choose(match.item, match.name),
+  }));
 }
 
 /** L2: type from anywhere. Choose a household match or create the item. */
@@ -43,9 +37,8 @@ export function AddScreen() {
       photo={shown}
       onPhoto={onPhoto}
       intents={() => addIntent({ draft, catalog: list.catalog, id: freshId, chosen })}
-    >
-      <Matches choose={choose} matches={pendingMatches({ chosen, draft })(list.catalog)} />
-    </ItemSheet>
+      nameSuggestions={() => matchOptions(pendingMatches({ chosen, draft })(list.catalog), choose)}
+    />
   );
 }
 

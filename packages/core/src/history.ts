@@ -7,7 +7,47 @@ export type Ingredient = Pick<
   Extract<Operation, { kind: "add" }>,
   "item" | "name" | "amount" | "unit"
 > & { readonly toTaste?: boolean | undefined };
-export type Row = Ingredient & { due: number | null; done: boolean; usual: Buy[]; sizes: Buy[] };
+type Size = Pick<Buy, "amount" | "unit" | "label">;
+export type Row = Ingredient & { due: number | null; done: boolean; usual: Size[]; sizes: Size[] };
+
+// Declared packs are shortcuts, never purchases or evidence for restocking.
+function offerPacks(
+  ops: readonly Operation[],
+  root: (item: string) => string,
+  q: Quantities,
+  rows: Row[],
+) {
+  const packs = new Map<string, { amount: number; unit: string }[]>();
+  for (const op of ops) {
+    if (op.kind !== "recipe") continue;
+    for (const line of op.ingredients ?? []) {
+      if (line.commonPacks === undefined) continue;
+      const item = root(line.item);
+      const group = packs.get(item) ?? [];
+      for (const pack of line.commonPacks) group.push(pack);
+      packs.set(item, group);
+    }
+  }
+  for (const row of rows) {
+    for (const pack of packs.get(row.item) ?? []) offerPack(row, pack, q);
+  }
+}
+
+function offerPack(row: Row, pack: { amount: number; unit: string }, q: Quantities) {
+  const source = { item: row.item, unit: pack.unit };
+  if (q.base(source) !== q.base(row)) return;
+  const amount = q.convert(source, pack.amount, row.unit);
+  if (amount <= 0 || amount > 1e9) return;
+  const size = Option.getOrElse(
+    Arr.findFirst(row.sizes, (s) => s.amount === amount && s.label === undefined),
+    () => ({
+      amount,
+      unit: row.unit,
+    }),
+  );
+  if (!row.sizes.includes(size)) row.sizes.push(size);
+  if (!row.usual.includes(size)) row.usual.push(size);
+}
 export function sizes(history: Buy[]) {
   const scored = new Map<string, { buy: Buy; score: number }>();
   let weight = 1;
@@ -140,4 +180,4 @@ export function parts(fields: readonly (string | number | boolean | undefined)[]
     "",
   );
 }
-export const learning = { route, arrange, replenish };
+export const learning = { route, arrange, replenish, offerPacks };

@@ -54,7 +54,16 @@ const needsShoppingEdits = Schema.is(
     Schema.Struct({ kind: Schema.Literal("move"), unit: Schema.String }),
   ]),
 );
+const hasPacks = Schema.is(Schema.Struct({ commonPacks: Schema.Array(Schema.Unknown) }));
+const needsCommonPacks = Schema.is(
+  Schema.Struct({
+    ingredients: Schema.Array(Schema.Unknown).check(
+      Schema.makeFilter((lines) => Arr.some(lines, hasPacks)),
+    ),
+  }),
+);
 const PullQuery = Schema.Struct({
+  commonPacks: Schema.optional(Schema.Literal("1")),
   shoppingEdits: Schema.optional(Schema.Literal("1")),
   recipeUnits: Schema.optional(Schema.Literal("1")),
   itemPhotos: Schema.optional(Schema.Literal("1")),
@@ -226,6 +235,9 @@ const push = Effect.fn("push")(function* (me: Viewer) {
   return json(result);
 });
 
+const upgradeRequired = (minSupportedJsApiVersion: number) =>
+  json({ _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion }, 426);
+
 const pull = Effect.fn("pull")(function* (me: Viewer) {
   const sync = yield* Sync;
   const input = yield* query(PullQuery);
@@ -235,21 +247,14 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.commonPacks === undefined && Arr.some(page.operations, needsCommonPacks))
+    return upgradeRequired(5);
   if (input.shoppingEdits === undefined && Arr.some(page.operations, needsShoppingEdits))
-    return json(
-      { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 4 },
-      426,
-    );
+    return upgradeRequired(4);
   if (input.recipeUnits === undefined && Arr.some(page.operations, needsRecipeUnits))
-    return json(
-      { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 3 },
-      426,
-    );
+    return upgradeRequired(3);
   if (input.itemPhotos === undefined && Arr.some(page.operations, needsItemPhotos))
-    return json(
-      { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 2 },
-      426,
-    );
+    return upgradeRequired(2);
   return json(page);
 });
 

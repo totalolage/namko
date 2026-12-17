@@ -35,7 +35,7 @@ const workText = (work: PhotoDraft["work"]) => {
 };
 
 /** What happens to a photo once it is chosen for a target that saves on its own. */
-const readyText = () =>
+export const readyText = () =>
   t(
     "Fotka je připravená a nahraje se na pozadí.",
     "Фото готове й завантажиться у фоновому режимі.",
@@ -116,8 +116,7 @@ export const RecipePhoto = (props: { readonly model: AppModel }): Maybe => {
   );
 };
 
-const sameTarget = (a: PhotoTarget, b: PhotoTarget) =>
-  a._tag === b._tag && (a._tag !== "Ingredient" || b._tag !== "Ingredient" || a.line === b.line);
+const sameTarget = (a: PhotoTarget, b: PhotoTarget) => a._tag === b._tag;
 
 /** The compact photo button of a household item: an ingredient line, the new item or a row. */
 export const ItemPhoto = (props: {
@@ -151,7 +150,7 @@ const itemPhotoLabel = (input: {
   readonly has: boolean;
 }) => {
   const { name, has } = input;
-  if (input.target._tag === "Ingredient")
+  if (input.target._tag === "NewIngredient")
     return has
       ? t(`Změnit fotku suroviny ${name}`, `Змінити фото інгредієнта ${name}`)
       : t(`Přidat fotku suroviny ${name}`, `Додати фото інгредієнта ${name}`);
@@ -309,7 +308,7 @@ const dialogTitle = (target: PhotoTarget) => {
   switch (target._tag) {
     case "Recipe":
       return t("Fotka jídla", "Фото страви");
-    case "Ingredient":
+    case "NewIngredient":
       return t("Fotka suroviny", "Фото інгредієнта");
     default:
       return t("Fotka položky", "Фото товару");
