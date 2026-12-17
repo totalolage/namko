@@ -4,7 +4,7 @@ import BottomSheet, {
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import * as Effect from "effect/Effect";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -29,6 +29,7 @@ import { fork } from "../runtime/request-intent";
 import { Icon } from "./art";
 import {
   closeDeadline,
+  drawerHeightLimit,
   type SheetLayout,
   sheetLayout,
   sheetMotion,
@@ -81,6 +82,7 @@ const motions = (layout: SheetLayout, reduced: boolean) => ({
  * dismisses on tap. Escape on the web and system Back on Android arrive as `onRequestClose`.
  */
 function Frame(props: {
+  readonly onHeightChange?: (height: number) => void;
   readonly scrim: ReturnType<typeof useFade>["style"];
   readonly onDismiss: () => void;
   readonly children: ReactNode;
@@ -104,7 +106,20 @@ function Frame(props: {
           onPress={props.onDismiss}
           style={StyleSheet.absoluteFill}
         />
-        {props.children}
+        {/* The modal has its own window. Give the absolute drawer a resized parent. */}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "android" ? "padding" : undefined}
+          pointerEvents="box-none"
+          style={styles.fill}
+        >
+          <View
+            onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
+            pointerEvents="box-none"
+            style={styles.fill}
+          >
+            {props.children}
+          </View>
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -173,14 +188,19 @@ function useDrawer(props: Props & { readonly reduced: boolean }) {
   return { ref, scrim, enter, exit, close, finish: closing.finish };
 }
 
+function useDrawerSize() {
+  const { top, bottom } = useSafeAreaInsets();
+  const [height, setHeight] = useState(useWindowDimensions().height);
+  return { top, bottom, setHeight, limit: drawerHeightLimit({ height, top }) };
+}
+
 /** The phone drawer follows the finger and closes when dragged down. */
 function Drawer(props: Props & { readonly reduced: boolean }) {
-  const { top, bottom } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { top, bottom, setHeight, limit } = useDrawerSize();
   const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
   const { onBack } = props;
   return (
-    <Frame onDismiss={onBack ?? close} scrim={scrim.style}>
+    <Frame onHeightChange={setHeight} onDismiss={onBack ?? close} scrim={scrim.style}>
       <BottomSheet
         android_keyboardInputMode="adjustResize"
         animationConfigs={timing(enter.panel)}
@@ -191,7 +211,7 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         index={0}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
-        maxDynamicContentSize={height * 0.85}
+        maxDynamicContentSize={limit}
         onAnimate={(from, to) => {
           if (to === -1) scrim.to(0, exit.scrim);
           else if (from === -1) scrim.to(1, enter.scrim);
@@ -222,7 +242,6 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
 
 /** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
 function Dialog(props: Props & { readonly reduced: boolean }) {
-  const { height } = useWindowDimensions();
   const scrim = useFade();
   const panel = useFade();
   const { enter, exit } = motions("dialog", props.reduced);
@@ -240,15 +259,8 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
   const dismiss = onBack ?? close;
   return (
     <Frame onDismiss={dismiss} scrim={scrim.style}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "android" ? "padding" : undefined}
-        pointerEvents="box-none"
-        style={styles.center}
-      >
-        <Animated.View
-          accessibilityViewIsModal
-          style={[styles.dialog, { maxHeight: height * 0.85 }, panel.style]}
-        >
+      <View pointerEvents="box-none" style={styles.center}>
+        <Animated.View accessibilityViewIsModal style={[styles.dialog, panel.style]}>
           <View className="flex-row items-center gap-2 px-6 pt-5 pb-4">
             <View className="min-w-0 flex-1">
               <Text variant="title">{props.title}</Text>
@@ -269,7 +281,7 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
             {props.children}
           </ScrollView>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Frame>
   );
 }
@@ -299,6 +311,7 @@ const styles = StyleSheet.create({
     backgroundColor: paper,
     width: "100%",
     maxWidth: 576,
+    maxHeight: "85%",
     overflow: "hidden",
     borderRadius: 24,
   },
