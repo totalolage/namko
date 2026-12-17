@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { t } from "../locale";
 import { ReorderScrollView } from "./anchored-list";
-import { Icon, type SymbolName } from "./art";
+import { Icon, PlaceholderIcon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { useFloatingFollow } from "./floating-context";
 import { hasRail, tabs } from "./navigation";
@@ -111,7 +111,30 @@ export function Page({ title, action, onBack, onEdit, footer, children, reordera
   );
 }
 
-/** A large centred mark for empty and access states. */
+export function EmptyState({
+  symbol,
+  message,
+  children,
+}: {
+  readonly symbol: "emptyCalendar" | "emptyPantry" | "pot" | "bag";
+  readonly message: string;
+  readonly children?: ReactNode;
+}) {
+  const { height } = useWindowDimensions();
+  // Anchor the message independently of the actions below it. Let short screens scroll.
+  const paddingTop = Math.max(0, (height - 480) / 2);
+  return (
+    <View className="gap-5" style={{ paddingTop }}>
+      <View testID="empty-state" className="items-center gap-5">
+        <PlaceholderIcon name={symbol} size={96} />
+        <Text className="max-w-80 text-center text-base leading-6 text-muted">{message}</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** A large centred mark for access and confirmation states. */
 export function Hero({ symbol }: { readonly symbol: SymbolName }) {
   return (
     <View className="min-h-36 items-center justify-center rounded-hero bg-cream">

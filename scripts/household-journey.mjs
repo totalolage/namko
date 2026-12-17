@@ -625,10 +625,44 @@ async function planRecipe(page) {
     throw new Error("Ingredient selection changed the wrong row");
   return potatoId;
 }
+async function emptyTabPositions(page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const positions = [];
+  for (const [name, message] of [
+    ["Kuchařka", "Zatím žádné recepty"],
+    ["Plán", "Zatím žádná jídla v plánu"],
+    ["Spíž", "Zatím žádné návrhy"],
+    ["Nákup", "Nákupní seznam je prázdný"],
+  ]) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    const state = page.getByTestId("empty-state").filter({ hasText: message });
+    await state.waitFor();
+    const icon = await state.locator("svg").boundingBox();
+    const text = await state.getByText(message, { exact: true }).boundingBox();
+    if (!(icon && text)) throw new Error("Missing empty state");
+    positions.push([icon.x, icon.y, text.x + text.width / 2, text.y].map(Math.round));
+  }
+  if (new Set(positions.map(String)).size !== 1)
+    throw new Error("Empty states shifted between tabs: " + JSON.stringify(positions));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+}
+
+async function emptyHistory() {
+  const page = await visit("/app/history", 390, 844);
+  const message = page.getByText("Zatím tu nejsou žádné nákupy.", { exact: true });
+  await message.waitFor();
+  const field = await page.getByPlaceholder("Hledat v nákupech").boundingBox();
+  const text = await message.boundingBox();
+  if (!(field && text) || text.y - field.y - field.height > 32)
+    throw new Error("Empty history message separated from search field");
+  await page.close();
+}
+
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844, true);
   const title = page.getByText("První nákup", { exact: true });
   await title.waitFor();
+  await emptyTabPositions(page);
   await page.getByText("Přidat první recept", { exact: true }).waitFor();
   await page.getByText("Doplnit zásoby", { exact: true }).waitFor();
   for (const [width, height] of [
@@ -1500,6 +1534,7 @@ async function installed() {
 try {
   // The Czech journey adds a recipe to the shared household.
   await ukrainianFirstVisit();
+  await emptyHistory();
   const potatoId = await emptyShopping();
   await landing();
   await desktopIngredients(potatoId);

@@ -7,7 +7,7 @@ import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
-import { Hero, Page, Pair } from "../../ui/layout";
+import { EmptyState, Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Text } from "../../ui/text";
 import type { List, Recipe } from "../core";
@@ -68,13 +68,7 @@ export function PlanScreen() {
         }
         title={t("Vaše recepty", "Ваші рецепти")}
       >
-        <Hero symbol="pot" />
-        <Text>
-          {t(
-            "Přidejte jídlo tak, jak ho běžně vaříte. Stačí název a suroviny.",
-            "Додайте страву так, як зазвичай її готуєте. Достатньо назви та інгредієнтів.",
-          )}
-        </Text>
+        <EmptyState symbol="pot" message={t("Zatím žádné recepty", "Рецептів поки немає")} />
       </Page>
     );
   return (
