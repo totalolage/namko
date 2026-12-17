@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "3d2e18d",
+      "syncCommit": "241d99d",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -242,11 +242,11 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "013dbced3c0bb7f38762f5f5068a2e5d6431ad4e7cac3795630c2e6dce00deff"
+          "sha256": "5adac74d134aa5a1e6b3dd76b05f8e67bc7c248046b00632b566f6a5b990d377"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "d67f38f40a254560f512af304efaa2633e4eb6f8c9c6bff5eaf711f7ab25c84c"
+          "sha256": "e53d07dc20b9e665a3c814e7736076d1babfa2ee89fe4c5bd416f4f33feeb9cc"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "b0c49d7e7a3a721c44936819a2dd08dfaa2f1cb23c11ea7c6f033a02e22f6c0d"
+          "sha256": "0a90caf2e12a2a35955a4c26875f381e984b810e91c7050f0fc04cf2a0cfc13b"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -278,7 +278,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "f248c84c912d5a8900b40b43e1927d4c62bc8be1dd37ec78c2a3512073d035ae"
+          "sha256": "f05104eb639b2bd1ff9e4511e38a8d64aa74d04c8994e827501ccfbbf9626ff1"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -295,22 +295,22 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "3d2e18d",
+      "syncCommit": "241d99d",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "4b2f87487b3505b71a5653308305d81b1d146eacec33432bbd05075c68b3de17"
+          "sha256": "d0df05dbd6277facb02c8ee559b5cc2c12b958ccb562eeb8de8eb4ad0849cac2"
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "013dbced3c0bb7f38762f5f5068a2e5d6431ad4e7cac3795630c2e6dce00deff"
+          "sha256": "5adac74d134aa5a1e6b3dd76b05f8e67bc7c248046b00632b566f6a5b990d377"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "d67f38f40a254560f512af304efaa2633e4eb6f8c9c6bff5eaf711f7ab25c84c"
+          "sha256": "e53d07dc20b9e665a3c814e7736076d1babfa2ee89fe4c5bd416f4f33feeb9cc"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -318,7 +318,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "b0c49d7e7a3a721c44936819a2dd08dfaa2f1cb23c11ea7c6f033a02e22f6c0d"
+          "sha256": "0a90caf2e12a2a35955a4c26875f381e984b810e91c7050f0fc04cf2a0cfc13b"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -342,7 +342,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "f248c84c912d5a8900b40b43e1927d4c62bc8be1dd37ec78c2a3512073d035ae"
+          "sha256": "f05104eb639b2bd1ff9e4511e38a8d64aa74d04c8994e827501ccfbbf9626ff1"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",
