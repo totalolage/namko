@@ -33,6 +33,7 @@ import { FloatingHost } from "./floating";
 import { useFloatingFollow } from "./floating-context";
 import {
   closeDeadline,
+  dialogEntrance,
   drawerHeightLimit,
   type SheetLayout,
   sheetLayout,
@@ -217,7 +218,7 @@ function useClosing(onClose: () => void) {
     );
     return true;
   };
-  return { start, finish };
+  return { start, finish, isClosing: () => state.current.closing };
 }
 
 /** Fades the scrim in once on mount; later changes come from dismissal. */
@@ -291,6 +292,35 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
   );
 }
 
+function scheduleEntrance(entrance: ReturnType<typeof dialogEntrance>, reveal: () => void) {
+  if (entrance === "wait") return;
+  if (entrance === "show") return reveal();
+  // In multi-window mode the dialog may stay narrower than the app.
+  return fork(Effect.sleep(150).pipe(Effect.andThen(Effect.sync(reveal))));
+}
+
+function useDialogEntrance(isClosing: () => boolean, show: () => void) {
+  const { width } = useWindowDimensions();
+  const [measured, setMeasured] = useState(0);
+  const [shown, setShown] = useState(false);
+  const latest = useRef({ show, isClosing });
+  latest.current = { show, isClosing };
+  useEffect(() => {
+    const entrance = dialogEntrance({
+      android: Platform.OS === "android",
+      shown,
+      width: measured,
+      windowWidth: width,
+    });
+    return scheduleEntrance(entrance, () => {
+      if (latest.current.isClosing()) return;
+      setShown(true);
+      latest.current.show();
+    });
+  }, [measured, width, shown]);
+  return setMeasured;
+}
+
 /** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
 function Dialog(props: Props & { readonly reduced: boolean }) {
   const scrim = useFade();
@@ -298,7 +328,7 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
   const { enter, exit } = motions("dialog", props.reduced);
   const { onBack } = props;
   const closing = useClosing(props.onClose);
-  useShown(() => {
+  const setMeasured = useDialogEntrance(closing.isClosing, () => {
     scrim.to(1, enter.scrim);
     panel.to(1, enter.panel);
   });
@@ -310,7 +340,11 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
   const dismiss = onBack ?? close;
   return (
     <Frame onDismiss={dismiss} scrim={scrim.style}>
-      <View pointerEvents="box-none" style={styles.center}>
+      <View
+        onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
+        pointerEvents="box-none"
+        style={styles.center}
+      >
         <Animated.View accessibilityViewIsModal style={[styles.dialog, panel.style]}>
           <View className="flex-row items-center gap-2 px-6 pt-5 pb-4">
             <View className="min-w-0 flex-1">
