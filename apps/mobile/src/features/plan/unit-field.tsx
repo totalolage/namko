@@ -55,7 +55,7 @@ export function UnitField(props: {
         setEditing(true);
       }}
       placeholder={props.placeholder ?? t("Volitelná", "Необов’язково")}
-      suggestions={unitSuggestions(list.units)(query, props.onChange)}
+      suggestions={() => unitSuggestions(list.units)(query, props.onChange)}
       value={text}
     />
   );

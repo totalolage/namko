@@ -35,11 +35,6 @@ function IngredientFields(props: {
 }) {
   const { draft, onChange } = props;
   const { list } = useHousehold();
-  const { matches, create } = ingredientSuggestions({
-    query: rowQuery(draft),
-    catalog: list.catalog,
-    fresh: props.fresh ?? [],
-  });
   return (
     <Section>
       <Field
@@ -54,12 +49,17 @@ function IngredientFields(props: {
         label={t("Surovina", "Інгредієнт")}
         onChangeText={(name) => onChange(searched(name))}
         placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
-        suggestions={nameSuggestions({
-          matches,
-          create,
-          choose: (match) => onChange(chosen(match)),
-          createNew: props.createNew,
-        })}
+        suggestions={() =>
+          nameSuggestions({
+            ...ingredientSuggestions({
+              query: rowQuery(draft),
+              catalog: list.catalog,
+              fresh: props.fresh ?? [],
+            }),
+            choose: (match) => onChange(chosen(match)),
+            createNew: props.createNew,
+          })
+        }
         value={draft.name}
       />
       {!draft.toTaste && (

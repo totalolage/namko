@@ -53,11 +53,11 @@ export interface FieldProps {
    * Makes the field a combobox. The caller filters the options. They float under the field
    * while it has focus; picking one runs its onPress and hides them until the text changes.
    */
-  readonly suggestions?: readonly MenuOption[];
+  readonly suggestions?: () => readonly MenuOption[];
 }
 
 interface ComboboxInput {
-  readonly options: readonly MenuOption[];
+  readonly suggestions: FieldProps["suggestions"];
   readonly onChangeText: (value: string) => void;
   readonly onFocus: () => void;
   readonly onBlur: () => void;
@@ -70,10 +70,12 @@ function useCombobox(callbacks: ComboboxInput, input: RefObject<Input | null>) {
   const list = useId();
   const [state, setState] = useState<ComboboxState>(restingCombobox);
   const guard = usePressGuard(input);
-  const count = callbacks.options.length;
-  const pick = picker(setState, callbacks.options);
+  const options = state.focused ? (callbacks.suggestions?.() ?? noOptions) : noOptions;
+  const count = options.length;
+  const pick = picker(setState, options);
   return {
     list,
+    options,
     ...comboboxView({ state, count }),
     hide: () => setState(hideCombobox),
     reopen: () => setState(showCombobox(-1)),
@@ -242,7 +244,7 @@ export function Field(props: FieldProps) {
   const input = useRef<Input>(null);
   const box = useCombobox(
     {
-      options: suggestions ?? noOptions,
+      suggestions,
       onChangeText: props.onChangeText,
       onFocus: props.onFocus ?? nothing,
       onBlur: props.onBlur ?? nothing,
@@ -260,7 +262,7 @@ export function Field(props: FieldProps) {
         {props.dropdown === true && <Chevron />}
       </View>
       {suggestions !== undefined && (
-        <Suggestions box={box} input={input} label={label} options={suggestions} />
+        <Suggestions box={box} input={input} label={label} options={box.options} />
       )}
     </View>
   );

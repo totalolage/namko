@@ -30,7 +30,7 @@ interface ItemSheetProps {
   readonly onPhoto: (photo: Photo) => void;
   readonly intents: () => Checked<Intent | readonly Intent[]>;
   /** Household items matching the typed name; picking one links the draft to it. */
-  readonly nameSuggestions?: readonly MenuOption[];
+  readonly nameSuggestions?: () => readonly MenuOption[];
 }
 
 interface FormProps extends ItemSheetProps {

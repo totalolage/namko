@@ -17,6 +17,7 @@ const finishButton = /^Dokončit/;
 const householdUnits = /^Jednotky/;
 const seasoningNeed = /Majoránka.*Podle chuti/;
 const pieceOption = /^kus( |$)/;
+const gramOption = /^gram( |$)/;
 const pendingCount = /^Synchronizace, čeká/;
 async function railJourney(page) {
   const pane = page.getByTestId("section-pane");
@@ -406,6 +407,48 @@ async function checkPlanControls(page) {
   await amount("½").waitFor();
 }
 
+async function createIngredient(page, name) {
+  const field = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
+  const amount = page.getByLabel("Množství", { exact: true }).last();
+  const gap = async () =>
+    page.evaluate(
+      ([a, b]) => a.getBoundingClientRect().y - b.getBoundingClientRect().y,
+      [await amount.elementHandle(), await field.elementHandle()],
+    );
+  const before = await gap();
+  await field.fill(name);
+  const create = page.getByRole("option", { name: `+ Nová surovina „${name}“` });
+  await create.waitFor();
+  const after = await gap();
+  if (Math.abs(after - before) > 1)
+    throw new Error(`Suggestions moved the amount field from ${before} to ${after}`);
+  await create.click();
+  const sheet = page.getByRole("dialog");
+  const title = sheet.getByLabel("Název", { exact: true });
+  if ((await title.inputValue()) !== name) throw new Error("Lost ingredient search term");
+  if (name === "Brambory") {
+    await sheet.getByLabel("Úchyt panelu").waitFor();
+    const phone = page.viewportSize();
+    await page.setViewportSize({ width: 820, height: 850 });
+    await sheet
+      .getByRole("button", { name: "Zavřít", exact: true })
+      .filter({ has: page.locator("svg") })
+      .waitFor();
+    const box = await title.boundingBox();
+    if (box.x < 100 || box.x + box.width > 720)
+      throw new Error("Ingredient dialog did not center on unfold");
+    await page.setViewportSize(phone);
+    await sheet.getByLabel("Úchyt panelu").waitFor();
+    await potatoPhoto(page);
+    await sheet.getByLabel("Velikost", { exact: true }).fill("2");
+    await sheet.getByRole("combobox", { name: "Jednotka", exact: true }).fill("ks");
+    await sheet.getByRole("option", { name: pieceOption }).first().click();
+    await sheet.getByRole("button", { name: "+ Přidat balení" }).click();
+  }
+  await sheet.getByRole("button", { name: "Přidat surovinu", exact: true }).click();
+  await sheet.waitFor({ state: "hidden" });
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
@@ -419,17 +462,15 @@ async function planRecipe(page) {
     throw new Error("Recipe title and back link must share a centered header");
   await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
   await photoOptions(page);
-  await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
-  await page.getByRole("button", { name: "+ Přidat „Brambory“" }).click();
+  await createIngredient(page, "Brambory");
   for (const name of ["Vejce", "Mouka", "Česnek", "Majoránka"]) {
     await page.getByRole("button", { name: "+ Další surovina" }).click();
-    await page.getByLabel("Surovina", { exact: true }).last().fill(name);
+    await createIngredient(page, name);
   }
   await page.getByRole("checkbox", { name: "Podle chuti" }).last().click();
   await page.getByLabel("Množství", { exact: true }).first().fill("4");
-  await page.getByLabel("Jednotka", { exact: true }).first().fill("ks");
-  await page.getByRole("button", { name: pieceOption }).first().click();
-  await potatoPhoto(page);
+  await page.getByRole("combobox", { name: "Jednotka", exact: true }).first().fill("ks");
+  await page.getByRole("option", { name: pieceOption }).first().click();
   const saved = pushed(page, "recipe", "itemPhoto");
   const uploads = new Set();
   page.on("response", (response) => {
@@ -442,7 +483,13 @@ async function planRecipe(page) {
   const spice = recipe.ingredients.find((line) => line.name === "Majoránka");
   if (spice?.toTaste !== true || spice.amount !== null || spice.unit !== "")
     throw new Error("Seasoning to taste must save without a quantity");
-  const potatoId = recipe.ingredients.find((line) => line.name === "Brambory").itemPhoto;
+  const potatoLine = recipe.ingredients.find((line) => line.name === "Brambory");
+  if (
+    potatoLine.commonPacks?.[0]?.amount !== 2 ||
+    potatoLine.commonPacks[0].unit !== potatoLine.unit
+  )
+    throw new Error("Lost common pack size");
+  const potatoId = potatoLine.itemPhoto;
   if (!(potatoId && recipe.photo) || potatoId === recipe.photo)
     throw new Error("Dish and ingredient need distinct photos");
   await Promise.all(
@@ -464,17 +511,18 @@ async function planRecipe(page) {
   await page.getByLabel("Fotka: Vejce", { exact: true }).waitFor();
   await editRecipe(page);
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();
-  await page.getByRole("button", { name: "Změnit fotku: Brambory" }).waitFor();
+  if (await page.getByRole("button", { name: "Změnit fotku: Brambory" }).count())
+    throw new Error("The recipe editor must not change a household item's photo");
   await page.getByRole("button", { name: "+ Další surovina" }).click();
-  const names = page.getByLabel("Surovina", { exact: true });
+  const names = page.getByRole("combobox", { name: "Surovina", exact: true });
   const field = names.last();
   const amount = page.getByLabel("Množství", { exact: true }).last();
-  const unit = page.getByLabel("Jednotka", { exact: true }).last();
+  const unit = page.getByRole("combobox", { name: "Jednotka", exact: true }).last();
   await amount.fill("500");
   await unit.fill("g");
   await checkKeyboardResize(page, unit);
   await field.click();
-  const potato = page.getByRole("button", { name: "Brambory", exact: true });
+  const potato = page.getByRole("option", { name: "Brambory", exact: true });
   await potato.waitFor();
   await field.fill("bram");
   await potato.click();
@@ -482,8 +530,7 @@ async function planRecipe(page) {
   await potato.waitFor({ state: "hidden" });
   if ((await amount.inputValue()) !== "500" || (await unit.inputValue()) !== "g")
     throw new Error("Selecting an ingredient changed the quantity");
-  await field.fill("Sůl");
-  await page.getByRole("button", { name: "+ Přidat „Sůl“" }).click();
+  await createIngredient(page, "Sůl");
   if ((await names.first().inputValue()) !== "Brambory" || (await field.inputValue()) !== "Sůl")
     throw new Error("Ingredient selection changed the wrong row");
   return potatoId;
@@ -578,7 +625,22 @@ async function emptyShopping() {
   await page.close();
   const linked = await visit("/app/add", 390, 844);
   const drawer = linked.getByRole("dialog");
-  await drawer.getByPlaceholder("Např. jogurt").waitFor();
+  const search = drawer.getByPlaceholder("Např. jogurt");
+  await search.fill("bram");
+  const suggestion = drawer.getByRole("option", { name: "Brambory", exact: true });
+  await suggestion.waitFor();
+  await search.press("Escape");
+  await suggestion.waitFor({ state: "hidden" });
+  await search.press("ArrowDown");
+  await suggestion.waitFor();
+  if (
+    (await search.getAttribute("aria-activedescendant")) !==
+      (await suggestion.getAttribute("id")) ||
+    (await suggestion.getAttribute("aria-selected")) !== "true"
+  )
+    throw new Error("Shopping lookup did not expose its keyboard selection");
+  await search.press("Enter");
+  if ((await search.inputValue()) !== "Brambory") throw new Error("Shopping lookup failed");
   await linked.keyboard.press("Escape");
   await drawer.waitFor({ state: "hidden" });
   await linked.getByRole("tab", { name: "Nákup", selected: true }).waitFor();
@@ -679,7 +741,9 @@ async function languages() {
 async function checkIngredientChoices(page) {
   const visible = await page.getByRole("option").evaluateAll(
     (nodes) =>
-      nodes.every((node) => {
+      nodes.every((node, index) => {
+        // Five fit at once. A staged item can add a sixth result in the scrollable list.
+        if (index >= 5) node.scrollIntoView({ block: "nearest" });
         const box = node.getBoundingClientRect();
         return [box.top + 2, box.bottom - 2].every((y) =>
           node.contains(document.elementFromPoint(box.x + box.width / 2, y)),
@@ -731,6 +795,33 @@ async function desktopPhoto(page) {
   }, captured);
 }
 
+async function desktopCreateIngredient(page, field) {
+  await field.fill("Mořská");
+  await page.getByRole("option", { name: "+ Nová surovina „Mořská“" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nová surovina", exact: true });
+  const name = dialog.getByLabel("Název", { exact: true });
+  if ((await name.inputValue()) !== "Mořská") throw new Error("Missing search term");
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = await dialog.boundingBox();
+    if (
+      !box ||
+      (width === 390
+        ? box.x !== 0 || box.width !== width || Math.abs(box.y + box.height - 800) > 1
+        : box.x <= 0 || box.y <= 0 || Math.abs(2 * box.x + box.width - width) > 1)
+    )
+      throw new Error(`Wrong new ingredient layout at ${width}px: ${JSON.stringify(box)}`);
+  }
+  await name.fill("Sůl");
+  await dialog.getByLabel("Velikost balení", { exact: true }).fill("500");
+  const unit = dialog.getByRole("combobox", { name: "Jednotka balení" });
+  await unit.fill("g");
+  await dialog.getByRole("option", { name: gramOption }).click();
+  await dialog.getByRole("button", { name: "+ Přidat balení" }).click();
+  await dialog.getByRole("button", { name: "Přidat surovinu" }).click();
+  await dialog.waitFor({ state: "hidden" });
+}
+
 async function desktopIngredients(potatoId) {
   const page = await visit("/?desktop=1", 1280, 800);
   await page.getByRole("button", { name: "Plán", exact: true }).click();
@@ -759,8 +850,7 @@ async function desktopIngredients(potatoId) {
       ),
     potatoId,
   );
-  await field.fill("Sůl");
-  await page.getByRole("option", { name: "Sůl" }).click();
+  await desktopCreateIngredient(page, field);
   if (!(await field.evaluate((node) => node === document.activeElement)))
     throw new Error("Picking an ingredient lost focus");
   if ((await field.inputValue()) !== "Sůl") throw new Error("New ingredient lost");
@@ -816,7 +906,7 @@ async function shoppingPhoto(potatoId) {
   const page = await visit("/?desktop=1", 1280, 800);
   const input = page.getByPlaceholder("Co je potřeba?");
   await input.fill("bram");
-  await page.getByRole("button", { name: "Brambory", exact: true }).click();
+  await page.getByRole("option", { name: "Brambory", exact: true }).click();
   const tile = page.getByRole("button", { name: "Změnit fotku položky Brambory", exact: true });
   const image = tile.locator("img");
   if ((await image.getAttribute("src")) !== `/api/photos/${potatoId}`)

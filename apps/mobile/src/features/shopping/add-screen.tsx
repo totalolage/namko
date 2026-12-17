@@ -37,7 +37,7 @@ export function AddScreen() {
       photo={shown}
       onPhoto={onPhoto}
       intents={() => addIntent({ draft, catalog: list.catalog, id: freshId, chosen })}
-      nameSuggestions={matchOptions(pendingMatches({ chosen, draft })(list.catalog), choose)}
+      nameSuggestions={() => matchOptions(pendingMatches({ chosen, draft })(list.catalog), choose)}
     />
   );
 }
