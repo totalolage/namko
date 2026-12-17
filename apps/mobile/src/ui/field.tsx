@@ -64,10 +64,9 @@ interface ComboboxInput {
 type SetCombobox = Dispatch<SetStateAction<ComboboxState>>;
 
 /** The field's list state and the handlers its input and list use. */
-function useCombobox(callbacks: ComboboxInput, input: RefObject<Input | null>) {
+function useCombobox(callbacks: ComboboxInput) {
   const list = useId();
   const [state, setState] = useState<ComboboxState>(restingCombobox);
-  const guard = usePressGuard(input);
   const options = state.focused ? (callbacks.suggestions?.() ?? noOptions) : noOptions;
   const count = options.length;
   const pick = picker(setState, options);
@@ -78,33 +77,9 @@ function useCombobox(callbacks: ComboboxInput, input: RefObject<Input | null>) {
     hide: () => setState(hideCombobox),
     reopen: () => setState(showCombobox(-1)),
     pick,
-    press: guard.press,
-    release: guard.release,
     onKeyPress: keyHandler({ state, count, setState, pick }),
-    ...inputHandlers({ callbacks, setState, guard }),
+    ...inputHandlers({ callbacks, setState }),
   };
-}
-
-/**
- * A press on the list blurs a web input before the option sees it. While a pointer is down on
- * the list the blur is ignored, and focus returns to the input when it lifts.
- */
-function usePressGuard(input: RefObject<Input | null>) {
-  const pressing = useRef<boolean>(false);
-  return {
-    pressing,
-    press: () => {
-      pressing.current = true;
-    },
-    release: () => {
-      pressing.current = false;
-      refocus(input);
-    },
-  };
-}
-
-function refocus(input: RefObject<Input | null>) {
-  if (input.current?.isFocused() === false) input.current.focus();
 }
 
 /** Picking can open a sheet, so focus is left where the option's action puts it. */
@@ -136,11 +111,9 @@ function keyHandler(input: {
 function inputHandlers({
   callbacks,
   setState,
-  guard,
 }: {
   readonly callbacks: ComboboxInput;
   readonly setState: SetCombobox;
-  readonly guard: ReturnType<typeof usePressGuard>;
 }) {
   return {
     onChangeText: (value: string) => {
@@ -152,7 +125,6 @@ function inputHandlers({
       callbacks.onFocus();
     },
     onBlur: () => {
-      if (guard.pressing.current) return;
       setState(focusCombobox(false));
       callbacks.onBlur();
     },
@@ -188,8 +160,7 @@ function Suggestions(props: {
           label={props.label}
           layout={layout}
           onPick={box.pick}
-          onPointerDown={box.press}
-          onPointerUp={box.release}
+          preserveFocus
           options={props.options}
         />
       )}
@@ -240,15 +211,12 @@ function FieldInput(
 export function Field(props: FieldProps) {
   const { label, suggestions } = props;
   const input = useRef<Input>(null);
-  const box = useCombobox(
-    {
-      suggestions,
-      onChangeText: props.onChangeText,
-      onFocus: props.onFocus ?? nothing,
-      onBlur: props.onBlur ?? nothing,
-    },
-    input,
-  );
+  const box = useCombobox({
+    suggestions,
+    onChangeText: props.onChangeText,
+    onFocus: props.onFocus ?? nothing,
+    onBlur: props.onBlur ?? nothing,
+  });
   return (
     <View
       className={cn(

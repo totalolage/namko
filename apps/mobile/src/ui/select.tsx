@@ -87,8 +87,7 @@ export interface ListboxProps {
   readonly layout: FloatingLayout;
   readonly onPick: (index: number) => void;
   /** Lets a text field keep focus while a finger or pointer is on the list. */
-  readonly onPointerDown?: () => void;
-  readonly onPointerUp?: () => void;
+  readonly preserveFocus?: boolean;
 }
 
 /** React Native's Role type lacks listbox; React Native Web forwards it to the DOM as is. */
@@ -104,9 +103,12 @@ export function Listbox(props: ListboxProps) {
       keyboardShouldPersistTaps="always"
       nestedScrollEnabled
       onContentSizeChange={(_, height) => props.layout.onContentHeight(height)}
-      onPointerCancel={props.onPointerUp}
-      onPointerDown={props.onPointerDown}
-      onPointerUp={props.onPointerUp}
+      // Stop the browser moving focus before click, including synthetic mouse events after touch.
+      onPointerDown={
+        Platform.OS === "web" && props.preserveFocus === true
+          ? (event) => event.preventDefault()
+          : undefined
+      }
       {...listboxRole}
       className="grow-0 rounded-xl border border-outline bg-white shadow-lg"
       style={{ maxHeight: props.layout.maxHeight }}

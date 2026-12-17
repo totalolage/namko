@@ -85,8 +85,8 @@ async function connect(page) {
     });
   });
 }
-async function visit(path, width, height) {
-  const page = await browser.newPage({ viewport: { width, height } });
+async function visit(path, width, height, hasTouch = false) {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch });
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => errors.push(error));
   await connect(page);
@@ -460,7 +460,7 @@ async function createIngredient(page, name) {
   const after = await gap();
   if (Math.abs(after - before) > 1)
     throw new Error(`Suggestions moved the amount field from ${before} to ${after}`);
-  await create.click();
+  await create.tap();
   const sheet = page.getByRole("dialog");
   const title = sheet.getByLabel("Název", { exact: true });
   if ((await title.inputValue()) !== name) throw new Error("Lost ingredient search term");
@@ -596,7 +596,14 @@ async function planRecipe(page) {
   const potato = page.getByRole("option", { name: "Brambory", exact: true });
   await potato.waitFor();
   await field.fill("bram");
-  await potato.click();
+  await potato.hover();
+  await page.mouse.down();
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  await amount.focus();
+  await potato.waitFor({ state: "hidden" });
+  await field.tap();
+  await potato.tap();
   if ((await field.inputValue()) !== "Brambory") throw new Error("Ingredient lookup failed");
   await potato.waitFor({ state: "hidden" });
   if ((await amount.inputValue()) !== "500" || (await unit.inputValue()) !== "g")
@@ -607,7 +614,7 @@ async function planRecipe(page) {
   return potatoId;
 }
 async function emptyShopping() {
-  const page = await visit("/app/", 390, 844);
+  const page = await visit("/app/", 390, 844, true);
   const title = page.getByText("První nákup", { exact: true });
   await title.waitFor();
   await page.getByText("Přidat první recept", { exact: true }).waitFor();
