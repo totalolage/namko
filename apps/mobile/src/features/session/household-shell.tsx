@@ -1,7 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { router, usePathname } from "expo-router";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
@@ -9,6 +9,8 @@ import { hasRail, sectionFor } from "../../ui/navigation";
 import { Choice, Section } from "../../ui/rows";
 import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
+import { createPhotoCache } from "../plan/stored-photo";
+import { PhotoCache } from "../plan/use-stored-photo";
 import { listView, progress } from "../shopping/list-view";
 import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
@@ -93,7 +95,13 @@ function Aside() {
     </View>
   );
 }
+function HouseholdPhotos({ children }: { readonly children: ReactNode }) {
+  const [cache] = useState(createPhotoCache);
+  return <PhotoCache.Provider value={cache}>{children}</PhotoCache.Provider>;
+}
+
 export function HouseholdShell({ children }: { readonly children: ReactNode }) {
+  const { membership } = useSession().client;
   const path = usePathname();
   const current = sectionFor(path);
   const { width } = useWindowDimensions();
@@ -110,7 +118,9 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
         <SectionPane current={current} rail={rail}>
-          <ListRemovals>{children}</ListRemovals>
+          <HouseholdPhotos key={membership}>
+            <ListRemovals>{children}</ListRemovals>
+          </HouseholdPhotos>
         </SectionPane>
         {width >= 1050 && <Aside />}
         {!rail && nav}

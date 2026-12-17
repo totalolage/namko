@@ -7,6 +7,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import {
+  createPhotoCache,
   loadStoredPhoto,
   type StoredPhotoOutcome,
   type StoredPhotoRecord,
@@ -250,6 +251,7 @@ describe("startStoredPhoto", () => {
     const stop = startStoredPhoto<never>({
       id: "",
       attempt: 0,
+      cache: createPhotoCache(),
       load: () => Effect.succeed({ kind: "unavailable" }),
       fork: () => {
         forks += 1;
@@ -283,6 +285,7 @@ describe("startStoredPhoto", () => {
       startStoredPhoto<never>({
         id,
         attempt,
+        cache: createPhotoCache(),
         load: (photoId) => Deferred.await(photoId === "p1" ? first : second),
         fork: runFork,
         clear: () => {
@@ -330,6 +333,7 @@ describe("startStoredPhoto", () => {
     const cancelLate = startStoredPhoto<never>({
       id: "p3",
       attempt,
+      cache: createPhotoCache(),
       load: () => Effect.succeed({ kind: "ready", uri: "data:image/jpeg;base64,Aw==" }),
       fork: (effect) => {
         pending = effect;
@@ -369,6 +373,7 @@ describe("startStoredPhoto", () => {
       startStoredPhoto({
         id,
         attempt,
+        cache: createPhotoCache(),
         load: (photoId) =>
           loadStoredPhoto({ origin: "https://namko.test", id: photoId, retryBase: "1 millis" }),
         fork: (effect) => {
@@ -414,4 +419,48 @@ describe("startStoredPhoto", () => {
     expect(seen).toHaveLength(2);
     cancel();
   });
+});
+
+test("cookbook and detail reuse the same ready photo across remounts", () => {
+  const cache = createPhotoCache();
+  const ready = { kind: "ready", uri: "chili" } as const;
+  let requests = 0;
+  const mount = () =>
+    startStoredPhoto<never>({
+      cache,
+      id: "dish",
+      attempt: 0,
+      load: () => {
+        requests += 1;
+        return Effect.succeed(ready);
+      },
+      fork: (effect) => {
+        Effect.runSync(effect);
+        return () => undefined;
+      },
+      clear: () => undefined,
+      settle: (record) => expect(record.outcome).toEqual(ready),
+    });
+  mount()();
+  expect(cache.peek("dish")).toEqual(ready);
+  mount()();
+  mount()();
+  expect(requests).toBe(1);
+  expect(createPhotoCache().peek("dish")).toBeUndefined();
+});
+
+test("photo cache retains recent successes within the URI budget", () => {
+  const cache = createPhotoCache(4);
+  const ready = { kind: "ready", uri: "ab" } as const;
+  cache.remember("a", ready);
+  cache.remember("b", ready);
+  cache.remember("a", ready);
+  cache.remember("c", ready);
+  cache.remember("failed", { kind: "unavailable" });
+  cache.remember("large", { kind: "ready", uri: "12345" });
+  expect(cache.peek("a")).toEqual(ready);
+  expect(cache.peek("b")).toBeUndefined();
+  expect(cache.peek("c")).toEqual(ready);
+  expect(cache.peek("failed")).toBeUndefined();
+  expect(cache.peek("large")).toBeUndefined();
 });
