@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { useEffect, useState } from "react";
 import { Animated, Easing, Image, Platform, Text, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { CameraMark, Icon } from "../../ui/art";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { Photo } from "./photo";
@@ -88,6 +89,26 @@ function LoadingDots({ compact }: { readonly compact: boolean }) {
   );
 }
 
+const bowlLine = "#969e9b";
+/** A recipe without a photo: a gray bowl outline. */
+function BowlMark({ size }: { readonly size: number }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke={bowlLine}
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessible={false}
+    >
+      <Path d="M5 18h38c-1 10-7 17-19 17S6 28 5 18Z M17 39h14" />
+    </Svg>
+  );
+}
+
 function PlaceholderMark({ state }: { readonly state: PlaceholderPresentation }) {
   if (state.indicator === "loading") return <LoadingDots compact={state.compact} />;
   if (state.indicator === "unavailable")
@@ -135,13 +156,25 @@ function Picture(props: {
 function StaticSurface({
   view,
   label,
+  dish,
 }: {
+  readonly dish: boolean;
   readonly view: Exclude<PhotoSurfaceView, { readonly kind: "progress" | "draft" }>;
   readonly label: string | undefined;
 }) {
   if (view.kind === "ready")
     return <Picture key={view.uri} uri={view.uri} label={label} compact={view.compact} />;
   if (view.kind === "slot") return <View className="size-full bg-placeholder" />;
+  if (dish && view.state.indicator === "camera")
+    return (
+      <View
+        accessible
+        accessibilityLabel={view.state.label}
+        className="size-full items-center justify-center bg-dish"
+      >
+        <BowlMark size={60} />
+      </View>
+    );
   return <Placeholder state={view.state} />;
 }
 
@@ -152,6 +185,7 @@ export function PhotoSurface(props: {
   readonly compact?: boolean;
   readonly hold?: boolean;
   readonly rowSlot?: boolean;
+  readonly dish?: boolean;
   readonly photo?: Photo | undefined;
   readonly progress?: PhotoProgressState;
 }) {
@@ -160,5 +194,5 @@ export function PhotoSurface(props: {
   if (view.kind === "progress")
     return <PhotoProgress compact={view.compact} label={view.label} generating={view.generating} />;
   if (view.kind === "draft") return <DraftPicture photo={view.photo} />;
-  return <StaticSurface view={view} label={props.label} />;
+  return <StaticSurface view={view} label={props.label} dish={props.dish ?? false} />;
 }

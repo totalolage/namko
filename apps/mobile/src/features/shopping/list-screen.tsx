@@ -16,6 +16,7 @@ import { formatPurchase } from "../format";
 import { freshId } from "../ids";
 import { PhotoSurface } from "../plan/photo-surface";
 import { useHousehold, useSend } from "../session/hooks";
+import { useTabNavigation } from "../session/tab-navigation";
 import { type SyncView, syncView } from "../sync/sync";
 import { Completion } from "./completion";
 import { joinIntent } from "./finish";
@@ -45,18 +46,19 @@ function photoOf(photos: List["itemPhotos"], item: string, name: string) {
 
 /** L0: an empty household or a cleared list. The catalog is never seeded. */
 function EmptyList() {
+  const navigate = useTabNavigation();
   return (
     <Page footer={<AddButton />} title={t("První nákup", "Перша покупка")}>
       <EmptyState symbol="bag" message={t("Nákupní seznam je prázdný", "Список покупок порожній")}>
         <Section>
           <Choice
             icon="book"
-            onPress={() => router.navigate("/plan")}
+            onPress={() => navigate("/plan")}
             title={t("Přidat první recept", "Додати перший рецепт")}
           />
           <Choice
             icon="stock"
-            onPress={() => router.navigate("/restock")}
+            onPress={() => navigate("/restock")}
             title={t("Doplnit zásoby", "Поповнити запаси")}
           />
         </Section>

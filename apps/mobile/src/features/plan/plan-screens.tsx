@@ -1,8 +1,9 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
@@ -10,6 +11,7 @@ import { Field } from "../../ui/field";
 import { EmptyState, Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Text } from "../../ui/text";
+import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { List, Recipe } from "../core";
 import { ErrorNote } from "../error-note";
 import { param } from "../params";
@@ -32,28 +34,58 @@ import {
 import { PlanControls } from "./plan-controls";
 import { QuickPhoto } from "./quick-photo";
 import { RecipeCard } from "./recipe-card";
+import { heroFrames } from "./shared-photo";
+import {
+  flights,
+  launchFlight,
+  useFlightEndpoint,
+  useFlightFade,
+  useFlightHidden,
+} from "./shared-photo-flight";
 import { useRecipeEditor } from "./use-recipe-editor";
 
 function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
+
   const columns = cookbookColumns({ width, fontScale });
   return (
     <View
-      className="flex-row flex-wrap -mx-1"
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      className="-mx-1.5"
+      // An unmeasured grid stays invisible instead of flashing a single column.
+      style={{ opacity: width === 0 ? 0 : 1 }}
+      onLayout={(event) => {
+        // Web reports zero while the recipe hides this grid. Back needs its last visible columns.
+        const next = event.nativeEvent.layout.width;
+        if (next > 0) setWidth(next);
+      }}
     >
-      {Arr.map(shown, (dish) => (
-        <View key={dish.recipe.recipe} className="p-1" style={{ width: `${100 / columns}%` }}>
-          <RecipeCard dish={dish} />
-        </View>
-      ))}
+      <View className="flex-row flex-wrap">
+        {Arr.map(shown, (dish) => (
+          <View
+            key={dish.recipe.recipe}
+            className="px-1.5 pb-4"
+            style={{ width: `${100 / columns}%` }}
+          >
+            <RecipeCard dish={dish} />
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
 
 /** P0 empty collection and P1 recipes. A tap on + adds a usual batch at 1×, undated. */
 export function PlanScreen() {
+  const fade = useFlightFade("card");
+  return (
+    <Animated.View style={[{ flex: 1 }, fade]}>
+      <CookbookPage />
+    </Animated.View>
+  );
+}
+
+function CookbookPage() {
   const { list } = useHousehold();
   const count = new Set(Arr.map(list.plan, (b) => b.recipe)).size;
   const review = changedNeeds(list.kitchen).length;
@@ -225,6 +257,36 @@ function Ingredients({ recipe }: { readonly recipe: Recipe }) {
   );
 }
 
+// Browser history already moved by the time a web back press arrives.
+const interceptBack = Platform.OS !== "web";
+const skipReturnMotion = (reduced: boolean, key: string) =>
+  reduced || flights.endpoint("card", key) === undefined;
+
+function useHeroFlight(dish: Recipe) {
+  const key = dish.recipe;
+  const { width } = useWindowDimensions();
+  const endpoint = useFlightEndpoint({ role: "hero", key, frames: heroFrames(width) });
+  const reduced = useReducedMotion();
+  const [leaving, setLeaving] = useState(false);
+  const leave = (go: () => void) => {
+    if (leaving === true) return go();
+    setLeaving(true);
+    launchFlight({
+      key,
+      photo: dish.photo,
+      title: dish.name,
+      direction: "close",
+      measure: endpoint.measure,
+      reduced: skipReturnMotion(reduced, key),
+      go,
+    });
+  };
+  usePreventRemove(interceptBack && !reduced && leaving === false, ({ data, repeat }) =>
+    data.action.type === "GO_BACK" || data.action.type === "POP" ? leave(repeat) : repeat(),
+  );
+  return { endpoint, hidden: useFlightHidden(key), back: () => leave(router.back) };
+}
+
 /** P2: a dish's ingredients. Edit it or add it to the next shop. */
 export function RecipeScreen() {
   const params = useLocalSearchParams<{ recipe?: string }>();
@@ -233,30 +295,48 @@ export function RecipeScreen() {
   const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
   if (Option.isNone(recipe))
     return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
-  const dish = recipe.value;
+  return <RecipeDetail dish={recipe.value} plan={list.plan} />;
+}
+
+const hiddenStyle = { opacity: 0 };
+
+function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: List["plan"] }) {
+  const { endpoint, hidden, back } = useHeroFlight(dish);
+  const fade = useFlightFade("hero");
   return (
-    <Page
-      reorderable
-      footer={
-        <PlanControls
-          detail
-          recipe={dish}
-          batches={Arr.filter(list.plan, (b) => b.recipe === dish.recipe)}
-        />
-      }
-      onBack={router.back}
-      onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
-      title={dish.name}
-    >
-      <View testID="recipe-hero" className="w-full">
-        <QuickPhoto
-          className="h-48 w-full rounded-2xl overflow-hidden"
-          id={dish.photo}
-          target={{ recipe: dish }}
-        />
-      </View>
-      <Ingredients recipe={dish} />
-    </Page>
+    <Animated.View style={[{ flex: 1 }, fade]}>
+      <Page
+        reorderable
+        footer={
+          <PlanControls
+            detail
+            recipe={dish}
+            batches={Arr.filter(plan, (b) => b.recipe === dish.recipe)}
+          />
+        }
+        onBack={back}
+        onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
+        title={dish.name}
+        titleRef={endpoint.title}
+        titleStyle={hidden ? hiddenStyle : undefined}
+      >
+        <View
+          testID="recipe-hero"
+          ref={endpoint.photo}
+          collapsable={false}
+          className="w-full"
+          onLayout={endpoint.onLayout}
+          style={{ opacity: hidden ? 0 : 1 }}
+        >
+          <QuickPhoto
+            className="h-48 w-full rounded-2xl overflow-hidden"
+            id={dish.photo}
+            target={{ recipe: dish }}
+          />
+        </View>
+        <Ingredients recipe={dish} />
+      </Page>
+    </Animated.View>
   );
 }
 

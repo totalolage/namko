@@ -38,6 +38,9 @@ export const entryDirection = ({ from, to }: { readonly from: string; readonly t
   return start === undefined || end === undefined ? 0 : Math.sign(end - start);
 };
 
+export const sectionDistance = 56;
+export const phoneDistance = 20;
+
 // A new Android fragment can spend the entire animation mounting. Hold its
 // starting position until appearance, without consuming the section change.
 export function sectionEntry(input: {
@@ -47,6 +50,8 @@ export function sectionEntry(input: {
   readonly enabled: boolean;
   readonly appeared: boolean;
 }) {
-  const offset = input.focused && input.enabled ? entryDirection(input) * 56 : 0;
+  const offset = input.focused && input.enabled ? entryDirection(input) * sectionDistance : 0;
   return { offset, ready: input.focused && input.appeared };
 }
+
+export const isSectionRoot = (name: string) => name === "(main)" || name === "household";

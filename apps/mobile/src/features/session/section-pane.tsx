@@ -12,32 +12,39 @@ import {
 } from "react";
 import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { fork } from "../../runtime/request-intent";
-import { sectionEntry } from "../../ui/navigation";
-import { useReducedMotion } from "../../ui/use-reduced-motion";
+import { phoneDistance, sectionDistance, sectionEntry } from "../../ui/navigation";
+
+type Active = RefObject<Animated.Value | null>;
 
 const Transition = createContext<
   | {
       readonly current: string;
       readonly last: RefObject<string>;
       readonly enabled: boolean;
+      readonly rail: boolean;
+      readonly active: Active;
     }
   | undefined
 >(undefined);
 
 export function SectionPane({
   current,
+  active,
+  reduced,
   rail,
   children,
 }: {
   readonly current: string;
   readonly rail: boolean;
   readonly children: ReactNode;
+  readonly active: Active;
+  readonly reduced: boolean;
 }) {
   const last = useRef(current);
-  const reduced = useReducedMotion();
+
   const value = useMemo(
-    () => ({ current, last, enabled: rail && !reduced }),
-    [current, rail, reduced],
+    () => ({ current, last, enabled: !reduced, rail, active }),
+    [current, rail, reduced, active],
   );
   return (
     <View testID="section-pane" className="min-h-0 flex-1 overflow-hidden">
@@ -68,6 +75,31 @@ function useAppeared(navigation: ScreenNavigation) {
   return appeared;
 }
 
+function useSectionEntry(offset: Animated.Value, focused: boolean, appeared: boolean) {
+  const transition = useContext(Transition);
+  useLayoutEffect(() => {
+    if (transition === undefined) return;
+    const { last, current, enabled } = transition;
+    const entry = sectionEntry({ from: last.current, to: current, focused, enabled, appeared });
+    if (!focused) return;
+    offset.setValue(entry.offset);
+    if (!entry.ready) return;
+    last.current = current;
+    if (entry.offset !== 0) return animateEntry(offset, transition.rail);
+  }, [transition, focused, offset, appeared]);
+}
+
+function useActiveScreen(active: Active | undefined, offset: Animated.Value, focused: boolean) {
+  useLayoutEffect(() => {
+    if (active === undefined || !focused) return;
+    active.current = offset;
+    return () => {
+      if (active.current === offset) active.current = null;
+      offset.stopAnimation();
+    };
+  }, [active, focused, offset]);
+}
+
 export function SectionView({
   children,
   navigation,
@@ -79,30 +111,34 @@ export function SectionView({
   const transition = useContext(Transition);
   const appeared = useAppeared(navigation);
   const [offset] = useState(() => new Animated.Value(0));
-  useLayoutEffect(() => {
-    if (transition === undefined) return;
-    const { last, current, enabled } = transition;
-    const entry = sectionEntry({ from: last.current, to: current, focused, enabled, appeared });
-    offset.setValue(entry.offset);
-    if (!entry.ready) return;
-    last.current = current;
-    if (entry.offset !== 0) return animateEntry(offset);
-  }, [transition, focused, offset, appeared]);
+  useSectionEntry(offset, focused, appeared);
+  useActiveScreen(transition?.active, offset, focused);
+  const style =
+    transition?.rail === true
+      ? { transform: [{ translateY: offset }] }
+      : {
+          transform: [{ translateX: Animated.multiply(offset, phoneDistance / sectionDistance) }],
+          opacity: offset.interpolate({
+            inputRange: [-sectionDistance, 0, sectionDistance],
+            outputRange: [0, 1, 0],
+            extrapolate: "clamp",
+          }),
+        };
   return (
     <Animated.View
       testID={focused ? "section-view" : undefined}
-      style={{ ...StyleSheet.absoluteFill, transform: [{ translateY: offset }] }}
+      style={[StyleSheet.absoluteFill, style]}
     >
       {children}
     </Animated.View>
   );
 }
 
-function animateEntry(offset: Animated.Value) {
+function animateEntry(offset: Animated.Value, rail: boolean) {
   const motion = Animated.timing(offset, {
     toValue: 0,
-    duration: 300,
-    easing: Easing.inOut(Easing.quad),
+    duration: rail ? 300 : 154,
+    easing: rail ? Easing.inOut(Easing.quad) : Easing.out(Easing.cubic),
     useNativeDriver: Platform.OS !== "web",
     isInteraction: false,
   });
