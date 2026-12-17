@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-na
 import { t } from "../locale";
 import { Icon, type SymbolName } from "./art";
 import { cn } from "./cn";
+import { useFloatingFollow } from "./floating-context";
 import { hasRail, tabs } from "./navigation";
 import { Brand } from "./text";
 
@@ -85,12 +86,15 @@ function PageHeader({ title, action, onBack, onEdit }: PageProps) {
 export function Page({ title, action, onBack, onEdit, footer, children }: PageProps) {
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
+  const follow = useFloatingFollow();
   return (
     <View className="flex-1 bg-paper">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
+        onScroll={() => follow(120)}
+        scrollEventThrottle={16}
       >
         <PageHeader action={action} title={title} onBack={onBack} onEdit={onEdit} />
         {children}

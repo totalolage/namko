@@ -1,9 +1,9 @@
 import { useIsFocused } from "expo-router";
-import type { ReactNode } from "react";
 import { View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
+import type { MenuOption } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import type { Intent } from "../core";
@@ -29,7 +29,8 @@ interface ItemSheetProps {
   readonly photo: Photo | undefined;
   readonly onPhoto: (photo: Photo) => void;
   readonly intents: () => Checked<Intent | readonly Intent[]>;
-  readonly children?: ReactNode;
+  /** Household items matching the typed name; picking one links the draft to it. */
+  readonly nameSuggestions?: readonly MenuOption[];
 }
 
 interface FormProps extends ItemSheetProps {
@@ -57,11 +58,11 @@ function Form(props: FormProps) {
           autoFocus={adding}
           placeholder={adding ? t("Např. jogurt", "Напр., йогурт") : ""}
           onChangeText={props.onName}
+          {...(props.nameSuggestions === undefined ? {} : { suggestions: props.nameSuggestions })}
           {...(adding ? { onSubmit: props.submit } : {})}
           value={draft.name}
         />
       </ItemPhotoTile>
-      {props.children}
       <Text variant="small">
         {adding
           ? t(
