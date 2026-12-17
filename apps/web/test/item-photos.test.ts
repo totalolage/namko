@@ -113,111 +113,128 @@ describe("ingredient photos", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("a photo-only ingredient edit saves the line with its new photo", () =>
+  test("existing ingredients keep a read-only catalog photo and cannot change it", () =>
     expect(
       run(
         Effect.gen(function* () {
           const s = yield* editRecipe;
           s.click(button("Upravit"));
-          const change = button("Změnit fotku suroviny Mléko");
-          s.expect(image(change)).toHaveAttribute("src", "/api/photos/m1");
-          s.expect(change).toHaveAttribute("aria-haspopup", "dialog");
-          s.click(change);
-          s.expect(dialog("Fotka suroviny")).toExist();
-          s.expect(dialog("Fotka suroviny")).toHaveAttribute("closedby", "any");
-          s.expect(dialog("Fotka suroviny")).toHaveAttribute("class", bottomDrawerClass);
-          s.expect(dialog("Upravit recept")).toHaveAttribute("closedby", false);
-          upload(s, { dialog: "Fotka suroviny", preview: "p2" });
-          s.expect(image(change)).toHaveAttribute("src", "blob:p2");
+          const editor = dialog("Upravit recept");
+          s.expect(Locator.inside(editor, Locator.tag("img"))).toHaveAttribute(
+            "src",
+            "/api/photos/m1",
+          );
+          s.expect(button("Změnit fotku suroviny Mléko")).toBeAbsent();
+          s.expect(button("Přidat fotku suroviny Mléko")).toBeAbsent();
+          // Saving without changes emits nothing and leaves the catalog untouched.
           s.click(button("Uložit recept"));
-          releases(s);
-          performed(s, {
-            _tag: "SaveRecipe",
-            recipe: "r1",
-            base: recipe.id,
-            name: null,
-            photo: null,
-            ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 1, itemPhoto: "p2" }],
-          });
+          s.expectNone();
         }),
       ),
     ).resolves.toBeUndefined());
 
-  test("renaming a line drops the photo chosen for its old name", () =>
+  test("only a new ingredient can upload a photo and stages it until recipe save", () =>
     expect(
       run(
         Effect.gen(function* () {
           const s = yield* open(ready([]));
           s.click(button("Plán")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Lívance");
-          s.expect(button("Přidat fotku suroviny")).toBeDisabled();
           s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Vejce");
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.click(button("Přidat fotku suroviny Vejce"));
+          s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Vejce“" }));
+          const modal = dialog("Nová surovina");
+          const add = Locator.inside(modal, button("Přidat fotku suroviny Vejce"));
+          s.expect(add).toHaveAttribute("aria-haspopup", "dialog");
+          s.click(add);
+          s.expect(dialog("Fotka suroviny")).toExist();
+          s.expect(dialog("Fotka suroviny")).toHaveAttribute("closedby", "any");
+          s.expect(dialog("Fotka suroviny")).toHaveAttribute("class", bottomDrawerClass);
           upload(s, { dialog: "Fotka suroviny", preview: "p3" });
-          // A corrected spelling keeps it; a different name does not.
-          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), " vejce ");
-          s.expect(image(button("Změnit fotku suroviny vejce"))).toHaveAttribute("src", "blob:p3");
-          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Mouka");
-          releases(s);
-          s.expect(image(button("Přidat fotku suroviny Mouka"))).toBeAbsent();
+          s.expect(
+            image(Locator.inside(modal, button("Změnit fotku suroviny Vejce"))),
+          ).toHaveAttribute("src", "blob:p3");
+          s.click(Locator.inside(modal, button("Přidat surovinu")));
+          s.expect(modal).toBeAbsent();
+          s.expectNone();
+          // The staged photo previews read-only on the recipe row until save.
+          s.expect(Locator.inside(dialog("Nový recept"), Locator.tag("img"))).toHaveAttribute(
+            "src",
+            "blob:p3",
+          );
           s.click(button("Uložit recept"));
+          releases(s);
           performed(s, {
             _tag: "SaveRecipe",
             recipe: "",
             base: "",
             name: "Lívance",
             photo: null,
-            ingredients: [{ item: "", name: "Mouka", unit: "", amount: null }],
+            ingredients: [{ item: "", name: "Vejce", unit: "", amount: null, itemPhoto: "p3" }],
           });
         }),
       ),
     ).resolves.toBeUndefined());
 
-  test("an ingredient generation sends only the item name and can be cancelled", () =>
+  test("an ingredient generation sends only the new item name and can be cancelled", () =>
     expect(
       run(
         Effect.gen(function* () {
-          const s = yield* editRecipe;
-          s.click(button("Upravit")).click(button("Změnit fotku suroviny Mléko"));
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.type(textbox("Název jídla"), "Lívance");
+          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Koriandr");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Koriandr“" }));
+          const modal = dialog("Nová surovina");
+          s.click(Locator.inside(modal, button("Přidat fotku suroviny Koriandr")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
           s.expect(dialog("Fotka suroviny")).toHaveText(sendsOnlyItemName);
           s.expectNone();
           s.click(button("Odeslat a vygenerovat"));
           expect(photoSource(s)).toEqual({
             _tag: "Generated",
-            dish: { name: "Mléko", ingredients: [], subject: "ingredient" },
+            dish: { name: "Koriandr", ingredients: [], subject: "ingredient" },
           });
           s.expect(Locator.text("Obrázek se generuje…")).toExist();
-          s.expect(button("Změnit fotku suroviny Mléko")).toHaveAttribute("aria-busy", "true");
-          // Every photo waits while one is busy, and saving waits too.
-          s.expect(button("Přidat fotku jídla")).toBeDisabled();
-          s.click(button("Uložit recept"));
-          s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
+          s.expect(Locator.inside(modal, button("Přidat fotku suroviny Koriandr"))).toHaveAttribute(
+            "aria-busy",
+            "true",
+          );
+          s.expect(Locator.inside(modal, textbox("Název"))).toBeDisabled();
+          s.expect(Locator.inside(modal, button("Přidat surovinu"))).toBeDisabled();
           s.click(button("Zrušit generování obrázku"));
           expect(Arr.map(s.interrupted, (command) => command.name)).toEqual(["namko/PhotoWork"]);
-          s.expect(button("Změnit fotku suroviny Mléko")).toBeDisabled(false);
-          s.click(button("Uložit recept"));
+          s.expect(Locator.inside(modal, textbox("Název"))).toBeDisabled(false);
+          s.expect(Locator.inside(modal, button("Přidat surovinu"))).toBeDisabled(false);
+          s.click(Locator.inside(modal, button("Zrušit")));
+          s.expect(modal).toBeAbsent();
           s.expectNone();
         }),
       ),
     ).resolves.toBeUndefined());
 
-  test("removing a line stops its photo task and frees its preview", () =>
+  test("cancelling the new ingredient modal stops its photo task and frees its preview", () =>
     expect(
       run(
         Effect.gen(function* () {
-          const s = yield* editRecipe;
-          s.click(button("Upravit")).click(button("Změnit fotku suroviny Mléko"));
+          const s = yield* open(ready([]));
+          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Vejce");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Vejce“" }));
+          const modal = dialog("Nová surovina");
+          s.click(Locator.inside(modal, button("Přidat fotku suroviny Vejce")));
           upload(s, { dialog: "Fotka suroviny", preview: "p4" });
-          s.click(button("Změnit fotku suroviny Mléko"));
+          s.click(Locator.inside(modal, button("Změnit fotku suroviny Vejce")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
           s.expectHas(PhotoWork);
-          s.click(button("Odebrat surovinu Mléko"));
+          s.click(Locator.inside(modal, button("Zrušit")));
           expect(Arr.map(s.interrupted, (command) => command.name)).toEqual(["namko/PhotoWork"]);
           releases(s);
-          s.expect(button("Změnit fotku suroviny Mléko")).toBeAbsent();
+          s.expect(modal).toBeAbsent();
         }),
       ),
     ).resolves.toBeUndefined());
@@ -354,10 +371,14 @@ describe("shopping item photos", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk, recipe]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Plán")).click(button("Lívance")).click(button("Upravit"));
-          s.click(button("Změnit fotku suroviny Mléko"));
+          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Vejce");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Vejce“" }));
+          const modal = dialog("Nová surovina");
+          s.click(Locator.inside(modal, button("Přidat fotku suroviny Vejce")));
           upload(s, { dialog: "Fotka suroviny", preview: "p7" });
-          s.click(button("Změnit fotku suroviny Mléko"));
+          s.click(Locator.inside(modal, button("Změnit fotku suroviny Vejce")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
           s.expectHas(PhotoWork);
@@ -411,28 +432,26 @@ test("renaming a shopping addition drops the previous item's picture", () =>
     ),
   ).resolves.toBeUndefined());
 
-test("removing an earlier line keeps the upload on the right ingredient", () =>
+test("cancelling the recipe editor frees staged new-ingredient previews without saving", () =>
   expect(
     run(
       Effect.gen(function* () {
-        const entry = op({
-          kind: "recipe",
-          recipe: "r1",
-          base: "",
-          name: "Lívance",
-          ingredients: [
-            { item: "a", name: "Vejce", unit: "", amount: null },
-            { item: "b", name: "Mouka", unit: "", amount: null },
-          ],
-        });
-        const s = yield* open(ready([entry]));
-        s.click(button("Plán")).click(button("Lívance")).click(button("Upravit"));
-        s.click(button("Přidat fotku suroviny Mouka"));
-        s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-        s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
-        s.click(button("Odebrat surovinu Vejce"));
-        s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "f", preview: "blob:f" }));
-        s.expect(image(button("Změnit fotku suroviny Mouka"))).toHaveAttribute("src", "blob:f");
+        const s = yield* open(ready([]));
+        s.click(button("Plán")).click(button("+ Nový recept"));
+        s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Mouka");
+        s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+        s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Mouka“" }));
+        const modal = dialog("Nová surovina");
+        s.click(Locator.inside(modal, button("Přidat fotku suroviny Mouka")));
+        upload(s, { dialog: "Fotka suroviny", preview: "f" });
+        s.click(Locator.inside(modal, button("Přidat surovinu")));
+        s.expect(Locator.inside(dialog("Nový recept"), Locator.tag("img"))).toHaveAttribute(
+          "src",
+          "blob:f",
+        );
+        s.click(Locator.inside(dialog("Nový recept"), button("Zrušit")));
+        releases(s);
+        s.expectNone();
       }),
     ),
   ).resolves.toBeUndefined());

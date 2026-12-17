@@ -188,7 +188,7 @@ describe("Ukrainian shopping", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("the ingredient lookup offers a new household item in Ukrainian", () =>
+  test("the ingredient lookup opens the new-ingredient modal in Ukrainian", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -200,11 +200,18 @@ describe("Ukrainian shopping", () => {
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toExist();
           s.type(ingredient, "Кріп").click(
-            HtmlLocator.role("option", { name: "+ Новий товар «Кріп»" }),
+            HtmlLocator.role("option", { name: "+ Новий інгредієнт «Кріп»" }),
           );
+          const modal = dialog("Новий інгредієнт");
+          s.expect(modal).toExist();
+          s.expect(Locator.inside(modal, textbox("Назва"))).toHaveValue("Кріп");
           s.expect(
-            Locator.text("Новий товар домівки, з’явиться після збереження рецепта."),
+            Locator.inside(modal, Locator.text("Звичні упаковки (необов’язково)")),
           ).toExist();
+          s.click(Locator.inside(modal, button("Додати інгредієнт")));
+          s.expect(modal).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Кріп");
+          s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toBeAbsent();
         }),
       ),
     ).resolves.toBeUndefined());

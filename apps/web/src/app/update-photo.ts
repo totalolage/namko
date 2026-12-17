@@ -1,6 +1,5 @@
 import { Command } from "@effect/ui";
 import { HtmlFiles } from "@effect/ui/html";
-import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { type DishCheck, dishLimits, dishOf } from "../../../../packages/core/src/recipe-image";
 import type { GenerationRefusal, Refusal } from "../household";
@@ -36,8 +35,8 @@ export const holderOf = (picked: Picked): Holder | null => {
   switch (target._tag) {
     case "Recipe":
       return editor;
-    case "Ingredient":
-      return editor?.ingredients[target.line] ?? null;
+    case "NewIngredient":
+      return editor?.creating ?? null;
     case "Draft":
       return model.draft;
     default: {
@@ -57,12 +56,15 @@ const placing = (picked: Picked, chosen: Omit<Holder, "name">): Placed => {
   switch (target._tag) {
     case "Recipe":
       return { editor: editor && { ...editor, ...chosen }, draft, row };
-    case "Ingredient": {
-      const ingredients = Arr.map(editor?.ingredients ?? [], (line, at) =>
-        at === target.line ? { ...line, ...chosen } : line,
-      );
-      return { editor: editor && { ...editor, ingredients }, draft, row };
-    }
+    case "NewIngredient":
+      return {
+        editor:
+          editor !== null && editor.creating !== null
+            ? { ...editor, creating: { ...editor.creating, ...chosen } }
+            : editor,
+        draft,
+        row,
+      };
     case "Draft":
       return { editor, draft: { ...draft, ...chosen }, row };
     default:
@@ -85,7 +87,8 @@ export const busyFor = (owns: Owns) => (picture: PhotoDraft) =>
 export type Owns = (target: PhotoTarget) => boolean;
 
 export const inEditor = (target: PhotoTarget) =>
-  target._tag === "Recipe" || target._tag === "Ingredient";
+  target._tag === "Recipe" || target._tag === "NewIngredient";
+export const isNewIngredient = (target: PhotoTarget) => target._tag === "NewIngredient";
 export const isDraft = (target: PhotoTarget) => target._tag === "Draft";
 export const isRow = (target: PhotoTarget) => target._tag === "Row";
 
