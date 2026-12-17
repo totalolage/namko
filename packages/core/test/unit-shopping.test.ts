@@ -311,3 +311,103 @@ test("declared sizes require positive amounts and named units", () => {
     ).toBe(false);
   }
 });
+
+test("a metadata set replaces declared item packs, registers their units and preserves shopping rows", () => {
+  const created = event(1, {
+    kind: "recipe",
+    base: "",
+    recipe: "r",
+    name: "Chilli",
+    ingredients: [
+      {
+        ...grams,
+        commonPacks: [
+          { amount: 400, unit: "g" },
+          { amount: 400, unit: "G" },
+          { amount: 1, unit: "krabička" },
+        ],
+      },
+    ],
+  });
+  const initial = project([created, extra]);
+  expect(initial.itemPacks.get(grams.item)).toEqual([
+    { amount: 400, unit: "g" },
+    { amount: 1, unit: "krabička" },
+  ]);
+  expect(initial.rows[0]?.usual).toEqual([{ amount: 400, unit: "g" }]);
+
+  const renamed = event(2, {
+    kind: "set",
+    item: grams.item,
+    unit: "",
+    amount: null,
+    name: "Červené fazole",
+    photoOnly: true,
+  });
+  expect(project([created, extra, renamed]).itemPacks.get(grams.item)).toEqual([
+    { amount: 400, unit: "g" },
+    { amount: 1, unit: "krabička" },
+  ]);
+
+  const replaced = event(3, {
+    kind: "set",
+    item: grams.item,
+    unit: "",
+    amount: null,
+    photoOnly: true,
+    commonPacks: [
+      { amount: 500, unit: "g" },
+      { amount: 1, unit: "pytel" },
+    ],
+  });
+  const updated = project([created, extra, renamed, replaced]);
+  expect(unitNames(updated.units)).toContain("pytel");
+  expect(updated.itemPacks.get(grams.item)).toEqual([
+    { amount: 500, unit: "g" },
+    { amount: 1, unit: "pytel" },
+  ]);
+  expect(updated.rows[0]?.usual).toEqual([{ amount: 500, unit: "g" }]);
+  expect(updated.rows[0]?.due).toBe(400);
+
+  const cleared = event(4, {
+    kind: "set",
+    item: grams.item,
+    unit: "",
+    amount: null,
+    photoOnly: true,
+    commonPacks: [],
+  });
+  const empty = project([created, extra, renamed, replaced, cleared]);
+  expect(empty.itemPacks.get(grams.item)).toEqual([]);
+  expect(empty.rows[0]?.usual).toEqual([]);
+  expect(empty.rows[0]?.due).toBe(400);
+});
+
+test("pack edits replace only the group that existed at edit time", () => {
+  const size = (amount: number) => ({ amount, unit: "g" });
+  const created = event(1, {
+    kind: "recipe",
+    recipe: "r",
+    base: "",
+    ingredients: [
+      { ...grams, commonPacks: [size(400)] },
+      { ...grams, item: "old", commonPacks: [size(1000)] },
+    ],
+  });
+  const edit = (at: number, item: string, amount: number) =>
+    event(at, {
+      kind: "set",
+      item,
+      amount: null,
+      unit: "",
+      photoOnly: true,
+      commonPacks: [size(amount)],
+    });
+  const merge = event(3, { kind: "merge", item: "old", into: "t" });
+  for (const item of ["old", "t"]) {
+    const ops = [created, edit(2, item, 2000), merge];
+    const expected = [size(item === "old" ? 400 : 1000), size(2000)];
+    expect(project(ops).itemPacks.get("t")).toEqual(expect.arrayContaining(expected));
+    expect(project([...ops, edit(4, "t", 500)]).itemPacks.get("t")).toEqual([size(500)]);
+  }
+});

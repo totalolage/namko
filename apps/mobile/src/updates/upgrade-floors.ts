@@ -4,7 +4,7 @@ import { requiredUpdate, type UpgradeRequired } from "./app-version";
 import { type NativeUpdateOffer, readVersionCode } from "./native-release";
 
 /** The API contract version this JavaScript bundle speaks. Raise it with breaking API changes. */
-export const JS_API_VERSION = 5;
+export const JS_API_VERSION = 6;
 
 const Floors = Schema.Struct({
   minSupportedVersionCode: Schema.Int,

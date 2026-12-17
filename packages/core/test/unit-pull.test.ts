@@ -4,9 +4,10 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { pull } from "../src/client-http";
 
-test("the pull client advertises common pack, recipe unit, item photo and shopping edit support", async () => {
+test("the pull client advertises item pack, common pack, recipe unit, item photo and shopping edit support", async () => {
   const client = HttpClient.make((request, url) => {
     const supported =
+      url.searchParams.get("itemPacks") === "1" &&
       url.searchParams.get("commonPacks") === "1" &&
       url.searchParams.get("shoppingEdits") === "1" &&
       url.searchParams.get("recipeUnits") === "1" &&

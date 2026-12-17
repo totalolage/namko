@@ -91,7 +91,7 @@ function replay(
     else ops.push({ ...event, kind: "undo", purchase: a.id });
   }
   if (replace) {
-    ops.push({
+    const replacement: Operation = {
       ...meta,
       kind: "set",
       item: "milk",
@@ -101,7 +101,10 @@ function replay(
       unit: "l",
       itemPhoto: "bottle",
       photoOnly: true,
-    });
+    };
+    ops.push(
+      declared ? { ...replacement, commonPacks: [{ amount: 2000, unit: "ml" }] } : replacement,
+    );
   }
   return project(ops);
 }
@@ -115,10 +118,6 @@ test("a repeated one litre tick cannot consume more milk or affect bread", () =>
     const linked = replay(trace, undefined, false, true);
     expect(Arr.map(linked.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
     expect(pictured.purchases).toEqual(state.purchases);
-    const packed = replay(trace, undefined, false, false, true);
-    expect(packed.purchases).toEqual(state.purchases);
-    expect(Arr.map(packed.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
-    expect(packed.rows[1]?.usual).toContainEqual({ amount: 0.5, unit: "l" });
     let remaining = 3;
     for (const id of ["a", "b"]) {
       if (
@@ -129,5 +128,21 @@ test("a repeated one litre tick cannot consume more milk or affect bread", () =>
     }
     expect(state.trip).toBe(Arr.some(trace, (a) => a.kind === "close") ? 1 : 0);
     expect(Arr.map(state.rows, (row) => row.due)).toEqual([1, remaining]);
+  }
+});
+
+test("replacing declared packs changes shortcuts without changing purchases or amounts due", () => {
+  for (const trace of traces([])) {
+    const state = replay(trace);
+    const packed = replay(trace, undefined, false, false, true);
+    expect(packed.purchases).toEqual(state.purchases);
+    expect(Arr.map(packed.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
+    expect(packed.rows[1]?.usual).toContainEqual({ amount: 0.5, unit: "l" });
+    const replacedPacks = replay(trace, undefined, true, false, true);
+    expect(replacedPacks.purchases).toEqual(state.purchases);
+    expect(Arr.map(replacedPacks.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
+    expect(replacedPacks.itemPacks.get("milk")).toEqual([{ amount: 2000, unit: "ml" }]);
+    expect(replacedPacks.rows[1]?.usual).not.toContainEqual({ amount: 0.5, unit: "l" });
+    expect(replacedPacks.rows[1]?.usual).toContainEqual({ amount: 2, unit: "l" });
   }
 });

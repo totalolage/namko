@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { armAfter, holdToOpen, liftSlop, movedBeyondSlop, releaseOf } from "./drag-row";
+import { armAfter, holdToOpen, liftSlop, movedBeyondSlop, releaseOf, rowInset } from "./drag-row";
 
 describe("row press", () => {
   test("arming comes before opening, as approved", () => {
@@ -31,5 +31,10 @@ describe("row press", () => {
                   : "settle";
             expect(releaseOf({ canceled, lifted, held, from, to })).toBe(expected);
           }
+  });
+
+  test("lifted ingredient rows keep horizontal breathing room within the narrowest page inset", () => {
+    expect(rowInset).toBeGreaterThanOrEqual(8);
+    expect(rowInset).toBeLessThan(14);
   });
 });

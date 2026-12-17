@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
-import { useCallback, useReducer } from "react";
+import * as Effect from "effect/Effect";
+import { useCallback, useReducer, useRef, useState } from "react";
 import { View } from "react-native";
 import type { FreshNameCheck } from "../../../../../packages/core/src/ingredient-creation";
 import { unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
@@ -10,14 +11,22 @@ import { Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
+import type { AutosaveOutcome } from "../autosave";
+import { host } from "../session/app-session";
 import { useHousehold } from "../session/hooks";
 import { quantityText } from "../units/units";
+import { useAutosave } from "../use-autosave";
 import { ItemPhotoTile } from "./item-photo-field";
 import {
   changeSheet,
+  editItemName,
+  editSheetDraft,
   type FreshItem,
   freshName,
   freshNameMessage,
+  type PantryItemBaseline,
+  type PantryItemContext,
+  pantryItemIntents,
   type SheetChange,
   type SheetDraft,
   sheetDraft,
@@ -28,6 +37,7 @@ import { photoSheetOpen } from "./photo-choice";
 import type { PhotoChoice } from "./photo-controller";
 import { ChoicePanel } from "./photo-field";
 import { choiceTitle, itemPhotoLabels, tileLabel } from "./photo-labels";
+import type { ItemTarget } from "./photo-target";
 import { UnitField } from "./unit-field";
 import { useItemPhotoChoice } from "./use-item-photo-choice";
 
@@ -44,13 +54,41 @@ export interface NewIngredientProps {
   readonly onExisting: (match: { readonly item: string; readonly name: string }) => void;
 }
 
+export interface PantryItemProps {
+  readonly item: string;
+  readonly name: string;
+  readonly onClose: () => void;
+}
+
 interface Form {
   readonly draft: SheetDraft;
   readonly change: (change: SheetChange) => void;
   readonly units: readonly string[];
   readonly choice: PhotoChoice;
   readonly check: FreshNameCheck;
-  readonly create: () => void;
+  readonly current: string;
+  readonly flush?: (() => void) | undefined;
+  readonly submit: () => void;
+}
+
+function useItemDraft<Initial>(
+  target: ItemTarget,
+  initial: Initial,
+  init: (value: Initial) => SheetDraft,
+): {
+  readonly draft: SheetDraft;
+  readonly change: (change: SheetChange) => void;
+  readonly choice: PhotoChoice;
+} {
+  const [draft, change] = useReducer(
+    (current: SheetDraft, next: SheetChange) => changeSheet(next)(current),
+    initial,
+    init,
+  );
+  const onBusy = useCallback((busy: boolean) => change({ kind: "busy", busy }), []);
+  const onPhoto = useCallback((photo: Photo) => change({ kind: "photo", photo }), []);
+  const choice = useItemPhotoChoice({ target, name: draft.name, onPhoto, onBusy });
+  return { draft, change, choice };
 }
 
 const newItem = { kind: "new" } as const;
@@ -58,20 +96,95 @@ const newItem = { kind: "new" } as const;
 function useNewIngredient(props: NewIngredientProps): Form {
   const { list } = useHousehold();
   const units = unitNames(list.units);
-  const [draft, change] = useReducer(
-    (current: SheetDraft, next: SheetChange) => changeSheet(next)(current),
-    props.query,
-    sheetDraft,
-  );
-  const onBusy = useCallback((busy: boolean) => change({ kind: "busy", busy }), []);
-  const onPhoto = useCallback((photo: Photo) => change({ kind: "photo", photo }), []);
-  const choice = useItemPhotoChoice({ target: newItem, name: draft.name, onPhoto, onBusy });
-  const create = () => {
+  const { draft, change, choice } = useItemDraft(newItem, props.query, sheetDraft);
+  const submit = () => {
     const item = sheetItem({ ...props, units })(draft);
     if (item.ok) props.onCreate({ ...item.value, item: props.id() });
     else change({ kind: "error", error: item.error });
   };
-  return { draft, change, units, choice, check: freshName(props)(draft.name), create };
+  return {
+    draft,
+    change,
+    units,
+    choice,
+    check: freshName(props)(draft.name),
+    current: "",
+
+    submit,
+  };
+}
+
+interface PantrySave {
+  readonly context: PantryItemContext;
+  readonly draft: SheetDraft;
+}
+
+const persistPantry = Effect.fn("pantry.save")(function* (
+  latest: { readonly current: PantrySave },
+  saved: { current: PantryItemBaseline },
+) {
+  const { context, draft } = latest.current;
+  const edits = pantryItemIntents({ ...context, baseline: saved.current })({
+    ...draft,
+    busy: false,
+  });
+  if (!edits.ok) return { kind: "invalid", error: edits.error } as const;
+  if (edits.value.length === 0) return { kind: "noop" } as const;
+  yield* Effect.forEach(edits.value, host.record, { discard: true, concurrency: 1 });
+  for (const edit of edits.value) {
+    if (edit.kind === "set")
+      saved.current = {
+        name: edit.name ?? saved.current.name,
+        packs: edit.commonPacks ?? saved.current.packs,
+      };
+  }
+  return { kind: "saved" } as const;
+});
+
+function usePantryAutosave(input: PantrySave) {
+  const latest = useRef(input);
+  latest.current = input;
+  const saved = useRef(input.context.baseline);
+  return useAutosave(() =>
+    persistPantry(latest, saved).pipe(
+      Effect.orElseSucceed(
+        (): AutosaveOutcome => ({
+          kind: "failed",
+          error: t("Položku se nepodařilo uložit.", "Не вдалося зберегти товар."),
+        }),
+      ),
+    ),
+  );
+}
+
+function usePantryItem(props: PantryItemProps): Form {
+  const { list } = useHousehold();
+  const units = unitNames(list.units);
+  const [baseline] = useState<PantryItemBaseline>(() => ({
+    name: list.catalog.get(props.item) ?? props.name,
+    packs: list.itemPacks.get(props.item) ?? [],
+  }));
+  const { draft, change, choice } = useItemDraft(
+    { kind: "fixed", item: props.item },
+    baseline,
+    editSheetDraft,
+  );
+
+  const context = { item: props.item, baseline, catalog: list.catalog, units };
+  const { schedule, flush, error } = usePantryAutosave({ context, draft });
+  return {
+    draft: error === "" ? draft : { ...draft, error },
+    change: (event) => {
+      change(event);
+      schedule(event.kind === "pack" && event.pack.unit !== undefined ? "blur" : undefined);
+    },
+    units,
+    choice,
+    check: editItemName(context)(draft.name),
+    current: list.itemPhotos.get(props.item) ?? "",
+    flush,
+    submit: flush,
+  };
 }
 
 function PackFields({ form }: { readonly form: Form }) {
@@ -90,6 +203,7 @@ function PackFields({ form }: { readonly form: Form }) {
       <View className="flex-1 basis-40">
         <UnitField
           amount={draft.pack.amount}
+          onBlur={form.flush}
           onChange={(unit) => change({ kind: "pack", pack: { unit } })}
           placeholder={t("Např. g", "Напр., г")}
           unit={draft.pack.unit}
@@ -137,31 +251,43 @@ function Packs({ form }: { readonly form: Form }) {
 /** Offers the item the refined name already belongs to instead of a duplicate. */
 function Duplicate(props: {
   readonly check: FreshNameCheck;
-  readonly onExisting: NewIngredientProps["onExisting"];
+  readonly onExisting?: NewIngredientProps["onExisting"] | undefined;
 }) {
-  const { check } = props;
+  const { check, onExisting } = props;
   if (check.kind !== "existing") return null;
   return (
     <Note title={freshNameMessage(check)} tone="warn">
-      <Button
-        label={t(`Použít „${check.name}“`, `Використати «${check.name}»`)}
-        onPress={() => props.onExisting(check)}
-        size="fit"
-        variant="link"
-      />
+      {onExisting !== undefined && (
+        <Button
+          label={t(`Použít „${check.name}“`, `Використати «${check.name}»`)}
+          onPress={() => onExisting(check)}
+          size="fit"
+          variant="link"
+        />
+      )}
     </Note>
   );
 }
 
-function Details(props: { readonly form: Form; readonly owner: NewIngredientProps }) {
+interface ShellProps {
+  readonly form: Form;
+  readonly title: string;
+  readonly hint: string;
+  readonly submitLabel?: string;
+  readonly onCancel: () => void;
+  readonly onExisting?: NewIngredientProps["onExisting"];
+}
+
+function Details(props: ShellProps) {
   const { form } = props;
   const { draft } = form;
+  const locked = draft.busy;
   return (
     <>
       <ItemPhotoTile
         choice={form.choice}
-        current=""
-        disabled={draft.busy}
+        current={form.current}
+        disabled={locked}
         name={draft.name}
         photo={draft.photo}
       >
@@ -169,39 +295,54 @@ function Details(props: { readonly form: Form; readonly owner: NewIngredientProp
           label={t("Název", "Назва")}
           maxLength={256}
           onChangeText={(name) => form.change({ kind: "name", name })}
-          onSubmit={form.create}
+          onBlur={form.flush}
+          onSubmit={form.submit}
           value={draft.name}
         />
       </ItemPhotoTile>
-      <Duplicate check={form.check} onExisting={props.owner.onExisting} />
-      <Text variant="small">
-        {t(
-          "Surovina se přidá do domácnosti, až recept uložíte.",
-          "Інгредієнт додасться до домівки, коли збережете рецепт.",
-        )}
-      </Text>
+      <Duplicate check={form.check} onExisting={props.onExisting} />
+      <Text variant="small">{props.hint}</Text>
       <Packs form={form} />
       {draft.error !== "" && <Note title={draft.error} tone="warn" />}
-      <Button
-        disabled={form.check.kind !== "ok" || draft.busy}
-        label={t("Přidat surovinu", "Додати інгредієнт")}
-        onPress={form.create}
-      />
-      <Button label={t("Zrušit", "Скасувати")} onPress={props.owner.onCancel} variant="link" />
+      {props.submitLabel !== undefined && (
+        <>
+          <Button
+            disabled={form.check.kind !== "ok" || locked}
+            label={props.submitLabel}
+            onPress={form.submit}
+          />
+          <Button label={t("Zrušit", "Скасувати")} onPress={props.onCancel} variant="link" />
+        </>
+      )}
     </>
   );
 }
 
-const sheetTitle = (form: Form) =>
+const sheetTitle = (form: Form, title: string) =>
   photoSheetOpen(form.choice.step)
     ? choiceTitle({
         step: form.choice.step,
         title: tileLabel({
           labels: itemPhotoLabels(form.draft.name),
-          hasPhoto: form.draft.photo !== undefined,
+          hasPhoto: form.draft.photo !== undefined || form.current !== "",
         }),
       })
-    : t("Nová surovina", "Новий інгредієнт");
+    : title;
+
+function ItemFormSheet(props: ShellProps) {
+  const { form } = props;
+  const { choice } = form;
+  const choosing = photoSheetOpen(choice.step);
+  return (
+    <Sheet
+      onBack={choosing ? choice.close : undefined}
+      onClose={props.onCancel}
+      title={sheetTitle(form, props.title)}
+    >
+      {choosing ? <ChoicePanel choice={choice} disabled={false} /> : <Details {...props} />}
+    </Sheet>
+  );
+}
 
 /**
  * Creates an ingredient for one recipe row: a refined name, an optional photo and common pack
@@ -209,19 +350,39 @@ const sheetTitle = (form: Form) =>
  */
 export function NewIngredientSheet(props: NewIngredientProps) {
   const form = useNewIngredient(props);
-  const { choice } = form;
-  const choosing = photoSheetOpen(choice.step);
   return (
-    <Sheet
-      onBack={choosing ? choice.close : undefined}
-      onClose={props.onCancel}
-      title={sheetTitle(form)}
-    >
-      {choosing ? (
-        <ChoicePanel choice={choice} disabled={false} />
-      ) : (
-        <Details form={form} owner={props} />
+    <ItemFormSheet
+      form={form}
+      hint={t(
+        "Surovina se přidá do domácnosti, až recept uložíte.",
+        "Інгредієнт додасться до домівки, коли збережете рецепт.",
       )}
-    </Sheet>
+      onCancel={props.onCancel}
+      onExisting={props.onExisting}
+      submitLabel={t("Přidat surovinu", "Додати інгредієнт")}
+      title={t("Nová surovina", "Новий інгредієнт")}
+    />
+  );
+}
+
+/**
+ * Edits an existing household item's name, photo and common pack sizes across the household
+ * without altering any recipe or shopping list quantities.
+ */
+export function PantryItemSheet(props: PantryItemProps) {
+  const form = usePantryItem(props);
+  return (
+    <ItemFormSheet
+      form={form}
+      hint={t(
+        "Název, fotka a běžná balení se změní v nákupech i receptech celé domácnosti.",
+        "Назва, фото й звичні упаковки зміняться в покупках і рецептах усієї домівки.",
+      )}
+      onCancel={() => {
+        form.submit();
+        props.onClose();
+      }}
+      title={t("Upravit položku", "Редагувати товар")}
+    />
   );
 }

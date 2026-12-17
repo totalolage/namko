@@ -36,6 +36,7 @@ export const Operation = Schema.Union([
     ...quantity,
     name: Schema.optional(text),
     itemPhoto,
+    commonPacks,
     photoOnly: Schema.optional(Schema.Literal(true)),
   }),
   event("remove", { item: text, unit: Schema.String }),

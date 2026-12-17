@@ -11,7 +11,7 @@ import { locale, t } from "../../locale";
 import type { MenuOption } from "../../ui/select";
 import type { Intent } from "../core";
 import type { Checked } from "../shopping/purchase";
-import { resolveUnit } from "../units/units";
+import { newUnits, resolveUnit } from "../units/units";
 import type { Photo } from "./photo";
 
 type RecipeLine = NonNullable<Extract<Intent, { kind: "recipe" }>["ingredients"]>[number];
@@ -151,6 +151,24 @@ export const sheetDraft = (query: string): SheetDraft => ({
   busy: false,
 });
 
+export const editSheetDraft = (initial: PantryItemBaseline): SheetDraft => ({
+  name: initial.name,
+  photo: undefined,
+  packs: initial.packs,
+  pack: emptyPack,
+  error: "",
+  busy: false,
+});
+
+const otherItems = (catalog: ReadonlyMap<string, string>, item: string) =>
+  new Map(Arr.filter([...catalog], ([id]) => id !== item));
+
+/** Checks an edited household item's name against every other household item. */
+export const editItemName = (input: {
+  readonly item: string;
+  readonly catalog: ReadonlyMap<string, string>;
+}) => checkIngredientName(otherItems(input.catalog, input.item));
+
 export type SheetChange =
   | { readonly kind: "name"; readonly name: string }
   | { readonly kind: "photo"; readonly photo: Photo }
@@ -207,4 +225,81 @@ export const sheetItem =
     const packs = withPendingPack({ ...draft.pack, units: context.units })(draft.packs);
     if (!packs.ok) return packs;
     return { ok: true, value: { name: check.name, photo: draft.photo, packs: packs.value } };
+  };
+
+export interface PantryItemBaseline {
+  readonly name: string;
+  readonly packs: readonly CommonPack[];
+}
+
+export interface PantryItemContext {
+  readonly item: string;
+  readonly baseline: PantryItemBaseline;
+  readonly catalog: ReadonlyMap<string, string>;
+  readonly units: readonly string[];
+}
+
+type SetIntent = Extract<Intent, { kind: "set" }>;
+
+const samePacks = (a: readonly CommonPack[], b: readonly CommonPack[]) =>
+  a.length === b.length &&
+  Arr.every(Arr.zip(a, b), ([x, y]) => x.amount === y.amount && x.unit === y.unit);
+
+function buildPantrySet(input: {
+  readonly item: string;
+  readonly name: string | undefined;
+  readonly packs: readonly CommonPack[] | undefined;
+}): SetIntent {
+  const base: SetIntent = {
+    kind: "set",
+    item: input.item,
+    unit: "",
+    amount: null,
+    photoOnly: true,
+  };
+  const named = input.name === undefined ? base : { ...base, name: input.name };
+  return input.packs === undefined ? named : { ...named, commonPacks: input.packs };
+}
+
+function validatePantryDraft(
+  context: PantryItemContext,
+  draft: SheetDraft,
+): Checked<PantryItemBaseline> {
+  if (draft.busy)
+    return {
+      ok: false,
+      error: t("Počkejte, než bude fotka hotová.", "Зачекайте, доки фото буде готове."),
+    };
+  const check = editItemName(context)(draft.name);
+  if (check.kind !== "ok") return { ok: false, error: freshNameMessage(check) };
+  const pending = withPendingPack({ ...draft.pack, units: context.units })(draft.packs);
+  if (!pending.ok) return pending;
+  const resolve = resolveUnit(context.units);
+  const packs = Arr.map(pending.value, (pack) => ({ ...pack, unit: resolve(pack.unit) }));
+  return { ok: true, value: { name: check.name, packs } };
+}
+
+/**
+ * Validates an edited household item and produces only the intents that changed.
+ * Uses `photoOnly: true` so shopping quantities stay untouched.
+ */
+export const pantryItemIntents =
+  (context: PantryItemContext) =>
+  (draft: SheetDraft): Checked<readonly Intent[]> => {
+    const validated = validatePantryDraft(context, draft);
+    if (!validated.ok) return validated;
+    const { baseline } = context;
+    const name = validated.value.name === baseline.name ? undefined : validated.value.name;
+    const commonPacks = samePacks(validated.value.packs, baseline.packs)
+      ? undefined
+      : validated.value.packs;
+    if (name === undefined && commonPacks === undefined) return { ok: true, value: [] };
+    const addedUnits =
+      commonPacks === undefined
+        ? []
+        : newUnits(context.units)(Arr.map(commonPacks, (pack) => pack.unit));
+    return {
+      ok: true,
+      value: [...addedUnits, buildPantrySet({ item: context.item, name, packs: commonPacks })],
+    };
   };

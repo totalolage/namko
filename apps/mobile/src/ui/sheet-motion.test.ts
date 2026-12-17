@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   closeDeadline,
+  dialogEntrance,
   drawerHeightLimit,
   type SheetLayout,
   type SheetPhase,
@@ -9,6 +10,18 @@ import {
 } from "./sheet-motion";
 
 describe("shared sheet", () => {
+  test("the folded measurement cannot reveal an unfolded dialog", () => {
+    const initial = { android: true, shown: false, windowWidth: 965, width: 0 };
+    expect(dialogEntrance(initial)).toBe("wait");
+    expect(dialogEntrance({ ...initial, width: 501 })).toBe("defer");
+    expect(dialogEntrance({ ...initial, width: 963.9 })).toBe("defer");
+    expect(dialogEntrance({ ...initial, width: 964 })).toBe("show");
+    expect(dialogEntrance({ ...initial, width: 964.75 })).toBe("show");
+    expect(dialogEntrance({ ...initial, width: 965 })).toBe("show");
+    expect(dialogEntrance({ ...initial, width: 965, shown: true })).toBe("wait");
+    expect(dialogEntrance({ ...initial, android: false })).toBe("show");
+  });
+
   test("phones use the drawer and unfolded screens the centered dialog", () => {
     expect(sheetLayout(360)).toBe("drawer");
     expect(sheetLayout(390)).toBe("drawer");

@@ -50,3 +50,16 @@ export const sheetMotion = (input: {
  * is interrupted or the drawer has not measured its content yet.
  */
 export const closeDeadline = (exit: Timing) => exit.duration + 250;
+
+/** Android can initially measure an unfolded modal at the folded window width. */
+export function dialogEntrance(input: {
+  readonly android: boolean;
+  readonly shown: boolean;
+  readonly width: number;
+  readonly windowWidth: number;
+}) {
+  if (input.shown) return "wait";
+  if (!input.android) return "show";
+  if (input.width <= 0) return "wait";
+  return input.width >= input.windowWidth - 1 ? "show" : "defer";
+}

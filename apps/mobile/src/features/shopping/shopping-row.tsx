@@ -48,6 +48,7 @@ import {
   movedBeyondSlop,
   type Release,
   releaseOf,
+  rowInset,
 } from "./drag-row";
 import { keyIntent, restingReveal, revealAt, type Swipe, type SwipeEvent, step } from "./swipe";
 
@@ -77,6 +78,8 @@ interface ActionRowProps {
   readonly leading?: ReactNode;
   readonly children: ReactNode;
   readonly shopping?: ShoppingRowProps;
+  /** Runs when a non-shopping row is tapped; defaults to `onEdit`. */
+  readonly onPress?: () => void;
   readonly onMove: (index: number) => void;
   readonly onEdit: () => void;
   readonly onDelete: () => void;
@@ -107,6 +110,7 @@ export function ShoppingRow(props: ShoppingRowProps) {
 
 export function ActionRow(props: ActionRowProps) {
   const next = props.shopping?.next === true;
+  const inset = props.leading !== undefined;
   useLocale();
   const list = useReorderList();
   const node: RowNode = useRef(null);
@@ -120,18 +124,16 @@ export function ActionRow(props: ActionRowProps) {
   }));
   const place = usePlace(list, props.index);
   return (
-    <Animated.View onLayout={place} style={[styles.row, style.lifted]}>
-      <Animated.View style={[styles.row, styles.foreground, slide]}>
-        <View
-          className={
-            props.leading === undefined ? "" : "flex-row items-center gap-3 border-b border-line"
-          }
-        >
+    <Animated.View onLayout={place} style={[styles.row, inset && styles.insetRow, style.lifted]}>
+      <Animated.View
+        style={[styles.row, styles.foreground, inset && styles.insetForeground, slide]}
+      >
+        <View className={inset ? "flex-row items-center gap-3 border-b border-line" : ""}>
           {props.leading}
           <GestureDetector gesture={gesture} touchAction="pan-y">
             <View
               ref={node}
-              style={props.leading !== undefined && styles.body}
+              style={inset && styles.body}
               accessible
               focusable
               accessibilityRole={props.shopping !== undefined ? "checkbox" : "button"}
@@ -185,7 +187,10 @@ function useSwipe(props: ActionRowProps, node: RowNode): SwipeControl {
 function swipeCommands(props: ActionRowProps) {
   return {
     none: () => undefined,
-    tick: props.shopping !== undefined ? tactile(props.shopping.onTick) : props.onEdit,
+    tick:
+      props.shopping !== undefined
+        ? tactile(props.shopping.onTick)
+        : (props.onPress ?? props.onEdit),
     edit: props.onEdit,
     delete: props.onDelete,
   };
@@ -541,6 +546,8 @@ const paper = "#fffefa";
 const styles = StyleSheet.create({
   body: { flex: 1 },
   row: { backgroundColor: paper, borderRadius: 14 },
+  insetRow: { marginHorizontal: -rowInset },
+  insetForeground: { paddingHorizontal: rowInset },
   foreground: { zIndex: 1 },
   nextTint: { top: 4, left: -8, right: -8, borderRadius: 16 },
   tint: { position: "absolute", inset: 0, backgroundColor: leaf, borderRadius: 14 },
