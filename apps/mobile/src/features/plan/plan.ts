@@ -145,7 +145,7 @@ export const withFresh =
   };
 
 /** Editable amounts must round-trip without display rounding or grouping separators. */
-export const ingredientDraft = (i: Ingredient): IngredientDraft => ({
+const ingredientDraft = (i: Ingredient): IngredientDraft => ({
   item: i.item,
   name: i.name,
   amount: i.amount === null ? "" : Str.replace(".", ",")(String(i.amount)),

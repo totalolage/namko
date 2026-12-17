@@ -196,7 +196,7 @@ export function IngredientEditor({
 }) {
   const { recipe, index } = selection;
   const [draft, update] = useState(() => recipeDraft(recipe));
-  const [creating, setCreating] = useState<Creating>();
+  const [creating, setCreating] = useState<Creating | undefined>(undefined);
   const { save, pending, error } = useRecipeSave(close);
   const line = draft.ingredients[index];
   if (line === undefined) return null;
@@ -226,7 +226,7 @@ export function IngredientEditor({
       <ErrorNote error={error} />
       <Button
         label={t("Uložit", "Зберегти")}
-        disabled={pending || line.item === undefined}
+        disabled={line.item === undefined ? true : pending}
         onPress={() => save({ recipe, draft, photo: undefined })}
       />
     </Sheet>
