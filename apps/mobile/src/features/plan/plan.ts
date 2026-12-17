@@ -8,7 +8,7 @@ import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
 import { newUnits, resolveUnit } from "../units/units";
 import { amountError } from "./kitchen";
-import type { FreshItem } from "./new-ingredient";
+import { type FreshItem, freshName, freshNameMessage } from "./new-ingredient";
 
 /** A dish in the collection with the batches selected for the next shop (P1). */
 export interface Dish {
@@ -220,6 +220,8 @@ function ingredient(draft: IngredientDraft, context: LineContext): Checked<Ingre
     return { ok: true, value: { item, name: household, ...measured.value } };
   const fresh = context.fresh.get(item);
   if (fresh === undefined) return { ok: false, error: staleError(typed) };
+  const check = freshName({ catalog: context.catalog, fresh: [] })(fresh.name);
+  if (check.kind !== "ok") return { ok: false, error: freshNameMessage(check) };
   const line = { item, name: fresh.name, ...measured.value };
   return { ok: true, value: introduced(line, fresh, context) };
 }

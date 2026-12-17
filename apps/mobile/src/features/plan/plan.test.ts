@@ -388,6 +388,19 @@ describe("choosing and creating ingredients", () => {
     expect(sent[0]).toEqual({ kind: "unit", unit: "trs" });
   });
 
+  test("an item added by someone else while editing must be selected before saving", () => {
+    const draft = withFresh({ index: 0, fresh: kopr })({
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, toTaste: true }],
+    });
+    const input = { recipe: undefined, catalog: new Map([["shared", "KOPR"]]), id: ids() };
+    expect(recipeIntent({ ...input, draft }).ok).toBe(false);
+    const next = { ...emptyIngredient, item: "shared", name: "KOPR", toTaste: true };
+    const resolved = withIngredient({ index: 0, next })(draft);
+    expect(queuedPhotos(resolved)).toEqual([]);
+    expect(recipeIntent({ ...input, draft: resolved }).ok).toBe(true);
+  });
+
   test("abandoned created items never reach the household or queue a photo", () => {
     const draft = withFresh({ index: 0, fresh: kopr })({
       name: "Polévka",
