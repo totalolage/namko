@@ -1238,10 +1238,79 @@ async function dragBack(page, row, potatoes) {
   });
 }
 
+async function checkLiftedIngredientPadding(page) {
+  const potato = page.getByText("Brambory", { exact: true });
+  await potato.scrollIntoViewIfNeeded();
+  const box = await potato.boundingBox();
+  if (!box) throw new Error("Missing Brambory row");
+  const session = await page.context().newCDPSession(page);
+  const x = box.x + 8;
+  const y = box.y + box.height / 2;
+  try {
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await page.waitForTimeout(330);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: y + 18 }],
+    });
+    const padding = await page.evaluate(() => {
+      const body = document.querySelector('[aria-label="Brambory"]');
+      const photo = document.querySelector('[aria-label="Upravit surovinu: Brambory"]');
+      if (!(body && photo)) return null;
+      let card = body.parentElement;
+      while (card && getComputedStyle(card).boxShadow === "none") card = card.parentElement;
+      if (!card) return null;
+      const cardRect = card.getBoundingClientRect();
+      const photoRect = photo.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      return {
+        left: photoRect.left - cardRect.left,
+        right: cardRect.right - bodyRect.right,
+      };
+    });
+    if (!padding || padding.left < 8 || padding.right < 8)
+      throw new Error(`Lifted ingredient row lacks horizontal padding: ${JSON.stringify(padding)}`);
+  } finally {
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+  }
+}
+
+async function editPantryItemFromSwipe(page) {
+  const potato = page.getByText("Brambory", { exact: true });
+  await revealActions(page, potato, "Brambory", "Brambory");
+  await page.getByRole("button", { name: "Upravit Brambory" }).click();
+  const sheet = page.getByRole("dialog");
+  const name = sheet.getByLabel("Název", { exact: true });
+  await name.waitFor();
+  if ((await name.inputValue()) !== "Brambory") throw new Error("Wrong pantry item opened");
+  await sheet.getByRole("button", { name: "Změnit fotku: Brambory" }).waitFor();
+  await sheet.getByText("2 ks", { exact: true }).waitFor();
+  await sheet.getByLabel("Velikost", { exact: true }).fill("500");
+  await sheet.getByRole("combobox", { name: "Jednotka", exact: true }).fill("g");
+  await sheet.getByRole("option", { name: gramOption }).first().click();
+  await sheet.getByRole("button", { name: "+ Přidat balení" }).click();
+  await sheet.getByText("500 g", { exact: true }).waitFor();
+  const saved = pushed(page, "set", "commonPacks");
+  await sheet.getByRole("button", { name: "Uložit", exact: true }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await saved;
+  await revealActions(page, potato, "Brambory", "Brambory");
+  await page.getByRole("button", { name: "Upravit Brambory" }).click();
+  await sheet.getByText("500 g", { exact: true }).waitFor();
+  await sheet.getByRole("button", { name: "Odebrat 500 g" }).click();
+  await sheet.getByText("500 g", { exact: true }).waitFor({ state: "hidden" });
+  const restored = pushed(page, "set", "commonPacks");
+  await sheet.getByRole("button", { name: "Uložit", exact: true }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await restored;
+}
+
 async function ingredientActions(page) {
   const flourRows = page.getByText("Mouka", { exact: true });
   const row = flourRows.first();
   const potatoes = page.getByText("Brambory", { exact: true });
+  await checkLiftedIngredientPadding(page);
   await row.scrollIntoViewIfNeeded();
   const box = await row.boundingBox();
   const target = await potatoes.boundingBox();
@@ -1255,8 +1324,8 @@ async function ingredientActions(page) {
     );
   });
   await dragBack(page, row, potatoes);
-  await revealActions(page, row, "Mouka", "Mouka");
-  await page.getByRole("button", { name: "Upravit Mouka" }).click();
+  await editPantryItemFromSwipe(page);
+  await row.click();
   const field = page.getByLabel("Surovina", { exact: true });
   if ((await field.inputValue()) !== "Mouka") throw new Error("Wrong ingredient opened");
   await page.getByLabel("Množství", { exact: true }).fill("17");

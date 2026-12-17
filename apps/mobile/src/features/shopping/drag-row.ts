@@ -7,6 +7,12 @@ export const holdToOpen = 500;
 /** Movement beyond this many points lifts an armed row and cancels a hold. */
 export const liftSlop = 10;
 
+/**
+ * Horizontal breathing room on rows whose leading photo and trailing amount sit at the edges.
+ * The outer card expands outward by the same amount so resting rows stay aligned with the page.
+ */
+export const rowInset = 10;
+
 /** True once a press has moved far enough to count as a drag. */
 export function movedBeyondSlop(travel: { readonly x: number; readonly y: number }): boolean {
   "worklet";

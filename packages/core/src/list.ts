@@ -313,13 +313,15 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const q = timeline.current;
   const purchases = historyOf(ops, review);
   const { checks, ...shop } = shopping(timeline, ops, catalog, purchases, review);
-  learning.offerPacks(ops, root, q, shop.rows);
+  const itemPacks = learning.itemPacks(ops, root);
+  learning.offerPacks(itemPacks, q, shop.rows);
   const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
     ...shop,
     units: q.units,
     catalog,
     itemPhotos: photosOf(ops, root),
+    itemPacks,
     purchases,
     restock,
     conflicts: review.conflicts,

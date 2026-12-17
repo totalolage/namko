@@ -14,6 +14,8 @@ describe("shared sheet", () => {
     const initial = { android: true, shown: false, windowWidth: 965, width: 0 };
     expect(dialogEntrance(initial)).toBe("wait");
     expect(dialogEntrance({ ...initial, width: 501 })).toBe("defer");
+    expect(dialogEntrance({ ...initial, width: 963.9 })).toBe("defer");
+    expect(dialogEntrance({ ...initial, width: 964 })).toBe("show");
     expect(dialogEntrance({ ...initial, width: 964.75 })).toBe("show");
     expect(dialogEntrance({ ...initial, width: 965 })).toBe("show");
     expect(dialogEntrance({ ...initial, width: 965, shown: true })).toBe("wait");

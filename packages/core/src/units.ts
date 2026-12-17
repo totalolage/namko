@@ -9,6 +9,33 @@ interface Dimension {
 }
 export type Quantities = ReturnType<typeof measures>;
 
+function addName(names: Set<string>, unit: string) {
+  if (Str.trim(unit) !== "") names.add(unit);
+}
+
+function collectOp(
+  op: Operation,
+  root: (item: string) => string,
+  names: Set<string>,
+  links: UnitLink[],
+) {
+  if (op.kind === "link") {
+    const { forItem, from, to, fromAmount, toAmount } = op;
+    const link = { from, to, fromAmount, toAmount };
+    links.push(forItem === undefined ? link : { ...link, forItem: root(forItem) });
+    return;
+  }
+  if (op.kind === "recipe") {
+    for (const line of op.ingredients ?? []) {
+      addName(names, line.unit);
+      for (const pack of line.commonPacks ?? []) names.add(pack.unit);
+    }
+    return;
+  }
+  if (op.kind !== "move" && "unit" in op) addName(names, op.unit);
+  if (op.kind === "set") for (const pack of op.commonPacks ?? []) names.add(pack.unit);
+}
+
 export function quantities({
   ops,
   root,
@@ -18,19 +45,7 @@ export function quantities({
 }) {
   const names = new Set<string>();
   const links: UnitLink[] = [];
-  for (const op of ops) {
-    if (op.kind !== "move" && "unit" in op && Str.trim(op.unit) !== "") names.add(op.unit);
-    if (op.kind === "recipe")
-      for (const line of op.ingredients ?? []) {
-        if (Str.trim(line.unit) !== "") names.add(line.unit);
-        for (const pack of line.commonPacks ?? []) names.add(pack.unit);
-      }
-    if (op.kind === "link") {
-      const { forItem, from, to, fromAmount, toAmount } = op;
-      const link = { from, to, fromAmount, toAmount };
-      links.push(forItem === undefined ? link : { ...link, forItem: root(forItem) });
-    }
-  }
+  for (const op of ops) collectOp(op, root, names, links);
   const all = [...names];
   const current = measures(() => buildUnits(all, links));
   // A set/remove predating a link addressed only its original row.

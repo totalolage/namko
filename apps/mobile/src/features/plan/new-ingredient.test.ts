@@ -2,13 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { setLocale } from "../../locale";
+import { household } from "../operations-fixture";
 import {
   changeSheet,
+  editItemName,
+  editSheetDraft,
   emptyPack,
   freshName,
   freshNameMessage,
   ingredientSuggestions,
   nameSuggestions,
+  pantryItemIntents,
   type SheetChange,
   sheetDraft,
   sheetItem,
@@ -248,5 +252,178 @@ describe("new ingredient sheet", () => {
     expect(refusal([{ kind: "pack", pack: { unit: "g" } }])).toBe(
       "Velikost balení musí být kladné číslo.",
     );
+  });
+});
+
+describe("pantry item editor", () => {
+  const catalog = new Map([
+    ["potato", "Brambory"],
+    ["milk", "Mléko"],
+  ]);
+  const units = ["g", "ks", "kg"];
+  const baseline = { name: "Brambory", packs: [{ amount: 2, unit: "ks" }] };
+  const context = { item: "potato", baseline, catalog, units };
+  const apply = (changes: readonly SheetChange[]) =>
+    Arr.reduce(changes, editSheetDraft(baseline), (draft, change) => changeSheet(change)(draft));
+
+  test("allows keeping or recasing the item's own name while refusing another item's name", () => {
+    const check = editItemName({ item: "potato", catalog });
+    expect(check("Brambory")).toEqual({ kind: "ok", name: "Brambory" });
+    expect(check("  brambory  ")).toEqual({ kind: "ok", name: "brambory" });
+    expect(check("Brambory rané")).toEqual({ kind: "ok", name: "Brambory rané" });
+    expect(check("mleko")).toEqual({ kind: "existing", item: "milk", name: "Mléko" });
+    expect(check("   ")).toEqual({ kind: "empty" });
+  });
+
+  test("emits no intents when nothing changed, and only changed metadata fields when saved", () => {
+    expect(pantryItemIntents(context)(editSheetDraft(baseline))).toEqual({ ok: true, value: [] });
+    expect(pantryItemIntents(context)(apply([{ kind: "name", name: " Brambory " }]))).toEqual({
+      ok: true,
+      value: [],
+    });
+
+    expect(pantryItemIntents(context)(apply([{ kind: "name", name: "Brambory rané" }]))).toEqual({
+      ok: true,
+      value: [
+        {
+          kind: "set",
+          item: "potato",
+          unit: "",
+          amount: null,
+          photoOnly: true,
+          name: "Brambory rané",
+        },
+      ],
+    });
+  });
+
+  test("records new pack units, includes pending packs, supports removing packs and updates projection", () => {
+    const home = household();
+    home.send("f", {
+      kind: "recipe",
+      recipe: "r1",
+      base: "",
+      name: "Bramboráky",
+      ingredients: [
+        {
+          item: "potato",
+          name: "Brambory",
+          amount: 4,
+          unit: "ks",
+          itemPhoto: "img-1",
+          commonPacks: [{ amount: 2, unit: "ks" }],
+        },
+      ],
+    });
+    home.send("f", { kind: "add", item: "potato", name: "Brambory", amount: 6, unit: "ks" });
+
+    const edited = apply([
+      { kind: "name", name: "Brambory rané" },
+      { kind: "pack", pack: { amount: "5", unit: "pytel" } },
+    ]);
+    const saved = pantryItemIntents({
+      item: "potato",
+      baseline,
+      catalog: home.list().catalog,
+      units,
+    })(edited);
+    expect(saved).toEqual({
+      ok: true,
+      value: [
+        { kind: "unit", unit: "pytel" },
+        {
+          kind: "set",
+          item: "potato",
+          unit: "",
+          amount: null,
+          photoOnly: true,
+          name: "Brambory rané",
+          commonPacks: [
+            { amount: 2, unit: "ks" },
+            { amount: 5, unit: "pytel" },
+          ],
+        },
+      ],
+    });
+    if (!saved.ok) throw new Error(saved.error);
+    home.send("f", {
+      kind: "set",
+      item: "potato",
+      unit: "",
+      amount: null,
+      photoOnly: true,
+      itemPhoto: "img-2",
+    });
+    for (const intent of saved.value) home.send("f", intent);
+
+    expect(home.list().catalog.get("potato")).toBe("Brambory rané");
+    expect(home.list().itemPhotos.get("potato")).toBe("img-2");
+    expect(home.list().itemPacks.get("potato")).toEqual([
+      { amount: 2, unit: "ks" },
+      { amount: 5, unit: "pytel" },
+    ]);
+    expect(home.list().recipes[0]?.ingredients[0]).toMatchObject({
+      name: "Brambory rané",
+      amount: 4,
+      unit: "ks",
+    });
+    expect(home.list().rows[0]).toMatchObject({ name: "Brambory rané", amount: 6, due: 6 });
+
+    const removed = pantryItemIntents({
+      item: "potato",
+      baseline: {
+        name: "Brambory rané",
+        packs: [
+          { amount: 2, unit: "ks" },
+          { amount: 5, unit: "pytel" },
+        ],
+      },
+      catalog: home.list().catalog,
+      units: [...units, "pytel"],
+    })(
+      changeSheet({ kind: "remove", index: 0 })(
+        changeSheet({ kind: "remove", index: 1 })(
+          editSheetDraft({
+            name: "Brambory rané",
+            packs: [
+              { amount: 2, unit: "ks" },
+              { amount: 5, unit: "pytel" },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(removed).toEqual({
+      ok: true,
+      value: [
+        {
+          kind: "set",
+          item: "potato",
+          unit: "",
+          amount: null,
+          photoOnly: true,
+          commonPacks: [],
+        },
+      ],
+    });
+    if (!removed.ok) throw new Error(removed.error);
+    for (const intent of removed.value) home.send("f", intent);
+    expect(home.list().itemPacks.get("potato")).toEqual([]);
+    expect(home.list().rows[0]?.usual).toEqual([]);
+  });
+
+  test("refuses saving while photo is busy, on duplicate/blank names or invalid pending pack", () => {
+    const refusal = (changes: readonly SheetChange[]) => {
+      const result = pantryItemIntents(context)(apply(changes));
+      return result.ok ? "" : result.error;
+    };
+    expect(refusal([{ kind: "busy", busy: true }])).toBe("Počkejte, než bude fotka hotová.");
+    expect(refusal([{ kind: "name", name: "MLEKO" }])).toBe("„Mléko“ už v domácnosti je.");
+    expect(refusal([{ kind: "name", name: "  " }])).toBe("Zadejte název suroviny.");
+    expect(refusal([{ kind: "pack", pack: { unit: "g" } }])).toBe(
+      "Velikost balení musí být kladné číslo.",
+    );
+    setLocale("uk");
+    expect(refusal([{ kind: "busy", busy: true }])).toBe("Зачекайте, доки фото буде готове.");
   });
 });

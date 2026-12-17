@@ -21,6 +21,7 @@ import { quantityText, toTaste } from "../units/units";
 import { IngredientEditor, IngredientList } from "./ingredient-fields";
 import { ItemPhoto } from "./item-photo";
 import { changedNeeds } from "./kitchen";
+import { PantryItemSheet } from "./new-ingredient-sheet";
 import {
   changeIngredients,
   cookbookColumns,
@@ -190,25 +191,25 @@ function RecipeList({ list, count }: { readonly list: List; readonly count: numb
   );
 }
 
-interface Selection {
-  readonly recipe: Recipe;
-  readonly index: number;
-}
+type IngredientModal =
+  | { readonly kind: "line"; readonly recipe: Recipe; readonly index: number }
+  | { readonly kind: "item"; readonly item: string; readonly name: string };
 
 function IngredientRow({
   recipe,
   row,
-  select,
+  open,
   list,
 }: {
   readonly recipe: Recipe;
-  readonly select: (selection: Selection) => void;
+  readonly open: (modal: IngredientModal) => void;
   readonly row: ReturnType<typeof ingredientRows>[number];
   readonly list: List;
 }) {
   const { line: i, index, last } = row;
   const send = useSend();
-  const edit = () => select({ recipe, index });
+  const editLine = () => open({ kind: "line", recipe, index });
+  const editItem = () => open({ kind: "item", item: i.item, name: i.name });
   const amount = ingredientAmount(list)(i);
   return (
     <ActionRow
@@ -218,13 +219,14 @@ function IngredientRow({
       amount={amount}
       leading={
         <ItemPhoto
-          onPress={edit}
+          onPress={editLine}
           item={i.item}
           id={list.itemPhotos.get(i.item) ?? ""}
           name={i.name}
         />
       }
-      onEdit={edit}
+      onPress={editLine}
+      onEdit={editItem}
       onDelete={() => send(changeIngredients({ from: index })(recipe))}
       onMove={(to) => send(changeIngredients({ from: index, to })(recipe))}
     >
@@ -246,13 +248,19 @@ function ingredientAmount(list: List) {
 
 function Ingredients({ recipe }: { readonly recipe: Recipe }) {
   const { list } = useHousehold();
-  const [selected, select] = useState<Selection>();
+  const [modal, setModal] = useState<IngredientModal | undefined>(undefined);
+  const close = () => setModal(undefined);
   return (
     <View>
       {Arr.map(ingredientRows(recipe), (row) => (
-        <IngredientRow select={select} key={row.key} recipe={recipe} row={row} list={list} />
+        <IngredientRow open={setModal} key={row.key} recipe={recipe} row={row} list={list} />
       ))}
-      {selected && <IngredientEditor selection={selected} close={() => select(undefined)} />}
+      {modal !== undefined && modal.kind === "line" && (
+        <IngredientEditor selection={modal} close={close} />
+      )}
+      {modal !== undefined && modal.kind === "item" && (
+        <PantryItemSheet key={modal.item} item={modal.item} name={modal.name} onClose={close} />
+      )}
     </View>
   );
 }

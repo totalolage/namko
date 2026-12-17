@@ -311,3 +311,74 @@ test("declared sizes require positive amounts and named units", () => {
     ).toBe(false);
   }
 });
+
+test("a metadata set replaces declared item packs, registers their units and preserves shopping rows", () => {
+  const created = event(1, {
+    kind: "recipe",
+    base: "",
+    recipe: "r",
+    name: "Chilli",
+    ingredients: [
+      {
+        ...grams,
+        commonPacks: [
+          { amount: 400, unit: "g" },
+          { amount: 400, unit: "G" },
+          { amount: 1, unit: "krabička" },
+        ],
+      },
+    ],
+  });
+  const initial = project([created, extra]);
+  expect(initial.itemPacks.get(grams.item)).toEqual([
+    { amount: 400, unit: "g" },
+    { amount: 1, unit: "krabička" },
+  ]);
+  expect(initial.rows[0]?.usual).toEqual([{ amount: 400, unit: "g" }]);
+
+  const renamed = event(2, {
+    kind: "set",
+    item: grams.item,
+    unit: "",
+    amount: null,
+    name: "Červené fazole",
+    photoOnly: true,
+  });
+  expect(project([created, extra, renamed]).itemPacks.get(grams.item)).toEqual([
+    { amount: 400, unit: "g" },
+    { amount: 1, unit: "krabička" },
+  ]);
+
+  const replaced = event(3, {
+    kind: "set",
+    item: grams.item,
+    unit: "",
+    amount: null,
+    photoOnly: true,
+    commonPacks: [
+      { amount: 500, unit: "g" },
+      { amount: 1, unit: "pytel" },
+    ],
+  });
+  const updated = project([created, extra, renamed, replaced]);
+  expect(unitNames(updated.units)).toContain("pytel");
+  expect(updated.itemPacks.get(grams.item)).toEqual([
+    { amount: 500, unit: "g" },
+    { amount: 1, unit: "pytel" },
+  ]);
+  expect(updated.rows[0]?.usual).toEqual([{ amount: 500, unit: "g" }]);
+  expect(updated.rows[0]?.due).toBe(400);
+
+  const cleared = event(4, {
+    kind: "set",
+    item: grams.item,
+    unit: "",
+    amount: null,
+    photoOnly: true,
+    commonPacks: [],
+  });
+  const empty = project([created, extra, renamed, replaced, cleared]);
+  expect(empty.itemPacks.get(grams.item)).toEqual([]);
+  expect(empty.rows[0]?.usual).toEqual([]);
+  expect(empty.rows[0]?.due).toBe(400);
+});
