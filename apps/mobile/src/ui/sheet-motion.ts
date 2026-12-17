@@ -5,6 +5,10 @@ export type SheetLayout = "drawer" | "dialog";
 
 export const sheetLayout = (width: number): SheetLayout => (hasRail(width) ? "dialog" : "drawer");
 
+/** Gorhom 5.2 ignores a zero snap position on resize. Keep the drawer below the safe top. */
+export const drawerHeightLimit = ({ height, top }: { height: number; top: number }) =>
+  Math.max(0, Math.min(height * 0.85, height - top - 1));
+
 export type SheetPhase = "enter" | "exit";
 
 /** Cubic-bezier control points, so the timing stays independent of the animation library. */

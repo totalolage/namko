@@ -4,7 +4,7 @@ import BottomSheet, {
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import * as Effect from "effect/Effect";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -29,6 +29,7 @@ import { fork } from "../runtime/request-intent";
 import { Icon } from "./art";
 import {
   closeDeadline,
+  drawerHeightLimit,
   type SheetLayout,
   sheetLayout,
   sheetMotion,
@@ -81,7 +82,7 @@ const motions = (layout: SheetLayout, reduced: boolean) => ({
  * dismisses on tap. Escape on the web and system Back on Android arrive as `onRequestClose`.
  */
 function Frame(props: {
-  readonly drawerTop?: number;
+  readonly onHeightChange?: (height: number) => void;
   readonly scrim: ReturnType<typeof useFade>["style"];
   readonly onDismiss: () => void;
   readonly children: ReactNode;
@@ -109,15 +110,12 @@ function Frame(props: {
         <KeyboardAvoidingView
           behavior={Platform.OS === "android" ? "padding" : undefined}
           pointerEvents="box-none"
-          style={styles.viewport}
+          style={styles.fill}
         >
           <View
+            onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
             pointerEvents="box-none"
-            style={
-              props.drawerTop === undefined
-                ? styles.fill
-                : [styles.drawerArea, { marginTop: props.drawerTop }]
-            }
+            style={styles.fill}
           >
             {props.children}
           </View>
@@ -193,10 +191,11 @@ function useDrawer(props: Props & { readonly reduced: boolean }) {
 /** The phone drawer follows the finger and closes when dragged down. */
 function Drawer(props: Props & { readonly reduced: boolean }) {
   const { top, bottom } = useSafeAreaInsets();
+  const [height, setHeight] = useState(useWindowDimensions().height);
   const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
   const { onBack } = props;
   return (
-    <Frame drawerTop={top} onDismiss={onBack ?? close} scrim={scrim.style}>
+    <Frame onHeightChange={setHeight} onDismiss={onBack ?? close} scrim={scrim.style}>
       <BottomSheet
         android_keyboardInputMode="adjustResize"
         animationConfigs={timing(enter.panel)}
@@ -207,6 +206,7 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         index={0}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
+        maxDynamicContentSize={drawerHeightLimit({ height, top })}
         onAnimate={(from, to) => {
           if (to === -1) scrim.to(0, exit.scrim);
           else if (from === -1) scrim.to(1, enter.scrim);
@@ -220,6 +220,7 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
               }
         }
         ref={ref}
+        topInset={top}
       >
         <BottomSheetScrollView
           accessibilityViewIsModal
@@ -297,8 +298,6 @@ export function Sheet(props: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  viewport: { flex: 1, justifyContent: "flex-end" },
-  drawerArea: { flex: 1, maxHeight: "85%" },
   drawer: { backgroundColor: paper, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   handle: { paddingTop: 12, paddingBottom: 16 },
   indicator: { backgroundColor: outline, width: 40, height: 4 },

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   closeDeadline,
+  drawerHeightLimit,
   type SheetLayout,
   type SheetPhase,
   sheetLayout,
@@ -14,6 +15,17 @@ describe("shared sheet", () => {
     expect(sheetLayout(699)).toBe("drawer");
     expect(sheetLayout(700)).toBe("dialog");
     expect(sheetLayout(965)).toBe("dialog");
+  });
+
+  test("the height limit tracks the visible modal and leaves a positive snap position", () => {
+    const top = 48;
+    expect(drawerHeightLimit({ height: 800, top })).toBe(680);
+    expect(drawerHeightLimit({ height: 480, top })).toBe(408);
+    for (const height of [260, 200, 80]) {
+      const limit = drawerHeightLimit({ height, top });
+      expect(limit).toBeGreaterThan(0);
+      expect(height - top - limit).toBeGreaterThan(0);
+    }
   });
 
   test("every layout and phase follows the approved durations and curves", () => {
