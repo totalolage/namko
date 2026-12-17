@@ -4,10 +4,10 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
-import { Icon } from "../../ui/art";
+import { Icon, PlaceholderIcon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { GroceryRow } from "../../ui/grocery";
-import { Hero, Page, Progress } from "../../ui/layout";
+import { EmptyState, Page, Progress } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -47,25 +47,20 @@ function photoOf(photos: List["itemPhotos"], item: string, name: string) {
 function EmptyList() {
   return (
     <Page footer={<AddButton />} title={t("První nákup", "Перша покупка")}>
-      <Hero symbol="bag" />
-      <Text>
-        {t(
-          "Co doma chybí? Začněte jednou položkou nebo vyberte jídla na příští dny.",
-          "Чого бракує вдома? Почніть з одного товару або виберіть страви на найближчі дні.",
-        )}
-      </Text>
-      <Section>
-        <Choice
-          icon="book"
-          onPress={() => router.navigate("/plan")}
-          title={t("Přidat první recept", "Додати перший рецепт")}
-        />
-        <Choice
-          icon="stock"
-          onPress={() => router.navigate("/restock")}
-          title={t("Doplnit zásoby", "Поповнити запаси")}
-        />
-      </Section>
+      <EmptyState symbol="bag" message={t("Nákupní seznam je prázdný", "Список покупок порожній")}>
+        <Section>
+          <Choice
+            icon="book"
+            onPress={() => router.navigate("/plan")}
+            title={t("Přidat první recept", "Додати перший рецепт")}
+          />
+          <Choice
+            icon="stock"
+            onPress={() => router.navigate("/restock")}
+            title={t("Doplnit zásoby", "Поповнити запаси")}
+          />
+        </Section>
+      </EmptyState>
     </Page>
   );
 }
@@ -236,7 +231,7 @@ function Basket({
         accessibilityRole="image"
         className="items-center"
       >
-        <Icon name="cartOff" size={32} />
+        <PlaceholderIcon name="cart" size={32} />
       </View>
     );
   return (

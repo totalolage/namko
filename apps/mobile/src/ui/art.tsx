@@ -1,9 +1,9 @@
 import Svg, { Path } from "react-native-svg";
 import { locale, t } from "../locale";
+import { placeholderColor } from "./placeholder";
 
 const tomato = "#d81308";
 const sprout = "#105529";
-const stone = "#596358";
 
 // Navigation icons follow the line art in docs/design/screens.html.
 const paths = {
@@ -25,8 +25,8 @@ const paths = {
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l4 2",
   cloud: "M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2q6 6 0 8H6M4 3l16 18",
   down: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
-  cartOff:
-    "M2 4h3l2.5 11h2M6 7h8m5 0h3l-2 8h-5M4 21 21 2M10 19a1 1 0 1 0 0 2 1 1 0 1 0 0-2M19 19a1 1 0 1 0 0 2 1 1 0 1 0 0-2",
+  emptyCalendar: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M3 10h18",
+  emptyPantry: "M6 4h12v16H6zM6 12h12M6 4 1 2v20l5-2M18 4l5-2v20l-5-2M3.5 11v2M20.5 11v2",
   bag: "M4 8h16l1 13H3zM8 9V7a4 4 0 0 1 8 0v2",
   close: "M6 6l12 12M6 18 18 6",
   up: "M6 14l6-6 6 6",
@@ -66,11 +66,19 @@ export function Icon({
     </Svg>
   );
 }
+export const PlaceholderIcon = ({
+  name,
+  size,
+}: {
+  readonly name: SymbolName;
+  readonly size: number;
+}) => <Icon name={name} size={size} color={placeholderColor} />;
+
 export const TrashMark = () => <Icon name="trash" size={24} color={tomato} />;
 
 /** The empty photo tile's mark: a gray camera outline. */
 export const CameraMark = ({ size }: { readonly size: number }) => (
-  <Icon name="camera" size={size} color={stone} />
+  <PlaceholderIcon name="camera" size={size} />
 );
 // The Czech "ňam" and the Ukrainian "Ням" share the closing "ko" and its sprout.
 function WordmarkStart() {

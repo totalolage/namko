@@ -1,48 +1,112 @@
-import { useState } from "react";
-import { ActivityIndicator, Image, Text, View } from "react-native";
-import { t } from "../../locale";
+import * as Arr from "effect/Array";
+import { useEffect, useState } from "react";
+import { Animated, Easing, Image, Platform, Text, View } from "react-native";
 import { CameraMark, Icon } from "../../ui/art";
+import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { Photo } from "./photo";
-import { holdHint, type photoProgress } from "./photo-labels";
+import {
+  type LoadingDot,
+  loadingMetrics,
+  loadingMotion,
+  type PhotoProgressState,
+  type PhotoSurfaceView,
+  type PlaceholderPresentation,
+  photoPlaceholder,
+  photoPlaceholderTone,
+  photoSurfaceView,
+  storedPhotoId,
+} from "./photo-placeholder";
 import { DraftPicture, PhotoProgress } from "./photo-progress";
 import { useStoredPhoto } from "./use-stored-photo";
 
-const leaf = "#14573b";
-const status = {
-  loading: () => t("Načítám fotku…", "Завантажую фото…"),
-  unavailable: () => t("Fotka není dostupná", "Фото недоступне"),
-  empty: () => t("Přidat fotku", "Додати фото"),
-  hold: holdHint,
-};
+const nativeDriver = Platform.OS !== "web";
 
-function Placeholder({
-  rowSlot,
-  kind,
-  compact,
+function useLoadingPhase(reduced: boolean) {
+  const [phase] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) return;
+    phase.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(phase, {
+        toValue: 1,
+        duration: loadingMotion.duration,
+        easing: Easing.linear,
+        useNativeDriver: nativeDriver,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [phase, reduced]);
+  return phase;
+}
+
+function LoadingDotView({
+  dot,
+  phase,
+  reduced,
+  size,
 }: {
-  readonly rowSlot?: boolean | undefined;
-  readonly kind: "loading" | "unavailable" | "empty" | "hold";
-  readonly compact: boolean;
+  readonly dot: LoadingDot;
+  readonly phase: Animated.Value;
+  readonly reduced: boolean;
+  readonly size: number;
 }) {
-  if (kind === "empty" && rowSlot === true) return <View className="size-full bg-placeholder" />;
-  const label = status[kind]();
-  const busy = kind === "loading";
-  const size = compact ? 22 : 30;
+  const opacity = reduced
+    ? dot.stillOpacity
+    : phase.interpolate({
+        inputRange: [...dot.inputRange],
+        outputRange: [...dot.outputRange],
+      });
+  return (
+    <Animated.View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: photoPlaceholderTone.loading,
+        opacity,
+      }}
+    />
+  );
+}
+
+function LoadingDots({ compact }: { readonly compact: boolean }) {
+  const reduced = useReducedMotion();
+  const phase = useLoadingPhase(reduced);
+  const { dot, gap } = loadingMetrics(compact);
+  return (
+    <View
+      accessible={false}
+      pointerEvents="none"
+      className="flex-row items-center justify-center"
+      style={{ gap }}
+    >
+      {Arr.map(loadingMotion.dots, (spec, index) => (
+        <LoadingDotView key={String(index)} dot={spec} phase={phase} reduced={reduced} size={dot} />
+      ))}
+    </View>
+  );
+}
+
+function PlaceholderMark({ state }: { readonly state: PlaceholderPresentation }) {
+  if (state.indicator === "loading") return <LoadingDots compact={state.compact} />;
+  if (state.indicator === "unavailable")
+    return <Icon name="cloud" size={state.iconSize} color={photoPlaceholderTone.unavailable} />;
+  return <CameraMark size={state.iconSize} />;
+}
+
+function Placeholder({ state }: { readonly state: PlaceholderPresentation }) {
   return (
     <View
       accessible
-      accessibilityLabel={label}
-      accessibilityState={{ busy }}
+      accessibilityLabel={state.label}
+      accessibilityState={{ busy: state.busy }}
       className="size-full items-center justify-center gap-1 bg-soft px-1"
     >
-      {busy ? (
-        <ActivityIndicator color={leaf} />
-      ) : kind === "unavailable" ? (
-        <Icon name="cloud" size={size} />
-      ) : (
-        <CameraMark size={size} />
+      <PlaceholderMark state={state} />
+      {state.caption !== undefined && (
+        <Text className="text-center text-sm text-muted">{state.caption}</Text>
       )}
-      {!compact && <Text className="text-center text-sm text-muted">{label}</Text>}
     </View>
   );
 }
@@ -53,7 +117,10 @@ function Picture(props: {
   readonly compact: boolean;
 }) {
   const [failed, setFailed] = useState(false);
-  if (failed === true) return <Placeholder kind="unavailable" compact={props.compact} />;
+  if (failed === true)
+    return (
+      <Placeholder state={photoPlaceholder({ kind: "unavailable", compact: props.compact })} />
+    );
   return (
     <Image
       accessible={props.label !== undefined}
@@ -65,6 +132,19 @@ function Picture(props: {
   );
 }
 
+function StaticSurface({
+  view,
+  label,
+}: {
+  readonly view: Exclude<PhotoSurfaceView, { readonly kind: "progress" | "draft" }>;
+  readonly label: string | undefined;
+}) {
+  if (view.kind === "ready")
+    return <Picture key={view.uri} uri={view.uri} label={label} compact={view.compact} />;
+  if (view.kind === "slot") return <View className="size-full bg-placeholder" />;
+  return <Placeholder state={view.state} />;
+}
+
 /** Fills the caller's frame. Only an absent id represents an empty slot. */
 export function PhotoSurface(props: {
   readonly id: string;
@@ -73,24 +153,12 @@ export function PhotoSurface(props: {
   readonly hold?: boolean;
   readonly rowSlot?: boolean;
   readonly photo?: Photo | undefined;
-  readonly progress?: ReturnType<typeof photoProgress>;
+  readonly progress?: PhotoProgressState;
 }) {
-  const source = useStoredPhoto(props.photo === undefined ? props.id : "");
-  const compact = props.compact ?? false;
-  const { progress } = props;
-  if (progress !== undefined && progress.preview === undefined)
-    return (
-      <PhotoProgress compact={compact} label={progress.label} generating={progress.generating} />
-    );
-  const draft = progress?.preview ?? props.photo;
-  if (draft !== undefined) return <DraftPicture photo={draft} />;
-  if (source.kind === "ready")
-    return <Picture key={source.uri} uri={source.uri} label={props.label} compact={compact} />;
-  return (
-    <Placeholder
-      rowSlot={props.rowSlot}
-      kind={source.kind === "empty" && props.hold === true ? "hold" : source.kind}
-      compact={compact}
-    />
-  );
+  const source = useStoredPhoto(storedPhotoId(props));
+  const view = photoSurfaceView({ ...props, source });
+  if (view.kind === "progress")
+    return <PhotoProgress compact={view.compact} label={view.label} generating={view.generating} />;
+  if (view.kind === "draft") return <DraftPicture photo={view.photo} />;
+  return <StaticSurface view={view} label={props.label} />;
 }
