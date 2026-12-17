@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "241d99d",
+      "syncCommit": "8d4f373",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -242,11 +242,11 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "5adac74d134aa5a1e6b3dd76b05f8e67bc7c248046b00632b566f6a5b990d377"
+          "sha256": "27a76c10c14417f34e06e343c2c7ebf8c9aaf33219492fa8dfe95feafc916f37"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "e53d07dc20b9e665a3c814e7736076d1babfa2ee89fe4c5bd416f4f33feeb9cc"
+          "sha256": "79ff0de087874a7b1ae25ecd80fe3b1b11e2a693215c5ff475d90464e983fc42"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "241d99d",
+      "syncCommit": "8d4f373",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -306,11 +306,11 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "5adac74d134aa5a1e6b3dd76b05f8e67bc7c248046b00632b566f6a5b990d377"
+          "sha256": "27a76c10c14417f34e06e343c2c7ebf8c9aaf33219492fa8dfe95feafc916f37"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "e53d07dc20b9e665a3c814e7736076d1babfa2ee89fe4c5bd416f4f33feeb9cc"
+          "sha256": "79ff0de087874a7b1ae25ecd80fe3b1b11e2a693215c5ff475d90464e983fc42"
         },
         {
           "path": "packages/core/src/meals.ts",
