@@ -132,6 +132,7 @@ const storeAsset = Effect.fn("storeAsset")(function* (
     sha256: Hex.encode(hash),
     hash: Base64Url.encode(hash),
     extension: file.ext,
+    sizeBytes: bytes.byteLength,
   };
   yield* fs.writeFile(`${dirs.outDir}/${assetPath(asset.sha256)}`, bytes);
   return asset;
