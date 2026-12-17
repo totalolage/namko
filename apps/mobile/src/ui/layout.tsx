@@ -1,12 +1,22 @@
 import * as Arr from "effect/Array";
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import type { ReactNode, Ref } from "react";
+import {
+  type HostInstance,
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  Text,
+  type TextStyle,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { t } from "../locale";
 import { ReorderScrollView } from "./anchored-list";
 import { Icon, PlaceholderIcon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { useFloatingFollow } from "./floating-context";
 import { hasRail, tabs } from "./navigation";
+import { pageTitleClass, pageTitleType } from "./page-title";
 import { Brand } from "./text";
 
 const leaf = "#14573b";
@@ -24,6 +34,9 @@ export interface PageProps {
   readonly reorderable?: boolean;
   readonly footer?: ReactNode;
   readonly children?: ReactNode;
+  /** Lets a shared title transition measure the heading and hide it while a copy flies in. */
+  readonly titleRef?: Ref<HostInstance>;
+  readonly titleStyle?: StyleProp<TextStyle>;
 }
 
 function pageMetrics(width: number) {
@@ -34,7 +47,7 @@ function pageMetrics(width: number) {
 }
 
 /** Equal side insets keep the title centered independently of the back label. */
-function PageHeader({ title, action, onBack, onEdit }: PageProps) {
+function PageHeader({ title, action, onBack, onEdit, titleRef, titleStyle }: PageProps) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 380;
   const inset = compact ? 44 : 76;
@@ -54,17 +67,17 @@ function PageHeader({ title, action, onBack, onEdit }: PageProps) {
         </Pressable>
       )}
       <Text
+        ref={titleRef}
         accessibilityRole="header"
-        className={cn(
-          "flex-1 font-extrabold tracking-tight text-ink",
-          action === undefined && "text-center",
-        )}
-        style={{
-          fontSize: width >= 600 ? 26 : 20,
-          lineHeight: width >= 600 ? 34 : 26,
-          marginLeft: onBack === undefined && onEdit !== undefined ? inset : 0,
-          marginRight: onBack !== undefined && onEdit === undefined ? inset : 0,
-        }}
+        className={cn("flex-1", pageTitleClass, action === undefined && "text-center")}
+        style={[
+          {
+            ...pageTitleType(width >= 600 ? 26 : 20),
+            marginLeft: onBack === undefined && onEdit !== undefined ? inset : 0,
+            marginRight: onBack !== undefined && onEdit === undefined ? inset : 0,
+          },
+          titleStyle,
+        ]}
       >
         {title}
       </Text>
@@ -85,7 +98,7 @@ function PageHeader({ title, action, onBack, onEdit }: PageProps) {
   );
 }
 
-export function Page({ title, action, onBack, onEdit, footer, children, reorderable }: PageProps) {
+export function Page({ footer, children, reorderable, ...header }: PageProps) {
   const Scroll = reorderable === true ? ReorderScrollView : ScrollView;
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
@@ -99,7 +112,7 @@ export function Page({ title, action, onBack, onEdit, footer, children, reordera
         onScroll={() => follow(120)}
         scrollEventThrottle={16}
       >
-        <PageHeader action={action} title={title} onBack={onBack} onEdit={onEdit} />
+        <PageHeader {...header} />
         {children}
       </Scroll>
       {footer !== undefined && (

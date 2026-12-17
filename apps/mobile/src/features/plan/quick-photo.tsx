@@ -71,6 +71,7 @@ function EmptyPhoto({ id, target, className, onPress }: Props) {
       >
         <PhotoSurface
           id={id}
+          dish={"recipe" in target}
           compact={"item" in target}
           hold={onPress !== undefined}
           progress={progress}
@@ -109,7 +110,12 @@ export function QuickPhoto(props: Props) {
     );
   return (
     <View className={props.className}>
-      <PhotoSurface id={props.id} label={label} compact={"item" in target} />
+      <PhotoSurface
+        id={props.id}
+        label={label}
+        dish={"recipe" in target}
+        compact={"item" in target}
+      />
     </View>
   );
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
+import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { Pair } from "../../ui/layout";
 import type { Batch, Recipe } from "../core";
@@ -10,6 +11,7 @@ import { host } from "../session/app-session";
 import { formatMultiplier, multipliers, type PlanChange } from "./plan";
 import { makePlanWriter } from "./plan-writer";
 
+const leaf = "#14573b";
 const writePlan = makePlanWriter(host);
 function changePlan(change: PlanChange) {
   fork(writePlan(change));
@@ -80,6 +82,27 @@ function Presets({ batch: b, close }: { readonly batch: Batch; readonly close: (
   );
 }
 
+/** Adds one usual batch at 1×, undated. */
+const addToPlan = (recipe: Recipe) => () => changePlan({ recipe: recipe.recipe, quantity: "more" });
+
+const addLabel = (recipe: Recipe) =>
+  t(`Přidat ${recipe.name} do plánu`, `Додати ${recipe.name} до плану`);
+
+/** The outlined plus inset in the bottom-right corner of an unplanned dish's photo. */
+export function AddPlus({ recipe }: { readonly recipe: Recipe }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={addLabel(recipe)}
+      onPress={addToPlan(recipe)}
+      hitSlop={4}
+      className="absolute bottom-2 right-2 size-11 items-center justify-center rounded-control border-2 border-leaf bg-soft"
+    >
+      <Icon name="plus" size={20} color={leaf} active />
+    </Pressable>
+  );
+}
+
 export function PlanControls({
   recipe,
   batches,
@@ -95,8 +118,8 @@ export function PlanControls({
     return (
       <Button
         label={detail ? t("Přidat do plánu", "Додати до плану") : t("＋ Přidat", "＋ Додати")}
-        accessibilityLabel={t(`Přidat ${recipe.name} do plánu`, `Додати ${recipe.name} до плану`)}
-        onPress={() => changePlan({ recipe: recipe.recipe, quantity: "more" })}
+        accessibilityLabel={addLabel(recipe)}
+        onPress={addToPlan(recipe)}
         size="fit"
         variant={detail ? "primary" : "plain"}
       />

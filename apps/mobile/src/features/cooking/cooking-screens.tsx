@@ -11,6 +11,7 @@ import { formatQuantity } from "../format";
 import { param } from "../params";
 import { formatMultiplier } from "../plan/plan";
 import { useHousehold, useSend } from "../session/hooks";
+import { useTabNavigation } from "../session/tab-navigation";
 import {
   batchIngredients,
   type CookingBatch,
@@ -34,6 +35,7 @@ const status = (entry: CookingBatch) =>
 
 /** C0 nothing to cook and C1 the queue. Repeated dishes stay separate batches. */
 export function CookingScreen() {
+  const navigate = useTabNavigation();
   const { list } = useHousehold();
   const queue = cookingQueue(list);
   if (queue.length === 0 && list.plan.length === 0)
@@ -42,7 +44,7 @@ export function CookingScreen() {
         footer={
           <Button
             label={t("Vybrat z kuchařky", "Вибрати з рецептів")}
-            onPress={() => router.navigate("/plan")}
+            onPress={() => navigate("/plan")}
           />
         }
         title={t("Plán jídel", "План страв")}
@@ -58,7 +60,7 @@ export function CookingScreen() {
       footer={
         <Button
           label={t("+ Naplánovat další jídla", "+ Запланувати ще страви")}
-          onPress={() => router.navigate("/plan")}
+          onPress={() => navigate("/plan")}
           variant="plain"
         />
       }
