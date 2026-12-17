@@ -1,11 +1,11 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { sameName } from "../../../../packages/core/src/ingredient-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
 import {
   amountInput,
-  fold,
   itemNamed,
   moveIndex,
   parseAmount,
@@ -157,16 +157,21 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   );
 });
 
-/**
- * Renames the new item. A photo chosen for it belonged to the old name, so it is dropped, and a
- * photo task still running for it stops.
- */
-const renamingDraft = (
-  model: AppModel,
-  named: { readonly item: string | null; readonly name: string },
-) => {
+type DraftName = Pick<ItemDraft, "item" | "name">;
+
+/** A staged photo follows spelling corrections. A saved preview belongs to its catalog item. */
+const keepsPhoto = (model: AppModel, named: DraftName) => {
   const { draft } = model;
-  if (fold(draft.name) === fold(named.name))
+  if (!sameName({ before: draft.name, after: named.name })) return false;
+  if (draft.photo !== "") return true;
+  const catalog = projection(model.client.operations).catalog;
+  const owner = (entry: DraftName) => entry.item ?? itemNamed({ catalog, name: entry.name });
+  return owner(draft) === owner(named);
+};
+
+const renamingDraft = (model: AppModel, named: DraftName) => {
+  const { draft } = model;
+  if (keepsPhoto(model, named))
     return { draft: { ...draft, ...named }, picture: model.picture, commands: [] };
   const { picture, commands } = settling({ model, owns: isDraft });
   return {

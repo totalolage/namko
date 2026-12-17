@@ -15,6 +15,7 @@ import { op, ready } from "./fixtures";
 
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
+const { EditDelay } = await import("../src/app/autosave");
 const { Perform } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { PhotoOwner, PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
@@ -260,6 +261,32 @@ describe("ingredient photos", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("a later recipe rename does not resend a created ingredient's photo", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editRecipe;
+          s.click(button("Upravit"));
+          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Vejce");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Vejce“" }));
+          const modal = dialog("Nová surovina");
+          s.click(Locator.inside(modal, button("Přidat fotku suroviny Vejce")));
+          upload(s, { dialog: "Fotka suroviny", preview: "p3" });
+          s.click(Locator.inside(modal, button("Přidat surovinu")));
+          s.resolve(EditDelay, Msg.EditPaused());
+          const save = { _tag: "SaveRecipe", recipe: "r1", base: recipe.id, photo: null } as const;
+          performed(s, {
+            ...save,
+            name: null,
+            ingredients: [{ item: "", name: "Vejce", unit: "l", amount: 1, itemPhoto: "p3" }],
+          });
+          s.type(textbox("Název jídla"), "Nové lívance").resolve(EditDelay, Msg.EditPaused());
+          performed(s, { ...save, name: "Nové lívance", ingredients: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("only a new ingredient can upload a photo and stages it until recipe save", () =>
     expect(
       run(
@@ -396,6 +423,30 @@ describe("shopping item photos", () => {
           s.click(button("Přidat položku"));
           releases(s);
           performed(s, { _tag: "AddItem", item: "milk", name: "Mléko", unit: "", amount: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("correcting accents keeps a new shopping item's staged photo", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          const field = HtmlLocator.role("combobox", { name: "Položka" });
+          s.type(field, "Mleko").click(button("Přidat fotku položky Mleko"));
+          upload(s, { dialog: "Fotka položky", preview: "jug" });
+          s.type(field, "Mléko");
+          s.expect(image(button("Změnit fotku položky Mléko"))).toHaveAttribute("src", "blob:jug");
+          s.click(button("Přidat položku"));
+          releases(s);
+          performed(s, {
+            _tag: "AddItem",
+            item: null,
+            name: "Mléko",
+            unit: "",
+            amount: null,
+            itemPhoto: "jug",
+          });
         }),
       ),
     ).resolves.toBeUndefined());
