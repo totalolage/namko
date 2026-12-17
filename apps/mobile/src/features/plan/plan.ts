@@ -374,3 +374,32 @@ export function cookbookColumns({
   if (width < 2 * minimum) return 1;
   return Math.max(2, Math.floor(width / (196 * Math.max(1, fontScale))));
 }
+
+/** Change only the ingredient order or remove one occurrence, even for repeated items. */
+export const changeIngredients =
+  ({ from, to }: { readonly from: number; readonly to?: number }) =>
+  (recipe: Recipe): Intent => {
+    const remaining = Arr.remove(recipe.ingredients, from);
+    const line = recipe.ingredients[from];
+    const ingredients =
+      to === undefined || line === undefined
+        ? remaining
+        : Option.getOrElse(Arr.insertAt(remaining, to, line), () => recipe.ingredients);
+    return { kind: "recipe", base: recipe.base, recipe: recipe.recipe, ingredients };
+  };
+
+/** Identical lines need separate keys. A move keeps other photo controls mounted. */
+export function ingredientRows(recipe: Recipe) {
+  const occurrences = new Map<string, number>();
+  return Arr.map(recipe.ingredients, (i, index) => {
+    const key = `${i.item.length}:${i.item}:${i.unit}:${i.amount}:${i.toTaste === true}`;
+    const occurrence = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrence + 1);
+    return {
+      key: `${key}:${occurrence}`,
+      line: i,
+      index,
+      last: index === recipe.ingredients.length - 1,
+    };
+  });
+}

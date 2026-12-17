@@ -23,11 +23,13 @@ import {
 import { ingredientSuggestions } from "./new-ingredient";
 import { attach, requestFor } from "./photo-target";
 import {
+  changeIngredients,
   chosen,
   cookbookColumns,
   dishes,
   emptyIngredient,
   formatMultiplier,
+  ingredientRows,
   planChange,
   queuedPhotos,
   type RecipeDraft,
@@ -584,4 +586,40 @@ test("holding a photo targets just the dish or shared item and preserves shoppin
   expect(home.list().recipes[0]).toMatchObject({ photo: "dish", ingredients: recipe.ingredients });
   expect(home.list().itemPhotos.get(carrot.item)).toBe("carrot");
   expect(home.list().rows).toEqual(before);
+});
+
+test("recipe row moves and removals persist by occurrence and leave the catalog intact", () => {
+  const home = household();
+  const dish = saveRecipe(home, "Test", [
+    { name: "Sůl", amount: "1", unit: "g" },
+    { name: "Pepř", amount: "", unit: "" },
+    { name: "Sůl", amount: "2", unit: "g" },
+  ]);
+  const saved = () => must(home.list().recipes[0]);
+  const first = must(dish.ingredients[0]);
+  const pepper = must(dish.ingredients[1]);
+  const last = must(dish.ingredients[2]);
+  home.send("f", changeIngredients({ from: 0, to: 2 })(dish));
+  expect(saved().ingredients).toEqual([pepper, last, first]);
+  home.send("f", changeIngredients({ from: 1, to: 0 })(saved()));
+  expect(saved().ingredients).toEqual([last, pepper, first]);
+  home.send("f", changeIngredients({ from: 0 })(saved()));
+  expect(saved().ingredients).toEqual([pepper, first]);
+  home.send("f", changeIngredients({ from: 0 })(saved()));
+  home.send("f", changeIngredients({ from: 0 })(saved()));
+  expect(saved().ingredients).toEqual([]);
+  expect(home.list().catalog).toEqual(
+    new Map([
+      [first.item, "Sůl"],
+      [pepper.item, "Pepř"],
+    ]),
+  );
+});
+
+test("repeat lines have distinct keys", () => {
+  const line = { name: "Sůl", amount: "", unit: "" };
+  const recipe = saveRecipe(household(), "Test", [line, line]);
+  const rows = ingredientRows(recipe);
+  expect(must(rows[0]).key).not.toBe(must(rows[1]).key);
+  expect(must(rows[1]).last).toBe(true);
 });

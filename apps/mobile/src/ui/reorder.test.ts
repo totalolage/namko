@@ -9,6 +9,7 @@ import {
   type Slot,
   scrollStep,
   shiftOf,
+  stackedSlots,
 } from "./reorder";
 
 /** Stacks rows of the given heights from the top. */
@@ -44,6 +45,12 @@ const heightSets: readonly (readonly number[])[] = [
 ];
 
 describe("reorder geometry", () => {
+  test("a second drag uses current positions even when only the order changed", () => {
+    const [a, b, c] = stack([62, 74, 80]);
+    const slots = stackedSlots([b, a, c, undefined]);
+    expect(slots).toEqual([...stack([74, 62, 80]), undefined]);
+    expect(dropIndex({ slots, from: 0, offset: 90 })).toBe(1);
+  });
   test("drop index matches the oracle for every row, list and offset step", () => {
     for (const heights of heightSets) {
       const slots = stack(heights);

@@ -533,9 +533,17 @@ async function planRecipe(page) {
   await photoOptions(page);
   await createIngredient(page, "Brambory");
   await checkIngredientLayout(page);
-  for (const name of ["Vejce", "Mouka", "Česnek", "Majoránka"]) {
+  const staged = new Set();
+  for (const name of ["Mouka", "Vejce", "Mouka", "Česnek", "Majoránka"]) {
     await page.getByRole("button", { name: "+ Další surovina" }).click();
-    await createIngredient(page, name);
+    const fields = page.getByRole("combobox", { name: "Surovina", exact: true });
+    if (staged.has(name)) {
+      await fields.last().fill(name);
+      await page.getByRole("option", { name: `${name} Nová` }).tap();
+    } else {
+      await createIngredient(page, name);
+      staged.add(name);
+    }
   }
   await page.getByRole("checkbox", { name: "Podle chuti" }).last().click();
   await page.getByLabel("Množství", { exact: true }).first().fill("4");
@@ -550,6 +558,9 @@ async function planRecipe(page) {
   await page.getByRole("button", { name: "Uložit recept" }).click();
   const operations = (await saved).request().postDataJSON().operations;
   const recipe = operations.find((op) => op.kind === "recipe");
+  const flour = recipe.ingredients.filter((line) => line.name === "Mouka");
+  if (flour.length !== 2 || flour[0].item !== flour[1].item)
+    throw new Error("Repeated flour rows must use the same staged ingredient");
   const spice = recipe.ingredients.find((line) => line.name === "Majoránka");
   if (spice?.toTaste !== true || spice.amount !== null || spice.unit !== "")
     throw new Error("Seasoning to taste must save without a quantity");
@@ -577,6 +588,7 @@ async function planRecipe(page) {
   const title = page.getByText("Bramboráky", { exact: true });
   await checkPlanControls(page);
   await title.click();
+  await ingredientActions(page);
   await editIngredient(page);
   await addByHolding(page, page.getByRole("button", { name: "Upravit surovinu: Vejce" }));
   await page.getByLabel("Fotka: Vejce", { exact: true }).waitFor();
@@ -1075,13 +1087,63 @@ async function captureHaptics(page) {
   });
 }
 
-async function revealActions(page, row, name = "Hrušky") {
+async function dragBack(page, row, potatoes) {
+  const moved = await row.boundingBox();
+  const next = await potatoes.boundingBox();
+  if (!(moved && next)) throw new Error("Missing moved ingredient");
+  await dragRow(page, moved, { y: next.y + next.height + 12 });
+  await page.waitForFunction(() => {
+    const flour = document.querySelector('[aria-label="Mouka"]');
+    const potato = document.querySelector('[aria-label="Brambory"]');
+    const egg = document.querySelector('[aria-label="Vejce"]');
+    return (
+      potato &&
+      flour &&
+      egg &&
+      potato.compareDocumentPosition(flour) & Node.DOCUMENT_POSITION_FOLLOWING &&
+      flour.compareDocumentPosition(egg) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+}
+
+async function ingredientActions(page) {
+  const flourRows = page.getByText("Mouka", { exact: true });
+  const row = flourRows.first();
+  const potatoes = page.getByText("Brambory", { exact: true });
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  const target = await potatoes.boundingBox();
+  if (!(box && target)) throw new Error("Missing ingredients");
+  await dragRow(page, box, target);
+  await page.waitForFunction(() => {
+    const flour = document.querySelector('[aria-label="Mouka"]');
+    const potato = document.querySelector('[aria-label="Brambory"]');
+    return (
+      flour && potato && flour.compareDocumentPosition(potato) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+  await dragBack(page, row, potatoes);
+  await revealActions(page, row, "Mouka", "Mouka");
+  await page.getByRole("button", { name: "Upravit Mouka" }).click();
+  const field = page.getByLabel("Surovina", { exact: true });
+  if ((await field.inputValue()) !== "Mouka") throw new Error("Wrong ingredient opened");
+  await page.getByLabel("Množství", { exact: true }).fill("17");
+  await page.getByRole("button", { name: "Uložit", exact: true }).click();
+  await page.getByText("17", { exact: true }).waitFor();
+  await revealActions(page, row, "Mouka", "Mouka");
+  await page.getByRole("button", { name: "Odebrat Mouka" }).click();
+  await flourRows.nth(1).waitFor({ state: "hidden" });
+  await row.waitFor();
+  await page.getByText("17", { exact: true }).waitFor({ state: "hidden" });
+}
+
+async function revealActions(page, row, name = "Hrušky", rowLabel = `Koupeno ${name}`) {
   await row.scrollIntoViewIfNeeded();
   const box = await row.boundingBox();
   if (!box) throw new Error("Missing shopping row");
-  const pencil = page.getByLabel(`Upravit ${name}`, { exact: true });
+  const pencil = page.getByLabel(`Upravit ${name}`, { exact: true }).first();
   const underneath = await pencil.boundingBox();
-  const item = page.getByLabel(`Koupeno ${name}`, { exact: true });
+  const item = page.getByLabel(rowLabel, { exact: true }).first();
   const closed = await item.boundingBox();
   const session = await page.context().newCDPSession(page);
   const y = box.y + box.height / 2;
@@ -1106,7 +1168,7 @@ async function revealActions(page, row, name = "Hrušky") {
         )
       );
     }, `${verb} ${name}`);
-    const action = page.getByLabel(`${verb} ${name}`, { exact: true });
+    const action = page.getByLabel(`${verb} ${name}`, { exact: true }).first();
     await action.locator("svg").waitFor();
     if ((await action.textContent())?.trim()) throw new Error("Expected an icon-only action");
   }
@@ -1178,19 +1240,7 @@ async function holdAndDrag(page, row) {
   const target = await potato.boundingBox();
   if (!(box && target) || target.y >= box.y) throw new Error("Expected pears below potatoes");
   const moved = pushed(page, "move");
-  const session = await page.context().newCDPSession(page);
-  const x = box.x + 8;
-  const y = box.y + box.height / 2;
-  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  await page.waitForTimeout(330);
-  for (let step = 1; step <= 9; step++) {
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x, y: y + ((target.y - y) * step) / 9 }],
-    });
-  }
-  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await session.detach();
+  await dragRow(page, box, target);
   await moved;
   await page.waitForFunction(() => {
     const pears = document.querySelector('[aria-label="Koupeno Hrušky"]');
@@ -1462,4 +1512,20 @@ try {
 } finally {
   await browser.close();
   await household.close();
+}
+
+async function dragRow(page, box, target) {
+  const session = await page.context().newCDPSession(page);
+  const x = box.x + 8;
+  const y = box.y + box.height / 2;
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await page.waitForTimeout(330);
+  for (let step = 1; step <= 9; step++) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: y + ((target.y - y) * step) / 9 }],
+    });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
 }
