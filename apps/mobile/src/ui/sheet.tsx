@@ -188,10 +188,15 @@ function useDrawer(props: Props & { readonly reduced: boolean }) {
   return { ref, scrim, enter, exit, close, finish: closing.finish };
 }
 
-/** The phone drawer follows the finger and closes when dragged down. */
-function Drawer(props: Props & { readonly reduced: boolean }) {
+function useDrawerSize() {
   const { top, bottom } = useSafeAreaInsets();
   const [height, setHeight] = useState(useWindowDimensions().height);
+  return { top, bottom, setHeight, limit: drawerHeightLimit({ height, top }) };
+}
+
+/** The phone drawer follows the finger and closes when dragged down. */
+function Drawer(props: Props & { readonly reduced: boolean }) {
+  const { top, bottom, setHeight, limit } = useDrawerSize();
   const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
   const { onBack } = props;
   return (
@@ -206,7 +211,7 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         index={0}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
-        maxDynamicContentSize={drawerHeightLimit({ height, top })}
+        maxDynamicContentSize={limit}
         onAnimate={(from, to) => {
           if (to === -1) scrim.to(0, exit.scrim);
           else if (from === -1) scrim.to(1, enter.scrim);
