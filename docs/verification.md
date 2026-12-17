@@ -37,7 +37,7 @@ Use the versions in [CI](../.github/workflows/ci.yml). Install dependencies with
 
 `bun run check` and `bun run check:changed` use the signed remote cache at
 `https://turbo.nas.kalny.net` for team `namko`. For individual tasks use
-`bash scripts/turbo.sh run build:web` with the project dependencies installed.
+`bash scripts/with-turbo-cache.sh bunx turbo run build:web` with the project dependencies installed.
 Keep the bearer token and signing key in separate owner-only files named
 `token` and `signature` under `${XDG_CONFIG_HOME:-$HOME/.config}/namko-turbo/`.
 Only provision trusted machines. Anyone with both secrets can publish trusted results.

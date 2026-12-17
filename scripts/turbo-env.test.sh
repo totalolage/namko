@@ -4,7 +4,7 @@ set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME=$tmp
-wrapper="$PWD/scripts/turbo.sh"
+wrapper="$PWD/scripts/with-turbo-cache.sh"
 cd "$tmp"
 mkdir -p node_modules/.bin
 unset CI TURBO_TOKEN TURBO_REMOTE_CACHE_SIGNATURE_KEY TURBO_CACHE
@@ -22,9 +22,9 @@ case "$1" in
 esac
 STUB
 chmod +x node_modules/.bin/turbo
-bash "$wrapper" local
-CI=true bash "$wrapper" offline
-CI=true TURBO_TOKEN=ci-token TURBO_REMOTE_CACHE_SIGNATURE_KEY=ci-key bash "$wrapper" hosted
-TURBO_TOKEN=partial bash "$wrapper" offline
+bash "$wrapper" node_modules/.bin/turbo local
+CI=true bash "$wrapper" node_modules/.bin/turbo offline
+CI=true TURBO_TOKEN=ci-token TURBO_REMOTE_CACHE_SIGNATURE_KEY=ci-key bash "$wrapper" node_modules/.bin/turbo hosted
+TURBO_TOKEN=partial bash "$wrapper" node_modules/.bin/turbo offline
 rm "$tmp/namko-turbo/signature"
-bash "$wrapper" offline
+bash "$wrapper" node_modules/.bin/turbo offline

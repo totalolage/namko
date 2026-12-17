@@ -13,4 +13,4 @@ if [[ -z ${TURBO_TOKEN:-} || -z ${TURBO_REMOTE_CACHE_SIGNATURE_KEY:-} ]]; then
   unset TURBO_TOKEN TURBO_REMOTE_CACHE_SIGNATURE_KEY
   export TURBO_CACHE=local:rw
 fi
-exec ./node_modules/.bin/turbo "$@"
+exec "$@"
