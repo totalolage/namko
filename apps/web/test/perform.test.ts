@@ -4,15 +4,23 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
-import { AppMessage } from "../src/app/messages";
+import { AppMessage, type EditOrigin } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
 import { fresh, GenerationError, Household, HouseholdError, type Intent } from "../src/household";
+import { op, ready } from "./fixtures";
 
+const currentRecipe = op({
+  kind: "recipe",
+  recipe: "r1",
+  base: "",
+  name: "Polévka",
+  ingredients: [{ item: "salt", name: "Sůl", unit: "g", amount: 1 }],
+});
 const sent: Intent[] = [];
 const fake = Layer.succeed(
   Household,
   Household.of({
-    states: Stream.empty,
+    states: Stream.make(ready([currentRecipe])),
     send: (intent) =>
       intent.kind === "join"
         ? Effect.fail(HouseholdError.make({ reason: "stale", detail: "no household" }))
@@ -36,8 +44,8 @@ const fake = Layer.succeed(
   }),
 );
 
-const perform = (action: Parameters<typeof Perform.make>[0]["action"]) =>
-  Perform.make({ action }).effect.pipe(
+const perform = (action: Parameters<typeof Perform.make>[0]["action"], source?: EditOrigin) =>
+  Perform.make({ action, origin: source }).effect.pipe(
     Effect.provide(Perform.layer.pipe(Layer.provide(fake))),
     Random.withSeed(7),
     Effect.runPromise,
@@ -168,4 +176,74 @@ test("refusals become messages the view explains", async () => {
   expect(await perform({ _tag: "LoadMembers" })).toEqual(
     AppMessage.FailedAction({ action: "LoadMembers", reason: "offline", detail: "offline" }),
   );
+});
+
+const previous = {
+  recipe: "r1",
+  base: "opening",
+  name: "Polévka",
+  preview: "",
+  photo: "",
+  lookup: null,
+  creating: null,
+  suppressFocus: null,
+  // The earlier save explicitly created this staged item.
+  fresh: [{ id: "1", name: "Sůl", photo: "", preview: "", commonPacks: [] }],
+  nextFresh: 2,
+  ingredients: [{ item: "1", fresh: true, name: "Sůl", amount: "1", unit: "g", toTaste: false }],
+};
+const origin = { membership: "me", previous };
+
+test("a queued edit reuses an ingredient created by the previous save", async () => {
+  sent.length = 0;
+  await perform(
+    {
+      _tag: "SaveRecipe",
+      recipe: "r1",
+      base: "opening",
+      name: null,
+      photo: null,
+      ingredients: [{ item: "", name: "Sůl", unit: "g", amount: 2 }],
+    },
+    origin,
+  );
+  expect(sent).toEqual([
+    {
+      kind: "recipe",
+      recipe: "r1",
+      base: currentRecipe.id,
+      ingredients: [{ item: "salt", name: "Sůl", unit: "g", amount: 2 }],
+    },
+  ]);
+});
+
+test("a competing rename keeps the earlier base for conflict detection", async () => {
+  sent.length = 0;
+  await perform(
+    {
+      _tag: "SaveRecipe",
+      recipe: "r1",
+      base: "opening",
+      name: "Guláš",
+      photo: null,
+      ingredients: null,
+    },
+    { membership: "me", previous: { ...previous, name: "Vývar" } },
+  );
+  expect(sent).toMatchObject([{ base: "opening", name: "Guláš" }]);
+});
+
+test("a queued edit cannot cross households, and failed writes retain their origin", async () => {
+  sent.length = 0;
+  const other = { ...origin, membership: "someone-else" };
+  expect(
+    await perform(
+      { _tag: "Record", intent: { kind: "set", item: "salt", unit: "g", amount: 2 } },
+      other,
+    ),
+  ).toEqual(AppMessage.FailedEdit({ origin: other }));
+  expect(await perform({ _tag: "Record", intent: { kind: "join" } }, origin)).toEqual(
+    AppMessage.FailedEdit({ origin }),
+  );
+  expect(sent).toEqual([]);
 });

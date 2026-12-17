@@ -271,18 +271,15 @@ async function checkKeyboardResize(page, unit) {
   const size = page.viewportSize();
   await page.setViewportSize({ width: size.width, height: 440 });
   const save = page.getByRole("button", { name: "Uložit recept" });
+  if (await save.isVisible()) throw new Error("An existing recipe should autosave");
   await page.waitForFunction(
-    ([input, button]) => {
+    (input) => {
       const field = input.getBoundingClientRect();
-      const footer = button.getBoundingClientRect();
       return (
-        document.activeElement === input &&
-        field.top >= 0 &&
-        field.bottom <= footer.top &&
-        footer.bottom <= window.innerHeight
+        document.activeElement === input && field.top >= 0 && field.bottom <= window.innerHeight
       );
     },
-    [await unit.elementHandle(), await save.elementHandle()],
+    await unit.elementHandle(),
     { timeout: 3000 },
   );
   await page.setViewportSize(size);
@@ -319,7 +316,7 @@ async function editIngredient(page) {
   if (await sheet.getByRole("button", { name: "Přidat fotku: Vejce" }).count())
     throw new Error("Existing ingredient has a photo editor");
   await name.fill("");
-  if (await save.isEnabled()) throw new Error("Blank ingredient could be saved");
+  if (await save.count()) throw new Error("An existing ingredient should autosave");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "hidden" });
@@ -339,7 +336,7 @@ async function editIngredient(page) {
     await amount.waitFor({ state: "hidden" });
     await taste.click();
     if ((await amount.inputValue()) !== after) throw new Error("Lost draft quantity");
-    await save.click();
+    await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
     await page.getByText(after + " ks", { exact: true }).waitFor();
   }
@@ -719,9 +716,11 @@ async function planRecipe(page) {
   await potato.waitFor({ state: "hidden" });
   if ((await amount.inputValue()) !== "500" || (await unit.inputValue()) !== "g")
     throw new Error("Selecting an ingredient changed the quantity");
-  await createIngredient(page, "Sůl");
-  if ((await names.first().inputValue()) !== "Brambory" || (await field.inputValue()) !== "Sůl")
+  const edited = pushed(page, "recipe", "Kmín");
+  await createIngredient(page, "Kmín");
+  if ((await names.first().inputValue()) !== "Brambory" || (await field.inputValue()) !== "Kmín")
     throw new Error("Ingredient selection changed the wrong row");
+  await edited;
   return potatoId;
 }
 async function emptyTabPositions(page) {
@@ -1261,7 +1260,8 @@ async function ingredientActions(page) {
   const field = page.getByLabel("Surovina", { exact: true });
   if ((await field.inputValue()) !== "Mouka") throw new Error("Wrong ingredient opened");
   await page.getByLabel("Množství", { exact: true }).fill("17");
-  await page.getByRole("button", { name: "Uložit", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByText("17", { exact: true }).waitFor();
   await revealActions(page, row, "Mouka", "Mouka");
   await page.getByRole("button", { name: "Odebrat Mouka" }).click();
@@ -1394,7 +1394,9 @@ async function swipeRemoval(page) {
   await revealActions(page, row);
   await page.locator('[aria-label^="Upravit"][aria-label*="Hrušky"]').click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByText("Uložit", { exact: true }).waitFor();
+  await dialog.getByLabel("Název", { exact: true }).waitFor();
+  if (await dialog.getByText("Uložit", { exact: true }).isVisible())
+    throw new Error("An existing item should autosave");
   const drift = await page
     .getByLabel("Položky", { exact: true })
     .evaluate((list) => list.scrollLeft);
@@ -1407,16 +1409,18 @@ async function swipeRemoval(page) {
   if (name !== "Hrušky zelené") throw new Error("Closing photo choices discarded the draft");
   await page.mouse.click(10, 12);
   await dialog.waitFor({ state: "hidden" });
-  await revealActions(page, row);
+  const renamed = page.getByText("Hrušky zelené", { exact: true });
+  await renamed.waitFor();
+  await revealActions(page, renamed, "Hrušky zelené");
   const trash = page.locator('[aria-label^="Odebrat"][aria-label*="Hrušky"]');
   await trash.click();
-  const toast = page.getByRole("button", { name: "Odebráno: Hrušky. Vrátit" });
-  await row.waitFor({ state: "hidden" });
+  const toast = page.getByRole("button", { name: "Odebráno: Hrušky zelené. Vrátit" });
+  await renamed.waitFor({ state: "hidden" });
   await toast.click();
-  await page.getByLabel("Fotka: Hrušky", { exact: true }).waitFor();
+  await page.getByLabel("Fotka: Hrušky zelené", { exact: true }).waitFor();
   const phone = page.viewportSize();
   await page.setViewportSize({ width: 965, height: 810 });
-  await row.click({ delay: 600 });
+  await renamed.click({ delay: 600 });
   await dialog.getByText("Jiné množství", { exact: true }).waitFor();
   const close = dialog
     .getByRole("button", { name: "Zavřít", exact: true })
@@ -1427,12 +1431,12 @@ async function swipeRemoval(page) {
   await close.click();
   await dialog.waitFor({ state: "hidden" });
   await page.setViewportSize(phone);
-  await revealActions(page, row);
+  await revealActions(page, renamed, "Hrušky zelené");
   await trash.click();
   await toast.waitFor();
   const start = Date.now();
   await toast.waitFor({ state: "hidden", timeout: 8000 });
-  if (Date.now() - start < 4000 || (await row.isVisible()))
+  if (Date.now() - start < 4000 || (await renamed.isVisible()))
     throw new Error("Unexpected Undo expiry");
 }
 

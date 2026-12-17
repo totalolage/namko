@@ -53,6 +53,8 @@ interface Form {
   readonly create: () => void;
 }
 
+const newItem = { kind: "new" } as const;
+
 function useNewIngredient(props: NewIngredientProps): Form {
   const { list } = useHousehold();
   const units = unitNames(list.units);
@@ -63,7 +65,7 @@ function useNewIngredient(props: NewIngredientProps): Form {
   );
   const onBusy = useCallback((busy: boolean) => change({ kind: "busy", busy }), []);
   const onPhoto = useCallback((photo: Photo) => change({ kind: "photo", photo }), []);
-  const choice = useItemPhotoChoice({ name: draft.name, onPhoto, onBusy });
+  const choice = useItemPhotoChoice({ target: newItem, name: draft.name, onPhoto, onBusy });
   const create = () => {
     const item = sheetItem({ ...props, units })(draft);
     if (item.ok) props.onCreate({ ...item.value, item: props.id() });

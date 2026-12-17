@@ -20,7 +20,7 @@ import { Button, Checkbox, Combobox, Dialog, Field, Form, Notice, Photo } from "
 import { RevealNext } from "../ui/reveal.etsx";
 import { Msg } from "./messages";
 import type { AppModel } from "./model";
-import { BriefPhotoNote, ItemPhoto, PhotoDialog, PhotoNote, photoUrl } from "./photo-chooser.etsx";
+import { BriefPhotoNote, ItemPhoto, PhotoDialog, photoUrl } from "./photo-chooser.etsx";
 import { isDraft, isRow } from "./update-photo";
 
 type Units = Projection["units"];
@@ -206,7 +206,7 @@ const RowEditor = (props: ScreenProps) => {
     >
       <Form
         label={t("Upravit množství", "Змінити кількість")}
-        onSubmit={Msg.SubmittedRowAmount()}
+        onSubmit={Msg.ClosedRow()}
         class="flex items-end gap-2"
       >
         <Field
@@ -221,10 +221,8 @@ const RowEditor = (props: ScreenProps) => {
           hint={t("Prázdné pole znamená bez množství.", "Порожнє поле означає без кількості.")}
           class="grow"
         />
-        <Button type="submit" variant="leaf">
-          {t("Uložit", "Зберегти")}
-        </Button>
       </Form>
+      {editing !== null && editing.error !== null && <Notice tone="error">{editing.error}</Notice>}
       {row !== undefined && <RowPhoto model={props.model} shop={props.shop} item={row.item} />}
       <div class="flex flex-wrap gap-2">
         <Button onClick={Msg.ClickedMoveRow({ step: -1 })}>
@@ -249,7 +247,7 @@ const RowEditor = (props: ScreenProps) => {
   );
 };
 
-/** The row item's photo, changed on its own or saved with the amount. */
+/** The row item's photo, saved independently of the amount. */
 const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
   <div class="flex flex-col gap-1">
     <div class="flex items-center gap-3">
@@ -262,15 +260,7 @@ const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
         {t("Fotka položky (nepovinná)", "Фото товару (необов’язково)")}
       </span>
     </div>
-    <PhotoNote
-      picture={props.model.picture}
-      owns={isRow}
-      ready={
-        (props.model.row?.preview ?? "") === ""
-          ? null
-          : t("Fotka se uloží s tlačítkem Uložit.", "Фото збережеться після натискання «Зберегти».")
-      }
-    />
+    <BriefPhotoNote picture={props.model.picture} owns={isRow} />
     <PhotoDialog model={props.model} owns={isRow} />
   </div>
 );

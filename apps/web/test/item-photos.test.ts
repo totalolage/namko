@@ -15,9 +15,10 @@ import { op, ready } from "./fixtures";
 
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
+const { EditDelay } = await import("../src/app/autosave");
 const { Perform } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
-const { PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
+const { PhotoOwner, PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
 
 const sendsOnlyItemName =
   /pošle jen název položky, nejdřív službě OpenAI\..*pošle stejný název službě Google Gemini/;
@@ -25,6 +26,9 @@ const bottomDrawerClass = /\bbottom-0\b/;
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
+const sentOwner = Schema.decodeUnknownOption(Schema.Struct({ owner: Schema.optional(PhotoOwner) }));
+const ownerOf = (s: Scene) =>
+  Option.getOrUndefined(sentOwner(s.pending.at(-1)?.command.args))?.owner;
 const sentSource = Schema.decodeUnknownOption(Schema.Struct({ source: PhotoSource }));
 
 const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
@@ -64,10 +68,16 @@ const upload = (s: Scene, input: { readonly dialog: string; readonly preview: st
   if (photoSource(s)?._tag !== "Chosen") throw new Error("Expected the chosen file to be stored");
   s.expect(dialog(input.dialog)).toBeAbsent();
   s.expect(Locator.text("Fotka se ukládá do fronty…")).toExist();
+  const owner = ownerOf(s);
   s.resolve(
     PhotoWork,
-    Msg.UploadedPhoto({ photo: input.preview, preview: `blob:${input.preview}` }),
+    Msg.UploadedPhoto({
+      attached: owner !== undefined,
+      photo: input.preview,
+      preview: `blob:${input.preview}`,
+    }),
   );
+  return owner;
 };
 
 const releases = (s: Scene) => {
@@ -99,6 +109,124 @@ describe("ingredient photos", () => {
       .click(button("Lívance")),
   );
 
+  test("a recipe photo saves immediately while a name edit remains separate", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editRecipe;
+          s.click(button("Upravit")).type(textbox("Název jídla"), "Nové lívance");
+          s.click(button("Přidat fotku jídla"));
+          expect(upload(s, { dialog: "Fotka jídla", preview: "cover" })).toEqual({
+            recipe: "r1",
+            base: recipe.id,
+          });
+          s.click(button("Zavřít"));
+          releases(s);
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: recipe.id,
+            name: "Nové lívance",
+            photo: null,
+            ingredients: null,
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("replacing a saved cover uses its latest version and cancel keeps the replacement", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editRecipe;
+          s.click(button("Upravit")).click(button("Přidat fotku jídla"));
+          upload(s, { dialog: "Fotka jídla", preview: "first" });
+          const first = op({ kind: "recipe", recipe: "r1", base: recipe.id, photo: "first" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe, first]) }));
+          s.click(button("Změnit fotku jídla"));
+          expect(upload(s, { dialog: "Fotka jídla", preview: "second" })).toEqual({
+            recipe: "r1",
+            base: first.id,
+          });
+          releases(s);
+          const second = op({ kind: "recipe", recipe: "r1", base: first.id, photo: "second" });
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: ready([milk, recipe, first, second]) }),
+          );
+          s.click(button("Zavřít"));
+          releases(s);
+          s.expectNone();
+          s.click(button("Upravit"));
+          s.expect(image(button("Změnit fotku jídla"))).toHaveAttribute(
+            "src",
+            "/api/photos/second",
+          );
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  for (const timing of ["before", "after"]) {
+    test(`a cover committed ${timing} cancellation becomes the next replacement's base`, () =>
+      expect(
+        run(
+          Effect.gen(function* () {
+            const s = yield* editRecipe;
+            s.click(button("Upravit")).click(button("Přidat fotku jídla"));
+            s.click(Locator.inside(dialog("Fotka jídla"), button("Nahrát obrázek")));
+            s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+            const first = op({ kind: "recipe", recipe: "r1", base: recipe.id, photo: "first" });
+            const publish = () =>
+              s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe, first]) }));
+            if (timing === "before") publish();
+            s.click(button("Zrušit ukládání fotky"));
+            if (timing === "after") publish();
+            const change = button("Změnit fotku jídla");
+            s.expect(image(change)).toHaveAttribute("src", "/api/photos/first");
+            s.click(change);
+            expect(upload(s, { dialog: "Fotka jídla", preview: "next" })).toEqual({
+              recipe: "r1",
+              base: first.id,
+            });
+          }),
+        ),
+      ).resolves.toBeUndefined());
+  }
+
+  test("closing the chooser displays a remote cover received while it was open", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editRecipe;
+          s.click(button("Upravit")).click(button("Přidat fotku jídla"));
+          const remote = op({ kind: "recipe", recipe: "r1", base: recipe.id, photo: "remote" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe, remote]) }));
+          s.click(Locator.inside(dialog("Fotka jídla"), button("Zrušit")));
+          s.expect(image(button("Změnit fotku jídla"))).toHaveAttribute(
+            "src",
+            "/api/photos/remote",
+          );
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a remote cover change during selection keeps conflict detection on the original version", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editRecipe;
+          s.click(button("Upravit"));
+          s.click(button("Přidat fotku jídla"));
+          const remote = op({ kind: "recipe", recipe: "r1", base: recipe.id, photo: "remote" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe, remote]) }));
+          expect(upload(s, { dialog: "Fotka jídla", preview: "local" })).toEqual({
+            recipe: "r1",
+            base: recipe.id,
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("recipe detail shows the household's item photos", () =>
     expect(
       run(
@@ -126,9 +254,35 @@ describe("ingredient photos", () => {
           );
           s.expect(button("Změnit fotku suroviny Mléko")).toBeAbsent();
           s.expect(button("Přidat fotku suroviny Mléko")).toBeAbsent();
-          // Saving without changes emits nothing and leaves the catalog untouched.
-          s.click(button("Uložit recept"));
+          // Closing without changes emits nothing and leaves the catalog untouched.
+          s.click(button("Zavřít"));
           s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a later recipe rename does not resend a created ingredient's photo", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editRecipe;
+          s.click(button("Upravit"));
+          s.type(HtmlLocator.role("combobox", { name: "Surovina" }), "Vejce");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(HtmlLocator.role("option", { name: "+ Nová surovina „Vejce“" }));
+          const modal = dialog("Nová surovina");
+          s.click(Locator.inside(modal, button("Přidat fotku suroviny Vejce")));
+          upload(s, { dialog: "Fotka suroviny", preview: "p3" });
+          s.click(Locator.inside(modal, button("Přidat surovinu")));
+          s.resolve(EditDelay, Msg.EditPaused());
+          const save = { _tag: "SaveRecipe", recipe: "r1", base: recipe.id, photo: null } as const;
+          performed(s, {
+            ...save,
+            name: null,
+            ingredients: [{ item: "", name: "Vejce", unit: "l", amount: 1, itemPhoto: "p3" }],
+          });
+          s.type(textbox("Název jídla"), "Nové lívance").resolve(EditDelay, Msg.EditPaused());
+          performed(s, { ...save, name: "Nové lívance", ingredients: null });
         }),
       ),
     ).resolves.toBeUndefined());
@@ -256,6 +410,65 @@ describe("shopping item photos", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("an exact household name attaches the photo before adding the item to the list", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Mléko");
+          s.expectMount(RevealOption({ key: "shopping-item-options" }));
+          s.click(button("Přidat fotku položky Mléko"));
+          expect(upload(s, { dialog: "Fotka položky", preview: "jug" })).toEqual({ item: "milk" });
+          s.click(button("Přidat položku"));
+          releases(s);
+          performed(s, { _tag: "AddItem", item: "milk", name: "Mléko", unit: "", amount: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("correcting accents keeps a new shopping item's staged photo", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          const field = HtmlLocator.role("combobox", { name: "Položka" });
+          s.type(field, "Mleko").click(button("Přidat fotku položky Mleko"));
+          upload(s, { dialog: "Fotka položky", preview: "jug" });
+          s.type(field, "Mléko");
+          s.expect(image(button("Změnit fotku položky Mléko"))).toHaveAttribute("src", "blob:jug");
+          s.click(button("Přidat položku"));
+          releases(s);
+          performed(s, {
+            _tag: "AddItem",
+            item: null,
+            name: "Mléko",
+            unit: "",
+            amount: null,
+            itemPhoto: "jug",
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a picked item's saved preview clears when the typed spelling resolves elsewhere", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.type(HtmlLocator.role("combobox", { name: "Položka" }), "mlé");
+          s.expectMount(RevealOption({ key: "shopping-item-options" }));
+          s.click(HtmlLocator.role("option", { name: "Mléko" }));
+          s.click(button("Změnit fotku položky Mléko"));
+          expect(upload(s, { dialog: "Fotka položky", preview: "jug" })).toEqual({ item: "milk" });
+          s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Mleko");
+          releases(s);
+          s.expect(image(button("Přidat fotku položky Mleko"))).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("a new item is added with the photo chosen for it, after the queue takes it", () =>
     expect(
       run(
@@ -271,7 +484,10 @@ describe("shopping item photos", () => {
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
           s.click(button("Přidat položku"));
           s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
-          s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "p5", preview: "blob:p5" }));
+          s.resolve(
+            PhotoWork,
+            Msg.UploadedPhoto({ attached: false, photo: "p5", preview: "blob:p5" }),
+          );
           s.expect(image(button("Změnit fotku položky Jogurt"))).toHaveAttribute("src", "blob:p5");
           s.click(button("Přidat položku"));
           releases(s);
@@ -306,7 +522,7 @@ describe("shopping item photos", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("changing a photo and quantity together updates both", () =>
+  test("editing the quantity after upload sends only the quantity", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -314,17 +530,17 @@ describe("shopping item photos", () => {
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
           s.click(button("Upravit Mléko")).click(button("Změnit fotku položky Mléko"));
           upload(s, { dialog: "Fotka položky", preview: "jug" });
-          s.type(textbox("Množství (l)"), "5").click(button("Uložit"));
+          s.type(textbox("Množství (l)"), "5").click(button("Zavřít"));
           releases(s);
           performed(s, {
             _tag: "Record",
-            intent: { kind: "set", item: "milk", unit: "l", amount: 5, itemPhoto: "jug" },
+            intent: { kind: "set", item: "milk", unit: "l", amount: 5 },
           });
         }),
       ),
     ).resolves.toBeUndefined());
 
-  test("editing a row saves a new photo with its amount through the usual set", () =>
+  test("generating a row photo saves it without submitting the amount", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -342,25 +558,17 @@ describe("shopping item photos", () => {
             _tag: "Generated",
             dish: { name: "Mléko", ingredients: [], subject: "ingredient" },
           });
-          s.click(button("Uložit"));
+
           s.expectHas(PhotoWork);
-          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
-          s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "p6", preview: "blob:p6" }));
-          s.expect(Locator.text("Fotka se uloží s tlačítkem Uložit.")).toExist();
-          s.click(button("Uložit"));
+
+          expect(ownerOf(s)).toEqual({ item: "milk" });
+          s.resolve(
+            PhotoWork,
+            Msg.UploadedPhoto({ attached: true, photo: "p6", preview: "blob:p6" }),
+          );
+          s.click(button("Zavřít"));
           releases(s);
-          performed(s, {
-            _tag: "Record",
-            intent: {
-              kind: "set",
-              item: "milk",
-              unit: "l",
-              amount: 3,
-              itemPhoto: "p6",
-              photoOnly: true,
-            },
-          });
+          s.expectNone();
         }),
       ),
     ).resolves.toBeUndefined());
@@ -406,11 +614,8 @@ describe("shopping item photos", () => {
             "src",
             "/api/photos/m1",
           );
-          s.click(button("Uložit"));
-          performed(s, {
-            _tag: "Record",
-            intent: { kind: "set", item: "milk", unit: "l", amount: 3 },
-          });
+          s.click(button("Zavřít"));
+          s.expectNone();
         }),
       ),
     ).resolves.toBeUndefined());

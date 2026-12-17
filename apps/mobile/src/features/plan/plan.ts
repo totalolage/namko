@@ -82,6 +82,7 @@ export const scaled =
  * chosen; `item` is a household item or one created in this draft, never inferred from text.
  */
 export interface IngredientDraft {
+  readonly replacing?: boolean;
   readonly item: string | undefined;
   readonly name: string;
   readonly amount: string;
@@ -108,7 +109,12 @@ export const emptyIngredient: IngredientDraft = {
 /** Typing searches again: the row forgets its item until one is chosen. */
 export const searched =
   (name: string) =>
-  (draft: IngredientDraft): IngredientDraft => ({ ...draft, name, item: undefined });
+  (draft: IngredientDraft): IngredientDraft => ({
+    ...draft,
+    name,
+    item: undefined,
+    replacing: draft.item !== undefined || draft.replacing === true,
+  });
 
 /** Choosing an item names the row as the item is named; the measure stays as typed. */
 export const chosen =
@@ -157,7 +163,9 @@ const ingredientDraft = (i: Ingredient): IngredientDraft => ({
   toTaste: i.toTaste === true,
 });
 
-export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
+export function recipeDraft(
+  recipe: { readonly name: string; readonly ingredients: readonly Ingredient[] } | undefined,
+): RecipeDraft {
   if (recipe === undefined) return { name: "", ingredients: [emptyIngredient] };
   return {
     name: recipe.name,
@@ -225,7 +233,7 @@ function ingredient(draft: IngredientDraft, context: LineContext): Checked<Ingre
 }
 
 /** A new item photo changes its line, so photo-only edits still save the ingredients. */
-const sameIngredients = (a: readonly IngredientLine[], b: readonly Ingredient[]) =>
+export const sameIngredients = (a: readonly IngredientLine[]) => (b: readonly Ingredient[]) =>
   a.length === b.length &&
   Arr.every(
     Arr.zip(a, b),
@@ -274,7 +282,7 @@ export function recipeIntent(input: {
   if (recipe === undefined)
     return { ok: true, value: Option.some({ ...intent, name, ingredients }) };
   const named = name === recipe.name ? intent : { ...intent, name };
-  const edited = sameIngredients(ingredients, recipe.ingredients)
+  const edited = sameIngredients(ingredients)(recipe.ingredients)
     ? named
     : { ...named, ingredients };
   return { ok: true, value: edited === intent ? Option.none() : Option.some(edited) };

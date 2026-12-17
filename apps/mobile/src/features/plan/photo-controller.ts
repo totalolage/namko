@@ -83,11 +83,27 @@ export function choiceRun<R>(
   };
 }
 
+/**
+ * Decides what happens to a completed photo: stage for a new entity, save immediately for an
+ * existing entity, or discard when the target changed away while the photo was in flight.
+ */
+export type PhotoDelivery<R> =
+  | { readonly kind: "stage" }
+  | { readonly kind: "ignore" }
+  | {
+      readonly kind: "persist";
+      readonly run: Effect.Effect<boolean, never, R>;
+      readonly onSaved?: () => void;
+    };
+
+const stageDelivery: PhotoDelivery<never> = { kind: "stage" };
+
 /** What the controller needs from its host; the hook supplies React state and fork. */
 export interface ChoicePorts<R> {
   readonly state: ChoiceState;
   readonly set: (state: ChoiceState) => void;
   readonly onPhoto: (photo: Photo) => void;
+  readonly deliver?: ((photo: Photo) => PhotoDelivery<R>) | undefined;
   /** Runs a choice in the background, replacing and invalidating any previous one. */
   readonly start: (make: (active: () => boolean) => Effect.Effect<void, never, R>) => void;
   /** Interrupts and invalidates the running choice, if any. */
@@ -109,6 +125,46 @@ const previewSink =
       ports.set({ step: { kind: "generating", preview }, problem: "" });
     });
 
+function deliverPhoto<R>(
+  ports: ChoicePorts<R>,
+  active: () => boolean,
+  photo: Photo,
+): Effect.Effect<void, never, R> {
+  const delivery = ports.deliver === undefined ? stageDelivery : ports.deliver(photo);
+  if (delivery.kind === "ignore") {
+    ports.set(closedChoice);
+    return Effect.void;
+  }
+  if (delivery.kind === "stage") {
+    ports.onPhoto(photo);
+    ports.set(closedChoice);
+    return Effect.void;
+  }
+  ports.set({ step: { kind: "saving" }, problem: "" });
+  return Effect.uninterruptible(delivery.run).pipe(
+    Effect.tap((saved) =>
+      Effect.sync(() => {
+        if (!active()) return;
+        if (saved) delivery.onSaved?.();
+        ports.set({ step: { kind: "closed" }, problem: saved ? "" : "saveFailed" });
+      }),
+    ),
+    Effect.asVoid,
+  );
+}
+
+function finishChoice<R>(
+  ports: ChoicePorts<R>,
+  active: () => boolean,
+  outcome: Settled,
+): Effect.Effect<void, never, R> {
+  if (outcome.photo === undefined) {
+    ports.set({ step: { kind: "closed" }, problem: outcome.problem ?? "" });
+    return Effect.void;
+  }
+  return deliverPhoto(ports, active, outcome.photo);
+}
+
 function runChoice<R>(
   ports: ChoicePorts<R>,
   next: PhotoStep,
@@ -119,11 +175,10 @@ function runChoice<R>(
     let settled = false;
     const live = () => !settled && active();
     return Effect.flatMap(choice(live), (outcome) =>
-      Effect.sync(() => {
-        if (!live()) return;
+      Effect.suspend(() => {
+        if (!live()) return Effect.void;
         settled = true;
-        if (outcome.photo !== undefined) ports.onPhoto(outcome.photo);
-        ports.set({ step: { kind: "closed" }, problem: outcome.problem ?? "" });
+        return finishChoice(ports, active, outcome);
       }),
     );
   });
@@ -145,7 +200,7 @@ function startGenerate<R>(ports: ChoicePorts<R>, input: string) {
 
 /**
  * The tile's choices: take, upload or generate. A cancel or failure keeps the photo
- * already shown; only a usable image replaces it, and it saves with the recipe.
+ * already shown; only a usable image replaces it, saving immediately or staging until create.
  */
 export function photoChoice<R>(ports: ChoicePorts<R>) {
   const { step } = ports.state;

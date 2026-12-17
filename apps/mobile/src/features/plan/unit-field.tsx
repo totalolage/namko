@@ -31,7 +31,9 @@ export function UnitField(props: {
   readonly unit: string;
   readonly amount: string;
   readonly placeholder?: string;
-  readonly onChange: (unit: string) => void;
+  /** Typing marks the edit "blur": a partial term waits for the field to finish. */
+  readonly onChange: (unit: string, timing?: "blur") => void;
+  readonly onBlur?: (() => void) | undefined;
 }) {
   const { list } = useHousehold();
   const [query, setQuery] = useState("");
@@ -47,17 +49,20 @@ export function UnitField(props: {
       keyboard="unit"
       labelPosition={props.border === true ? "border" : "above"}
       label={props.label ?? t("Jednotka", "Одиниця")}
-      onBlur={() => setEditing(false)}
+      onBlur={() => {
+        setEditing(false);
+        props.onBlur?.();
+      }}
       onChangeText={(unit) => {
         setQuery(unit);
-        props.onChange(unit);
+        props.onChange(unit, "blur");
       }}
       onFocus={() => {
         setQuery("");
         setEditing(true);
       }}
       placeholder={props.placeholder ?? t("Volitelná", "Необов’язково")}
-      suggestions={() => unitSuggestions(list.units)(query, props.onChange)}
+      suggestions={() => unitSuggestions(list.units)(query, (unit) => props.onChange(unit))}
       value={text}
     />
   );

@@ -42,7 +42,7 @@ import {
   useFlightFade,
   useFlightHidden,
 } from "./shared-photo-flight";
-import { useRecipeEditor } from "./use-recipe-editor";
+import { useExistingRecipePhoto, useRecipeAutosave, useRecipeCreate } from "./use-recipe-editor";
 
 function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
   const [width, setWidth] = useState(0);
@@ -340,16 +340,16 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
   );
 }
 
-function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
-  const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(recipe));
-  const { save, error, pending, picker } = useRecipeEditor({ recipe, draft });
+function CreateRecipeEditor() {
+  const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(undefined));
+  const { save, error, pending, picker } = useRecipeCreate({ draft, onSaved: router.back });
   return (
     <Page
       footer={
         <Button disabled={pending} label={t("Uložit recept", "Зберегти рецепт")} onPress={save} />
       }
       onBack={router.back}
-      title={recipeTitle(recipe)}
+      title={recipeTitle(undefined)}
     >
       <Field
         label={t("Název jídla", "Назва страви")}
@@ -364,12 +364,36 @@ function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
   );
 }
 
-/** P3 edit and P8 create. Amounts are optional. Changes save locally. */
+/** Edits save after a pause, when a field is left, and when the editor closes. */
+function EditRecipeEditor({ recipe }: { readonly recipe: Recipe }) {
+  const editor = useRecipeAutosave({ recipe, onClose: router.back });
+  const { draft, update } = editor;
+  const picker = useExistingRecipePhoto({ recipe, draft });
+  return (
+    <Page onBack={editor.close} title={recipeTitle(recipe)}>
+      <Field
+        label={t("Název jídla", "Назва страви")}
+        onChangeText={(name) => update((latest) => ({ ...latest, name }))}
+        placeholder={t("Např. Bramboráky", "Напр., Деруни")}
+        value={draft.name}
+      />
+      {picker}
+      <IngredientList draft={draft} onFinish={editor.finishField} update={update} />
+      <ErrorNote error={editor.error} />
+    </Page>
+  );
+}
+
+/** P3 edit (autosaved) and P8 create (explicit save). Amounts are optional. */
 export function RecipeEditScreen() {
   const params = useLocalSearchParams<{ recipe?: string }>();
   const { list } = useHousehold();
-  const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
-  return <Editor key={param(params.recipe)} recipe={Option.getOrUndefined(recipe)} />;
+  const id = param(params.recipe);
+  if (id === "") return <CreateRecipeEditor key="" />;
+  const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === id);
+  if (Option.isNone(recipe))
+    return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
+  return <EditRecipeEditor key={id} recipe={recipe.value} />;
 }
 
 export function MealsRedirect() {

@@ -21,7 +21,7 @@ import {
   withAmount,
 } from "./kitchen";
 import { ingredientSuggestions } from "./new-ingredient";
-import { attach, requestFor } from "./photo-target";
+import { ownerOfTarget, photoOnlyIntent, requestFor } from "./photo-target";
 import {
   changeIngredients,
   chosen,
@@ -316,7 +316,7 @@ describe("choosing and creating ingredients", () => {
     const row = { ...emptyIngredient, item: "milk", name: "Mléko", amount: "2", unit: "l" };
     expect(rowQuery(row)).toBe("");
     const typed = searched("mle")(row);
-    expect(typed).toEqual({ ...row, item: undefined, name: "mle" });
+    expect(typed).toEqual({ ...row, item: undefined, name: "mle", replacing: true });
     expect(rowQuery(typed)).toBe("mle");
     const salted = { ...typed, toTaste: true };
     expect(chosen({ item: "salt", name: "Sůl" })(salted)).toEqual({
@@ -581,8 +581,22 @@ test("holding a photo targets just the dish or shared item and preserves shoppin
     ok: true,
     value: { membership: "f", subject: "ingredient", name: "Mrkev", ingredients: [] },
   });
-  home.send("f", attach("dish")({ recipe }));
-  home.send("f", attach("carrot")(carrot));
+  home.send(
+    "f",
+    must(
+      photoOnlyIntent({
+        owner: ownerOfTarget({ recipe }),
+        id: "dish",
+        operations: home.operations,
+      }),
+    ),
+  );
+  home.send(
+    "f",
+    must(
+      photoOnlyIntent({ owner: ownerOfTarget(carrot), id: "carrot", operations: home.operations }),
+    ),
+  );
   expect(home.list().recipes[0]).toMatchObject({ photo: "dish", ingredients: recipe.ingredients });
   expect(home.list().itemPhotos.get(carrot.item)).toBe("carrot");
   expect(home.list().rows).toEqual(before);

@@ -27,6 +27,7 @@ export const AppModel = Schema.Struct({
   recipeQuery: Schema.String,
   viewing: Schema.NullOr(Schema.String),
   editor: Schema.NullOr(RecipeDraft),
+  savedRecipe: Schema.NullOr(RecipeDraft),
   editorError: Schema.NullOr(Schema.String),
   kitchen: Kitchen,
   /** Keys of the needs missing at home, and how much of each is in stock. */
@@ -77,6 +78,7 @@ export const initial: AppModel = {
   recipeQuery: "",
   viewing: null,
   editor: null,
+  savedRecipe: null,
   editorError: null,
   kitchen: "closed",
   missing: [],

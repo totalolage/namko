@@ -1,4 +1,5 @@
 import { useIsFocused } from "expo-router";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
@@ -14,29 +15,45 @@ import { photoSheetOpen } from "../plan/photo-choice";
 import type { PhotoChoice } from "../plan/photo-controller";
 import { ChoicePanel } from "../plan/photo-field";
 import { choiceTitle, itemPhotoLabels, tileLabel } from "../plan/photo-labels";
+import type { ItemTarget } from "../plan/photo-target";
 import { useItemPhotoChoice } from "../plan/use-item-photo-choice";
 import { AmountFields } from "./amount-fields";
 import type { ItemDraft } from "./draft";
 import type { Checked } from "./purchase";
 import { closeItemSheet, useItemSave } from "./use-item-save";
 
-interface ItemSheetProps {
-  readonly mode: "add" | "edit";
+interface BaseSheetProps {
+  readonly target: ItemTarget;
   readonly draft: ItemDraft;
   readonly setDraft: (draft: ItemDraft) => void;
   readonly onName: (name: string) => void;
   readonly current: string;
   readonly photo: Photo | undefined;
   readonly onPhoto: (photo: Photo) => void;
-  readonly intents: () => Checked<Intent | readonly Intent[]>;
+  readonly onPhotoSaved?: () => void;
   /** Household items matching the typed name; picking one links the draft to it. */
   readonly nameSuggestions?: () => readonly MenuOption[];
 }
 
-interface FormProps extends ItemSheetProps {
+interface AddSheetProps extends BaseSheetProps {
+  readonly mode: "add";
+  readonly intents: () => Checked<Intent | readonly Intent[]>;
+}
+
+interface EditSheetProps extends BaseSheetProps {
+  readonly mode: "edit";
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onFlush: () => void;
+}
+
+type ItemSheetProps = AddSheetProps | EditSheetProps;
+
+interface FormProps extends BaseSheetProps {
+  readonly mode: "add" | "edit";
   readonly choice: PhotoChoice;
   readonly saving: boolean;
-  readonly submit: () => void;
+  readonly onSubmit: () => void;
 }
 
 /** The household name and photo first, then the quantity for this trip only. */
@@ -59,7 +76,7 @@ function Form(props: FormProps) {
           placeholder={adding ? t("Např. jogurt", "Напр., йогурт") : ""}
           onChangeText={props.onName}
           {...(props.nameSuggestions === undefined ? {} : { suggestions: props.nameSuggestions })}
-          {...(adding ? { onSubmit: props.submit } : {})}
+          onSubmit={props.onSubmit}
           value={draft.name}
         />
       </ItemPhotoTile>
@@ -80,57 +97,102 @@ function Form(props: FormProps) {
       <AmountFields
         draft={draft}
         onChange={setDraft}
+        onFinish={adding ? undefined : props.onSubmit}
         unitHint={adding ? t("Např. l", "Напр., л") : t("Volitelná", "Необов’язково")}
       />
     </>
   );
 }
 
-function editorTitle({ photo, current, draft, mode }: ItemSheetProps, choice: PhotoChoice) {
+function editorTitle(
+  props: Pick<ItemSheetProps, "photo" | "current" | "draft" | "mode">,
+  choice: PhotoChoice,
+) {
   if (!photoSheetOpen(choice.step))
-    return mode === "add"
+    return props.mode === "add"
       ? t("Přidat položku", "Додати товар")
       : t("Upravit položku", "Редагувати товар");
   return choiceTitle({
     step: choice.step,
     title: tileLabel({
-      labels: itemPhotoLabels(draft.name),
-      hasPhoto: photo !== undefined || current !== "",
+      labels: itemPhotoLabels(props.draft.name),
+      hasPhoto: props.photo !== undefined || props.current !== "",
     }),
   });
 }
 
-/** Keep the draft and photo choices inside a single drawer or dialog. */
-export function ItemSheet(props: ItemSheetProps) {
+function SheetFrame(props: {
+  readonly title: string;
+  readonly choice: PhotoChoice;
+  readonly saving: boolean;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) {
+  const choosing = photoSheetOpen(props.choice.step);
+  return (
+    <Sheet
+      onBack={choosing ? props.choice.close : undefined}
+      onClose={props.onClose}
+      title={props.title}
+    >
+      {choosing ? <ChoicePanel choice={props.choice} disabled={props.saving} /> : props.children}
+    </Sheet>
+  );
+}
+
+function AddItemSheet(props: AddSheetProps) {
   const { error, pending, saving, onBusy, save } = useItemSave();
-  const choice = useItemPhotoChoice({ name: props.draft.name, onPhoto: props.onPhoto, onBusy });
+  const choice = useItemPhotoChoice({
+    target: props.target,
+    name: props.draft.name,
+    onPhoto: props.onPhoto,
+    onSaved: props.onPhotoSaved,
+    onBusy,
+  });
   const shown = useIsFocused();
   if (!shown) return null;
   const submit = () => save(props.intents(), props.photo);
-  const choosing = photoSheetOpen(choice.step);
   return (
-    <Sheet
-      onBack={choosing ? choice.close : undefined}
+    <SheetFrame
+      choice={choice}
       onClose={closeItemSheet}
+      saving={saving}
       title={editorTitle(props, choice)}
     >
-      {choosing ? (
-        <ChoicePanel choice={choice} disabled={saving} />
-      ) : (
-        <>
-          <Form {...props} choice={choice} saving={saving} submit={submit} />
-          <ErrorNote error={error} />
-          <Button
-            disabled={pending}
-            label={
-              props.mode === "add"
-                ? t("Přidat na seznam", "Додати до списку")
-                : t("Uložit", "Зберегти")
-            }
-            onPress={submit}
-          />
-        </>
-      )}
-    </Sheet>
+      <Form {...props} choice={choice} onSubmit={submit} saving={saving} />
+      <ErrorNote error={error} />
+      <Button
+        disabled={pending}
+        label={t("Přidat na seznam", "Додати до списку")}
+        onPress={submit}
+      />
+    </SheetFrame>
   );
+}
+
+function EditItemSheet(props: EditSheetProps) {
+  const choice = useItemPhotoChoice({
+    target: props.target,
+    name: props.draft.name,
+    onPhoto: props.onPhoto,
+    onSaved: props.onPhotoSaved,
+  });
+  const shown = useIsFocused();
+  if (!shown) return null;
+  return (
+    <SheetFrame
+      choice={choice}
+      onClose={props.onClose}
+      saving={false}
+      title={editorTitle(props, choice)}
+    >
+      <Form {...props} choice={choice} onSubmit={props.onFlush} saving={false} />
+      <ErrorNote error={props.error} />
+    </SheetFrame>
+  );
+}
+
+/** Keep the draft and photo choices inside a single drawer or dialog. */
+export function ItemSheet(props: ItemSheetProps) {
+  return props.mode === "add" ? <AddItemSheet {...props} /> : <EditItemSheet {...props} />;
 }

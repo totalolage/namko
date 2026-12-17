@@ -39,6 +39,7 @@ test("only the choices and the generation consent open the drawer", () => {
   expect(photoSheetOpen({ kind: "closed" })).toBe(false);
   expect(photoSheetOpen({ kind: "picking" })).toBe(false);
   expect(photoSheetOpen({ kind: "generating" })).toBe(false);
+  expect(photoSheetOpen({ kind: "saving" })).toBe(false);
   expect(
     photoSheetOpen({
       kind: "generating",
@@ -47,9 +48,10 @@ test("only the choices and the generation consent open the drawer", () => {
   ).toBe(false);
 });
 
-test("only the camera, the picker and the generator make the choice busy", () => {
+test("only the camera, the picker, the generator and local saving make the choice busy", () => {
   expect(photoBusy({ kind: "picking" })).toBe(true);
   expect(photoBusy({ kind: "generating" })).toBe(true);
+  expect(photoBusy({ kind: "saving" })).toBe(true);
   expect(
     photoBusy({ kind: "generating", preview: { type: "image/jpeg", bytes: new Uint8Array([1]) } }),
   ).toBe(true);
@@ -72,6 +74,7 @@ const problems: readonly PhotoProblem[] = [
   "quota",
   "busy",
   "failed",
+  "saveFailed",
 ];
 
 test("every photo problem has distinct Czech and Ukrainian wording", () => {

@@ -43,8 +43,8 @@ export interface FieldProps {
   readonly keyboard?: keyof typeof keyboards;
   readonly autoFocus?: boolean;
   readonly onFocus?: () => void;
-  readonly onBlur?: () => void;
-  readonly onSubmit?: () => void;
+  readonly onBlur?: (() => void) | undefined;
+  readonly onSubmit?: (() => void) | undefined;
   /** Marks a searchable dropdown: a trailing chevron and the whole text selected on focus. */
   readonly dropdown?: boolean;
   /**

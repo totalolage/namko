@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { Operation } from "../../../packages/core/src/operations";
-import { Action } from "../src/app/messages";
+import { Action, EditOrigin } from "../src/app/messages";
 import type { ClientState, Members } from "../src/household";
 import { Language } from "../src/ui/language";
 import { load } from "./etsx";
@@ -17,6 +17,7 @@ import { by, op, ready } from "./fixtures";
 
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
+const { EditDelay } = await import("../src/app/autosave");
 const { Perform } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { ChooseLanguage } = await import("../src/ui/language");
@@ -239,6 +240,87 @@ describe("shared list (L0–L3, S1)", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("row edits wait for valid input and autosave without closing or repeating", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Upravit Mléko"));
+          s.expect(button("Uložit")).toBeAbsent();
+          const amount = textbox("Množství (l)");
+          s.type(amount, "-1").resolve(EditDelay, Msg.EditPaused());
+          s.expect(Locator.text("Množství musí být nezáporné číslo.")).toExist();
+          s.expectNone();
+          s.type(amount, "2").type(amount, "2,5").resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "Record",
+            intent: { kind: "set", item: "milk", unit: "l", amount: 2.5 },
+          });
+          s.expect(amount).toHaveValue("2,5");
+          s.click(button("Zavřít")).expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a failed edit remains visible and closing retries the pending change", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Upravit Mléko"))
+            .type(textbox("Množství (l)"), "4")
+            .resolve(EditDelay, Msg.EditPaused());
+          const decoded = Schema.decodeUnknownOption(Schema.Struct({ origin: EditOrigin }))(
+            s.pending.at(-1)?.command.args,
+          );
+          if (Option.isNone(decoded)) return yield* Effect.die("Missing edit origin");
+          s.resolve(Perform, Msg.FailedEdit(decoded.value));
+          s.expect(Locator.text("Změny se nepodařilo uložit.")).toExist();
+          s.expect(textbox("Množství (l)")).toHaveValue("4");
+          s.click(button("Zavřít"));
+          performed(s, {
+            _tag: "Record",
+            intent: { kind: "set", item: "milk", unit: "l", amount: 4 },
+          });
+          s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a delayed edit cannot restore a remotely removed row", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Upravit Mléko")).type(textbox("Množství (l)"), "4");
+          const removed = op({ kind: "remove", item: "milk", unit: "l" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([milk, removed]) }));
+          s.resolve(EditDelay, Msg.EditPaused()).expectNone();
+          s.expect(dialog("Mléko")).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("changing households cancels the pending amount", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Upravit Mléko")).type(textbox("Množství (l)"), "9");
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...ready([]), membership: "new" } }),
+          );
+          s.expectNone();
+          s.expect(dialog("Mléko")).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("edits, moves and removes a row for this trip", () =>
     expect(
       run(
@@ -248,7 +330,7 @@ describe("shared list (L0–L3, S1)", () => {
           s.click(button("Upravit Mléko"));
           s.expect(dialog("Mléko")).toExist();
           s.expect(textbox("Množství (l)")).toHaveValue("3");
-          s.type(textbox("Množství (l)"), "2,5").click(button("Uložit"));
+          s.type(textbox("Množství (l)"), "2,5").click(button("Zavřít"));
           performed(s, {
             _tag: "Record",
             intent: { kind: "set", item: "milk", unit: "l", amount: 2.5 },
@@ -426,6 +508,151 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
     name: "Bramboráky",
     ingredients: [{ item: "potato", name: "Brambory", unit: "kg", amount: 1 }],
   });
+
+  test("an edit saves only changed fields, advances the base and stays open", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([recipe]));
+          s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+          s.expect(button("Uložit recept")).toBeAbsent();
+          const name = textbox("Název jídla");
+          s.type(name, " ").resolve(EditDelay, Msg.EditPaused());
+          s.expect(Locator.text("Pojmenujte jídlo.")).toExist();
+          s.expectNone();
+          s.type(name, "Placky").resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: recipe.id,
+            name: "Placky",
+            ingredients: null,
+            photo: null,
+          });
+          const renamed = op({ kind: "recipe", recipe: "r1", base: recipe.id, name: "Placky" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([recipe, renamed]) }));
+          s.type(textbox("Množství"), "2").resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: renamed.id,
+            name: null,
+            ingredients: [{ item: "potato", name: "Brambory", unit: "kg", amount: 2 }],
+            photo: null,
+          });
+          s.expect(name).toHaveValue("Placky");
+          s.click(button("Zavřít")).expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("clearing an ingredient search does not remove a saved row", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([recipe]));
+          s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+          const field = combobox("Surovina");
+          s.type(field, "B").expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.type(field, "").keydown(field, "Escape");
+          s.resolve(EditDelay, Msg.EditPaused()).expectNone();
+          s.expect(Locator.text("Vyberte surovinu.")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("autosave never creates an ingredient until it is explicitly created", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([recipe]));
+          s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+          const field = combobox("Surovina");
+          s.type(field, "Mrk").expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.resolve(EditDelay, Msg.EditPaused()).expectNone();
+          s.type(field, "Mrkev").keydown(field, "Escape");
+          s.resolve(EditDelay, Msg.EditPaused()).expectNone();
+          s.expect(
+            Locator.text("Vyberte „Mrkev“ ze seznamu, nebo přidejte novou surovinu."),
+          ).toExist();
+          s.focus(field).expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(option("+ Nová surovina „Mrkev“"));
+          s.click(Locator.inside(dialog("Nová surovina"), button("Přidat surovinu")));
+          s.resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: recipe.id,
+            name: null,
+            photo: null,
+            ingredients: [{ item: "", name: "Mrkev", unit: "kg", amount: 1 }],
+          });
+          const created = op({
+            kind: "recipe",
+            recipe: "r1",
+            base: recipe.id,
+            ingredients: [{ item: "carrot", name: "Mrkev", unit: "kg", amount: 1 }],
+          });
+          s.subscription("client", Msg.ChangedClient({ state: ready([recipe, created]) }));
+          // The created item is referenced from now on, never created twice.
+          s.type(textbox("Množství"), "2").resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: created.id,
+            name: null,
+            photo: null,
+            ingredients: [{ item: "carrot", name: "Mrkev", unit: "kg", amount: 2 }],
+          });
+          s.click(button("Zavřít")).expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a valid rename saves even while an ingredient quantity is invalid", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([recipe]));
+          s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+          s.type(textbox("Množství"), "-1")
+            .type(textbox("Název jídla"), "Placky")
+            .resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: recipe.id,
+            name: "Placky",
+            photo: null,
+            ingredients: null,
+          });
+          s.expect(Locator.text("Množství musí být nezáporné číslo.")).toExist();
+          s.type(textbox("Množství"), "1").resolve(EditDelay, Msg.EditPaused()).expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("leaving the plan flushes local edits without overwriting a remote rename", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([recipe]));
+          s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+          const remote = op({ kind: "recipe", recipe: "r1", base: recipe.id, name: "Placky" });
+          s.subscription("client", Msg.ChangedClient({ state: ready([recipe, remote]) }));
+          s.type(textbox("Množství"), "2").click(button("Seznam"));
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r1",
+            base: remote.id,
+            name: null,
+            photo: null,
+            ingredients: [{ item: "potato", name: "Brambory", unit: "kg", amount: 2 }],
+          });
+          s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
 
   test("creates the first recipe with a new household item through the modal (P0, P8)", () =>
     expect(
@@ -674,7 +901,10 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(Locator.text("Fotka se ukládá do fronty…")).toExist();
           s.click(button("Uložit recept"));
           s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
-          s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "p1", preview: "blob:one" }));
+          s.resolve(
+            PhotoWork,
+            Msg.UploadedPhoto({ attached: false, photo: "p1", preview: "blob:one" }),
+          );
           s.expect(button("Změnit fotku jídla")).toBeDisabled(false);
           s.expect(
             Locator.inside(button("Změnit fotku jídla"), Locator.tag("img")),
@@ -719,7 +949,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           ).toHaveAttribute("src", "/api/photos/old");
           // Nothing retries on its own.
           s.expectNone();
-          s.click(button("Uložit recept"));
+          s.click(button("Zavřít"));
           s.expectNone();
         }),
       ),

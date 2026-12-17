@@ -21,7 +21,6 @@ import {
   chosen,
   type IngredientDraft,
   type RecipeDraft,
-  recipeDraft,
   rowQuery,
   searched,
   withFresh,
@@ -29,9 +28,10 @@ import {
   withRow,
 } from "./plan";
 import { UnitField } from "./unit-field";
-import { useRecipeSave } from "./use-recipe-editor";
+import { type RecipeUpdate, useRecipeAutosave } from "./use-recipe-editor";
 
-type Update = (change: (draft: RecipeDraft) => RecipeDraft) => void;
+type Update = RecipeUpdate;
+type RowChange = (edit: (line: IngredientDraft) => IngredientDraft, timing?: "blur") => void;
 
 interface RowProps {
   readonly draft: IngredientDraft;
@@ -72,7 +72,9 @@ function PreviewContent({
 function IngredientFields(
   props: RowProps & {
     readonly embedded?: boolean;
-    readonly onChange: (change: (line: IngredientDraft) => IngredientDraft) => void;
+    readonly onChange: RowChange;
+    /** A typed name or unit finished: autosave may check it now. */
+    readonly onFinish?: (() => void) | undefined;
     readonly createNew: (name: string) => void;
   },
 ) {
@@ -86,7 +88,8 @@ function IngredientFields(
           labelPosition={props.embedded === true ? "hidden" : "border"}
           dropdown
           label={t("Surovina", "Інгредієнт")}
-          onChangeText={(name) => onChange(searched(name))}
+          onBlur={props.onFinish}
+          onChangeText={(name) => onChange(searched(name), "blur")}
           placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
           suggestions={() =>
             nameSuggestions({
@@ -115,7 +118,8 @@ function IngredientFields(
                 border
                 placeholder=""
                 amount={draft.amount}
-                onChange={(unit) => onChange((line) => ({ ...line, unit }))}
+                onBlur={props.onFinish}
+                onChange={(unit, timing) => onChange((line) => ({ ...line, unit }), timing)}
                 unit={draft.unit}
               />
             </View>
@@ -127,10 +131,7 @@ function IngredientFields(
   );
 }
 
-function Taste(props: {
-  readonly draft: IngredientDraft;
-  readonly onChange: (edit: (line: IngredientDraft) => IngredientDraft) => void;
-}) {
+function Taste(props: { readonly draft: IngredientDraft; readonly onChange: RowChange }) {
   return (
     <Checkbox
       checked={props.draft.toTaste}
@@ -141,8 +142,9 @@ function Taste(props: {
 }
 
 const rowUpdate =
-  (update: Update, index: number) => (edit: (line: IngredientDraft) => IngredientDraft) =>
-    update(withRow({ index, edit }));
+  (update: Update, index: number): RowChange =>
+  (edit, timing) =>
+    update(withRow({ index, edit }), timing);
 
 /** The row whose typed name is being created. */
 interface Creating {
@@ -197,7 +199,11 @@ function useCreation(draft: RecipeDraft, update: Update) {
  * The recipe's ingredient rows. Each row names a household item chosen from the search or one
  * created in a sheet; the editor never renames an item or changes its photo.
  */
-export function IngredientList(props: { readonly draft: RecipeDraft; readonly update: Update }) {
+export function IngredientList(props: {
+  readonly draft: RecipeDraft;
+  readonly update: Update;
+  readonly onFinish?: (() => void) | undefined;
+}) {
   const { draft, update } = props;
   const { create, sheet } = useCreation(draft, update);
   return (
@@ -210,6 +216,7 @@ export function IngredientList(props: { readonly draft: RecipeDraft; readonly up
           fresh={draft.fresh}
           key={String(index)}
           onChange={rowUpdate(update, index)}
+          onFinish={props.onFinish}
         />
       ))}
       <Button
@@ -222,7 +229,7 @@ export function IngredientList(props: { readonly draft: RecipeDraft; readonly up
   );
 }
 
-/** The recipe detail shortcut edits the same draft, restricted to one row. */
+/** The recipe detail shortcut edits the same draft, restricted to one row; edits autosave. */
 export function IngredientEditor({
   selection,
   close,
@@ -231,9 +238,9 @@ export function IngredientEditor({
   readonly close: () => void;
 }) {
   const { recipe, index } = selection;
-  const [draft, update] = useState(() => recipeDraft(recipe));
+  const editor = useRecipeAutosave({ recipe, onClose: close });
+  const { draft, update } = editor;
   const { create, sheet } = useCreation(draft, update);
-  const { save, pending, error } = useRecipeSave(close);
   const line = draft.ingredients[index];
   if (line === undefined) return null;
   if (sheet !== null) return sheet;
@@ -241,7 +248,7 @@ export function IngredientEditor({
   return (
     <Sheet
       title={t("Upravit surovinu", "Редагувати інгредієнт")}
-      onClose={close}
+      onClose={editor.close}
       accessory={<Taste draft={line} onChange={onChange} />}
     >
       <IngredientFields
@@ -249,14 +256,10 @@ export function IngredientEditor({
         draft={line}
         fresh={draft.fresh}
         onChange={onChange}
+        onFinish={editor.finishField}
         createNew={create(index)}
       />
-      <ErrorNote error={error} />
-      <Button
-        label={t("Uložit", "Зберегти")}
-        disabled={line.item === undefined ? true : pending}
-        onPress={() => save({ recipe, draft, photo: undefined })}
-      />
+      <ErrorNote error={editor.error} />
     </Sheet>
   );
 }

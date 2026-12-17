@@ -13,20 +13,16 @@ import {
   type Row,
   tap,
 } from "../present";
+import { EditDelay, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { Action, ItemDraft } from "./messages";
 import { type AppModel, emptyDraft } from "./model";
 import { Perform } from "./perform";
+import { invalidAmount, withItemPhoto } from "./recipe-changes";
 import { busyFor, isDraft, isRow, releasing, settling, waitForPhoto } from "./update-photo";
 
 export const perform = (action: Action) => Perform.make({ action });
 export const record = (intent: Intent) => perform({ _tag: "Record", intent });
-
-export const invalidAmount = () =>
-  t("Množství musí být nezáporné číslo.", "Кількість має бути невід’ємним числом.");
-
-/** A queued item photo travels with the intent only when one was chosen. */
-export const withItemPhoto = (photo: string) => (photo === "" ? {} : { itemPhoto: photo });
 
 /** Frees the new item's local preview. */
 export const releasingDraft = (draft: ItemDraft) => releasing(draft.preview);
@@ -77,6 +73,7 @@ const openedRow = AppDef.update("OpenedRow", ($, { item, unit }) => {
           item,
           unit,
           initial: amountInput(row.amount),
+          error: null,
           amount: amountInput(row.amount),
           photo: "",
           preview: "",
@@ -84,26 +81,27 @@ const openedRow = AppDef.update("OpenedRow", ($, { item, unit }) => {
       });
 });
 
-const submittedRowAmount = AppDef.update("SubmittedRowAmount", ($) => {
-  const row = $.model.row;
-  if (row === null) return $.model;
+export const rowEdit = (model: AppModel) => {
+  const row = model.row;
+  if (
+    row === null ||
+    findRow({ rows: projection(model.client.operations).rows, item: row.item, unit: row.unit }) ===
+      null
+  )
+    return { row: null, commands: [] };
   const amount = parseAmount(row.amount);
-  if (amount === "invalid") return $.evolve({ notice: invalidAmount() });
-  if (busyFor(isRow)($.model.picture)) return $.evolve({ notice: waitForPhoto() });
-  const closing = closingRow($.model);
-  const edit: Intent = {
-    kind: "set",
-    item: row.item,
-    unit: row.unit,
-    amount,
-    ...withItemPhoto(row.photo),
+  if (amount === "invalid") return { row: { ...row, error: invalidAmount() }, commands: [] };
+  if (amount === parseAmount(row.initial)) return { row, commands: [] };
+  return {
+    row: { ...row, initial: row.amount, error: null },
+    commands: [
+      Perform.make({
+        action: { _tag: "Record", intent: { kind: "set", item: row.item, unit: row.unit, amount } },
+        origin: { membership: model.client.membership, previous: row },
+      }),
+    ],
   };
-  const photoOnly = row.photo !== "" && row.amount === row.initial;
-  return $.evolve({ row: null, picture: closing.picture }).run(
-    ...closing.commands,
-    record(photoOnly ? { ...edit, photoOnly: true } : edit),
-  );
-});
+};
 
 const clickedMoveRow = AppDef.update("ClickedMoveRow", ($, { step }) => {
   const row = $.model.row;
@@ -159,16 +157,21 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   );
 });
 
-/**
- * Renames the new item. A photo chosen for it belonged to the old name, so it is dropped, and a
- * photo task still running for it stops.
- */
-const renamingDraft = (
-  model: AppModel,
-  named: { readonly item: string | null; readonly name: string },
-) => {
+type DraftName = Pick<ItemDraft, "item" | "name">;
+
+/** A staged photo follows spelling corrections. A saved preview belongs to its catalog item. */
+const keepsPhoto = (model: AppModel, named: DraftName) => {
   const { draft } = model;
-  if (sameName({ before: draft.name, after: named.name }))
+  if (!sameName({ before: draft.name, after: named.name })) return false;
+  if (draft.photo !== "") return true;
+  const catalog = projection(model.client.operations).catalog;
+  const owner = (entry: DraftName) => entry.item ?? itemNamed({ catalog, name: entry.name });
+  return owner(draft) === owner(named);
+};
+
+const renamingDraft = (model: AppModel, named: DraftName) => {
+  const { draft } = model;
+  if (keepsPhoto(model, named))
     return { draft: { ...draft, ...named }, picture: model.picture, commands: [] };
   const { picture, commands } = settling({ model, owns: isDraft });
   return {
@@ -176,6 +179,33 @@ const renamingDraft = (
     picture,
     commands: [...commands, ...releasingDraft(draft)],
   };
+};
+
+const rowUpdates = {
+  UpdatedRowAmount: AppDef.update("UpdatedRowAmount", ($, { amount }) =>
+    $.evolve({ row: (row) => (row === null ? null : { ...row, amount, error: null }) }).run(
+      EditDelay.make({}),
+    ),
+  ),
+  ClickedRemoveRow: AppDef.update("ClickedRemoveRow", ($) => {
+    const row = $.model.row;
+    if (row === null) return $.model;
+    const closing = closingRow($.model);
+    return $.evolve({ row: null, picture: closing.picture }).run(
+      ...closing.commands,
+      stopEditing(),
+      record({ kind: "remove", item: row.item, unit: row.unit }),
+    );
+  }),
+  ClosedRow: AppDef.update("ClosedRow", ($) => {
+    const closing = closingRow($.model);
+    const edit = rowEdit($.model);
+    return $.evolve({
+      row: null,
+      picture: closing.picture,
+      notice: edit.row?.error ?? $.model.notice,
+    }).run(stopEditing(), ...closing.commands, ...edit.commands);
+  }),
 };
 
 export const listUpdates = {
@@ -200,24 +230,8 @@ export const listUpdates = {
   }),
   SubmittedDraft: submittedDraft,
   OpenedRow: openedRow,
-  UpdatedRowAmount: AppDef.update("UpdatedRowAmount", ($, { amount }) =>
-    $.evolve({ row: (row) => (row === null ? null : { ...row, amount }) }),
-  ),
-  SubmittedRowAmount: submittedRowAmount,
-  ClickedRemoveRow: AppDef.update("ClickedRemoveRow", ($) => {
-    const row = $.model.row;
-    if (row === null) return $.model;
-    const closing = closingRow($.model);
-    return $.evolve({ row: null, picture: closing.picture }).run(
-      ...closing.commands,
-      record({ kind: "remove", item: row.item, unit: row.unit }),
-    );
-  }),
+  ...rowUpdates,
   ClickedMoveRow: clickedMoveRow,
-  ClosedRow: AppDef.update("ClosedRow", ($) => {
-    const closing = closingRow($.model);
-    return $.evolve({ row: null, picture: closing.picture }).run(...closing.commands);
-  }),
   TappedCheckbox: tappedCheckbox,
   HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) =>
     $.evolve({ picker: { item, unit, custom: null, older: false }, pickerError: null }),

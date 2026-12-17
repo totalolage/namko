@@ -1,15 +1,18 @@
 import { Command } from "@effect/ui";
 import { HtmlFiles } from "@effect/ui/html";
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { coverBase } from "../../../../packages/core/src/photo-attachment";
 import { type DishCheck, dishLimits, dishOf } from "../../../../packages/core/src/recipe-image";
 import type { GenerationRefusal, Refusal } from "../household";
 import { t } from "../locale";
-import { projection } from "../present";
+import { itemNamed, projection } from "../present";
 import { AppDef } from "./def";
 import type { AppMessage, PhotoDraft, PhotoTarget } from "./messages";
 import { Msg } from "./messages";
 import { type AppModel, blankPicture } from "./model";
-import { PhotoWork, photoTypes, ReleasePreview } from "./photo";
+import { type PhotoOwner, PhotoWork, photoTypes, ReleasePreview } from "./photo";
 
 /** Frees a local preview, if there is one. */
 export const releasing = (preview: string) =>
@@ -45,6 +48,41 @@ export const holderOf = (picked: Picked): Holder | null => {
       return { ...row, name };
     }
   }
+};
+
+/** A cancelled choice may already have committed. Refresh only the cover, never the draft fields. */
+export const refreshCover = (model: AppModel) => {
+  const { editor, picture } = model;
+  const choosing =
+    picture.target._tag === "Recipe" && (picture.work !== "idle" || picture.panel !== "closed");
+  if (editor === null || editor.recipe === "" || choosing) return { editor, commands: [] };
+  const current = Option.getOrUndefined(
+    Arr.findFirst(projection(model.client.operations).recipes, (r) => r.recipe === editor.recipe),
+  );
+  if (current === undefined || current.photo === editor.photo) return { editor, commands: [] };
+  return {
+    editor: { ...editor, photo: current.photo, preview: "" },
+    commands: releasing(editor.preview),
+  };
+};
+
+/** Resolve the same identity as form submission, before asynchronous photo work starts. */
+const ownerOf = ({ model, target }: Picked): PhotoOwner | undefined => {
+  const { editor, draft, row } = model;
+  if (target._tag === "Row") return row !== null ? { item: row.item } : undefined;
+  const { catalog, recipes } = projection(model.client.operations);
+  if (target._tag === "Recipe") {
+    if (editor === null || editor.recipe === "") return undefined;
+    const current = Option.getOrUndefined(
+      Arr.findFirst(recipes, (r) => r.recipe === editor.recipe),
+    );
+    const base = coverBase(editor)(current);
+    return { recipe: editor.recipe, base };
+  }
+  if (target._tag !== "Draft") return undefined;
+  // A new ingredient's photo waits for its explicit creation with the recipe.
+  const item = draft.item ?? itemNamed({ catalog, name: Str.trim(draft.name) });
+  return item !== null ? { item } : undefined;
 };
 
 type Placed = Pick<AppModel, "editor" | "draft" | "row">;
@@ -201,7 +239,13 @@ const confirmedGeneratePhoto = AppDef.update("ConfirmedGeneratePhoto", ($) => {
     target._tag === "Recipe" ? check.dish : { ...check.dish, subject: "ingredient" as const };
   return $.evolve({
     picture: changing(() => ({ panel: "closed", work: "generating", error: null })),
-  }).run(PhotoWork.make({ source: { _tag: "Generated", dish } }));
+  }).run(
+    PhotoWork.make({
+      membership: $.model.client.membership,
+      source: { _tag: "Generated", dish },
+      owner: ownerOf(picked),
+    }),
+  );
 });
 
 const pickedPhoto = AppDef.update("PickedPhoto", ($, { files }) => {
@@ -211,17 +255,23 @@ const pickedPhoto = AppDef.update("PickedPhoto", ($, { files }) => {
   if (file === undefined || holderOf({ model: $.model, target }) === null) return $.model;
   return $.evolve({
     picture: changing(() => ({ panel: "closed", work: "storing", error: null })),
-  }).run(PhotoWork.make({ source: { _tag: "Chosen", file } }));
+  }).run(
+    PhotoWork.make({
+      membership: $.model.client.membership,
+      source: { _tag: "Chosen", file },
+      owner: ownerOf({ model: $.model, target }),
+    }),
+  );
 });
 
 /** A stored photo replaces the shown one; one that arrives after a cancel is only freed. */
-const uploadedPhoto = AppDef.update("UploadedPhoto", ($, { photo, preview }) => {
+const uploadedPhoto = AppDef.update("UploadedPhoto", ($, { attached, photo, preview }) => {
   const { target, work } = $.model.picture;
   const picked = { model: $.model, target };
   const holder = holderOf(picked);
   if (holder === null || work === "idle") return $.run(...releasing(preview));
   return $.evolve({
-    ...placing(picked, { photo, preview }),
+    ...placing(picked, { photo: attached && target._tag !== "Recipe" ? "" : photo, preview }),
     picture: changing(() => ({ work: "idle" })),
   }).run(...releasing(holder.preview));
 });
@@ -230,11 +280,36 @@ const uploadedPhoto = AppDef.update("UploadedPhoto", ($, { photo, preview }) => 
 const failedWith = (error: string) => (current: PhotoDraft) =>
   current.work === "idle" ? {} : { work: "idle" as const, error };
 
+const finishedChoice = (model: AppModel, change: (current: PhotoDraft) => Partial<PhotoDraft>) => {
+  const picture = changing(change)(model.picture);
+  return { picture, ...refreshCover({ ...model, picture }) };
+};
+
+const photoFailures = {
+  FailedPhoto: AppDef.update("FailedPhoto", ($, { reason }) => {
+    const { picture, editor, commands } = finishedChoice($.model, failedWith(photoFailure(reason)));
+    return $.evolve({ picture, editor }).run(...commands);
+  }),
+  FailedGeneratePhoto: AppDef.update("FailedGeneratePhoto", ($, { reason }) => {
+    const { picture, editor, commands } = finishedChoice(
+      $.model,
+      failedWith(generationFailures()[reason]),
+    );
+    return $.evolve({ picture, editor }).run(...commands);
+  }),
+  ClickedCancelPhotoWork: AppDef.update("ClickedCancelPhotoWork", ($) => {
+    const picture = { ...$.model.picture, work: "idle" as const };
+    const { editor, commands } = refreshCover({ ...$.model, picture });
+    return $.evolve({ picture, editor }).run(Command.interrupt(PhotoWork), ...commands);
+  }),
+};
+
 export const photoUpdates = {
   ClickedPhoto: clickedPhoto,
-  ClosedPhotoPanel: AppDef.update("ClosedPhotoPanel", ($) =>
-    $.evolve({ picture: changing(() => ({ panel: "closed" })) }),
-  ),
+  ClosedPhotoPanel: AppDef.update("ClosedPhotoPanel", ($) => {
+    const { picture, editor, commands } = finishedChoice($.model, () => ({ panel: "closed" }));
+    return $.evolve({ picture, editor }).run(...commands);
+  }),
   ClickedTakePhoto: AppDef.update("ClickedTakePhoto", ($) =>
     $.evolve({
       picture: changing(() => ({ panel: "camera", camera: "starting", shot: 0, error: null })),
@@ -263,13 +338,5 @@ export const photoUpdates = {
   ConfirmedGeneratePhoto: confirmedGeneratePhoto,
   PickedPhoto: pickedPhoto,
   UploadedPhoto: uploadedPhoto,
-  FailedPhoto: AppDef.update("FailedPhoto", ($, { reason }) =>
-    $.evolve({ picture: changing(failedWith(photoFailure(reason))) }),
-  ),
-  FailedGeneratePhoto: AppDef.update("FailedGeneratePhoto", ($, { reason }) =>
-    $.evolve({ picture: changing(failedWith(generationFailures()[reason])) }),
-  ),
-  ClickedCancelPhotoWork: AppDef.update("ClickedCancelPhotoWork", ($) =>
-    $.evolve({ picture: changing(() => ({ work: "idle" })) }).run(Command.interrupt(PhotoWork)),
-  ),
+  ...photoFailures,
 } as const;

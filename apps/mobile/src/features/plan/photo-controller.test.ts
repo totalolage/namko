@@ -349,3 +349,128 @@ test("starting a choice directly interrupts any previous running choice", () => 
   h.choice().take();
   expect(h.interrupts()).toBe(1);
 });
+
+test("camera, upload and generation persist immediately when delivery chooses persist", async () => {
+  const persisted: Photo[] = [];
+  let savedCalls = 0;
+  let saveGate = await Effect.runPromise(Deferred.make<boolean>());
+  const h = host({
+    library: Effect.succeed({ photo: draft1 }),
+    generate: (_request, onPreview) =>
+      Effect.gen(function* () {
+        yield* onPreview(draft2);
+        return { photo: fresh };
+      }),
+    deliver: (photo) => ({
+      kind: "persist",
+      run: Effect.suspend(() => {
+        persisted.push(photo);
+        return Deferred.await(saveGate);
+      }),
+      onSaved: () => {
+        savedCalls += 1;
+      },
+    }),
+  });
+
+  // Camera
+  h.choice().take();
+  const camFiber = Effect.runFork(h.runs.shift() ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  expect(h.state()).toEqual({ step: { kind: "saving" }, problem: "" });
+  expect(h.photo()).toBe(prior);
+  await saveGate.pipe(Deferred.succeed(true), Effect.runPromise);
+  await camFiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.state()).toEqual(closedChoice);
+  expect(h.photo()).toBe(prior);
+  expect(savedCalls).toBe(1);
+
+  // Upload
+  saveGate = await Effect.runPromise(Deferred.make<boolean>());
+  h.choice().upload();
+  const uploadFiber = Effect.runFork(h.runs.shift() ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  expect(h.state()).toEqual({ step: { kind: "saving" }, problem: "" });
+  await saveGate.pipe(Deferred.succeed(true), Effect.runPromise);
+  await uploadFiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.state()).toEqual(closedChoice);
+  expect(savedCalls).toBe(2);
+
+  // Generation: previews never trigger persist; only the finished photo persists.
+  saveGate = await Effect.runPromise(Deferred.make<boolean>());
+  h.choice().askGenerate();
+  h.choice().generate();
+  const genFiber = Effect.runFork(h.runs.shift() ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  expect(h.state()).toEqual({ step: { kind: "saving" }, problem: "" });
+  expect(persisted).toEqual([fresh, draft1, fresh]);
+  await saveGate.pipe(Deferred.succeed(true), Effect.runPromise);
+  await genFiber.pipe(Fiber.await, Effect.runPromise);
+  expect(h.state()).toEqual(closedChoice);
+  expect(h.photo()).toBe(prior);
+  expect(savedCalls).toBe(3);
+});
+
+test("a failed immediate save reports saveFailed, keeps the prior photo and skips staging", async () => {
+  let savedCalls = 0;
+  const h = host({
+    deliver: () => ({
+      kind: "persist",
+      run: Effect.succeed(false),
+      onSaved: () => {
+        savedCalls += 1;
+      },
+    }),
+  });
+  h.choice().take();
+  await Effect.runPromise(h.runs.shift() ?? Effect.void);
+  expect(h.photo()).toBe(prior);
+  expect(savedCalls).toBe(0);
+  expect(h.state()).toEqual({ step: { kind: "closed" }, problem: "saveFailed" });
+});
+
+test("leaving while saving lets the persist finish without touching stale state", async () => {
+  const saveGate = await Effect.runPromise(Deferred.make<boolean>());
+  let completed = false;
+  let savedCalls = 0;
+  const h = host({
+    deliver: () => ({
+      kind: "persist",
+      run: Deferred.await(saveGate).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            completed = true;
+          }),
+        ),
+      ),
+      onSaved: () => {
+        savedCalls += 1;
+      },
+    }),
+  });
+  h.choice().take();
+  const fiber = Effect.runFork(h.runs.shift() ?? Effect.void);
+  await Effect.runPromise(Effect.yieldNow);
+  expect(h.state()).toEqual({ step: { kind: "saving" }, problem: "" });
+
+  h.choice().stop();
+  expect(h.state()).toEqual(closedChoice);
+  const interrupting = fiber.pipe(Fiber.interrupt, Effect.runFork);
+  await Effect.runPromise(Effect.yieldNow);
+  expect(completed).toBe(false);
+  await saveGate.pipe(Deferred.succeed(true), Effect.runPromise);
+  await interrupting.pipe(Fiber.await, Effect.runPromise);
+  expect(completed).toBe(true);
+  expect(savedCalls).toBe(0);
+  expect(h.state()).toEqual(closedChoice);
+});
+
+test("ignoring a stale completion closes without staging or persisting", () => {
+  const h = host({
+    deliver: () => ({ kind: "ignore" }),
+  });
+  h.choice().take();
+  h.finish();
+  expect(h.photo()).toBe(prior);
+  expect(h.state()).toEqual(closedChoice);
+});

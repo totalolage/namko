@@ -156,7 +156,10 @@ describe("new ingredient modal flow", () => {
           s.click(Locator.inside(modal, button("Přidat fotku suroviny ml")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
-          s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "p-unused", preview: "blob:unused" }));
+          s.resolve(
+            PhotoWork,
+            Msg.UploadedPhoto({ attached: false, photo: "p-unused", preview: "blob:unused" }),
+          );
           s.type(Locator.inside(modal, textbox("Název")), "mleko");
           s.expect(Locator.inside(modal, Locator.text("„Mléko“ už v domácnosti je."))).toExist();
           s.expect(Locator.inside(modal, button("Přidat surovinu"))).toBeDisabled();
@@ -252,7 +255,10 @@ describe("new ingredient modal flow", () => {
           s.click(Locator.inside(modal, button("Přidat fotku suroviny Koriandr")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
-          s.resolve(PhotoWork, Msg.UploadedPhoto({ photo: "cor-1", preview: "blob:cor" }));
+          s.resolve(
+            PhotoWork,
+            Msg.UploadedPhoto({ attached: false, photo: "cor-1", preview: "blob:cor" }),
+          );
           s.type(Locator.inside(modal, textbox("Velikost balení")), "1").type(
             Locator.inside(modal, combobox("Jednotka balení")),
             "svazek",

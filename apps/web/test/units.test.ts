@@ -189,7 +189,7 @@ describe("recipe units", () => {
           s.click(button("Plán")).click(button("Chilli"));
           s.expect(Locator.text("Sůl · Podle chuti")).toExist();
           s.expect(Locator.text("Čerstvé fazole · 2 konzervy")).toExist();
-          s.click(button("Upravit")).click(button("Uložit recept"));
+          s.click(button("Upravit")).click(button("Zavřít"));
           s.expectNone();
         }),
       ),

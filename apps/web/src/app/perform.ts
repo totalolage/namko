@@ -1,9 +1,14 @@
 import { Command, Subscription } from "@effect/ui";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
-import { fresh, Household, type HouseholdError, type Intent } from "../household";
-import { Action, AppMessage } from "./messages";
+import { fresh, Household, HouseholdError, type Intent } from "../household";
+import { projection } from "../present";
+import { activeState } from "./active-state";
+import { Action, AppMessage, EditOrigin } from "./messages";
+import { rebaseRecipe } from "./recipe-changes";
 
 const withLabel = (label: string | null) => (label === null ? {} : { label });
 const withName = (name: string | null) => (name === null ? {} : { name });
@@ -111,9 +116,40 @@ const online = (
   }
 };
 
+interface Request {
+  readonly action: Action;
+  readonly origin?: EditOrigin | undefined;
+}
+
+const queuedAction = Effect.fn("queuedAction")(function* (
+  household: Household["Service"],
+  { action, origin }: Request,
+) {
+  if (origin === undefined) return action;
+  const state = yield* activeState(household, origin.membership);
+  const previous = origin.previous;
+  if (!("recipe" in previous)) {
+    const present = Arr.some(
+      projection(state.operations).rows,
+      (row) => row.item === previous.item && row.unit === previous.unit,
+    );
+    if (!present) return yield* HouseholdError.make({ reason: "stale", detail: "Row removed" });
+    return action;
+  }
+  if (action._tag !== "SaveRecipe") return action;
+  const rebased = rebaseRecipe({
+    action,
+    previous,
+    shop: projection(state.operations),
+  });
+  if (rebased === null)
+    return yield* HouseholdError.make({ reason: "stale", detail: "Recipe removed" });
+  return rebased;
+});
+
 /** Runs one household action. Journal writes never wait for the network. */
 export class Perform extends Command.Service<Perform>()("namko/Perform", {
-  args: { action: Action },
+  args: { action: Action, origin: Schema.optional(EditOrigin) },
   success: AppMessage,
   mode: "queue",
 }) {
@@ -121,7 +157,8 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
     Effect.gen(function* () {
       const household = yield* Household;
       return Effect.fn("Perform")(
-        function* ({ action }: { readonly action: Action }) {
+        function* (request: Request) {
+          const action = yield* queuedAction(household, request);
           const intent = yield* intentOf(action);
           if (intent !== null) {
             yield* household.send(intent);
@@ -129,14 +166,16 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
           }
           return yield* online(household, action);
         },
-        (effect, { action }) =>
+        (effect, { action, origin }) =>
           Effect.catchTag(effect, "HouseholdError", (error) =>
             Effect.succeed(
-              AppMessage.FailedAction({
-                action: action._tag,
-                reason: error.reason,
-                detail: error.detail,
-              }),
+              origin !== undefined
+                ? AppMessage.FailedEdit({ origin })
+                : AppMessage.FailedAction({
+                    action: action._tag,
+                    reason: error.reason,
+                    detail: error.detail,
+                  }),
             ),
           ),
       );

@@ -1,25 +1,16 @@
-import * as Effect from "effect/Effect";
-import { useState } from "react";
+import * as Fn from "effect/Function";
 import { Pressable, View } from "react-native";
 import { t } from "../../locale";
-import { fork } from "../../runtime/request-intent";
 import { useHoldFeedback } from "../../ui/haptics";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
-import { host } from "../session/app-session";
 import { useSession } from "../session/hooks";
-import type { Photo } from "./photo";
 import { type PhotoProblem, photoMessage, photoSheetOpen } from "./photo-choice";
 import { ChoiceSheet } from "./photo-field";
 import { holdHint, itemPhotoLabels, photoProgress, recipePhotoLabels } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
-import { attach, requestFor, type Target } from "./photo-target";
-import { usePhotoChoice } from "./use-photo-choice";
-
-const save = Effect.fn("photo.attach")(function* (target: Target, photo: Photo) {
-  const id = yield* host.photo(photo);
-  yield* host.record(attach(id)(target));
-});
+import { ownerOfTarget, requestFor, type Target } from "./photo-target";
+import { usePersistPhoto, usePhotoChoice } from "./use-photo-choice";
 
 interface Props {
   readonly target: Target;
@@ -32,33 +23,22 @@ const choiceProblem = (problem: PhotoProblem | "") => (problem === "" ? "" : pho
 
 function useQuickChoice(target: Target) {
   const { client } = useSession();
-  const [saving, setSaving] = useState<"idle" | "saving" | "failed">("idle");
+  const persist = usePersistPhoto();
+  const owner = ownerOfTarget(target);
   const choice = usePhotoChoice({
     request: () => requestFor(client.membership)(target),
-    onPhoto: (photo) => {
-      setSaving("saving");
-      fork(
-        save(target, photo).pipe(
-          Effect.match({
-            onFailure: () => setSaving("failed"),
-            onSuccess: () => setSaving("idle"),
-          }),
-        ),
-      );
-    },
+    onPhoto: Fn.constVoid,
+    deliver: (photo) => ({
+      kind: "persist",
+      run: persist({ membership: client.membership, owner, photo }),
+    }),
   });
 
   return {
     choice,
-    progress: photoProgress(saving === "saving" ? { kind: "saving" } : choice.step),
-    problem:
-      saving === "failed"
-        ? t("Fotku se nepodařilo uložit.", "Не вдалося зберегти фото.")
-        : choiceProblem(choice.problem),
-    close: () => {
-      choice.close();
-      setSaving("idle");
-    },
+    progress: photoProgress(choice.step),
+    problem: choiceProblem(choice.problem),
+    close: choice.close,
   } as const;
 }
 
