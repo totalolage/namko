@@ -306,6 +306,44 @@ async function checkRecipeHero(page, media) {
     throw new Error("Recipe repeats the default batch size");
 }
 
+async function editIngredient(page) {
+  const sheet = page.getByRole("dialog");
+  const amount = sheet.getByLabel("Množství", { exact: true });
+  const name = sheet.getByLabel("Surovina", { exact: true });
+  const save = sheet.getByRole("button", { name: "Uložit", exact: true });
+  await page.getByRole("button", { name: "Upravit surovinu: Vejce" }).click();
+  await name.waitFor();
+  if ((await name.inputValue()) !== "Vejce")
+    throw new Error("Photo tap edited the wrong ingredient");
+  await sheet.getByRole("button", { name: "Přidat fotku: Vejce" }).click();
+  await sheet.getByRole("button", { name: "Vyfotit" }).waitFor();
+  await page.keyboard.press("Escape");
+  await name.fill("");
+  if (await save.isEnabled()) throw new Error("Blank ingredient could be saved");
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  await page.getByText("Vejce", { exact: true }).waitFor();
+  const potato = page.getByText("Brambory", { exact: true });
+  for (const [before, after] of [
+    ["4", "5"],
+    ["5", "4"],
+  ]) {
+    await potato.click();
+    await amount.waitFor();
+    if ((await amount.inputValue()) !== before || (await name.inputValue()) !== "Brambory")
+      throw new Error("Ingredient draft failed to reload");
+    await amount.fill(after);
+    const taste = sheet.getByRole("checkbox", { name: "Podle chuti" });
+    await taste.click();
+    await amount.waitFor({ state: "hidden" });
+    await taste.click();
+    if ((await amount.inputValue()) !== after) throw new Error("Lost draft quantity");
+    await save.click();
+    await sheet.waitFor({ state: "hidden" });
+    await page.getByText(after + " ks", { exact: true }).waitFor();
+  }
+}
+
 async function editRecipe(page) {
   await checkRecipeHero(page, 'img[alt="Fotka receptu"]');
   const edit = page.getByRole("button", { name: "Upravit", exact: true });
@@ -406,6 +444,35 @@ async function checkPlanControls(page) {
   await amount("½").waitFor();
 }
 
+async function checkIngredientLayout(page) {
+  const original = page.viewportSize();
+  for (const width of [320, 965]) {
+    await page.setViewportSize({ width, height: 810 });
+    await page.waitForFunction((wide) => {
+      const box = (label) =>
+        document.querySelector(`[aria-label="${label}"]`)?.getBoundingClientRect();
+      const photo = box("Přidat fotku: Brambory");
+      const name = box("Surovina");
+      const amount = box("Množství");
+      const unit = box("Jednotka");
+      const taste = box("Podle chuti");
+      if (!(photo && name && amount && unit && taste)) return false;
+      return (
+        photo.right <= name.left &&
+        photo.right <= amount.left &&
+        photo.top <= name.top + 1 &&
+        photo.bottom >= amount.bottom - 1 &&
+        amount.right <= unit.left &&
+        (wide ? taste.left >= unit.right && taste.top < unit.bottom : taste.top >= unit.bottom)
+      );
+    }, width === 965);
+    await checkWidth(page);
+  }
+  await page.setViewportSize(original);
+  if ((await page.getByLabel("Surovina", { exact: true }).inputValue()) !== "Brambory")
+    throw new Error("Folding lost the ingredient draft");
+}
+
 async function planRecipe(page) {
   await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
   const heading = await page.getByRole("heading", { name: "Nový recept" }).boundingBox();
@@ -421,6 +488,7 @@ async function planRecipe(page) {
   await photoOptions(page);
   await page.getByLabel("Surovina", { exact: true }).fill("Brambory");
   await page.getByRole("button", { name: "+ Přidat „Brambory“" }).click();
+  await checkIngredientLayout(page);
   for (const name of ["Vejce", "Mouka", "Česnek", "Majoránka"]) {
     await page.getByRole("button", { name: "+ Další surovina" }).click();
     await page.getByLabel("Surovina", { exact: true }).last().fill(name);
@@ -460,7 +528,8 @@ async function planRecipe(page) {
   const title = page.getByText("Bramboráky", { exact: true });
   await checkPlanControls(page);
   await title.click();
-  await addByHolding(page, page.getByRole("button", { name: "Přidat fotku: Vejce" }));
+  await editIngredient(page);
+  await addByHolding(page, page.getByRole("button", { name: "Upravit surovinu: Vejce" }));
   await page.getByLabel("Fotka: Vejce", { exact: true }).waitFor();
   await editRecipe(page);
   await page.getByRole("button", { name: "Změnit fotku receptu" }).waitFor();

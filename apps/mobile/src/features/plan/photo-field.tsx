@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { dishLimits } from "../../../../../packages/core/src/recipe-image";
 import { t } from "../../locale";
+import { CameraMark } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
 import { Field } from "../../ui/field";
@@ -106,7 +107,8 @@ function BesideTile(props: {
   return props.inline ? null : <ChoiceSheet {...props} />;
 }
 
-const tileSize = (compact: boolean, embedded: boolean) => {
+const tileSize = (compact: boolean, embedded: boolean, large = false) => {
+  if (large) return "w-[30%] max-w-32 self-stretch rounded-2xl";
   if (embedded) return "size-19 rounded-2xl";
   return compact ? "size-12 rounded-control" : "h-44 w-full rounded-2xl";
 };
@@ -125,16 +127,16 @@ export function PhotoField(props: {
   readonly labels: PhotoLabels;
   readonly compact?: boolean;
   readonly embedded?: boolean;
+  readonly large?: boolean;
   readonly children?: ReactNode;
 }) {
   const { choice, embedded = false } = props;
-  const compact = embedded || props.compact === true;
+  const leading = embedded || props.large === true;
+  const compact = leading || props.compact === true;
   const progress = photoProgress(choice.step);
   const busy = progress !== undefined;
-  const label = tileLabel({
-    labels: props.labels,
-    hasPhoto: props.photo !== undefined || props.current !== "",
-  });
+  const hasPhoto = props.photo !== undefined || props.current !== "";
+  const label = tileLabel({ labels: props.labels, hasPhoto });
   const tile = (
     <Pressable
       accessibilityHint={t(
@@ -149,7 +151,7 @@ export function PhotoField(props: {
         expanded: photoSheetOpen(choice.step),
       }}
       className={cn(
-        tileSize(compact, embedded),
+        tileSize(compact, embedded, props.large),
         "overflow-hidden border border-outline bg-soft",
         !busy && "disabled:opacity-50",
       )}
@@ -158,20 +160,33 @@ export function PhotoField(props: {
       onPress={choice.toggle}
     >
       <PhotoSurface compact={compact} id={props.current} photo={props.photo} progress={progress} />
+      {props.large === true && <PhotoBadge busy={busy} hasPhoto={hasPhoto} />}
     </Pressable>
   );
   return (
     <View className="gap-3">
       {compact ? (
         <View className="flex-row items-end gap-3.5">
-          {embedded && tile}
+          {leading && tile}
           <View className="min-w-0 flex-1">{props.children}</View>
-          {!embedded && tile}
+          {!leading && tile}
         </View>
       ) : (
         tile
       )}
       <BesideTile choice={choice} disabled={props.disabled} inline={embedded} title={label} />
+    </View>
+  );
+}
+
+function PhotoBadge({ busy, hasPhoto }: { readonly busy: boolean; readonly hasPhoto: boolean }) {
+  if (busy || !hasPhoto) return null;
+  return (
+    <View
+      pointerEvents="none"
+      className="absolute bottom-1 right-1 size-7 items-center justify-center rounded-full bg-paper"
+    >
+      <CameraMark size={17} />
     </View>
   );
 }
