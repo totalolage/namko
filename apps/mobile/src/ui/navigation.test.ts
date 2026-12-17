@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import { locale, setLocale } from "../locale";
-import { entryDirection, hasRail, sectionEntry, sectionFor, tabs } from "./navigation";
+import {
+  entryDirection,
+  hasRail,
+  isSectionRoot,
+  sectionEntry,
+  sectionFor,
+  tabs,
+} from "./navigation";
 
 test("the full rail dictates entry direction even when skipping sections", () => {
   expect(hasRail(699)).toBeFalse();
@@ -51,4 +58,15 @@ test("phone tabs keep their destinations and icons when the language changes", (
   } finally {
     setLocale(before);
   }
+});
+
+test("section roots use custom motion without a second stack animation", () => {
+  expect(isSectionRoot("(main)")).toBeTrue();
+  expect(isSectionRoot("household")).toBeTrue();
+  for (const name of ["recipe-edit", "batch", "history", "invite", "finish"])
+    expect(isSectionRoot(name)).toBeFalse();
+  expect(
+    sectionEntry({ from: "/recipe", to: "/cooking", enabled: true, focused: true, appeared: true })
+      .offset,
+  ).toBeGreaterThan(0);
 });

@@ -4,6 +4,7 @@ import {
   type ScrollView as NativeScrollView,
   type ScrollViewProps,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
@@ -16,7 +17,7 @@ import {
   useScrollOffset,
   useSharedValue,
 } from "react-native-reanimated";
-import { anchorOffset } from "./anchor";
+import { anchorOffset, todoMinHeight } from "./anchor";
 import { followFrame, type Slot, stackedSlots } from "./reorder";
 import { ReorderContext, type ReorderList, restingDrag } from "./reorder-list";
 
@@ -40,6 +41,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
   const list = useAnimatedRef<NativeScrollView>();
   const [viewport, setViewport] = useState(0);
   const [todoHeight, setTodoHeight] = useState(0);
+  const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
   const reorder = useFollow(list, todoHeight);
   useAnchor(list, anchorOffset({ todo: todoHeight, viewport }), purchaseCount);
   useSettleAfterDrop(reorder);
@@ -53,7 +55,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
         scrollEventThrottle={16}
         style={styles.fill}
       >
-        <View style={{ minHeight: viewport }}>
+        <View style={{ minHeight }}>
           <View className="px-5 pb-3" onLayout={height(setTodoHeight)}>
             {todo}
           </View>

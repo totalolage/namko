@@ -1,42 +1,67 @@
 import { router } from "expo-router";
-import { Pressable, View } from "react-native";
-import { cn } from "../../ui/cn";
-import { Text } from "../../ui/text";
+import { Text as NativeText, Pressable, View } from "react-native";
+import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { Dish } from "./plan";
-import { PlanControls } from "./plan-controls";
+import { AddPlus, PlanControls } from "./plan-controls";
 import { QuickPhoto } from "./quick-photo";
+import { cardFrames } from "./shared-photo";
+import { launchFlight, useFlightEndpoint, useFlightHidden } from "./shared-photo-flight";
 
+/** A borderless cookbook card: title above the photo, plan controls below or inset. */
 export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const { recipe, batches } = dish;
-  const open = () => router.push({ pathname: "/recipe", params: { recipe: recipe.recipe } });
+  const key = recipe.recipe;
+  const endpoint = useFlightEndpoint({ role: "card", key, frames: cardFrames });
+  const hidden = useFlightHidden(key);
+  const reduced = useReducedMotion();
+  const open = () =>
+    launchFlight({
+      key,
+      photo: recipe.photo,
+      title: recipe.name,
+      direction: "open",
+      measure: endpoint.measure,
+      reduced,
+      go: () => router.push({ pathname: "/recipe", params: { recipe: key } }),
+    });
   const cover = (
-    <QuickPhoto
-      target={{ recipe }}
-      id={recipe.photo}
-      className="w-full overflow-hidden rounded-xl aspect-[8/5]"
-      onPress={open}
-    />
+    <View
+      ref={endpoint.photo}
+      collapsable={false}
+      onLayout={endpoint.onLayout}
+      style={{ opacity: hidden ? 0 : 1 }}
+    >
+      <QuickPhoto
+        target={{ recipe }}
+        id={recipe.photo}
+        className="w-full overflow-hidden rounded-xl aspect-[8/5]"
+        onPress={open}
+      />
+    </View>
   );
   return (
-    <View
-      className={cn(
-        "grow gap-2 rounded-2xl border p-1",
-        batches.length > 0 ? "border-leaf bg-sage" : "border-outline bg-white",
-      )}
-    >
-      {recipe.photo === "" && cover}
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={recipe.name}
-        onPress={open}
-        className="grow gap-2"
-      >
-        {recipe.photo !== "" && cover}
-        <View className="px-1 py-1">
-          <Text variant="strong">{recipe.name}</Text>
-        </View>
-      </Pressable>
-      <PlanControls recipe={recipe} batches={batches} />
+    <View className="grow gap-2">
+      <View className="gap-1.5">
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={recipe.name}
+          onPress={open}
+          className="gap-1.5"
+        >
+          <NativeText
+            ref={endpoint.title}
+            className="self-start max-w-full text-base font-semibold text-ink"
+            numberOfLines={2}
+            style={{ opacity: hidden ? 0 : 1 }}
+          >
+            {recipe.name}
+          </NativeText>
+          {recipe.photo !== "" && cover}
+        </Pressable>
+        {recipe.photo === "" && cover}
+        {batches.length === 0 && <AddPlus recipe={recipe} />}
+      </View>
+      {batches.length > 0 && <PlanControls recipe={recipe} batches={batches} />}
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { router, usePathname } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
@@ -16,6 +16,7 @@ import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest, useSession } from "./hooks";
 import { SectionPane } from "./section-pane";
+import { TabNavigation, useTabMotion } from "./tab-navigation";
 
 function useInitials() {
   const snapshot = useSession();
@@ -95,9 +96,10 @@ function Aside() {
     </View>
   );
 }
-function HouseholdPhotos({ children }: { readonly children: ReactNode }) {
-  const [cache] = useState(createPhotoCache);
-  return <PhotoCache.Provider value={cache}>{children}</PhotoCache.Provider>;
+export function HouseholdPhotos({ children }: { readonly children: ReactNode }) {
+  const { membership } = useSession().client;
+  const photos = useMemo(() => ({ membership, cache: createPhotoCache() }), [membership]);
+  return <PhotoCache.Provider value={photos.cache}>{children}</PhotoCache.Provider>;
 }
 
 export function HouseholdShell({ children }: { readonly children: ReactNode }) {
@@ -107,20 +109,21 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
   const { width } = useWindowDimensions();
   const rail = hasRail(width);
   const initials = useInitials();
-  const nav = <Nav current={current} rail={rail} onNavigate={(key) => router.navigate(key)} />;
+  const motion = useTabMotion({ path, rail });
+  const nav = <Nav current={current} rail={rail} onNavigate={motion.select} />;
   return (
     <View className="flex-1 bg-paper">
       <Header
         initials={initials}
-        onHome={() => router.navigate("/")}
+        onHome={() => motion.select("/")}
         onHousehold={() => router.navigate("/household")}
       />
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
-        <SectionPane current={current} rail={rail}>
-          <HouseholdPhotos key={membership}>
-            <ListRemovals>{children}</ListRemovals>
-          </HouseholdPhotos>
+        <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
+          <TabNavigation.Provider value={motion.select}>
+            <ListRemovals key={membership}>{children}</ListRemovals>
+          </TabNavigation.Provider>
         </SectionPane>
         {width >= 1050 && <Aside />}
         {!rail && nav}

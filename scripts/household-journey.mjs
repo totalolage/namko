@@ -361,6 +361,94 @@ async function editRecipe(page) {
   await edit.click();
 }
 
+async function checkBowl(surface) {
+  const box = await surface.boundingBox();
+  const bowl = await surface.locator("svg").boundingBox();
+  if (
+    !(box && bowl) ||
+    Math.abs(bowl.x + bowl.width / 2 - box.x - box.width / 2) > 1 ||
+    Math.abs(bowl.y + bowl.height / 2 - box.y - box.height / 2) > 1 ||
+    (await surface.textContent())?.trim()
+  )
+    throw new Error("An empty dish must have a centered bowl without a caption");
+}
+
+async function checkRecipeReturn(page, card) {
+  const photo = page.getByTestId("recipe-flight-photo");
+  await photo.waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "Zpět" }).click();
+  // Observe the moving photo itself, before the static card replaces it.
+  await page.waitForFunction((target) => {
+    const box = document
+      .querySelector('[data-testid="recipe-flight-photo"]')
+      ?.getBoundingClientRect();
+    return (
+      box && ["x", "y", "width", "height"].every((key) => Math.abs(box[key] - target[key]) < 3)
+    );
+  }, card);
+  await photo.waitFor({ state: "detached" });
+}
+
+async function checkTitleHandoff(page, name) {
+  const title = page.getByRole("link", { name, exact: true });
+  const back = page.getByRole("link", { name: "Zpět" });
+  const flight = page.getByTestId("recipe-flight-heading");
+  const heading = page.getByRole("heading", { name, exact: true });
+  await title.waitFor();
+  await page.evaluate(() => {
+    // Normalize the line boxes so translation and scale never affect the comparison.
+    globalThis.titleLines = (node) => {
+      const box = node.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects(), (line) => [
+        (line.left - box.left) / box.width,
+        line.width / box.width,
+      ]);
+    };
+  });
+  const capture = async (control) => {
+    await page.evaluate(() => {
+      globalThis.framesOfTitle = [];
+      const sample = () => {
+        const layer = document.querySelector('[data-testid="recipe-flight-heading"]');
+        if (layer && Number(getComputedStyle(layer).opacity) === 1)
+          globalThis.framesOfTitle.push(globalThis.titleLines(layer.firstElementChild));
+        if (layer || globalThis.framesOfTitle.length === 0) requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await control.click();
+    await page.waitForFunction(() => globalThis.framesOfTitle.length > 0);
+    await flight.waitFor({ state: "detached" });
+    return page.evaluate(() => globalThis.framesOfTitle);
+  };
+  const open = await capture(title);
+  const expected = await heading.evaluate((node) => globalThis.titleLines(node));
+  const close = await capture(back);
+  for (const lines of [open.at(-1), close[0]]) {
+    if (
+      expected.length === 0 ||
+      lines.length !== expected.length ||
+      lines.some((line, i) => line.some((value, j) => Math.abs(value - expected[i][j]) > 0.005))
+    )
+      throw new Error(
+        `Recipe title changed wrapping or alignment: ${name} ${JSON.stringify({ expected, lines })}`,
+      );
+  }
+}
+
+async function checkTitleWrapping(page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const name of ["Svíčková na smetaně", "Pečené kuřecí stehno s bramborovou kaší"]) {
+    await page.getByRole("button", { name: "+ Nový recept" }).click();
+    await page.getByLabel("Název jídla", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "Uložit recept" }).click();
+    await checkTitleHandoff(page, name);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+}
+
 async function checkCookbook(page) {
   await page.getByRole("button", { name: "+ Nový recept" }).click();
   await page.getByLabel("Název jídla", { exact: true }).fill("Rizoto");
@@ -369,15 +457,25 @@ async function checkCookbook(page) {
   const placeholder = page.getByRole("button", { name: "Otevřít recept: Rizoto" });
   await placeholder.waitFor();
   const first = page.getByRole("link", { name: "Bramboráky", exact: true });
-  const a = await first.boundingBox();
+  const a = await first.locator('img[alt="Fotka receptu"]').locator("..").boundingBox();
   const b = await placeholder.boundingBox();
   if (!(a && b) || Math.abs(a.y - b.y) > 1 || a.x + a.width > b.x)
     throw new Error("Recipe cards must share a row without overlapping");
+  const firstTitle = await first.getByText("Bramboráky", { exact: true }).boundingBox();
+  const secondTitle = await second.boundingBox();
+  if (
+    !(firstTitle && secondTitle) ||
+    firstTitle.y + firstTitle.height > a.y ||
+    secondTitle.y + secondTitle.height > b.y
+  )
+    throw new Error("Recipe titles must sit above both photos and placeholders");
+  await checkBowl(placeholder);
   await placeholder.click();
   await page.getByRole("heading", { name: "Rizoto", exact: true }).waitFor();
   if (await page.getByRole("dialog").isVisible()) throw new Error("Tap opened photo choices");
+  await checkBowl(page.getByTestId("recipe-hero"));
   await checkRecipeHero(page, "svg");
-  await page.getByRole("link", { name: "Zpět" }).click();
+  await checkRecipeReturn(page, b);
   await addByHolding(page, placeholder);
   await second.locator('img[alt="Fotka receptu"]').waitFor();
 }
@@ -418,6 +516,7 @@ async function checkPlanControls(page) {
   if (!(await plus.isDisabled())) throw new Error("Expected a single batch capped at 3×");
   await page.setViewportSize({ width: 320, height: 640 });
   await checkCookbook(page);
+  await checkTitleWrapping(page);
   await button("V plánu (1)").click();
   await page.getByRole("link", { name: "Rizoto" }).waitFor({ state: "hidden" });
   await amount(3).click();
