@@ -316,11 +316,7 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
       <Page
         reorderable
         footer={
-          <PlanControls
-            detail
-            recipe={dish}
-            batches={Arr.filter(plan, (b) => b.recipe === dish.recipe)}
-          />
+          <PlanControls recipe={dish} batches={Arr.filter(plan, (b) => b.recipe === dish.recipe)} />
         }
         onBack={back}
         onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}

@@ -13,6 +13,7 @@ export interface Frames {
   readonly title: Rect;
   readonly size: number;
   readonly radius: number;
+  readonly counter?: boolean;
 }
 
 /** The card sits in the cookbook; the hero heads the recipe screen. */

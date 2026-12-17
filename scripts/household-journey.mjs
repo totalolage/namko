@@ -446,6 +446,60 @@ async function checkTitleWrapping(page) {
   await page.setViewportSize({ width: 320, height: 640 });
 }
 
+async function checkAboveCounter(page, dish, mark) {
+  const button = page.getByRole("button", { name: `Zvýšit ${dish}`, exact: true });
+  const control = await button.boundingBox();
+  const indicator = await mark.boundingBox();
+  if (!(control && indicator) || indicator.y + indicator.height > control.y)
+    throw new Error(`Photo indicator must be visible above the counter for ${dish}`);
+}
+
+async function checkPlannedFlight(page, placeholder) {
+  const bowl = await placeholder.locator("svg").boundingBox();
+  const cover = await placeholder.boundingBox();
+  if (!(bowl && cover)) throw new Error("Missing planned dish");
+  await page.evaluate(() => {
+    globalThis.firstBowl = undefined;
+    const sample = () => {
+      const mark = document.querySelector('[data-testid="recipe-flight-photo"] svg');
+      if (mark) globalThis.firstBowl = mark.getBoundingClientRect().toJSON();
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.getByRole("link", { name: "Rizoto", exact: true }).click();
+  await page.waitForFunction(() => globalThis.firstBowl !== undefined);
+  const first = await page.evaluate(() => globalThis.firstBowl);
+  if (["x", "y", "width", "height"].some((key) => Math.abs(first[key] - bowl[key]) > 1))
+    throw new Error("Planned bowl jumped at the start of the recipe transition");
+  await checkRecipeReturn(page, cover);
+}
+
+async function checkPlannedIndicators(page, placeholder) {
+  await page.getByRole("button", { name: "Přidat Rizoto do plánu" }).click();
+  await checkAboveCounter(page, "Rizoto", placeholder.locator("svg"));
+  await checkPlannedFlight(page, placeholder);
+  await page.getByRole("button", { name: "Odebrat Rizoto", exact: true }).click();
+  await page.getByRole("button", { name: "Přidat Rizoto do plánu" }).waitFor();
+
+  const fresh = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  try {
+    fresh.on("pageerror", (error) => errors.push(error));
+    await connect(fresh);
+    await fresh.route("**/api/photos/**", (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      // Leave the download pending until this page closes.
+    });
+    await fresh.goto(`${origin}/app/`);
+    await fresh.getByRole("tab", { name: "Kuchařka" }).click();
+    const card = fresh.getByRole("link", { name: "Bramboráky", exact: true });
+    const dots = card.getByLabel("Načítám fotku…", { exact: true }).locator(":scope > div");
+    await checkAboveCounter(fresh, "Bramboráky", dots);
+  } finally {
+    await fresh.close();
+  }
+}
+
 async function checkCookbook(page) {
   await page.getByRole("button", { name: "+ Nový recept" }).click();
   await page.getByLabel("Název jídla", { exact: true }).fill("Rizoto");
@@ -467,6 +521,7 @@ async function checkCookbook(page) {
   )
     throw new Error("Recipe titles must sit above both photos and placeholders");
   await checkBowl(placeholder);
+  await checkPlannedIndicators(page, placeholder);
   await placeholder.click();
   await page.getByRole("heading", { name: "Rizoto", exact: true }).waitFor();
   if (await page.getByRole("dialog").isVisible()) throw new Error("Tap opened photo choices");
@@ -504,8 +559,12 @@ async function checkPlanControls(page) {
   await image.waitFor();
   const cover = await image.locator("..").boundingBox();
   const step = await plus.boundingBox();
-  if (!(cover && step) || cover.width < 130 || cover.height < 75 || step.y < cover.y + cover.height)
-    throw new Error("Recipe photo must fill the card above the quantity controls");
+  if (!(cover && step) || cover.width < 130 || cover.height < 75)
+    throw new Error("Recipe photo must fill the card");
+  const right = cover.x + cover.width - (step.x + step.width);
+  const bottom = cover.y + cover.height - (step.y + step.height);
+  if (Math.abs(right - 8) > 1 || Math.abs(bottom - 8) > 1)
+    throw new Error(`Expected inset quantity plus, got right ${right}, bottom ${bottom}`);
   await plus.click();
   await amount(2).waitFor();
   await plus.click();

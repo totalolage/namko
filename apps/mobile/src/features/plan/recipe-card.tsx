@@ -2,16 +2,20 @@ import { router } from "expo-router";
 import { Text as NativeText, Pressable, View } from "react-native";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { Dish } from "./plan";
-import { AddPlus, PlanControls } from "./plan-controls";
+import { CardControls } from "./plan-controls";
 import { QuickPhoto } from "./quick-photo";
 import { cardFrames } from "./shared-photo";
 import { launchFlight, useFlightEndpoint, useFlightHidden } from "./shared-photo-flight";
 
-/** A borderless cookbook card: title above the photo, plan controls below or inset. */
+/** A borderless cookbook card: title above the photo, plan controls inset. */
 export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const { recipe, batches } = dish;
   const key = recipe.recipe;
-  const endpoint = useFlightEndpoint({ role: "card", key, frames: cardFrames });
+  const endpoint = useFlightEndpoint({
+    role: "card",
+    key,
+    frames: (pair) => ({ ...cardFrames(pair), counter: batches.length > 0 }),
+  });
   const hidden = useFlightHidden(key);
   const reduced = useReducedMotion();
   const open = () =>
@@ -40,7 +44,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
     </View>
   );
   return (
-    <View className="grow gap-2">
+    <CardControls recipe={recipe} batches={batches}>
       <View className="gap-1.5">
         <Pressable
           accessibilityRole="link"
@@ -59,9 +63,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
           {recipe.photo !== "" && cover}
         </Pressable>
         {recipe.photo === "" && cover}
-        {batches.length === 0 && <AddPlus recipe={recipe} />}
       </View>
-      {batches.length > 0 && <PlanControls recipe={recipe} batches={batches} />}
-    </View>
+    </CardControls>
   );
 }

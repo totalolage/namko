@@ -1,5 +1,5 @@
 import * as Arr from "effect/Array";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
@@ -8,6 +8,7 @@ import { Button } from "../../ui/button";
 import { Pair } from "../../ui/layout";
 import type { Batch, Recipe } from "../core";
 import { host } from "../session/app-session";
+import { PhotoCounter } from "./photo-counter";
 import { formatMultiplier, multipliers, type PlanChange } from "./plan";
 import { makePlanWriter } from "./plan-writer";
 
@@ -30,7 +31,7 @@ function Stepper({
   const amount = formatMultiplier(multiplier);
   const less = multiplier <= 1 ? t("Odebrat", "Прибрати") : t("Snížit", "Зменшити");
   return (
-    <View className="w-full flex-row items-center justify-between rounded-control bg-leaf">
+    <View className="flex-row items-center justify-between rounded-control bg-leaf">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${less} ${name}`}
@@ -89,54 +90,77 @@ const addLabel = (recipe: Recipe) =>
   t(`Přidat ${recipe.name} do plánu`, `Додати ${recipe.name} до плану`);
 
 /** The outlined plus inset in the bottom-right corner of an unplanned dish's photo. */
-export function AddPlus({ recipe }: { readonly recipe: Recipe }) {
+function AddPlus({ recipe }: { readonly recipe: Recipe }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={addLabel(recipe)}
       onPress={addToPlan(recipe)}
       hitSlop={4}
-      className="absolute bottom-2 right-2 size-11 items-center justify-center rounded-control border-2 border-leaf bg-soft"
+      className="size-11 items-center justify-center rounded-control border-2 border-leaf bg-soft"
     >
       <Icon name="plus" size={20} color={leaf} active />
     </Pressable>
   );
 }
 
-export function PlanControls({
-  recipe,
-  batches,
-  detail = false,
-}: {
+interface PlanProps {
   readonly recipe: Recipe;
   readonly batches: readonly Batch[];
-  readonly detail?: boolean;
-}) {
+}
+
+function useBatchControls(batches: readonly Batch[]) {
   const [open, setOpen] = useState("");
   const editing = Arr.filter(batches, (b) => b.batch === open);
+  const steppers = Arr.map(batches, (b) => (
+    <Stepper
+      key={b.batch}
+      batch={b}
+      expanded={open === b.batch}
+      toggle={() => setOpen(open === b.batch ? "" : b.batch)}
+    />
+  ));
+  const presets = Arr.map(editing, (b) => (
+    <Presets key={b.batch} batch={b} close={() => setOpen("")} />
+  ));
+  return { steppers, presets };
+}
+
+export function CardControls({
+  recipe,
+  batches,
+  children,
+}: PlanProps & { readonly children: ReactElement }) {
+  const { steppers, presets } = useBatchControls(batches);
+  const [first, ...others] = steppers;
+  return (
+    <View className="grow gap-2">
+      <View>
+        <PhotoCounter value={batches.length > 0}>{children}</PhotoCounter>
+        <View className="absolute bottom-2 right-2">{first ?? <AddPlus recipe={recipe} />}</View>
+      </View>
+      {others}
+      {presets}
+    </View>
+  );
+}
+
+export function PlanControls({ recipe, batches }: PlanProps) {
+  const { steppers, presets } = useBatchControls(batches);
   if (batches.length === 0)
     return (
       <Button
-        label={detail ? t("Přidat do plánu", "Додати до плану") : t("＋ Přidat", "＋ Додати")}
+        label={t("Přidat do plánu", "Додати до плану")}
         accessibilityLabel={addLabel(recipe)}
         onPress={addToPlan(recipe)}
         size="fit"
-        variant={detail ? "primary" : "plain"}
+        variant="primary"
       />
     );
   return (
     <View className="gap-2">
-      {Arr.map(batches, (b) => (
-        <Stepper
-          key={b.batch}
-          batch={b}
-          expanded={open === b.batch}
-          toggle={() => setOpen(open === b.batch ? "" : b.batch)}
-        />
-      ))}
-      {Arr.map(editing, (b) => (
-        <Presets key={b.batch} batch={b} close={() => setOpen("")} />
-      ))}
+      {steppers}
+      {presets}
     </View>
   );
 }
