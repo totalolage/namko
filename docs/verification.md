@@ -47,5 +47,5 @@ GitHub Actions passes repository secrets `TURBO_TOKEN` and
 `TURBO_REMOTE_CACHE_SIGNATURE_KEY` to the check step, including when called
 by the release workflow. Missing credentials select local caching only.
 GitHub still restores the local cache snapshot. Set `TURBO_CACHE=local:rw`
-to skip remote access during maintenance. Tests, coverage, formal verification,
+to skip remote artifact reads and writes during maintenance. Tests, coverage, formal verification,
 packaging and smoke checks still run on every check.

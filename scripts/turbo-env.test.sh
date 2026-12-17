@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+jq -e '.remoteCache.signature == true' turbo.json >/dev/null
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
