@@ -107,6 +107,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: ./.github/actions/cache-bun
       - run: bun install --frozen-lockfile
 
       - name: Prepare signing material
@@ -235,6 +236,20 @@ jobs:
       # Builds both UIs, the server, migrate and release CLIs, and the Expo export.
       - run: bun run build:server
 
+      # The managed runtime fingerprint covers native dependencies and plugins.
+      # Gradle validates individual task inputs when reusing an earlier runtime.
+      - name: Restore Gradle wrapper, dependencies and build results
+        id: gradle-cache
+        if: steps.plan.outputs.apk == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: &gradle-paths |
+            ${{ runner.temp }}/gradle/wrapper/dists
+            ${{ runner.temp }}/gradle/caches/modules-2
+            ${{ runner.temp }}/gradle/caches/build-cache-1
+          key: gradle-${{ runner.os }}-${{ runner.arch }}-java17-${{ steps.plan.outputs.runtime }}
+          restore-keys: gradle-${{ runner.os }}-${{ runner.arch }}-java17-
+
       - name: Build and sign the APK
         if: steps.plan.outputs.apk == 'true'
         working-directory: apps/mobile
@@ -245,7 +260,7 @@ jobs:
           jq --arg runtime "${{ steps.plan.outputs.runtime }}" '.expo.runtimeVersion = $runtime' app.json > app.json.next
           mv app.json.next app.json
           bunx expo prebuild --platform android --no-install --skip-dependency-update react,react-native
-          (cd android && ./gradlew assembleRelease --no-daemon)
+          (cd android && env -u KEYS -u KS_PASS -u KEY_PASS -u KEY_ALIAS GRADLE_USER_HOME="$RUNNER_TEMP/gradle" ./gradlew assembleRelease --no-daemon --build-cache)
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
           unsigned=android/app/build/outputs/apk/release/app-release.apk
           apk="$RUNNER_TEMP/namko-${{ steps.plan.outputs.version }}.apk"
@@ -281,12 +296,23 @@ jobs:
           bun scripts/release.ts verify --dir dist/release
           rm -f "$KEYS/updates.pem" "$KEYS/release.jks"
 
+      - name: Save Gradle cache before reclaiming disk space
+        if: >-
+          steps.plan.outputs.apk == 'true' &&
+          env.MODE != 'dry-run' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: *gradle-paths
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
       - name: Reclaim Android intermediates before Docker packaging
         if: steps.plan.outputs.apk == 'true'
         run: |
           set -euo pipefail
-          # The verified release set is in dist and the signed APK is in RUNNER_TEMP.
-          rm -rf -- apps/mobile/android/app/build apps/mobile/android/app/.cxx
+          # The verified release set is in dist, the signed APK is in RUNNER_TEMP, and caches are saved.
+          rm -rf -- apps/mobile/android/app/build apps/mobile/android/app/.cxx "$RUNNER_TEMP/gradle"
           df -h .
 
       - name: Build and check the image
