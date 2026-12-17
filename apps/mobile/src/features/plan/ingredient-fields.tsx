@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { useState } from "react";
 import { View } from "react-native";
 import { t } from "../../locale";
+import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { Field } from "../../ui/field";
@@ -52,7 +53,13 @@ function IngredientFields(props: {
         testID="ingredient-preview"
         className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
       >
-        <PhotoSurface rowSlot compact id={id} photo={photo} />
+        {id === "" && photo === undefined ? (
+          <View className="flex-1 items-center justify-center bg-soft">
+            <Icon name="pot" size={28} />
+          </View>
+        ) : (
+          <PhotoSurface compact id={id} photo={photo} />
+        )}
       </View>
       <View className="min-w-0 flex-1 gap-1.5">
         <Field
@@ -86,6 +93,7 @@ function IngredientFields(props: {
               />
               <UnitField
                 border
+                placeholder=""
                 amount={draft.amount}
                 onChange={(unit) => onChange((line) => ({ ...line, unit }))}
                 unit={draft.unit}
