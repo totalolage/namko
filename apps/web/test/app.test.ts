@@ -165,15 +165,15 @@ describe("shared list (L0–L3, S1)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* open(ready([]));
-          s.type(textbox("Položka"), "Jogurt").type(textbox("Množství"), "dva");
+          s.type(combobox("Položka"), "Jogurt").type(textbox("Množství"), "dva");
           s.click(button("Přidat položku"));
           s.expect(HtmlLocator.role("alert")).toHaveText("Množství musí být nezáporné číslo.");
-          s.expect(textbox("Položka")).toHaveValue("Jogurt");
+          s.expect(combobox("Položka")).toHaveValue("Jogurt");
           s.type(textbox("Množství"), "2")
             .type(textbox("Jednotka"), "ks")
             .click(button("Přidat položku"));
           performed(s, { _tag: "AddItem", item: null, name: "Jogurt", unit: "ks", amount: 2 });
-          s.expect(textbox("Položka")).toHaveValue("");
+          s.expect(combobox("Položka")).toHaveValue("");
         }),
       ),
     ).resolves.toBeUndefined());
@@ -184,7 +184,9 @@ describe("shared list (L0–L3, S1)", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.type(textbox("Položka"), "mlé").click(button("Mléko")).click(button("Přidat položku"));
+          s.type(combobox("Položka"), "mlé");
+          s.expectMount(RevealOption({ key: "shopping-item-options" }));
+          s.click(option("Mléko")).click(button("Přidat položku"));
           performed(s, { _tag: "AddItem", item: "milk", name: "Mléko", unit: "", amount: null });
         }),
       ),
@@ -852,7 +854,7 @@ describe("restock (R0–R3)", () => {
           s.expect(Locator.text("Návrhy se naučí z opakovaných nákupů")).toExist();
           s.type(HtmlLocator.role("searchbox", { name: "Hledat v historii" }), "jog");
           s.click(button("Znovu přidat Jogurt"));
-          s.expect(textbox("Položka")).toHaveValue("Jogurt");
+          s.expect(combobox("Položka")).toHaveValue("Jogurt");
           s.expect(textbox("Množství")).toHaveValue("2");
           s.expect(textbox("Jednotka")).toHaveValue("ks");
         }),

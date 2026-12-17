@@ -45,6 +45,7 @@ export const AppModel = Schema.Struct({
 export type AppModel = typeof AppModel.Type;
 
 export const emptyDraft = {
+  active: null,
   item: null,
   name: "",
   amount: "",

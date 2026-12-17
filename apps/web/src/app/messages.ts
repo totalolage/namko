@@ -82,6 +82,7 @@ export const RecipeDraft = Schema.Struct({
 export type RecipeDraft = typeof RecipeDraft.Type;
 
 export const ItemDraft = Schema.Struct({
+  active: Schema.NullOr(Schema.Int),
   item: Schema.NullOr(Schema.String),
   name: Schema.String,
   amount: Schema.String,
@@ -202,6 +203,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedSignOut: {},
   ChoseLanguage: { language: Language },
   // List (L0–L9)
+  HighlightedDraftMatch: { active: Schema.NullOr(Schema.Int) },
   UpdatedDraft: { field: Schema.Literals(["name", "amount", "unit"]), value: Schema.String },
   PickedSuggestion: { item: Schema.String, name: Schema.String },
   SubmittedDraft: {},

@@ -245,7 +245,7 @@ describe("shopping item photos", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([]));
           s.expect(button("Přidat fotku položky")).toBeDisabled();
-          s.type(textbox("Položka"), "Jogurt");
+          s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Jogurt");
           s.click(button("Přidat fotku položky Jogurt"));
           s.expect(dialog("Fotka položky")).toExist();
           s.expect(dialog("Fotka položky")).toHaveAttribute("closedby", "any");
@@ -276,7 +276,9 @@ describe("shopping item photos", () => {
       run(
         Effect.gen(function* () {
           const s = yield* open(ready([]));
-          s.type(textbox("Položka"), "Jogurt").click(button("Přidat fotku položky Jogurt"));
+          s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Jogurt").click(
+            button("Přidat fotku položky Jogurt"),
+          );
           s.click(Locator.inside(dialog("Fotka položky"), button("Nahrát obrázek")));
           s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
           s.resolve(PhotoWork, Msg.FailedPhoto({ reason: "offline" }));
@@ -398,10 +400,10 @@ test("renaming a shopping addition drops the previous item's picture", () =>
     run(
       Effect.gen(function* () {
         const s = yield* open(ready([]));
-        s.type(textbox("Položka"), "Jogurt");
+        s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Jogurt");
         s.click(button("Přidat fotku položky Jogurt"));
         upload(s, { dialog: "Fotka položky", preview: "yogurt" });
-        s.type(textbox("Položka"), "Mléko");
+        s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Mléko");
         releases(s);
         s.click(button("Přidat položku"));
         performed(s, { _tag: "AddItem", item: null, name: "Mléko", unit: "", amount: null });

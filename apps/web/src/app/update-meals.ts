@@ -443,7 +443,15 @@ export const mealUpdates = {
     const { picture, commands } = settling({ model: $.model, owns: isDraft });
     return $.evolve({
       section: "list",
-      draft: { item, name, unit, amount: amountInput(amount), photo: "", preview: "" },
+      draft: {
+        active: null,
+        item,
+        name,
+        unit,
+        amount: amountInput(amount),
+        photo: "",
+        preview: "",
+      },
       draftError: null,
       picture,
     }).run(...commands, ...releasingDraft($.model.draft));

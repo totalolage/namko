@@ -177,10 +177,13 @@ describe("Ukrainian shopping", () => {
           s.expect(Locator.text("Купує 1 учасник.")).toExist();
           s.expect(HtmlLocator.role("checkbox", { name: "Купити Mléko" })).toExist();
           s.expect(Locator.text("1,5 l")).toExist();
-          s.type(textbox("Товар"), "Йогурт").type(textbox("Кількість"), "два");
+          s.type(HtmlLocator.role("combobox", { name: "Товар" }), "Йогурт").type(
+            textbox("Кількість"),
+            "два",
+          );
           s.click(button("Додати товар"));
           s.expect(HtmlLocator.role("alert")).toHaveText("Кількість має бути невід’ємним числом.");
-          s.expect(textbox("Товар")).toHaveValue("Йогурт");
+          s.expect(HtmlLocator.role("combobox", { name: "Товар" })).toHaveValue("Йогурт");
         }),
       ),
     ).resolves.toBeUndefined());
