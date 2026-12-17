@@ -2,9 +2,11 @@ import * as Str from "effect/String";
 import type { Refusal } from "../household";
 import { t } from "../locale";
 import { chooseLanguage } from "../ui/language";
+import { EditDelay, stopEditing } from "./autosave";
 import { AppDef } from "./def";
-import { closingRow, perform } from "./update-list";
-import { closingEditor } from "./update-meals";
+import { closingRow, perform, rowEdit } from "./update-list";
+import { closingEditor, recipeEdit } from "./update-meals";
+import { refreshCover } from "./update-photo";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
 
@@ -33,6 +35,20 @@ const refusals = (): Readonly<Record<Refusal, string>> => ({
   rejected: t("Server požadavek odmítl.", "Сервер відхилив запит."),
 });
 
+const failedEdit = AppDef.update("FailedEdit", ($, { origin }) => {
+  const { row, editor, client } = $.model;
+  const { previous } = origin;
+  if (client.membership !== origin.membership) return $.model;
+  const error = t("Změny se nepodařilo uložit.", "Не вдалося зберегти зміни.");
+  if ("recipe" in previous) {
+    if (editor?.recipe === previous.recipe)
+      return $.evolve({ editorError: error, savedRecipe: previous });
+  } else if (row?.item === previous.item && row.unit === previous.unit) {
+    return $.evolve({ row: { ...row, initial: previous.initial, error } });
+  }
+  return $.evolve({ notice: error });
+});
+
 const failedAction = AppDef.update("FailedAction", ($, { action, reason }) => {
   const text = refusals()[reason];
   if (action === "Invite") return $.evolve({ inviteError: text });
@@ -55,7 +71,25 @@ const succeededAction = AppDef.update("SucceededAction", ($, { action }) => {
 
 const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
   const rejoined = state.membership !== $.model.client.membership;
-  const next = $.evolve({ client: state, members: (members) => (rejoined ? null : members) });
+  if (rejoined && ($.model.editor !== null || $.model.row !== null)) {
+    const closing = closingEditor($.model);
+    const row = closingRow({ ...$.model, picture: closing.picture });
+    return $.evolve({
+      client: state,
+      members: null,
+      editor: null,
+      viewing: null,
+      savedRecipe: null,
+      row: null,
+      picture: row.picture,
+    }).run(stopEditing(), ...closing.commands, ...row.commands);
+  }
+  const { editor, commands } = refreshCover({ ...$.model, client: state });
+  const next = $.evolve({
+    client: state,
+    editor,
+    members: (members) => (rejoined ? null : members),
+  }).run(...commands);
   const reload = rejoined && state.status === "ready" && $.model.section === "household";
   return reload ? next.run(loadMembers) : next;
 });
@@ -69,12 +103,31 @@ const submittedInvite = AppDef.update("SubmittedInvite", ($) => {
   return $.evolve({ inviteError: null }).run(perform({ _tag: "Invite", email }));
 });
 
+const editPaused = AppDef.update("EditPaused", ($) => {
+  const { picture, editor } = $.model;
+  // A pause inside a lookup isn't confirmation of a new household item or unit.
+  if ((editor?.lookup?.typed ?? null) !== null) return $.model;
+  if (picture.work !== "idle" && picture.target._tag === "Ingredient")
+    return $.run(EditDelay.make({}));
+  const recipe = recipeEdit($.model);
+  const item = rowEdit($.model);
+  return $.evolve({
+    row: item.row,
+    savedRecipe: recipe.savedRecipe,
+    editorError: recipe.editorError,
+  }).run(...recipe.commands, ...item.commands);
+});
+
 /** Leaving a screen closes its dialogs, stops their photo work and frees their previews. */
 const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
+  const recipe = recipeEdit($.model);
+  const item = rowEdit($.model);
   const editor = closingEditor($.model);
   const row = closingRow({ ...$.model, picture: editor.picture });
   const next = $.evolve({
     section,
+    savedRecipe: null,
+    notice: recipe.editorError ?? item.row?.error ?? $.model.notice,
     viewing: null,
     editor: null,
     batch: null,
@@ -82,15 +135,17 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     picker: null,
     units: null,
     picture: { ...row.picture, panel: "closed" },
-  }).run(...editor.commands, ...row.commands);
+  }).run(stopEditing(), ...editor.commands, ...row.commands, ...recipe.commands, ...item.commands);
   return section === "household" && $.model.client.status === "ready"
     ? next.run(loadMembers)
     : next;
 });
 
 export const appUpdates = {
+  EditPaused: editPaused,
   ChangedClient: changedClient,
   SucceededAction: succeededAction,
+  FailedEdit: failedEdit,
   FailedAction: failedAction,
   LoadedMembers: AppDef.update("LoadedMembers", ($, { members }) => $.evolve({ members })),
   DismissedNotice: AppDef.update("DismissedNotice", ($) => $.evolve({ notice: null })),

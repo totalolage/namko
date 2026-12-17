@@ -7,12 +7,15 @@ import type { ItemDraft } from "./draft";
 export function AmountFields(props: {
   readonly draft: ItemDraft;
   readonly onChange: (draft: ItemDraft) => void;
+  readonly onFinish?: (() => void) | undefined;
   readonly unitHint: string;
 }) {
   const { draft, onChange } = props;
   return (
     <Pair>
       <Field
+        onBlur={props.onFinish}
+        onSubmit={props.onFinish}
         keyboard="decimal"
         label={t("Množství", "Кількість")}
         onChangeText={(amount) => onChange({ ...draft, amount })}
@@ -20,6 +23,8 @@ export function AmountFields(props: {
         value={draft.amount}
       />
       <Field
+        onBlur={props.onFinish}
+        onSubmit={props.onFinish}
         keyboard="unit"
         label={t("Jednotka", "Одиниця")}
         onChangeText={(unit) => onChange({ ...draft, unit })}

@@ -9,18 +9,20 @@ export type PhotoStep =
   | { readonly kind: "menu" }
   | { readonly kind: "picking" }
   | { readonly kind: "confirm"; readonly request: GenerationRequest }
-  | { readonly kind: "generating"; readonly preview?: Photo };
+  | { readonly kind: "generating"; readonly preview?: Photo }
+  | { readonly kind: "saving" };
 
 export type PhotoProblem =
   | GenerationProblem
   | GenerationReason
   | "invalid"
   | "cameraDenied"
-  | "cameraFailed";
+  | "cameraFailed"
+  | "saveFailed";
 
-/** True while the camera, the picker or the generator owns the choice. */
+/** True while the camera, the picker, the generator or local saving owns the choice. */
 export const photoBusy = (step: PhotoStep): boolean =>
-  step.kind === "picking" || step.kind === "generating";
+  step.kind === "picking" || step.kind === "generating" || step.kind === "saving";
 
 /** The drawer holds the choices and the generation consent. */
 export const photoSheetOpen = (step: PhotoStep): boolean =>
@@ -78,6 +80,7 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
     "Obrázek se nepodařilo vytvořit. Můžete to zkusit znovu.",
     "Не вдалося створити зображення. Можна спробувати ще раз.",
   ],
+  saveFailed: ["Fotku se nepodařilo uložit.", "Не вдалося зберегти фото."],
 };
 
 export const photoMessage = (problem: PhotoProblem) => t(...messages[problem]);

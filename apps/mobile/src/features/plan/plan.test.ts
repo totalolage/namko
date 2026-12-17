@@ -20,8 +20,9 @@ import {
   toggleKey,
   withAmount,
 } from "./kitchen";
-import { attach, requestFor } from "./photo-target";
+import { ownerOfTarget, photoOnlyIntent, requestFor } from "./photo-target";
 import {
+  clearItemPhoto,
   cookbookColumns,
   dishes,
   emptyIngredient,
@@ -353,6 +354,14 @@ describe("ingredient photos", () => {
     const draft = { name: "Chléb", ingredients: [{ ...emptyIngredient, name: "  ", photo }] };
     expect(queuedPhotos(draft)).toEqual([]);
   });
+
+  test("clearing a row's staged photo drops only that photo", () => {
+    const draft = { name: "Chléb", ingredients: [{ ...emptyIngredient, name: "Kopr", photo }] };
+    const cleared = clearItemPhoto(0)(draft);
+    expect(cleared.ingredients[0]?.photo).toBeUndefined();
+    expect(clearItemPhoto(0)(cleared)).toBe(cleared);
+    expect(clearItemPhoto(3)(draft)).toBe(draft);
+  });
 });
 
 describe("Ukrainian copy", () => {
@@ -478,8 +487,22 @@ test("holding a photo targets just the dish or shared item and preserves shoppin
     ok: true,
     value: { membership: "f", subject: "ingredient", name: "Mrkev", ingredients: [] },
   });
-  home.send("f", attach("dish")({ recipe }));
-  home.send("f", attach("carrot")(carrot));
+  home.send(
+    "f",
+    must(
+      photoOnlyIntent({
+        owner: ownerOfTarget({ recipe }),
+        id: "dish",
+        operations: home.operations,
+      }),
+    ),
+  );
+  home.send(
+    "f",
+    must(
+      photoOnlyIntent({ owner: ownerOfTarget(carrot), id: "carrot", operations: home.operations }),
+    ),
+  );
   expect(home.list().recipes[0]).toMatchObject({ photo: "dish", ingredients: recipe.ingredients });
   expect(home.list().itemPhotos.get(carrot.item)).toBe("carrot");
   expect(home.list().rows).toEqual(before);

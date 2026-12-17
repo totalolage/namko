@@ -122,7 +122,9 @@ export const queuedPhotos = (draft: RecipeDraft) =>
     line.photo !== undefined && Str.trim(line.name) !== "" ? [index] : [],
   );
 
-export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
+export function recipeDraft(
+  recipe: { readonly name: string; readonly ingredients: readonly Ingredient[] } | undefined,
+): RecipeDraft {
   if (recipe === undefined) return { name: "", ingredients: [emptyIngredient] };
   return {
     name: recipe.name,
@@ -174,7 +176,7 @@ function ingredient(
 }
 
 /** A new item photo changes its line, so photo-only edits still save the ingredients. */
-const sameIngredients = (a: readonly IngredientLine[], b: readonly Ingredient[]) =>
+export const sameIngredients = (a: readonly IngredientLine[]) => (b: readonly Ingredient[]) =>
   a.length === b.length &&
   Arr.every(
     Arr.zip(a, b),
@@ -223,7 +225,7 @@ export function recipeIntent(input: {
   if (recipe === undefined)
     return { ok: true, value: Option.some({ ...intent, name, ingredients }) };
   const named = name === recipe.name ? intent : { ...intent, name };
-  const edited = sameIngredients(ingredients, recipe.ingredients)
+  const edited = sameIngredients(ingredients)(recipe.ingredients)
     ? named
     : { ...named, ingredients };
   return { ok: true, value: edited === intent ? Option.none() : Option.some(edited) };
@@ -264,6 +266,15 @@ export const withItemPhoto =
     const line = draft.ingredients[change.index];
     if (line === undefined || !sameName({ before: line.name, after: change.name })) return draft;
     return withIngredient({ index: change.index, next: { ...line, photo: change.photo } })(draft);
+  };
+
+/** Clears any staged photo on the row once the item's photo has already been persisted. */
+export const clearItemPhoto =
+  (index: number) =>
+  (draft: RecipeDraft): RecipeDraft => {
+    const line = draft.ingredients[index];
+    if (line === undefined || line.photo === undefined) return draft;
+    return withIngredient({ index, next: { ...line, photo: undefined } })(draft);
   };
 
 export const recipeTitle = (recipe: Recipe | undefined) =>

@@ -55,7 +55,7 @@ function quantity(draft: ItemDraft): Checked<{ amount: number | null; unit: stri
 }
 
 /** The trimmed household name, or why it cannot name an item. */
-function itemName(draft: ItemDraft): Checked<string> {
+export function itemName(draft: ItemDraft): Checked<string> {
   const name = Str.trim(draft.name);
   if (name === "")
     return { ok: false, error: t("Zadejte název položky.", "Введіть назву товару.") };
@@ -101,17 +101,25 @@ export const draftOf = (row: Row): ItemDraft => ({
 });
 
 type Edit = ItemDraft & {
+  readonly detached?: boolean | undefined;
   /** Values shown when editing began, before concurrent household changes. */
   readonly baseline?: ItemDraft | undefined;
 };
 
+function sameQuantity(change: SetChange, baseline: ItemDraft | undefined): boolean {
+  if (baseline === undefined) return false;
+  const base = quantity(baseline);
+  return base.ok && base.value.amount === change.amount && base.value.unit === change.unit;
+}
+
 /** A metadata-only `set` leaves the trip's quantity alone, even if someone else changed it. */
-function sameUnit(draft: Edit, row: Row, change: SetChange): Intent {
+function sameUnit(draft: Edit, row: Row, change: SetChange): readonly Intent[] {
   const { amount, unit, name } = change;
-  const edit: Intent = { kind: "set", item: row.item, unit, amount, ...rename(name, row) };
   const baseline = draft.baseline ?? (name === row.name ? undefined : draftOf(row));
-  const unchanged = draft.amount === baseline?.amount && draft.unit === baseline.unit;
-  return unchanged ? { ...edit, photoOnly: true } : edit;
+  const unchanged = sameQuantity(change, baseline);
+  if (unchanged && name === row.name) return [];
+  const edit: Intent = { kind: "set", item: row.item, unit, amount, ...rename(name, row) };
+  return unchanged ? [{ ...edit, photoOnly: true }] : [edit];
 }
 
 interface SetChange {
@@ -123,15 +131,15 @@ interface SetChange {
 const rename = (name: string, row: Row) => (name === row.name ? {} : { name });
 
 /** A unit change replaces the row in the new unit and renames the item on its own. */
-function otherUnit(row: Row, change: SetChange): readonly Intent[] {
+function moveQuantity(row: Row, change: SetChange, detached: boolean): readonly Intent[] {
   const { amount, unit, name } = change;
   const renamed: readonly Intent[] =
     name === row.name ? [] : [{ kind: "set", item: row.item, unit, amount, name, photoOnly: true }];
-  return [
-    { kind: "remove", item: row.item, unit: row.unit },
+  const additions: readonly Intent[] = [
     { kind: "add", item: row.item, name, unit, amount },
     ...renamed,
   ];
+  return detached ? additions : [removeIntent(row), ...additions];
 }
 
 /**
@@ -146,13 +154,18 @@ export const editIntents =
     const size = quantity(draft);
     if (!size.ok) return size;
     // A concurrent rename survives when this shopper only edits the amount.
+    const untouchedName =
+      draft.baseline !== undefined && Str.trim(draft.baseline.name) === name.value;
     const change = {
       ...size.value,
-      name: draft.baseline?.name === name.value ? row.name : name.value,
+      name: untouchedName ? row.name : name.value,
     };
     return {
       ok: true,
-      value: change.unit === row.unit ? [sameUnit(draft, row, change)] : otherUnit(row, change),
+      value:
+        change.unit === row.unit && draft.detached !== true
+          ? sameUnit(draft, row, change)
+          : moveQuantity(row, change, draft.detached === true),
     };
   };
 

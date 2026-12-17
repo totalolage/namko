@@ -60,7 +60,7 @@ const status = {
   saving: () => t("Ukládám fotku…", "Зберігаю фото…"),
 };
 
-export function photoProgress(step: PhotoStep | { readonly kind: "saving" }) {
+export function photoProgress(step: PhotoStep) {
   if (step.kind === "generating")
     return { label: status.generating(), generating: true, preview: step.preview };
   return step.kind === "saving" || step.kind === "picking"

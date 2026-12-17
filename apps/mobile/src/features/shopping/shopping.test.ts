@@ -60,25 +60,16 @@ describe("item photos", () => {
     expect(home.list().itemPhotos.get(row.item)).toBe("p1");
   });
 
-  test("a photo-only edit keeps the quantity and a unit change carries it on the new row", () => {
+  test("an unchanged edit sends no duplicate intent while changed edits keep unit and amount rules", () => {
     const home = household();
     home.send("f", add("Brambory", "1", "kg"));
     const potato = must(home.list().rows[0]);
     const initial = draftOf(potato);
     const changed = editIntents({ ...initial, amount: "5", baseline: initial })(potato);
     if (!changed.ok) throw new Error(changed.error);
-    expect(withItemPhoto("p1")(changed.value)).toEqual([
-      { kind: "set", item: potato.item, unit: "kg", amount: 5, itemPhoto: "p1" },
-    ]);
+    expect(changed.value).toEqual([{ kind: "set", item: potato.item, unit: "kg", amount: 5 }]);
     const same = editIntents({ ...initial, baseline: initial })(potato);
-    if (!same.ok) throw new Error(same.error);
-    const pictured = withItemPhoto("p2")(same.value);
-    expect(pictured).toEqual([
-      { kind: "set", item: potato.item, unit: "kg", amount: 1, itemPhoto: "p2", photoOnly: true },
-    ]);
-    for (const intent of pictured) home.send("f", intent);
-    expect(home.list().rows[0]).toMatchObject({ amount: 1, unit: "kg" });
-    expect(home.list().itemPhotos.get(potato.item)).toBe("p2");
+    expect(same).toEqual({ ok: true, value: [] });
     const units = editIntents({ name: "Brambory", amount: "3", unit: "ks" })(potato);
     if (!units.ok) throw new Error(units.error);
     expect(withItemPhoto("p3")(units.value)).toEqual([

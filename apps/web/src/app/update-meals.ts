@@ -7,10 +7,13 @@ import { kitchenNeeds, needKey, remainder, toBuy } from "../kitchen";
 import { t } from "../locale";
 import { amountInput, checkIntent, parseAmount, projection, type Recipe } from "../present";
 import { unitNamed } from "../units";
+import { scheduleRecipe, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { DraftIngredient, PhotoTarget, RecipeDraft } from "./messages";
 import type { AppModel } from "./model";
-import { invalidAmount, perform, record, releasingDraft, withItemPhoto } from "./update-list";
+import { Perform } from "./perform";
+import { parseIngredients, recipeChanges } from "./recipe-changes";
+import { invalidAmount, perform, record, releasingDraft } from "./update-list";
 import {
   busyFor,
   inEditor,
@@ -66,93 +69,68 @@ const draftOf = (recipe: Recipe): RecipeDraft => ({
   })),
 });
 
-interface Parsed {
-  readonly item: string;
-  readonly name: string;
-  readonly unit: string;
-  readonly amount: number | null;
-  readonly toTaste?: boolean;
-  readonly itemPhoto?: string;
-}
+const missingName = () => t("Pojmenujte jídlo.", "Назвіть страву.");
 
-/** A line's amount as saved: to taste drops what was typed, and a unit needs an amount. */
-const parseQuantity = (line: DraftIngredient) => {
-  if (line.toTaste) return { unit: "", amount: null, toTaste: true };
-  const amount = parseAmount(line.amount);
-  if (amount === "invalid") return null;
-  return { unit: amount === null ? "" : Str.trim(line.unit), amount };
-};
-
-const parseIngredients = (
-  draft: RecipeDraft,
+/** An incomplete quantity shouldn't prevent an independent rename, or vice versa. */
+const validFields = (
+  editor: RecipeDraft,
+  saved: RecipeDraft,
   catalog: ReadonlyMap<string, string>,
-): Parsed[] | null => {
-  const parsed: Parsed[] = [];
-  for (const line of draft.ingredients) {
-    const name = Str.trim(line.name);
-    if (name === "") continue;
-    const quantity = parseQuantity(line);
-    if (quantity === null) return null;
-    const item = line.item || (ingredientNamed(name)(catalog) ?? "");
-    parsed.push({
-      item,
-      name: catalog.get(item) ?? name,
-      ...quantity,
-      ...withItemPhoto(line.photo),
-    });
-  }
-  return parsed;
+) => {
+  const unnamed = Str.trim(editor.name) === "";
+  const ingredients = parseIngredients(editor)(catalog);
+  return {
+    draft: {
+      ...editor,
+      name: unnamed ? saved.name : editor.name,
+      ingredients: ingredients === null ? saved.ingredients : editor.ingredients,
+    },
+    ingredients: ingredients ?? parseIngredients(saved)(catalog) ?? [],
+    error: unnamed ? missingName() : ingredients === null ? invalidAmount() : null,
+  };
 };
 
-const same = (a: readonly Parsed[], b: Recipe["ingredients"]) =>
-  a.length === b.length &&
-  Arr.every(a, (x, index) => {
-    const y = b[index];
-    return (
-      y !== undefined &&
-      x.item === y.item &&
-      x.unit === y.unit &&
-      x.amount === y.amount &&
-      (x.toTaste === true) === (y.toTaste === true) &&
-      x.itemPhoto === undefined
-    );
+/** Compare with what this editor last sent, so a remote edit isn't mistaken for a local one. */
+export const recipeEdit = (model: AppModel) => {
+  const { editor, savedRecipe } = model;
+  const idle = { savedRecipe, editorError: null, commands: [] };
+  if (editor === null || savedRecipe === null) return idle;
+  const shop = projection(model.client.operations);
+  const fields = validFields(editor, savedRecipe, shop.catalog);
+  const action = recipeChanges({
+    editor: fields.draft,
+    savedRecipe,
+    shop,
+    ingredients: fields.ingredients,
   });
+  if (action === null) return { ...idle, editorError: fields.error };
+  const command = Perform.make({
+    action,
+    origin: { membership: model.client.membership, previous: savedRecipe },
+  });
+  return { savedRecipe: fields.draft, editorError: fields.error, commands: [command] };
+};
 
-/** Submit only the fields that changed, so independent edits merge (S7). A new item photo alone
- * still sends the ingredients, each line carrying only the photo chosen for it. */
 const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
   const draft = $.model.editor;
-  if (draft === null) return $.model;
+  if (draft === null || draft.recipe !== "") return $.model;
   const name = Str.trim(draft.name);
-  if (name === "") return $.evolve({ editorError: t("Pojmenujte jídlo.", "Назвіть страву.") });
+  if (name === "") return $.evolve({ editorError: missingName() });
   if (busyFor(inEditor)($.model.picture)) return $.evolve({ editorError: waitForPhoto() });
-  const shop = projection($.model.client.operations);
-  const ingredients = parseIngredients(draft, shop.catalog);
+  const ingredients = parseIngredients(draft)(projection($.model.client.operations).catalog);
   if (ingredients === null) return $.evolve({ editorError: invalidAmount() });
-  const previous = Option.getOrUndefined(
-    Arr.findFirst(shop.recipes, (r) => r.recipe === draft.recipe),
-  );
-  const changed = {
-    name: previous?.name === name ? null : name,
-    photo: (previous?.photo ?? "") === draft.photo ? null : draft.photo,
-    ingredients:
-      previous !== undefined && same(ingredients, previous.ingredients) ? null : ingredients,
-  };
-  const nothing =
-    previous !== undefined &&
-    changed.name === null &&
-    changed.photo === null &&
-    changed.ingredients === null;
   const closing = closingEditor($.model);
-  const next = $.evolve({
-    editor: null,
-    editorError: null,
-    viewing: previous?.recipe ?? null,
-    picture: closing.picture,
-  }).run(...closing.commands);
-  return nothing
-    ? next
-    : next.run(perform({ _tag: "SaveRecipe", recipe: draft.recipe, base: draft.base, ...changed }));
+  return $.evolve({ editor: null, editorError: null, viewing: null, picture: closing.picture }).run(
+    ...closing.commands,
+    perform({
+      _tag: "SaveRecipe",
+      recipe: "",
+      base: "",
+      name,
+      photo: draft.photo || null,
+      ingredients,
+    }),
+  );
 });
 
 const lineAt = (index: number) => (target: PhotoTarget) =>
@@ -216,11 +194,16 @@ const changingLine =
  */
 const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field, value }) => {
   if (field === "amount")
-    return $.evolve({ editorError: null, editor: changingLine(index, null, { amount: value }) });
+    return $.evolve({
+      editorError: null,
+      editor: changingLine(index, null, { amount: value }),
+    }).run(...scheduleRecipe($.model));
   const lookup: Lookup = { line: index, field, active: -1, typed: value };
   if (field === "unit") {
     const unit = unitNamed(projection($.model.client.operations).units)(value) ?? value;
-    return $.evolve({ editorError: null, editor: changingLine(index, lookup, { unit }) });
+    return $.evolve({ editorError: null, editor: changingLine(index, lookup, { unit }) }).run(
+      ...scheduleRecipe($.model),
+    );
   }
   const catalog = projection($.model.client.operations).catalog;
   const item = ingredientNamed(value)(catalog) ?? "";
@@ -228,6 +211,7 @@ const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field,
   if (next === null) return $.model;
   return $.evolve({ editorError: null, editor: next.editor, picture: next.picture }).run(
     ...next.commands,
+    ...scheduleRecipe($.model),
   );
 });
 
@@ -250,7 +234,7 @@ const toggledToTaste = AppDef.update("ToggledToTaste", ($, { index }) => {
   return $.evolve({
     editorError: null,
     editor: changingLine(index, null, { toTaste: !line.toTaste }),
-  });
+  }).run(...scheduleRecipe($.model));
 });
 
 /** A picked household item keeps its identity and name; an empty item is created on save. */
@@ -259,6 +243,7 @@ const pickedIngredient = AppDef.update("PickedIngredient", ($, { index, item, na
   if (next === null) return $.model;
   return $.evolve({ editorError: null, editor: next.editor, picture: next.picture }).run(
     ...next.commands,
+    ...scheduleRecipe($.model),
   );
 });
 
@@ -276,7 +261,7 @@ const clickedRemoveIngredient = AppDef.update("ClickedRemoveIngredient", ($, { i
   return $.evolve({
     picture: shifted,
     editor: { ...editor, lookup: null, ingredients: Arr.remove(editor.ingredients, index) },
-  }).run(...commands, ...releasing(line.preview));
+  }).run(...commands, ...releasing(line.preview), ...scheduleRecipe($.model));
 });
 
 /** Only needs marked missing reach the list, less what is at home. */
@@ -345,7 +330,10 @@ const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => 
   );
   return Option.match(found, {
     onNone: () => $.model,
-    onSome: (dish) => $.evolve({ editor: draftOf(dish), editorError: null }),
+    onSome: (dish) => {
+      const editor = draftOf(dish);
+      return $.evolve({ editor, savedRecipe: editor, editorError: null });
+    },
   });
 });
 
@@ -361,11 +349,15 @@ const confirmedMerge = AppDef.update("ConfirmedMerge", ($) => {
 const lookupUpdates = {
   OpenedIngredientLookup: openedIngredientLookup,
   ClosedIngredientLookup: AppDef.update("ClosedIngredientLookup", ($) =>
-    $.evolve({ editor: editing((editor) => ({ ...editor, lookup: null })) }),
+    $.evolve({ editor: editing((editor) => ({ ...editor, lookup: null })) }).run(
+      ...scheduleRecipe($.model),
+    ),
   ),
   PickedIngredient: pickedIngredient,
   PickedUnit: AppDef.update("PickedUnit", ($, { index, unit }) =>
-    $.evolve({ editorError: null, editor: changingLine(index, null, { unit }) }),
+    $.evolve({ editorError: null, editor: changingLine(index, null, { unit }) }).run(
+      ...scheduleRecipe($.model),
+    ),
   ),
   ToggledToTaste: toggledToTaste,
   ClickedAddIngredient: AppDef.update("ClickedAddIngredient", ($) =>
@@ -405,7 +397,7 @@ export const mealUpdates = {
     $.evolve({
       editor: (editor) => (editor === null ? null : { ...editor, name }),
       editorError: null,
-    }),
+    }).run(...scheduleRecipe($.model)),
   ),
   UpdatedIngredient: updatedIngredient,
   ...lookupUpdates,
@@ -413,7 +405,14 @@ export const mealUpdates = {
   SubmittedRecipe: submittedRecipe,
   CancelledRecipe: AppDef.update("CancelledRecipe", ($) => {
     const { picture, commands } = closingEditor($.model);
-    return $.evolve({ editor: null, editorError: null, picture }).run(...commands);
+    const edit = recipeEdit($.model);
+    return $.evolve({
+      editor: null,
+      savedRecipe: null,
+      editorError: null,
+      notice: edit.editorError ?? $.model.notice,
+      picture,
+    }).run(stopEditing(), ...commands, ...edit.commands);
   }),
   ClickedPlanRecipe: AppDef.update("ClickedPlanRecipe", ($, { recipe }) =>
     $.run(perform({ _tag: "Plan", recipe })),

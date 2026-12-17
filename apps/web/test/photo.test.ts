@@ -1,19 +1,24 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { dishLimits, dishOf } from "../../../packages/core/src/recipe-image";
 import { AppMessage } from "../src/app/messages";
-import { type PhotoSource, PhotoWork } from "../src/app/photo";
+import { type PhotoOwner, type PhotoSource, PhotoWork } from "../src/app/photo";
 import {
   type Dish,
   GenerationError,
   type GenerationRefusal,
   Household,
   HouseholdError,
+  type Intent,
 } from "../src/household";
+import { ready } from "./fixtures";
 
 const line = (name: string) => ({ item: "", name, amount: "", unit: "" });
 
@@ -45,23 +50,30 @@ test("a generation keeps the server's limits at their boundaries", () => {
 });
 
 interface Calls {
+  readonly sent: Intent[];
   readonly stored: File[];
   readonly generated: Dish[];
 }
 
-const run = (
+const work = (
   source: PhotoSource,
   options: {
+    readonly owner?: PhotoOwner;
+    readonly membership?: string;
+    readonly send?: Effect.Effect<void, HouseholdError>;
     readonly photo?: HouseholdError;
     readonly generate?: GenerationRefusal;
   } = {},
 ) => {
-  const calls: Calls = { stored: [], generated: [] };
+  const calls: Calls = { sent: [], stored: [], generated: [] };
   const fake = Layer.succeed(
     Household,
     Household.of({
-      states: Stream.empty,
-      send: () => Effect.void,
+      states: Stream.make(ready([])),
+      send: (intent) =>
+        Effect.sync(() => calls.sent.push(intent)).pipe(
+          Effect.andThen(options.send ?? Effect.void),
+        ),
       sync: Effect.void,
       photo: (file) =>
         Effect.sync(() => calls.stored.push(file)).pipe(
@@ -83,12 +95,17 @@ const run = (
       remove: () => Effect.void,
     }),
   );
-  return PhotoWork.make({ source }).effect.pipe(
+  return PhotoWork.make({
+    membership: options.membership ?? "me",
+    source,
+    owner: options.owner,
+  }).effect.pipe(
     Effect.provide(PhotoWork.layer.pipe(Layer.provide(fake))),
     Effect.map((message) => ({ message, calls })),
-    Effect.runPromise,
   );
 };
+
+const run = (...args: Parameters<typeof work>) => Effect.runPromise(work(...args));
 
 /** Runs one case after another. */
 const each = <A, B>(inputs: ReadonlyArray<A>, f: (input: A) => Promise<B>) =>
@@ -104,6 +121,7 @@ test("a chosen photo is queued and previewed locally", async () => {
   expect(message._tag === "UploadedPhoto" && message.photo).toBe("p1");
   expect(message._tag === "UploadedPhoto" && message.preview).toStartWith("blob:");
   expect(calls.stored).toEqual([jpeg]);
+  expect(calls.sent).toEqual([]);
 });
 
 test("files the upload cannot take are refused before queueing", async () => {
@@ -158,4 +176,53 @@ test("each generation refusal is reported once, without a retry or an upload", a
     expect(calls.generated).toHaveLength(1);
     expect(calls.stored).toEqual([]);
   }
+});
+
+test("an uploaded item photo is attached before reporting completion", async () => {
+  const { calls, message } = await run({ _tag: "Chosen", file: jpeg }, { owner: { item: "milk" } });
+  expect(calls.sent).toEqual([
+    { kind: "set", item: "milk", unit: "", amount: null, photoOnly: true, itemPhoto: "p1" },
+  ]);
+  expect(message).toMatchObject({ _tag: "UploadedPhoto", attached: true, photo: "p1" });
+});
+
+test("generation changes only the existing recipe photo and reports attachment failures", async () => {
+  const owner = { recipe: "r1", base: "v1" };
+  const source: PhotoSource = { _tag: "Generated", dish };
+  const { calls, message } = await run(source, { owner });
+  expect(message._tag).toBe("UploadedPhoto");
+  expect(calls.sent).toEqual([{ kind: "recipe", ...owner, photo: "p1" }]);
+  const send = HouseholdError.make({ reason: "stale", detail: "stale" });
+  expect((await run(source, { owner, send })).message).toEqual(
+    AppMessage.FailedPhoto({ reason: "stale" }),
+  );
+});
+
+test("cancelling during attachment lets the local write finish exactly once", async () => {
+  const started = await Effect.runPromise(Deferred.make<void>());
+  const release = await Effect.runPromise(Deferred.make<void>());
+  let committed = 0;
+  const send = Effect.gen(function* () {
+    yield* Deferred.succeed(started, undefined);
+    yield* Deferred.await(release);
+    committed++;
+  });
+  const fiber = Effect.runFork(
+    work({ _tag: "Chosen", file: jpeg }, { owner: { recipe: "r1", base: "v1" }, send }),
+  );
+  await Deferred.await(started).pipe(Effect.runPromise);
+  fiber.interruptUnsafe();
+  await Deferred.succeed(release, undefined).pipe(Effect.runPromise);
+  expect(Exit.isFailure(await Fiber.await(fiber).pipe(Effect.runPromise))).toBe(true);
+  expect(committed).toBe(1);
+});
+
+test("an image finishing after a household switch is never stored in the new household", async () => {
+  const { calls, message } = await run(
+    { _tag: "Generated", dish: { name: "Polévka", ingredients: [] } },
+    { membership: "old", owner: { item: "salt" } },
+  );
+  expect(calls.stored).toEqual([]);
+  expect(calls.sent).toEqual([]);
+  expect(message).toEqual(AppMessage.FailedPhoto({ reason: "stale" }));
 });

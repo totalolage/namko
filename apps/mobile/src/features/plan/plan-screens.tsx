@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Fn from "effect/Function";
 import * as Option from "effect/Option";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -26,7 +27,9 @@ import { ItemPhotoField } from "./item-photo-field";
 import { changedNeeds } from "./kitchen";
 import type { Photo } from "./photo";
 import { updateBusyRows } from "./photo-choice";
+import { existingItem } from "./photo-target";
 import {
+  clearItemPhoto,
   cookbookColumns,
   type Dish,
   dishes,
@@ -43,7 +46,7 @@ import {
 import { PlanControls } from "./plan-controls";
 import { QuickPhoto } from "./quick-photo";
 import { RecipeCard } from "./recipe-card";
-import { useRecipeEditor } from "./use-recipe-editor";
+import { useRecipeAutosave, useRecipeCreate } from "./use-recipe-editor";
 
 function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
   const [width, setWidth] = useState(0);
@@ -260,8 +263,10 @@ function IngredientChoices(props: {
 
 /** Row edits. `photo` applies a chosen photo only while the row keeps the name it was for. */
 interface RowChanges {
-  readonly onChange: (next: IngredientDraft) => void;
+  readonly finishField: () => void;
+  readonly onChange: (next: IngredientDraft, timing?: "blur") => void;
   readonly onPhoto: (name: string, photo: Photo) => void;
+  readonly onSaved: () => void;
   readonly onBusy: (busy: boolean) => void;
 }
 
@@ -274,7 +279,8 @@ function IngredientName(props: {
 }) {
   const { draft, changes } = props;
   const { list } = useHousehold();
-  const current = draft.item === undefined ? "" : (list.itemPhotos.get(draft.item) ?? "");
+  const item = existingItem({ item: draft.item, name: draft.name, catalog: list.catalog });
+  const current = item === undefined ? "" : (list.itemPhotos.get(item) ?? "");
   return (
     <ItemPhotoField
       current={current}
@@ -282,7 +288,9 @@ function IngredientName(props: {
       name={draft.name}
       onBusy={changes.onBusy}
       onPhoto={(photo) => changes.onPhoto(draft.name, photo)}
+      onSaved={changes.onSaved}
       photo={draft.photo}
+      target={{ kind: "draft", item: draft.item, name: draft.name }}
     >
       {props.children}
     </ItemPhotoField>
@@ -298,7 +306,8 @@ function UnitField(props: {
   readonly open: boolean;
   readonly show: () => void;
   readonly close: () => void;
-  readonly onChange: (unit: string) => void;
+  readonly finishField: () => void;
+  readonly onChange: (unit: string, timing?: "blur") => void;
 }) {
   const { draft, open } = props;
   const { list } = useHousehold();
@@ -312,12 +321,13 @@ function UnitField(props: {
     <View className="flex-1 basis-40 gap-1.5">
       <Field
         dropdown
+        onBlur={props.finishField}
         keyboard="unit"
         label={t("Jednotka", "Одиниця")}
         onChangeText={(unit) => {
           setQuery(unit);
           props.show();
-          props.onChange(unit);
+          props.onChange(unit, "blur");
         }}
         onFocus={() => {
           setQuery("");
@@ -384,10 +394,11 @@ function IngredientFields({
             />
           }
           label={t("Surovina", "Інгредієнт")}
+          onBlur={changes.finishField}
           onFocus={() => show("name")}
           onChangeText={(name) => {
             show("name");
-            onChange(renamed({ name, item: undefined })(draft));
+            onChange(renamed({ name, item: undefined })(draft), "blur");
           }}
           placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
           value={draft.name}
@@ -417,7 +428,8 @@ function IngredientFields({
           <UnitField
             close={close}
             draft={draft}
-            onChange={(unit) => onChange({ ...draft, unit })}
+            finishField={changes.finishField}
+            onChange={(unit, timing) => onChange({ ...draft, unit }, timing)}
             open={open === "unit"}
             show={() => show("unit")}
           />
@@ -437,25 +449,21 @@ function IngredientList(props: {
   readonly active: Active | undefined;
   readonly activate: (active: Active | undefined) => void;
   readonly draft: RecipeDraft;
-  readonly onChange: (draft: RecipeDraft) => void;
+  readonly finishField: () => void;
+  readonly onChange: (draft: RecipeDraft, timing?: "blur") => void;
   readonly onPhoto: (index: number, name: string, photo: Photo) => void;
+  readonly onPhotoSaved: (index: number) => void;
   readonly busy: (index: number) => (busy: boolean) => void;
   readonly disabled: boolean;
 }) {
-  const { draft, onChange, active, activate } = props;
+  const { draft, active, activate } = props;
   const close = () => activate(undefined);
-  const update = (index: number) => (next: IngredientDraft) =>
-    onChange(withIngredient({ index, next })(draft));
   return (
     <>
       <Text variant="title">{t("Suroviny", "Інгредієнти")}</Text>
       {Arr.map(draft.ingredients, (ingredient, index) => (
         <IngredientFields
-          changes={{
-            onChange: update(index),
-            onPhoto: (name, photo) => props.onPhoto(index, name, photo),
-            onBusy: props.busy(index),
-          }}
+          changes={changesForRow(props, index)}
           close={close}
           disabled={props.disabled}
           draft={ingredient}
@@ -468,12 +476,35 @@ function IngredientList(props: {
         label={t("+ Další surovina", "+ Ще інгредієнт")}
         onPress={() => {
           close();
-          update(draft.ingredients.length)(emptyIngredient);
+          props.onChange(
+            withIngredient({ index: draft.ingredients.length, next: emptyIngredient })(draft),
+          );
         }}
         variant="plain"
       />
     </>
   );
+}
+
+function changesForRow(
+  props: {
+    readonly draft: RecipeDraft;
+    readonly finishField: () => void;
+    readonly onChange: (draft: RecipeDraft, timing?: "blur") => void;
+    readonly onPhoto: (index: number, name: string, photo: Photo) => void;
+    readonly onPhotoSaved: (index: number) => void;
+    readonly busy: (index: number) => (busy: boolean) => void;
+  },
+  index: number,
+): RowChanges {
+  return {
+    finishField: props.finishField,
+    onChange: (next, timing) =>
+      props.onChange(withIngredient({ index, next })(props.draft), timing),
+    onPhoto: (name, photo) => props.onPhoto(index, name, photo),
+    onSaved: () => props.onPhotoSaved(index),
+    onBusy: props.busy(index),
+  };
 }
 
 /** Which ingredient rows wait on a camera, picker or generator. Saving waits for none. */
@@ -483,10 +514,50 @@ function useBusyRows() {
   return { busy: rows.size > 0, reporter };
 }
 
-function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
+interface RecipeFormProps {
+  readonly draft: RecipeDraft;
+  readonly picker: ReactNode;
+  readonly error: string;
+  readonly disabled: boolean;
+  readonly busy: (index: number) => (busy: boolean) => void;
+  readonly finishField: () => void;
+  readonly onChange: (draft: RecipeDraft, timing?: "blur") => void;
+  readonly onPhoto: (index: number, name: string, photo: Photo) => void;
+  readonly onPhotoSaved: (index: number) => void;
+}
+
+function RecipeForm(props: RecipeFormProps) {
   const [active, activate] = useState<Active>();
-  const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(recipe));
-  const { save, error, pending, saving, picker } = useRecipeEditor({ recipe, draft });
+  const { draft, onChange } = props;
+  return (
+    <>
+      <Field
+        label={t("Název jídla", "Назва страви")}
+        onFocus={() => activate(undefined)}
+        onChangeText={(name) => onChange({ ...draft, name })}
+        placeholder={t("Např. Bramboráky", "Напр., Деруни")}
+        value={draft.name}
+      />
+      {props.picker}
+      <IngredientList
+        finishField={props.finishField}
+        activate={activate}
+        active={active}
+        busy={props.busy}
+        disabled={props.disabled}
+        draft={draft}
+        onChange={onChange}
+        onPhoto={props.onPhoto}
+        onPhotoSaved={props.onPhotoSaved}
+      />
+      <ErrorNote error={props.error} />
+    </>
+  );
+}
+
+function CreateRecipeEditor() {
+  const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(undefined));
+  const { save, error, pending, saving, picker } = useRecipeCreate({ draft });
   const rows = useBusyRows();
   return (
     <Page
@@ -498,36 +569,54 @@ function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
         />
       }
       onBack={router.back}
-      title={recipeTitle(recipe)}
+      title={recipeTitle(undefined)}
     >
-      <Field
-        label={t("Název jídla", "Назва страви")}
-        onFocus={() => activate(undefined)}
-        onChangeText={(name) => setDraft({ ...draft, name })}
-        placeholder={t("Např. Bramboráky", "Напр., Деруни")}
-        value={draft.name}
-      />
-      {picker}
-      <IngredientList
-        activate={activate}
-        active={active}
+      <RecipeForm
+        finishField={Fn.constVoid}
         busy={rows.reporter}
         disabled={saving}
         draft={draft}
+        error={error}
         onChange={setDraft}
         onPhoto={(index, name, photo) => setDraft(withItemPhoto({ index, name, photo }))}
+        onPhotoSaved={(index) => setDraft(clearItemPhoto(index))}
+        picker={picker}
       />
-      <ErrorNote error={error} />
     </Page>
   );
 }
 
-/** P3 edit and P8 create. Amounts are optional. Changes save locally. */
+const ignoreBusy = () => Fn.constVoid;
+
+function EditRecipeEditor({ recipe }: { readonly recipe: Recipe }) {
+  const editor = useRecipeAutosave(recipe);
+  return (
+    <Page onBack={editor.close} title={recipeTitle(recipe)}>
+      <RecipeForm
+        finishField={editor.finishField}
+        busy={ignoreBusy}
+        disabled={false}
+        draft={editor.draft}
+        error={editor.error}
+        onChange={editor.edit}
+        onPhoto={editor.stagePhoto}
+        onPhotoSaved={editor.clearPhoto}
+        picker={editor.picker}
+      />
+    </Page>
+  );
+}
+
+/** P3 edit (autosaved) and P8 create (explicit save). Amounts are optional. */
 export function RecipeEditScreen() {
   const params = useLocalSearchParams<{ recipe?: string }>();
   const { list } = useHousehold();
-  const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
-  return <Editor key={param(params.recipe)} recipe={Option.getOrUndefined(recipe)} />;
+  const id = param(params.recipe);
+  if (id === "") return <CreateRecipeEditor key="" />;
+  const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === id);
+  if (Option.isNone(recipe))
+    return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
+  return <EditRecipeEditor key={id} recipe={recipe.value} />;
 }
 
 export function MealsRedirect() {

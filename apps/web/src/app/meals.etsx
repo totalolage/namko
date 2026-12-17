@@ -426,11 +426,13 @@ const RecipeEditor = (props: ScreenProps) => {
         <PhotoDialog model={props.model} owns={inEditor} />
         <div class="flex justify-end gap-2">
           <Button variant="quiet" onClick={Msg.CancelledRecipe()}>
-            {cancel()}
+            {editor?.recipe === "" ? cancel() : t("Zavřít", "Закрити")}
           </Button>
-          <Button type="submit" variant="primary">
-            {t("Uložit recept", "Зберегти рецепт")}
-          </Button>
+          {editor?.recipe === "" && (
+            <Button type="submit" variant="primary">
+              {t("Uložit recept", "Зберегти рецепт")}
+            </Button>
+          )}
         </div>
       </Form>
     </Dialog>

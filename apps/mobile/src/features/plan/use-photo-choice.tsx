@@ -2,22 +2,25 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { fetch as expoFetch } from "expo/fetch";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
-import { fork } from "../../runtime/request-intent";
-import { api } from "../session/app-session";
+import { fork, type RequestServices } from "../../runtime/request-intent";
+import { api, host } from "../session/app-session";
 import { nativeCamera, type Page, pageCamera } from "./camera";
 import { takeInAppShot } from "./in-app-camera";
-import type { Photo } from "./photo";
+import { type Photo, photoUri } from "./photo";
 import {
   choiceRun,
   closedChoice,
   generating,
+  type PhotoDelivery,
   PickFailed,
   photoChoice,
   picking,
 } from "./photo-controller";
 import { asFetch, type CheckedRequest, generatePhoto } from "./photo-generation";
+import { makePhotoPersister } from "./photo-target";
+import { PhotoCache } from "./use-stored-photo";
 
 const options = { mediaTypes: "images", base64: true, quality: 0.85 } as const;
 
@@ -54,6 +57,21 @@ const generate = (
   );
 };
 
+/** Persists a finished photo immediately for an existing entity and primes the photo cache. */
+export function usePersistPhoto() {
+  const cache = useContext(PhotoCache);
+  return useMemo(
+    () =>
+      makePhotoPersister({
+        snapshot: host.snapshot,
+        photo: host.photo,
+        record: host.record,
+        remember: (id, photo) => cache.remember(id, { kind: "ready", uri: photoUri(photo) }),
+      }),
+    [cache],
+  );
+}
+
 /**
  * Binds the photo choice to React state; leaving the editor interrupts a running choice.
  * `request` reads what a generation would send at the moment it is asked for.
@@ -61,6 +79,7 @@ const generate = (
 export function usePhotoChoice(input: {
   readonly request: () => CheckedRequest;
   readonly onPhoto: (photo: Photo) => void;
+  readonly deliver?: ((photo: Photo) => PhotoDelivery<RequestServices>) | undefined;
 }) {
   const [state, set] = useState(closedChoice);
   const [runner] = useState(() => choiceRun(fork));
@@ -69,6 +88,7 @@ export function usePhotoChoice(input: {
     state,
     set,
     onPhoto: input.onPhoto,
+    deliver: input.deliver,
     start: runner.start,
     interrupt: runner.stop,
     camera,

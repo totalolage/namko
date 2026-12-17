@@ -207,7 +207,7 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
     <div
       class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}
       on:focusout={({ within }: Html.FocusOutPayload) =>
-        shown && !within ? props.onClose : undefined
+        props.open && !within ? props.onClose : undefined
       }
     >
       <div class="flex items-center justify-between gap-1 font-semibold text-ink">

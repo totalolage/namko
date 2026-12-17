@@ -42,7 +42,7 @@ const readyText = () =>
   );
 
 /** What the photo task for a target is doing, the way to stop it, and why it last failed. */
-export const PhotoNote = (props: {
+const PhotoNote = (props: {
   readonly picture: PhotoDraft;
   readonly owns: Owns;
   /** What to say once a photo is ready to save with the target, or null. */

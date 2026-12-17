@@ -20,8 +20,9 @@ export interface FieldProps {
   readonly placeholder?: string;
   readonly keyboard?: keyof typeof keyboards;
   readonly autoFocus?: boolean;
+  readonly onBlur?: (() => void) | undefined;
   readonly onFocus?: () => void;
-  readonly onSubmit?: () => void;
+  readonly onSubmit?: (() => void) | undefined;
   /** A control beside the label, such as a checkbox. */
   readonly accessory?: ReactNode;
   /** Marks a searchable dropdown: a trailing chevron and the whole text selected on focus. */
@@ -38,6 +39,7 @@ export function Field({
   placeholder = "",
   keyboard = "text",
   autoFocus = false,
+  onBlur,
   onFocus,
   onSubmit,
   accessory,
@@ -64,6 +66,7 @@ export function Field({
           multiline={multiline}
           textAlignVertical={multiline ? "top" : "auto"}
           onChangeText={onChangeText}
+          onBlur={onBlur}
           onFocus={onFocus}
           onSubmitEditing={onSubmit}
           placeholder={placeholder}

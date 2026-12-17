@@ -4,6 +4,7 @@ import type { Photo } from "./photo";
 import type { PhotoChoice } from "./photo-controller";
 import { PhotoField } from "./photo-field";
 import { itemPhotoLabels } from "./photo-labels";
+import type { ItemTarget } from "./photo-target";
 import { useItemPhotoChoice } from "./use-item-photo-choice";
 
 interface TileProps {
@@ -40,7 +41,9 @@ export function ItemPhotoTile(props: TileProps & { readonly choice: PhotoChoice 
  */
 export function ItemPhotoField(
   props: TileProps & {
+    readonly target: ItemTarget;
     readonly onPhoto: (photo: Photo) => void;
+    readonly onSaved?: () => void;
     readonly onBusy?: (busy: boolean) => void;
   },
 ) {

@@ -91,6 +91,7 @@ export const ItemDraft = Schema.Struct({
 
 /** The open list row: its amount being edited and a new photo for its item. */
 export const RowDraft = Schema.Struct({
+  error: Schema.NullOr(Schema.String),
   initial: Schema.String,
   item: Schema.String,
   unit: Schema.String,
@@ -187,12 +188,19 @@ export const Action = Schema.Union([
 ]);
 export type Action = typeof Action.Type;
 
+export const EditOrigin = Schema.Struct({
+  membership: Schema.String,
+  previous: Schema.Union([RecipeDraft, RowDraft]),
+});
+export type EditOrigin = typeof EditOrigin.Type;
+
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedClient: { state: ClientState },
   SucceededAction: { action: Schema.String },
+  FailedEdit: { origin: EditOrigin },
   FailedAction: { action: Schema.String, reason: Refusal, detail: Schema.String },
   LoadedMembers: { members: Members },
-  UploadedPhoto: { photo: Schema.String, preview: Schema.String },
+  UploadedPhoto: { attached: Schema.Boolean, photo: Schema.String, preview: Schema.String },
   FailedPhoto: { reason: Refusal },
   FailedGeneratePhoto: { reason: GenerationRefusal },
   DismissedNotice: {},
@@ -207,7 +215,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   SubmittedDraft: {},
   OpenedRow: { item: Schema.String, unit: Schema.String },
   UpdatedRowAmount: { amount: Schema.String },
-  SubmittedRowAmount: {},
+  EditPaused: {},
   ClickedRemoveRow: {},
   ClickedMoveRow: { step: Schema.Literals([-1, 1]) },
   ClosedRow: {},
