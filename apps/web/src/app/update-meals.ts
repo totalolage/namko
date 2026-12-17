@@ -1,6 +1,10 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import {
+  staleIngredient,
+  unchosenIngredient,
+} from "../../../../packages/core/src/ingredient-creation";
 import { ingredientNamed } from "../../../../packages/core/src/ingredient-lookup";
 import type { UnitCatalog } from "../../../../packages/core/src/unit-catalog";
 import type { Intent } from "../household";
@@ -91,17 +95,8 @@ interface Parsed {
 const withCommonPacks = (packs: readonly CommonPack[]) =>
   packs.length === 0 ? {} : { commonPacks: packs };
 
-const unchosenError = (name: string) =>
-  t(
-    `Vyberte „${name}“ ze seznamu, nebo přidejte novou surovinu.`,
-    `Виберіть «${name}» зі списку або додайте новий інгредієнт.`,
-  );
-
-const staleError = (name: string) =>
-  t(
-    `Surovina „${name}“ už v domácnosti není. Vyberte ji znovu.`,
-    `Інгредієнта «${name}» вже немає в домівці. Виберіть його знову.`,
-  );
+const unchosenError = unchosenIngredient(t);
+const staleError = staleIngredient(t);
 
 /** A line's amount as saved: to taste drops what was typed, and a unit needs an amount. */
 const parseQuantity = (line: DraftIngredient, units: UnitCatalog) => {

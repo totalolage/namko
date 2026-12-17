@@ -3,6 +3,7 @@ import * as Str from "effect/String";
 import {
   appendPack,
   checkIngredientName,
+  hasPendingPack,
   ingredientNameMessage,
 } from "../../../../../packages/core/src/ingredient-creation";
 import { ingredientLookup } from "../../../../../packages/core/src/ingredient-lookup";
@@ -125,9 +126,7 @@ export const emptyPack: PackDraft = { amount: "", unit: "" };
 export const withPendingPack =
   (input: PackDraft & { readonly units: readonly string[] }) =>
   (packs: readonly CommonPack[]): Checked<readonly CommonPack[]> =>
-    Str.trim(input.amount) === "" && Str.trim(input.unit) === ""
-      ? { ok: true, value: packs }
-      : withPack(input)(packs);
+    !hasPendingPack(input) ? { ok: true, value: packs } : withPack(input)(packs);
 
 /**
  * Everything typed in the new ingredient sheet. It lives above the photo choices, which replace

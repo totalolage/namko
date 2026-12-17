@@ -76,3 +76,19 @@ export const appendPack =
       };
     return { ok: true, value: [...packs, pack] };
   };
+
+export const unchosenIngredient = (t: Translate) => (name: string) =>
+  t(
+    `Vyberte „${name}“ ze seznamu, nebo přidejte novou surovinu.`,
+    `Виберіть «${name}» зі списку або додайте новий інгредієнт.`,
+  );
+
+export const staleIngredient = (t: Translate) => (name: string) =>
+  t(
+    `Surovina „${name}“ už v domácnosti není. Vyberte ji znovu.`,
+    `Інгредієнта «${name}» вже немає в домівці. Виберіть його знову.`,
+  );
+
+/** Both fields blank means no pending pack. A partial entry must be validated. */
+export const hasPendingPack = (input: { readonly amount: string; readonly unit: string }) =>
+  Str.trim(input.amount) !== "" || Str.trim(input.unit) !== "";

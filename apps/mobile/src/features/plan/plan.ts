@@ -2,6 +2,10 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import {
+  staleIngredient,
+  unchosenIngredient,
+} from "../../../../../packages/core/src/ingredient-creation";
 import { t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
@@ -185,17 +189,8 @@ interface LineContext {
   readonly units: readonly string[];
 }
 
-const unchosenError = (name: string) =>
-  t(
-    `Vyberte „${name}“ ze seznamu, nebo ji přidejte jako novou surovinu.`,
-    `Виберіть «${name}» зі списку або додайте як новий інгредієнт.`,
-  );
-
-const staleError = (name: string) =>
-  t(
-    `Surovina „${name}“ už v domácnosti není. Vyberte ji znovu.`,
-    `Інгредієнта «${name}» вже немає в домівці. Виберіть його знову.`,
-  );
+const unchosenError = unchosenIngredient(t);
+const staleError = staleIngredient(t);
 
 /** The first line of a created item introduces its photo and packs, with units resolved. */
 function introduced(line: IngredientLine, fresh: FreshItem, context: LineContext): IngredientLine {

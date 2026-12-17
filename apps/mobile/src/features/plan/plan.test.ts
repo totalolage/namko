@@ -116,7 +116,7 @@ describe("recipes (P0–P3, P8)", () => {
     const typed = kasha([{ ...emptyIngredient, name: " Mléko " }]);
     expect(recipeIntent({ recipe: undefined, draft: typed, catalog, id: ids() })).toEqual({
       ok: false,
-      error: "Vyberte „Mléko“ ze seznamu, nebo ji přidejte jako novou surovinu.",
+      error: "Vyberte „Mléko“ ze seznamu, nebo přidejte novou surovinu.",
     });
     const gone = kasha([{ ...emptyIngredient, item: "merged", name: "Smetana" }]);
     expect(recipeIntent({ recipe: undefined, draft: gone, catalog, id: ids() })).toEqual({
@@ -483,7 +483,7 @@ describe("Ukrainian copy", () => {
     const typed = { ...draft, ingredients: [{ ...emptyIngredient, name: "Sůl" }] };
     expect(recipeIntent({ recipe, draft: typed, catalog: new Map(), id: ids() })).toEqual({
       ok: false,
-      error: "Виберіть «Sůl» зі списку або додайте як новий інгредієнт.",
+      error: "Виберіть «Sůl» зі списку або додайте новий інгредієнт.",
     });
     home.send("f", selectIntent(ids("b"))(recipe));
     const need = milkOf(home.list().kitchen);

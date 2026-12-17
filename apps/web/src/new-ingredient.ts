@@ -3,6 +3,7 @@ import * as Str from "effect/String";
 import {
   appendPack,
   checkIngredientName,
+  hasPendingPack,
   ingredientNameMessage,
 } from "../../../packages/core/src/ingredient-creation";
 import type { UnitCatalog } from "../../../packages/core/src/unit-catalog";
@@ -109,6 +110,4 @@ export const addPack =
 export const withPendingPack =
   (input: { readonly amount: string; readonly unit: string; readonly units: UnitCatalog }) =>
   (packs: readonly PackSize[]): PackResult =>
-    Str.trim(input.amount) === "" && Str.trim(input.unit) === ""
-      ? { ok: true, packs }
-      : addPack(input)(packs);
+    !hasPendingPack(input) ? { ok: true, packs } : addPack(input)(packs);
