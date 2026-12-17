@@ -112,6 +112,10 @@ describe("new-ingredient helpers", () => {
   });
 
   test("common packs validate positive amounts, resolve known units and reject duplicates", () => {
+    expect(addPack({ amount: "1 000,5", unit: "g", units })([])).toEqual({
+      ok: true,
+      packs: [{ amount: 1000.5, unit: "g" }],
+    });
     expect(addPack({ amount: "0", unit: "g", units })([])).toEqual({
       ok: false,
       error: "Velikost balení musí být kladné číslo.",

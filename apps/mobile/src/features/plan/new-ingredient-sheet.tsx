@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { useCallback, useReducer } from "react";
 import { View } from "react-native";
+import type { FreshNameCheck } from "../../../../../packages/core/src/ingredient-creation";
 import { unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
@@ -15,7 +16,6 @@ import { ItemPhotoTile } from "./item-photo-field";
 import {
   changeSheet,
   type FreshItem,
-  type FreshNameCheck,
   freshName,
   freshNameMessage,
   type SheetChange,

@@ -1,14 +1,14 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import {
-  ingredientLookup,
-  ingredientNamed,
-  searchKey,
-} from "../../../../../packages/core/src/ingredient-lookup";
+  appendPack,
+  checkIngredientName,
+  ingredientNameMessage,
+} from "../../../../../packages/core/src/ingredient-creation";
+import { ingredientLookup } from "../../../../../packages/core/src/ingredient-lookup";
 import { locale, t } from "../../locale";
 import type { MenuOption } from "../../ui/select";
 import type { Intent } from "../core";
-import { amountValue } from "../format";
 import type { Checked } from "../shopping/purchase";
 import { resolveUnit } from "../units/units";
 import type { Photo } from "./photo";
@@ -35,8 +35,6 @@ export interface IngredientMatch {
   readonly name: string;
   readonly fresh: boolean;
 }
-
-const maxName = 256;
 
 /** Household items and items created in this draft, by id. */
 const known = (catalog: ReadonlyMap<string, string>, fresh: readonly FreshItem[]) =>
@@ -93,75 +91,22 @@ export function nameSuggestions(input: {
   ];
 }
 
-/** Why a new ingredient's name cannot be created as typed. */
-export type FreshNameCheck =
-  | { readonly kind: "ok"; readonly name: string }
-  | { readonly kind: "empty" }
-  | { readonly kind: "long" }
-  | { readonly kind: "existing"; readonly item: string; readonly name: string };
+export const freshName = (input: {
+  readonly catalog: ReadonlyMap<string, string>;
+  readonly fresh: readonly FreshItem[];
+}) => checkIngredientName(known(input.catalog, input.fresh));
 
-/** A new name must be unique among household and draft items, ignoring case and accents. */
-export const freshName =
-  (input: {
-    readonly catalog: ReadonlyMap<string, string>;
-    readonly fresh: readonly FreshItem[];
-  }) =>
-  (text: string): FreshNameCheck => {
-    const name = Str.trim(text);
-    if (name === "") return { kind: "empty" };
-    if (name.length > maxName) return { kind: "long" };
-    const items = known(input.catalog, input.fresh);
-    const item = ingredientNamed(name)(items);
-    return item === null
-      ? { kind: "ok", name }
-      : { kind: "existing", item, name: items.get(item) ?? name };
-  };
-
-export const freshNameMessage = (check: FreshNameCheck) => {
-  switch (check.kind) {
-    case "ok":
-      return "";
-    case "empty":
-      return t("Zadejte název suroviny.", "Введіть назву інгредієнта.");
-    case "long":
-      return t("Název může mít nejvýš 256 znaků.", "Назва може мати щонайбільше 256 символів.");
-    case "existing":
-      return t(`„${check.name}“ už v domácnosti je.`, `«${check.name}» вже є в домівці.`);
-  }
-};
-
-const packKey = (pack: CommonPack) => `${pack.amount}\u0000${searchKey(pack.unit)}`;
+export const freshNameMessage = ingredientNameMessage(t);
 
 /**
  * Adds a pack typed as an amount and a unit. The amount is positive, the unit names a household
  * term or a new one, and a size already listed is refused.
  */
-export const withPack =
-  (input: { readonly amount: string; readonly unit: string; readonly units: readonly string[] }) =>
-  (packs: readonly CommonPack[]): Checked<readonly CommonPack[]> => {
-    const amount = amountValue(input.amount);
-    if (amount === null || amount <= 0)
-      return {
-        ok: false,
-        error: t(
-          "Velikost balení musí být kladné číslo.",
-          "Розмір упаковки має бути додатним числом.",
-        ),
-      };
-    const unit = resolveUnit(input.units)(input.unit);
-    if (unit === "" || unit.length > maxName)
-      return {
-        ok: false,
-        error: t("Zadejte jednotku balení.", "Введіть одиницю упаковки."),
-      };
-    const pack = { amount, unit };
-    if (Arr.some(packs, (p) => packKey(p) === packKey(pack)))
-      return {
-        ok: false,
-        error: t("Toto balení už je v seznamu.", "Ця упаковка вже є у списку."),
-      };
-    return { ok: true, value: [...packs, pack] };
-  };
+export const withPack = (input: {
+  readonly amount: string;
+  readonly unit: string;
+  readonly units: readonly string[];
+}) => appendPack(t)({ amount: input.amount, unit: resolveUnit(input.units)(input.unit) });
 
 export const withoutPack =
   (index: number) =>
