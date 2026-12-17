@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset TURBO_TOKEN TURBO_REMOTE_CACHE_SIGNATURE_KEY
+export TURBO_CACHE=local:rw
 
 turbo="$PWD/node_modules/.bin/turbo"
 tmp=$(mktemp -d)
@@ -13,8 +15,8 @@ for file in apps/*/package.json packages/*/package.json; do
 done
 cd "$tmp"
 git init -q
-mkdir -p apps/mobile/src packages/core/src
-touch apps/mobile/src/probe.ts packages/core/src/probe.ts
+mkdir -p apps/mobile/src packages/core/src .github/workflows
+touch apps/mobile/src/probe.ts packages/core/src/probe.ts .github/workflows/ci.yml
 git add .
 
 hashes() {
@@ -37,6 +39,8 @@ check_change() {
 jq 'del(.scripts.postinstall)' package.json > next.json
 mv next.json package.json
 check_change true postinstall
+echo "# toolchain change" >> .github/workflows/ci.yml
+check_change true toolchain
 echo '// edit' >> apps/mobile/src/probe.ts
 check_change false mobile
 echo '// edit' >> packages/core/src/probe.ts

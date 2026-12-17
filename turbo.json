@@ -1,6 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "remoteCache": {
+    "apiUrl": "https://turbo.nas.kalny.net",
+    "teamSlug": "namko",
+    "signature": true,
+    "timeout": 5,
+    "uploadTimeout": 15
+  },
   "globalDependencies": [
+    ".github/workflows/ci.yml",
     "biome.jsonc",
     "lint/**/*.grit",
     "tsconfig*.json",
