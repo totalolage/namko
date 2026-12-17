@@ -107,32 +107,25 @@ function BesideTile(props: {
   return props.inline ? null : <ChoiceSheet {...props} />;
 }
 
-const tileSize = (compact: boolean, embedded: boolean, large = false) => {
+const tileSize = (embedded: boolean, large = false) => {
   if (large) return "w-[30%] max-w-32 self-stretch rounded-2xl";
   if (embedded) return "size-19 rounded-2xl";
-  return compact ? "size-12 rounded-control" : "h-44 w-full rounded-2xl";
+  return "h-44 w-full rounded-2xl";
 };
 
-/**
- * A tile showing the current or newly chosen photo; tapping it opens the choices in a bottom
- * drawer. The wide tile leads a recipe. The compact one sits at the end of `children`, such as
- * an ingredient's name. An embedded tile leads `children` inside a sheet whose owner shows the
- * choices in place of its own content.
- */
+/** Recipe covers span the form. Item tiles sit to the left of their fields. */
 export function PhotoField(props: {
   readonly current: string;
   readonly photo: Photo | undefined;
   readonly choice: Choice;
   readonly disabled: boolean;
   readonly labels: PhotoLabels;
-  readonly compact?: boolean;
   readonly embedded?: boolean;
   readonly large?: boolean;
   readonly children?: ReactNode;
 }) {
   const { choice, embedded = false } = props;
   const leading = embedded || props.large === true;
-  const compact = leading || props.compact === true;
   const progress = photoProgress(choice.step);
   const busy = progress !== undefined;
   const hasPhoto = props.photo !== undefined || props.current !== "";
@@ -151,7 +144,7 @@ export function PhotoField(props: {
         expanded: photoSheetOpen(choice.step),
       }}
       className={cn(
-        tileSize(compact, embedded, props.large),
+        tileSize(embedded, props.large),
         "overflow-hidden border border-outline bg-soft",
         !busy && "disabled:opacity-50",
       )}
@@ -159,17 +152,16 @@ export function PhotoField(props: {
       onLongPress={choice.toggle}
       onPress={choice.toggle}
     >
-      <PhotoSurface compact={compact} id={props.current} photo={props.photo} progress={progress} />
+      <PhotoSurface compact={leading} id={props.current} photo={props.photo} progress={progress} />
       {props.large === true && <PhotoBadge busy={busy} hasPhoto={hasPhoto} />}
     </Pressable>
   );
   return (
     <View className="gap-3">
-      {compact ? (
+      {leading ? (
         <View className="flex-row items-end gap-3.5">
-          {leading && tile}
+          {tile}
           <View className="min-w-0 flex-1">{props.children}</View>
-          {!leading && tile}
         </View>
       ) : (
         tile
