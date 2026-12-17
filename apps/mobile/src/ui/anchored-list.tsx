@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
+  type ScrollViewProps,
   StyleSheet,
   View,
 } from "react-native";
@@ -16,7 +17,7 @@ import {
   useSharedValue,
 } from "react-native-reanimated";
 import { anchorOffset } from "./anchor";
-import { followFrame, type Slot } from "./reorder";
+import { followFrame, type Slot, stackedSlots } from "./reorder";
 import { ReorderContext, type ReorderList, restingDrag } from "./reorder-list";
 
 export interface AnchoredListProps {
@@ -63,6 +64,23 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
           <View className="gap-1">{basket}</View>
         </View>
       </ScrollView>
+    </ReorderContext>
+  );
+}
+
+export function ReorderScrollView(props: ScrollViewProps) {
+  const list = useAnimatedRef<NativeScrollView>();
+  const [contentHeight, setHeight] = useState(0);
+  const reorder = useFollow(list, contentHeight);
+  useSettleAfterDrop(reorder);
+  return (
+    <ReorderContext value={reorder}>
+      <ScrollView
+        {...props}
+        ref={list}
+        scrollEventThrottle={16}
+        onContentSizeChange={(_, size) => setHeight(size)}
+      />
     </ReorderContext>
   );
 }
@@ -123,7 +141,7 @@ function useSlots() {
   const slots = useSharedValue<readonly (Slot | undefined)[]>([]);
   const place = (index: number, slot: Slot | undefined) => {
     known.current[index] = slot;
-    slots.value = [...known.current];
+    slots.value = stackedSlots(known.current);
   };
   return { slots, place };
 }

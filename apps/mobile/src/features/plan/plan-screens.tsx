@@ -13,7 +13,7 @@ import { Checkbox } from "../../ui/checkbox";
 import { Field } from "../../ui/field";
 import { Hero, Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
-import { Choice, Row, Section } from "../../ui/rows";
+import { Choice } from "../../ui/rows";
 import { Menu } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
@@ -21,7 +21,8 @@ import type { List, Recipe } from "../core";
 import { ErrorNote } from "../error-note";
 import { amountValue } from "../format";
 import { param } from "../params";
-import { useHousehold } from "../session/hooks";
+import { useHousehold, useSend } from "../session/hooks";
+import { ActionRow } from "../shopping/shopping-row";
 import { quantityText, toTaste, unitChoices, unitFieldText } from "../units/units";
 import { ItemPhoto } from "./item-photo";
 import { ItemPhotoTile } from "./item-photo-field";
@@ -32,6 +33,7 @@ import type { PhotoChoice } from "./photo-controller";
 import { ChoicePanel } from "./photo-field";
 import { choiceTitle, itemPhotoLabels, tileLabel } from "./photo-labels";
 import {
+  changeIngredients,
   cookbookColumns,
   type Dish,
   dishes,
@@ -39,6 +41,7 @@ import {
   type IngredientDraft,
   ingredientDraft,
   ingredientOptions,
+  ingredientRows,
   type RecipeDraft,
   recipeDraft,
   recipeTitle,
@@ -188,33 +191,65 @@ interface Selection {
   readonly initial: IngredientDraft;
 }
 
+function IngredientRow({
+  recipe,
+  row,
+  select,
+  list,
+}: {
+  readonly recipe: Recipe;
+  readonly select: (selection: Selection) => void;
+  readonly row: ReturnType<typeof ingredientRows>[number];
+  readonly list: List;
+}) {
+  const { line: i, index, last } = row;
+  const send = useSend();
+  const edit = () => select({ recipe, index, initial: ingredientDraft(i) });
+  const amount = ingredientAmount(list)(i);
+  return (
+    <ActionRow
+      index={index}
+      last={last}
+      name={i.name}
+      amount={amount}
+      leading={
+        <ItemPhoto
+          onPress={edit}
+          item={i.item}
+          id={list.itemPhotos.get(i.item) ?? ""}
+          name={i.name}
+        />
+      }
+      onEdit={edit}
+      onDelete={() => send(changeIngredients({ from: index })(recipe))}
+      onMove={(to) => send(changeIngredients({ from: index, to })(recipe))}
+    >
+      <View className="min-h-16 flex-row items-center gap-3 py-3">
+        <View className="flex-1">
+          <Text variant="strong">{i.name}</Text>
+        </View>
+        <Text variant="amount">{amount}</Text>
+      </View>
+    </ActionRow>
+  );
+}
+
+function ingredientAmount(list: List) {
+  const quantity = quantityText((unit, amount) => unitLabel(list.units, unit, amount));
+  return (line: Recipe["ingredients"][number]) =>
+    line.toTaste === true ? toTaste() : quantity(line);
+}
+
 function Ingredients({ recipe }: { readonly recipe: Recipe }) {
   const { list } = useHousehold();
   const [selected, select] = useState<Selection>();
-  const quantity = quantityText((unit, amount) => unitLabel(list.units, unit, amount));
   return (
-    <Section>
-      {Arr.map(recipe.ingredients, (i, index) => {
-        const edit = () => select({ recipe, index, initial: ingredientDraft(i) });
-        return (
-          <Row
-            end={i.toTaste === true ? toTaste() : quantity(i)}
-            key={String(index)}
-            onPress={edit}
-            start={
-              <ItemPhoto
-                onPress={edit}
-                item={i.item}
-                id={list.itemPhotos.get(i.item) ?? ""}
-                name={i.name}
-              />
-            }
-            title={i.name}
-          />
-        );
-      })}
+    <View>
+      {Arr.map(ingredientRows(recipe), (row) => (
+        <IngredientRow select={select} key={row.key} recipe={recipe} row={row} list={list} />
+      ))}
       {selected && <IngredientEditor selection={selected} close={() => select(undefined)} />}
-    </Section>
+    </View>
   );
 }
 
@@ -229,6 +264,7 @@ export function RecipeScreen() {
   const dish = recipe.value;
   return (
     <Page
+      reorderable
       footer={
         <PlanControls
           detail

@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { t } from "../locale";
+import { ReorderScrollView } from "./anchored-list";
 import { Icon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { hasRail, tabs } from "./navigation";
@@ -19,6 +20,7 @@ export interface PageProps {
   readonly action?: ReactNode;
   readonly onBack?: (() => void) | undefined;
   readonly onEdit?: (() => void) | undefined;
+  readonly reorderable?: boolean;
   readonly footer?: ReactNode;
   readonly children?: ReactNode;
 }
@@ -82,19 +84,20 @@ function PageHeader({ title, action, onBack, onEdit }: PageProps) {
   );
 }
 
-export function Page({ title, action, onBack, onEdit, footer, children }: PageProps) {
+export function Page({ title, action, onBack, onEdit, footer, children, reorderable }: PageProps) {
+  const Scroll = reorderable === true ? ReorderScrollView : ScrollView;
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
   return (
     <View className="flex-1 bg-paper">
-      <ScrollView
+      <Scroll
         className="flex-1"
         contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
       >
         <PageHeader action={action} title={title} onBack={onBack} onEdit={onEdit} />
         {children}
-      </ScrollView>
+      </Scroll>
       {footer !== undefined && (
         <View className={cn("gap-2.5 border-t border-line bg-paper", metrics.footer)}>
           {footer}

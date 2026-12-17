@@ -69,6 +69,19 @@ export interface ShoppingRowProps {
   readonly onMove: (index: number) => void;
 }
 
+interface ActionRowProps {
+  readonly name: string;
+  readonly amount: string;
+  readonly index: number;
+  readonly last: boolean;
+  readonly leading?: ReactNode;
+  readonly children: ReactNode;
+  readonly shopping?: ShoppingRowProps;
+  readonly onMove: (index: number) => void;
+  readonly onEdit: () => void;
+  readonly onDelete: () => void;
+}
+
 type RowNode = RefObject<ComponentRef<typeof View> | null>;
 
 /**
@@ -79,6 +92,21 @@ type RowNode = RefObject<ComponentRef<typeof View> | null>;
  * and Space tick, arrow left shows the actions and arrow right or Escape hides them.
  */
 export function ShoppingRow(props: ShoppingRowProps) {
+  return (
+    <ActionRow {...props} shopping={props} last={props.next}>
+      <GroceryFace
+        amount={props.amount}
+        checked={false}
+        name={props.name}
+        next={props.next}
+        photo={props.photo}
+      />
+    </ActionRow>
+  );
+}
+
+export function ActionRow(props: ActionRowProps) {
+  const next = props.shopping?.next === true;
   useLocale();
   const list = useReorderList();
   const node: RowNode = useRef(null);
@@ -94,34 +122,40 @@ export function ShoppingRow(props: ShoppingRowProps) {
   return (
     <Animated.View onLayout={place} style={[styles.row, style.lifted]}>
       <Animated.View style={[styles.row, styles.foreground, slide]}>
-        <GestureDetector gesture={gesture} touchAction="pan-y">
-          <View
-            ref={node}
-            accessible
-            focusable
-            accessibilityRole="checkbox"
-            accessibilityLabel={checkLabel({ name: props.name, checked: false })}
-            accessibilityValue={{ text: props.amount }}
-            accessibilityState={{ checked: false }}
-            accessibilityActions={accessibilityActions(props)}
-            onAccessibilityAction={onAccessibilityAction(props)}
-            {...swipe.keys}
-          >
-            <GroceryFace
-              amount={props.amount}
-              checked={false}
-              name={props.name}
-              next={props.next}
-              photo={props.photo}
-            />
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.tint, props.next && styles.nextTint, style.tint]}
-            />
-          </View>
-        </GestureDetector>
+        <View
+          className={
+            props.leading === undefined ? "" : "flex-row items-center gap-3 border-b border-line"
+          }
+        >
+          {props.leading}
+          <GestureDetector gesture={gesture} touchAction="pan-y">
+            <View
+              ref={node}
+              style={props.leading !== undefined && styles.body}
+              accessible
+              focusable
+              accessibilityRole={props.shopping !== undefined ? "checkbox" : "button"}
+              accessibilityLabel={
+                props.shopping === undefined
+                  ? props.name
+                  : checkLabel({ name: props.name, checked: false })
+              }
+              accessibilityValue={{ text: props.amount }}
+              accessibilityState={props.shopping !== undefined ? { checked: false } : {}}
+              accessibilityActions={accessibilityActions(props)}
+              onAccessibilityAction={onAccessibilityAction(props)}
+              {...swipe.keys}
+            >
+              {props.children}
+            </View>
+          </GestureDetector>
+        </View>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.tint, next && styles.nextTint, style.tint]}
+        />
       </Animated.View>
-      <Actions name={props.name} next={props.next} swipe={swipe} />
+      <Actions name={props.name} next={next} swipe={swipe} />
     </Animated.View>
   );
 }
@@ -134,7 +168,7 @@ interface SwipeControl {
   readonly keys: { readonly onKeyDown: (event: KeyDownEvent) => void };
 }
 
-function useSwipe(props: ShoppingRowProps, node: RowNode): SwipeControl {
+function useSwipe(props: ActionRowProps, node: RowNode): SwipeControl {
   const [state, setState] = useState<Swipe>("closed");
   const reveal = useSharedValue(0);
   const duration = useReducedMotion() ? 0 : 150;
@@ -148,10 +182,10 @@ function useSwipe(props: ShoppingRowProps, node: RowNode): SwipeControl {
   return { state, reveal, send, keys: rowKeys(send, node) };
 }
 
-function swipeCommands(props: ShoppingRowProps) {
+function swipeCommands(props: ActionRowProps) {
   return {
     none: () => undefined,
-    tick: tactile(props.onTick),
+    tick: props.shopping !== undefined ? tactile(props.shopping.onTick) : props.onEdit,
     edit: props.onEdit,
     delete: props.onDelete,
   };
@@ -216,7 +250,7 @@ interface PressState {
 }
 
 /** Hold 250 ms to arm a drag; a stationary hold of 500 ms opens sizes on release. */
-function usePress(list: ReorderList, props: ShoppingRowProps, node: RowNode, enabled: boolean) {
+function usePress(list: ReorderList, props: ActionRowProps, node: RowNode, enabled: boolean) {
   const press: PressState = {
     held: useSharedValue(false),
     lifted: useSharedValue(false),
@@ -225,7 +259,7 @@ function usePress(list: ReorderList, props: ShoppingRowProps, node: RowNode, ena
   const handlers = usePressHandlers(list, props, node);
   const drag = useDragGesture({ list, press, index: props.index, enabled, handlers });
   const hold = useLongPressGesture({
-    enabled,
+    enabled: enabled && props.shopping !== undefined,
     minDuration: holdToOpen,
     maxDistance: liftSlop,
     onActivate: () => {
@@ -242,7 +276,7 @@ interface PressHandlers {
   readonly finish: (release: Release, to: number) => void;
 }
 
-function usePressHandlers(list: ReorderList, props: ShoppingRowProps, node: RowNode) {
+function usePressHandlers(list: ReorderList, props: ActionRowProps, node: RowNode) {
   const [preview] = useState(holdPreview);
   const later = useLater();
   const lock = touchLock(node);
@@ -250,7 +284,7 @@ function usePressHandlers(list: ReorderList, props: ShoppingRowProps, node: RowN
   const outcomes = {
     open: () => {
       list.settle();
-      tactile(props.onHold)();
+      if (props.shopping !== undefined) tactile(props.shopping.onHold)();
     },
     move: (to: number) => {
       props.onMove(to);
@@ -262,7 +296,7 @@ function usePressHandlers(list: ReorderList, props: ShoppingRowProps, node: RowN
   const handlers: PressHandlers = {
     arm: () => {
       lock(true);
-      preview.start(holdToOpen - armAfter);
+      if (props.shopping !== undefined) preview.start(holdToOpen - armAfter);
     },
     lift: () => {
       preview.cancel();
@@ -469,24 +503,30 @@ function Actions({
   );
 }
 
-function accessibilityActions({ next, index }: ShoppingRowProps) {
+function accessibilityActions({ last, index, shopping }: ActionRowProps) {
   return [
     { name: "activate" },
-    {
-      name: "longpress",
-      label: t("Zvolit balení nebo množství", "Вибрати упаковку або кількість"),
-    },
+    ...(shopping !== undefined
+      ? [
+          {
+            name: "longpress",
+            label: t("Zvolit balení nebo množství", "Вибрати упаковку або кількість"),
+          },
+        ]
+      : []),
     { name: "edit", label: t("Upravit", "Змінити") },
     { name: "delete", label: t("Odebrat", "Видалити") },
     ...(index > 0 ? [{ name: "moveUp", label: t("Posunout výš", "Перемістити вище") }] : []),
-    ...(next ? [] : [{ name: "moveDown", label: t("Posunout níž", "Перемістити нижче") }]),
+    ...(last ? [] : [{ name: "moveDown", label: t("Posunout níž", "Перемістити нижче") }]),
   ];
 }
 
-function onAccessibilityAction(props: ShoppingRowProps) {
+function onAccessibilityAction(props: ActionRowProps) {
   const run: Readonly<Record<string, () => void>> = {
-    activate: tactile(props.onTick),
-    longpress: tactile(props.onHold),
+    activate: swipeCommands(props).tick,
+    ...(props.shopping !== undefined && {
+      longpress: tactile(props.shopping.onHold),
+    }),
     edit: props.onEdit,
     delete: props.onDelete,
     moveUp: () => props.onMove(props.index - 1),
@@ -499,6 +539,7 @@ const leaf = "#14573b";
 const paper = "#fffefa";
 
 const styles = StyleSheet.create({
+  body: { flex: 1 },
   row: { backgroundColor: paper, borderRadius: 14 },
   foreground: { zIndex: 1 },
   nextTint: { top: 4, left: -8, right: -8, borderRadius: 16 },
