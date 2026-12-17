@@ -1,0 +1,399 @@
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
+index d111bbb..644c6e6 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
+@@ -753,7 +753,7 @@ class FileDownloader(
+     extraHeaders: JSONObject,
+     launchedUpdate: UpdateEntity?,
+     requestedUpdate: UpdateEntity?,
+-    assetLoadProgressListener: ((Double) -> Unit)? = null,
++    assetLoadProgressListener: ((Long) -> Unit)? = null,
+     embeddedAssetExtractor: EmbeddedAssetExtractor? = null
+   ): AssetDownloadResult {
+     if (asset.url == null) {
+@@ -827,7 +827,7 @@ class FileDownloader(
+    * error. When the manifest has no hash for the asset there is nothing to verify against, so the
+    * file is reused as before.
+    */
+-  private fun isExistingAssetFileValid(path: File, asset: AssetEntity, requestedUpdate: UpdateEntity?): Boolean {
++  internal fun isExistingAssetFileValid(path: File, asset: AssetEntity, requestedUpdate: UpdateEntity?): Boolean {
+     val expectedHash = asset.expectedHash ?: return true
+     val actualHash = try {
+       UpdatesUtils.toBase64Url(UpdatesUtils.sha256(path))
+@@ -1103,14 +1103,7 @@ class FileDownloader(
+ }
+ 
+ internal fun interface FileDownloadProgressListener {
+-  fun update(bytesRead: Long, contentLength: Long) {
+-    // Only emit progress if content length is known
+-    if (contentLength > 0) {
+-      onProgressUpdate(bytesRead.toDouble() / contentLength.toDouble())
+-    }
+-  }
+-
+-  fun onProgressUpdate(progress: Double)
++  fun update(bytesRead: Long)
+ }
+ 
+ private class FileDownloadProgressResponseBody(
+@@ -1138,7 +1131,7 @@ private class FileDownloadProgressResponseBody(
+         } else {
+           0
+         }
+-        progressListener.update(totalBytesRead, responseBody.contentLength())
++        progressListener.update(totalBytesRead)
+         return bytesRead
+       }
+     }
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/Loader.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/Loader.kt
+index eb828c0..50a61ec 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/Loader.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/Loader.kt
+@@ -26,7 +26,6 @@ import java.io.File
+ import java.io.IOException
+ import java.util.*
+ import java.util.Collections
+-import java.util.concurrent.ConcurrentHashMap
+ 
+ /**
+  * Abstract class responsible for loading an update, enumerating the assets required for
+@@ -51,9 +50,9 @@ abstract class Loader protected constructor(
+   private var existingAssetList: MutableList<AssetEntity> = Collections.synchronizedList(mutableListOf())
+   private var finishedAssetList: MutableList<AssetEntity> = Collections.synchronizedList(mutableListOf())
+   private val _progressFlow = MutableSharedFlow<AssetLoadProgress>()
+-  private var assetProgressMap: MutableMap<AssetEntity, Double> = ConcurrentHashMap()
++  private var transfer: TransferProgress? = null
+ 
+-  internal var assetLoadProgressBlock: ((Double) -> Unit)? = null
++  internal var assetLoadProgressBlock: ((Double, Long) -> Unit)? = null
+ 
+   val progressFlow: Flow<AssetLoadProgress> = _progressFlow.asSharedFlow()
+ 
+@@ -68,17 +67,11 @@ abstract class Loader protected constructor(
+     val totalAssetCount: Int
+   )
+ 
+-  fun assetLoadProgressListener(asset: AssetEntity, progress: Double) {
+-    assetProgressMap[asset] = progress
+-    notifyAssetLoadProgress()
++  fun assetLoadProgressListener(asset: AssetEntity, bytes: Long) {
++    transfer?.record(asset.key, bytes)
+   }
+ 
+-  private fun notifyAssetLoadProgress() {
+-    if (assetTotal > 0) {
+-      val progress = assetProgressMap.values.sum() / assetTotal.toDouble()
+-      assetLoadProgressBlock?.invoke(progress)
+-    }
+-  }
++  protected open fun recoverAsset(asset: AssetEntity, directory: File, update: UpdateEntity?) = false
+ 
+   protected abstract suspend fun loadRemoteUpdate(
+     database: UpdatesDatabase,
+@@ -121,7 +114,7 @@ abstract class Loader protected constructor(
+     erroredAssetList = Collections.synchronizedList(mutableListOf())
+     existingAssetList = Collections.synchronizedList(mutableListOf())
+     finishedAssetList = Collections.synchronizedList(mutableListOf())
+-    assetProgressMap = ConcurrentHashMap()
++    transfer = null
+     assetLoadProgressBlock = null
+   }
+ 
+@@ -208,6 +201,7 @@ abstract class Loader protected constructor(
+     val embeddedUpdate = loaderFiles.readEmbeddedUpdate(context, configuration)
+     val assetDownloadJobs = mutableListOf<Deferred<AssetLoadResult>>()
+ 
++    val pending = mutableListOf<AssetEntity>()
+     for (assetEntityCur in assetList) {
+       var assetEntity = assetEntityCur
+ 
+@@ -227,6 +221,19 @@ abstract class Loader protected constructor(
+         continue
+       }
+ 
++      if (recoverAsset(assetEntity, updatesDirectory, update.updateEntity)) {
++        handleAssetDownloadCompleted(assetEntity, AssetLoadResult.ALREADY_EXISTS)
++      } else {
++        pending.add(assetEntity)
++      }
++    }
++
++    // Fix the denominator before any parallel download can emit bytes.
++    val sizes = update.updateEntity?.manifest?.optJSONObject("extra")?.optJSONObject("assetSizes")
++    assetLoadProgressBlock?.let { report ->
++      transfer = TransferProgress(pending.associate { it.key to (sizes?.optLong(it.key, -1L) ?: -1L) }, report)
++    }
++    for (assetEntity in pending) {
+       val job = scope.async {
+         val result = loadAsset(
+           assetEntity,
+@@ -294,13 +301,6 @@ abstract class Loader protected constructor(
+       AssetLoadResult.ERRORED -> erroredAssetList.add(assetEntity)
+     }
+ 
+-    // do not emit progress update for errored assets
+-    // let the progress bar stay at whatever the last successful progress was
+-    if (result == AssetLoadResult.FINISHED || result == AssetLoadResult.ALREADY_EXISTS) {
+-      assetProgressMap[assetEntity] = 1.0
+-      notifyAssetLoadProgress()
+-    }
+-
+     _progressFlow.emit(
+       AssetLoadProgress(
+         asset = assetEntity,
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/LoaderTask.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/LoaderTask.kt
+index 18d724b..e8a51d3 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/LoaderTask.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/LoaderTask.kt
+@@ -136,7 +136,7 @@ class LoaderTask(
+     fun onRemoteCheckForUpdateFinished(result: RemoteCheckResult) {}
+     fun onRemoteUpdateLoadStarted() {}
+     fun onRemoteUpdateAssetLoaded(asset: AssetEntity, successfulAssetCount: Int, failedAssetCount: Int, totalAssetCount: Int) {}
+-    fun onRemoteUpdateProgressChanged(progress: Double) {}
++    fun onRemoteUpdateProgressChanged(progress: Double, total: Long) {}
+     fun onRemoteUpdateFinished(
+       status: RemoteUpdateStatus,
+       update: UpdateEntity?,
+@@ -322,8 +322,8 @@ class LoaderTask(
+     callback.onRemoteCheckForUpdateStarted()
+     val remoteLoader = RemoteLoader(context, configuration, logger, database, fileDownloader, directory, candidateLauncher?.launchedUpdate, scope)
+ 
+-    remoteLoader.assetLoadProgressBlock = { progress ->
+-      callback.onRemoteUpdateProgressChanged(progress)
++    remoteLoader.assetLoadProgressBlock = { progress, total ->
++      callback.onRemoteUpdateProgressChanged(progress, total)
+     }
+ 
+     // Set up progress flow collection in a separate coroutine
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/RemoteLoader.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/RemoteLoader.kt
+index 53d758c..2415361 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/RemoteLoader.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/RemoteLoader.kt
+@@ -59,6 +59,16 @@ class RemoteLoader internal constructor(
+     return mFileDownloader.downloadRemoteUpdate(extraHeaders)
+   }
+ 
++  // Recover valid files written before a previous download could commit its database row.
++  override fun recoverAsset(asset: AssetEntity, directory: File, update: UpdateEntity?): Boolean {
++    val name = expo.modules.updates.UpdatesUtils.createFilenameForAsset(asset)
++    if (!expo.modules.updates.UpdatesUtils.isSafeFilename(name)) return false
++    val file = File(directory, name)
++    if (!file.exists() || !mFileDownloader.isExistingAssetFileValid(file, asset, update)) return false
++    asset.relativePath = name
++    return true
++  }
++
+   override suspend fun loadAsset(
+     assetEntity: AssetEntity,
+     updatesDirectory: File,
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/TransferProgress.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/TransferProgress.kt
+new file mode 100644
+index 0000000..c3cd063
+--- /dev/null
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/TransferProgress.kt
+@@ -0,0 +1,27 @@
++package expo.modules.updates.loader
++
++/** The signed sizes and OkHttp body reads both count decoded file bytes. */
++internal class TransferProgress(
++  private val sizes: Map<String?, Long>,
++  private val report: (Double, Long) -> Unit
++) {
++  private val total = if (sizes.values.any { it < 0 }) 0L else sizes.values.sum()
++  private val received = mutableMapOf<String?, Long>()
++  private var downloaded = 0L
++
++  init {
++    if (total > 0) report(0.0, total)
++  }
++
++  @Synchronized
++  fun record(key: String?, bytes: Long) {
++    if (total <= 0) return
++    val size = sizes[key] ?: return
++    val current = bytes.coerceIn(0L, size)
++    val previous = received[key] ?: 0L
++    if (current <= previous) return
++    received[key] = current
++    downloaded += current - previous
++    report(downloaded.toDouble() / total, total)
++  }
++}
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/FetchUpdateProcedure.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/FetchUpdateProcedure.kt
+index 99c4364..6ca3d8e 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/FetchUpdateProcedure.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/FetchUpdateProcedure.kt
+@@ -62,8 +62,8 @@ class FetchUpdateProcedure(
+       scope
+     )
+ 
+-    remoteLoader.assetLoadProgressBlock = { progress ->
+-      procedureContext.processStateEvent(UpdatesStateEvent.DownloadProgress(progress))
++    remoteLoader.assetLoadProgressBlock = { progress, total ->
++      procedureContext.processStateEvent(UpdatesStateEvent.DownloadProgress(progress, total))
+     }
+ 
+     try {
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt
+index ecf0c02..2d2f2d8 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt
+@@ -142,8 +142,8 @@ class StartupProcedure(
+         logger.info("AppController appLoaderTask didLoadAsset: $body", UpdatesErrorCode.None, null, asset.expectedHash)
+       }
+ 
+-      override fun onRemoteUpdateProgressChanged(progress: Double) {
+-        procedureContext.processStateEvent(UpdatesStateEvent.DownloadProgress(progress))
++      override fun onRemoteUpdateProgressChanged(progress: Double, total: Long) {
++        procedureContext.processStateEvent(UpdatesStateEvent.DownloadProgress(progress, total))
+       }
+ 
+       override fun onRemoteUpdateFinished(
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateContext.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateContext.kt
+index e1a848d..8cddae7 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateContext.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateContext.kt
+@@ -23,6 +23,7 @@ class UpdatesStateContext private constructor(
+   val checkError: UpdatesStateError? = null,
+   val downloadError: UpdatesStateError? = null,
+   val downloadProgress: Double = 0.0,
++  val downloadTotalBytes: Long = 0L,
+   val lastCheckForUpdateTime: Date? = null,
+   val sequenceNumber: Int,
+   val downloadStartTime: Date? = null,
+@@ -72,6 +73,7 @@ class UpdatesStateContext private constructor(
+     isChecking: Boolean = this.isChecking,
+     isDownloading: Boolean = this.isDownloading,
+     downloadProgress: Double = this.downloadProgress,
++    downloadTotalBytes: Long = this.downloadTotalBytes,
+     isRestarting: Boolean = this.isRestarting,
+     restartCount: Int = this.restartCount,
+     latestManifest: JSONObject? = this.latestManifest,
+@@ -97,6 +99,7 @@ class UpdatesStateContext private constructor(
+     downloadError = downloadError,
+     downloadProgress = downloadProgress,
+     lastCheckForUpdateTime = lastCheckForUpdateTime,
++    downloadTotalBytes = downloadTotalBytes,
+     sequenceNumber = this.sequenceNumber + 1,
+     downloadStartTime = downloadStartTime,
+     downloadFinishTime = downloadFinishTime
+@@ -140,6 +143,7 @@ class UpdatesStateContext private constructor(
+         "isRestarting" to isRestarting,
+         "restartCount" to restartCount,
+         "downloadProgress" to downloadProgress,
++        "downloadTotalBytes" to downloadTotalBytes.toDouble(),
+         "sequenceNumber" to sequenceNumber
+       )
+       if (latestManifest != null) {
+@@ -184,6 +188,7 @@ class UpdatesStateContext private constructor(
+         putInt("restartCount", restartCount)
+         putInt("sequenceNumber", sequenceNumber)
+         putDouble("downloadProgress", downloadProgress)
++        putDouble("downloadTotalBytes", downloadTotalBytes.toDouble())
+         if (latestManifest != null) {
+           putString("latestManifestString", latestManifest.toString())
+         }
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateEvent.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateEvent.kt
+index 8c2fbb4..cb4aa5f 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateEvent.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateEvent.kt
+@@ -20,7 +20,7 @@ sealed class UpdatesStateEvent(val type: UpdatesStateEventType) {
+       }
+   }
+   class Download : UpdatesStateEvent(UpdatesStateEventType.Download)
+-  class DownloadProgress(val progress: Double) : UpdatesStateEvent(UpdatesStateEventType.DownloadProgress)
++  class DownloadProgress(val progress: Double, val total: Long) : UpdatesStateEvent(UpdatesStateEventType.DownloadProgress)
+   class DownloadCompleteUnavailable : UpdatesStateEvent(UpdatesStateEventType.DownloadCompleteUnavailable)
+   class DownloadCompleteWithUpdate(val manifest: JSONObject) : UpdatesStateEvent(UpdatesStateEventType.DownloadCompleteWithUpdate)
+   class DownloadCompleteWithRollback : UpdatesStateEvent(UpdatesStateEventType.DownloadCompleteWithRollback)
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateMachine.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateMachine.kt
+index 4393f37..b681ada 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateMachine.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/statemachine/UpdatesStateMachine.kt
+@@ -94,6 +94,7 @@ class UpdatesStateMachine(
+    */
+   private fun processEvent(event: UpdatesStateEvent) {
+     if (transition(event)) {
++      val previousTotal = context.downloadTotalBytes
+       val previousProgress = context.downloadProgress
+       context = reduceContext(context, event)
+       if (event !is UpdatesStateEvent.DownloadProgress) {
+@@ -107,7 +108,7 @@ class UpdatesStateMachine(
+           }
+         }
+       }
+-      if (event !is UpdatesStateEvent.DownloadProgress || floor(context.downloadProgress * 100) != floor(previousProgress * 100)) {
++      if (event !is UpdatesStateEvent.DownloadProgress || previousTotal != context.downloadTotalBytes || floor(context.downloadProgress * 100) != floor(previousProgress * 100)) {
+         sendContextToJS()
+       }
+     }
+@@ -240,12 +241,14 @@ class UpdatesStateMachine(
+         )
+         is UpdatesStateEvent.Download -> context.copyAndIncrementSequenceNumber(
+           downloadProgress = 0.0,
++          downloadTotalBytes = 0L,
+           isDownloading = true,
+           downloadStartTime = Date(),
+           downloadFinishTime = null
+         )
+         is UpdatesStateEvent.DownloadProgress -> context.copyAndIncrementSequenceNumber(
+-          downloadProgress = event.progress
++          downloadProgress = event.progress,
++          downloadTotalBytes = event.total
+         )
+         is UpdatesStateEvent.DownloadCompleteUnavailable -> context.copyAndIncrementSequenceNumber(
+           isDownloading = false,
+diff --git a/node_modules/expo-updates/android/src/test/java/expo/modules/updates/loader/TransferProgressTest.kt b/node_modules/expo-updates/android/src/test/java/expo/modules/updates/loader/TransferProgressTest.kt
+new file mode 100644
+index 0000000..ee90371
+--- /dev/null
++++ b/node_modules/expo-updates/android/src/test/java/expo/modules/updates/loader/TransferProgressTest.kt
+@@ -0,0 +1,26 @@
++package expo.modules.updates.loader
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class TransferProgressTest {
++  @Test fun interleavedReadsCountBytesOnlyOnce() {
++    val events = mutableListOf<Pair<Double, Long>>()
++    val transfer = TransferProgress(mapOf("bundle" to 990L, "icon" to 10L)) { fraction, total ->
++      events.add(fraction to total)
++    }
++    transfer.record("cached", 8000)
++    transfer.record("icon", 10)
++    transfer.record("bundle", 490)
++    transfer.record("bundle", 490)
++    transfer.record("bundle", 100)
++    transfer.record("bundle", 990)
++    assertEquals(listOf(0.0, 0.01, 0.5, 1.0).map { it to 1000L }, events)
++  }
++
++  @Test fun noPercentageWithoutAKnownPositiveTotal() {
++    for (sizes in listOf<Map<String?, Long>>(emptyMap(), mapOf("a" to 0L), mapOf("a" to 80L, "b" to -1L))) {
++      TransferProgress(sizes) { _, _ -> error("unexpected percentage") }.record("a", 50)
++    }
++  }
++}
+diff --git a/node_modules/expo-updates/build/UseUpdates.types.d.ts b/node_modules/expo-updates/build/UseUpdates.types.d.ts
+index a7769c2..5cc853c 100644
+--- a/node_modules/expo-updates/build/UseUpdates.types.d.ts
++++ b/node_modules/expo-updates/build/UseUpdates.types.d.ts
+@@ -200,4 +200,5 @@ export type UseUpdatesReturnType = {
+      * This value will update more continuously if the server provides a `Content-Length` header for the asset requests.
+      */
+     downloadProgress?: number;
++    downloadTotalBytes?: number;
+ };
+diff --git a/node_modules/expo-updates/build/UseUpdatesUtils.js b/node_modules/expo-updates/build/UseUpdatesUtils.js
+index 6ef1de0..0d3f585 100644
+--- a/node_modules/expo-updates/build/UseUpdatesUtils.js
++++ b/node_modules/expo-updates/build/UseUpdatesUtils.js
+@@ -45,6 +45,7 @@ export const updatesStateFromContext = (context)=>{
+         checkError: context.checkError,
+         downloadError: context.downloadError,
+         downloadProgress: context.downloadProgress,
++        downloadTotalBytes: context.downloadTotalBytes,
+         lastCheckForUpdateTimeSinceRestart: context.lastCheckForUpdateTime
+     };
+ };

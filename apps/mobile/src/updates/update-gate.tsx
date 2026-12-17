@@ -9,7 +9,10 @@ import {
   actionsEnabled,
   activityMessage,
   bannerContent,
+  type ForegroundDownload,
+  foregroundDownload,
   optionalAction,
+  otaDownloadProgress,
   progressPercent,
   requiredAction,
   requiredTitle,
@@ -24,7 +27,7 @@ interface SurfaceProps {
   readonly snapshot: UpdateSnapshot;
   readonly session: UpdateSession;
   readonly children: ReactNode;
-  readonly expoProgress: number | undefined;
+  readonly otaDownload: ForegroundDownload | undefined;
 }
 
 type UpdateSurface = Omit<SurfaceProps, "children">;
@@ -75,17 +78,19 @@ function FallbackLink({ snapshot, session }: UpdateSurface) {
   );
 }
 
-function foregroundProgress({ snapshot, expoProgress }: UpdateSurface) {
-  return snapshot.activity.kind === "downloading" ? snapshot.activity.fraction : expoProgress;
-}
-
-function UpdateProgress({ fraction }: { readonly fraction: number }) {
+function UpdateProgress({
+  fraction,
+  label = updateCopy.downloading(),
+}: {
+  readonly fraction: number;
+  readonly label?: string;
+}) {
   const percent = progressPercent(fraction);
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={updateCopy.downloading()}
+      accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: percent }}
       className="h-2 w-full overflow-hidden rounded-full bg-track"
     >
@@ -95,19 +100,19 @@ function UpdateProgress({ fraction }: { readonly fraction: number }) {
 }
 
 function UpdateStatus({
-  fraction,
+  download,
   message,
 }: {
-  readonly fraction: number | undefined;
+  readonly download: ForegroundDownload | undefined;
   readonly message: string | undefined;
 }) {
-  if (fraction !== undefined) {
+  if (download !== undefined) {
     return (
       <View className="w-full gap-2">
-        <Text className="text-center text-leaf">
-          {activityMessage({ kind: "downloading", fraction })}
-        </Text>
-        <UpdateProgress fraction={fraction} />
+        <Text className="text-center text-leaf">{download.message}</Text>
+        {download.fraction !== undefined && (
+          <UpdateProgress fraction={download.fraction} label={download.accessibilityLabel} />
+        )}
       </View>
     );
   }
@@ -123,15 +128,15 @@ function RequiredUpdateScreen(props: UpdateSurface) {
   const { snapshot, session } = props;
   const requirement = snapshot.requirement;
   if (requirement === undefined) return null;
-  const fraction = foregroundProgress(props);
+  const download = foregroundDownload({ activity: snapshot.activity, ota: props.otaDownload });
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-cream px-6">
       <Text accessibilityRole="header" className="text-center text-2xl font-black text-tomato">
         {requiredTitle(requirement)}
       </Text>
       <Text className="text-center text-leaf">{updateCopy.keptWork()}</Text>
-      <UpdateStatus fraction={fraction} message={activityMessage(snapshot.activity)} />
-      {fraction === undefined && actionsEnabled(snapshot.activity) && (
+      <UpdateStatus download={download} message={activityMessage(snapshot.activity)} />
+      {download === undefined && actionsEnabled(snapshot.activity) && (
         <View className="items-center gap-2">
           <Button label={requiredAction(snapshot.activity)} onPress={session.accept} />
           <FallbackLink {...props} />
@@ -146,7 +151,7 @@ function UpdatingScreen(props: UpdateSurface) {
     <View className="flex-1 items-center justify-center gap-3 bg-cream px-6">
       <Text className="text-5xl font-black italic text-tomato">{t("Ňamko", "Нямко")}</Text>
       <UpdateStatus
-        fraction={foregroundProgress(props)}
+        download={foregroundDownload({ activity: props.snapshot.activity, ota: props.otaDownload })}
         message={activityMessage(props.snapshot.activity) ?? updateCopy.updating()}
       />
     </View>
@@ -162,8 +167,8 @@ const hiddenPrompt = {
 
 function UpdateBanner(props: UpdateSurface) {
   const { snapshot, session } = props;
-  const fraction = foregroundProgress(props);
-  const content = bannerContent({ snapshot, fraction });
+  const download = foregroundDownload({ activity: snapshot.activity, ota: props.otaDownload });
+  const content = bannerContent({ snapshot, download });
   if (content === null) return null;
   const { background, message, showActions } = content;
   const downloading = background !== undefined;
@@ -175,8 +180,8 @@ function UpdateBanner(props: UpdateSurface) {
           className="min-h-12 flex-row items-center justify-center gap-2"
           {...(downloading && hiddenPrompt)}
         >
-          <View className={fraction === undefined ? "shrink" : "flex-1"}>
-            <UpdateStatus fraction={fraction} message={message} />
+          <View className={download === undefined ? "shrink" : "flex-1"}>
+            <UpdateStatus download={download} message={message} />
           </View>
           {showActions && (
             <View className="max-w-[65%] flex-row flex-wrap justify-center gap-2">
@@ -227,8 +232,13 @@ function SessionGate({
   readonly fork: ForkEffect;
   readonly origin: string;
 }) {
-  const { restartCount, isDownloading, downloadProgress } = Updates.useUpdates();
-  const expoProgress = isDownloading ? downloadProgress : undefined;
+  const { restartCount, isDownloading, downloadProgress, downloadTotalBytes } =
+    Updates.useUpdates();
+  const otaDownload = otaDownloadProgress({
+    isDownloading,
+    downloadProgress,
+    downloadTotalBytes,
+  });
   const [session] = useState(
     () => new UpdateSession(updateEnvironment({ origin, fork, restartCount })),
   );
@@ -238,7 +248,7 @@ function SessionGate({
   useEffect(() => {
     if (settled) SplashScreen.hide();
   }, [settled]);
-  return surfaces[snapshot.gate]({ snapshot, session, children, expoProgress });
+  return surfaces[snapshot.gate]({ snapshot, session, children, otaDownload });
 }
 
 function HideSplash({ children }: { readonly children: ReactNode }) {
