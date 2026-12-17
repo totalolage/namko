@@ -5,6 +5,7 @@
     "lint/**/*.grit",
     "tsconfig*.json",
     "bun.lock",
+    "package.json",
     "packages/db/biome.json",
     "assets/namko.svg",
     "apps/mobile/scripts/*.mjs",
