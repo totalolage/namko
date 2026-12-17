@@ -6,6 +6,7 @@ import { unitNames } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import type { AutosaveOutcome } from "../autosave";
 import { type ClientState, type Ingredient, type Intent, project, type Recipe } from "../core";
+import type { FreshItem } from "./new-ingredient";
 import type { Photo } from "./photo";
 import {
   queuedPhotos,
@@ -43,7 +44,8 @@ export interface RecipeAutosavePorts<E, R> {
   readonly photo: (photo: Photo) => Effect.Effect<string, E, R>;
   readonly record: (intent: Intent) => Effect.Effect<void, E, R>;
   readonly remember: (id: string, photo: Photo) => void;
-  readonly onPhotosPersisted?: (persisted: ReadonlyMap<number, Photo>) => void;
+  /** The created items a save introduced, to drop from the draft. */
+  readonly onFreshPersisted?: (persisted: ReadonlySet<FreshItem>) => void;
 }
 
 export const recipeBaseline = (recipe: Recipe): RecipeBaseline => ({
@@ -53,18 +55,16 @@ export const recipeBaseline = (recipe: Recipe): RecipeBaseline => ({
   ingredientsBase: recipe.base,
 });
 
-/** Clears only the exact photo objects that were just persisted, preserving newer replacements. */
-export const clearPersistedPhotos =
-  (persisted: ReadonlyMap<number, Photo>) =>
+/**
+ * Drops the exact created items a save introduced to the household; their rows now name a
+ * household item. A newer replacement staged meanwhile is a different object and stays.
+ */
+export const clearPersistedFresh =
+  (persisted: ReadonlySet<FreshItem>) =>
   (draft: RecipeDraft): RecipeDraft => {
-    if (persisted.size === 0) return draft;
-    let changed = false;
-    const ingredients = Arr.map(draft.ingredients, (line, index) => {
-      if (line.photo === undefined || persisted.get(index) !== line.photo) return line;
-      changed = true;
-      return { ...line, photo: undefined };
-    });
-    return changed ? { ...draft, ingredients } : draft;
+    if (persisted.size === 0 || draft.fresh === undefined) return draft;
+    const fresh = Arr.filter(draft.fresh, (f) => !persisted.has(f));
+    return fresh.length === draft.fresh.length ? draft : { ...draft, fresh };
   };
 
 /** Creates a single-attempt autosaver for an existing recipe with baseline tracking. */
@@ -129,7 +129,8 @@ function commitRecipe<E, R>(
   draft: RecipeDraft,
 ) {
   return Effect.gen(function* () {
-    const queued = yield* queueStagedPhotos(draft, ports);
+    const before = findRecipe(ports.snapshot().client.operations, ports.recipeId).list.catalog;
+    const queued = yield* queueStagedPhotos(draft, before, ports);
     const latest = ports.snapshot().client;
     if (latest.membership !== ports.membership) return { kind: "noop" } as const;
     const { list, current } = findRecipe(latest.operations, ports.recipeId);
@@ -146,7 +147,7 @@ function commitRecipe<E, R>(
     if (!plan.ok) return { kind: "invalid", error: plan.error } as const;
     if (plan.value.intents.length === 0) return { kind: "noop" } as const;
     yield* Effect.forEach(plan.value.intents, ports.record, { discard: true, concurrency: 1 });
-    finishCommit(ports, state, plan.value, current.value.base, queued.photos);
+    finishCommit(ports, state, plan.value, current.value.base, introducedFresh(draft, plan.value));
     return { kind: "saved" } as const;
   });
 }
@@ -156,13 +157,19 @@ function finishCommit<E, R>(
   state: { baseline: RecipeBaseline },
   plan: RecipeEditPlan,
   fallbackBase: string,
-  photos: ReadonlyMap<number, Photo>,
+  introduced: ReadonlySet<FreshItem>,
 ) {
   const after = findRecipe(ports.snapshot().client.operations, ports.recipeId).current;
   const afterBase = Option.isSome(after) ? after.value.base : fallbackBase;
   state.baseline = advanceRecipeBaseline(state.baseline, plan, afterBase);
-  if (photos.size > 0) ports.onPhotosPersisted?.(photos);
+  if (introduced.size > 0) ports.onFreshPersisted?.(introduced);
 }
+
+/** Created items whose lines the save recorded, so they now exist in the household. */
+const introducedFresh = (draft: RecipeDraft, plan: RecipeEditPlan): ReadonlySet<FreshItem> => {
+  const saved = new Set(Arr.map(plan.changedIngredients ?? [], (line) => line.item));
+  return new Set(Arr.filter(draft.fresh ?? [], (f) => saved.has(f.item)));
+};
 
 /**
  * Computes edit intents for an existing recipe against its latest state and this editor's
@@ -175,10 +182,18 @@ export function recipeEditPlan(input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly units: readonly string[];
   readonly id: () => string;
-  readonly photos?: ReadonlyMap<number, string>;
+  readonly photos?: ReadonlyMap<string, string>;
 }):
   | { readonly ok: true; readonly value: RecipeEditPlan }
   | { readonly ok: false; readonly error: string } {
+  // Only the explicit remove action deletes a saved row. An empty search is unfinished.
+  if (
+    Arr.some(
+      input.draft.ingredients,
+      (line) => line.replacing === true && line.item === undefined && Str.trim(line.name) === "",
+    )
+  )
+    return { ok: false, error: t("Vyberte surovinu.", "Виберіть інгредієнт.") };
   const seenRecipe: Recipe = {
     ...input.current,
     name: input.baseline.name,
@@ -189,7 +204,7 @@ export function recipeEditPlan(input: {
     draft: input.draft,
     catalog: input.catalog,
     id: input.id,
-    photos: input.photos ?? new Map<number, string>(),
+    photos: input.photos ?? new Map<string, string>(),
     units: input.units,
   });
   if (!checked.ok) return checked;
@@ -271,7 +286,7 @@ function placeholderIds() {
 }
 
 const placeholderPhotos = (draft: RecipeDraft) =>
-  new Map(Arr.map(queuedPhotos(draft), (index) => [index, ""] as const));
+  new Map(Arr.map(queuedPhotos(draft), ({ item }) => [item, ""] as const));
 
 function findRecipe(operations: ClientState["operations"], recipeId: string) {
   const list = project(operations);
@@ -279,32 +294,20 @@ function findRecipe(operations: ClientState["operations"], recipeId: string) {
   return { list, current };
 }
 
+/** Queues photos of created items not yet in the household; a saved item never queues again. */
 function queueStagedPhotos<E, R>(
   draft: RecipeDraft,
+  catalog: ReadonlyMap<string, string>,
   ports: Pick<RecipeAutosavePorts<E, R>, "photo" | "remember">,
 ) {
-  const indexes = queuedPhotos(draft);
+  const staged = Arr.filter(queuedPhotos(draft), ({ item }) => !catalog.has(item));
   return Effect.forEach(
-    indexes,
-    (index) => {
-      const staged = draft.ingredients[index]?.photo;
-      if (staged === undefined) return Effect.undefined;
-      return ports.photo(staged).pipe(
-        Effect.tap((id) => Effect.sync(() => ports.remember(id, staged))),
-        Effect.map((id) => ({ index, id, photo: staged })),
-      );
-    },
+    staged,
+    ({ item, photo }) =>
+      ports.photo(photo).pipe(
+        Effect.tap((id) => Effect.sync(() => ports.remember(id, photo))),
+        Effect.map((id) => [item, id] as const),
+      ),
     { concurrency: 1 },
-  ).pipe(
-    Effect.map((entries) => {
-      const ids = new Map<number, string>();
-      const photos = new Map<number, Photo>();
-      for (const entry of entries) {
-        if (entry === undefined) continue;
-        ids.set(entry.index, entry.id);
-        photos.set(entry.index, entry.photo);
-      }
-      return { ids, photos };
-    }),
-  );
+  ).pipe(Effect.map((entries) => ({ ids: new Map(entries) })));
 }

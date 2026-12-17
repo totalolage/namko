@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
-import { Hero, Page } from "../../ui/layout";
+import { EmptyState, Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -47,13 +47,10 @@ export function CookingScreen() {
         }
         title={t("Plán jídel", "План страв")}
       >
-        <Hero symbol="pot" />
-        <Text>
-          {t(
-            "Vyberte v kuchařce jídla na příští nákup.",
-            "Виберіть у рецептах страви для наступної покупки.",
-          )}
-        </Text>
+        <EmptyState
+          symbol="emptyCalendar"
+          message={t("Zatím žádná jídla v plánu", "Страв поки не заплановано")}
+        />
       </Page>
     );
   return (

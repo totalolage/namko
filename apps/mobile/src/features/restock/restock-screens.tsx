@@ -4,7 +4,7 @@ import { useState } from "react";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
-import { Hero, Page, Pair } from "../../ui/layout";
+import { EmptyState, Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -88,20 +88,13 @@ export function RestockScreen() {
       title={t("Doplnit zásoby", "Поповнити запаси")}
     >
       {due.length === 0 ? (
-        <>
-          <Hero symbol="stock" />
-          <Text>
-            {t(
-              "Až něco koupíte opakovaně, odhadneme podle množství a času, kdy to bude znovu potřeba.",
-              "Коли щось купите кілька разів, ми оцінимо за кількістю й часом, коли воно знадобиться знову.",
-            )}
-          </Text>
+        <EmptyState symbol="emptyPantry" message={t("Zatím žádné návrhy", "Пропозицій поки немає")}>
           <Button
             label={t("Prohledat nákupy", "Переглянути покупки")}
             onPress={() => router.push("/history")}
             variant="plain"
           />
-        </>
+        </EmptyState>
       ) : (
         <Text>{t("Co už doma dochází?", "Що вдома закінчується?")}</Text>
       )}

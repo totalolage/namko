@@ -2,8 +2,10 @@ import * as Arr from "effect/Array";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { t } from "../locale";
-import { Icon, type SymbolName } from "./art";
+import { ReorderScrollView } from "./anchored-list";
+import { Icon, PlaceholderIcon, type SymbolName } from "./art";
 import { cn } from "./cn";
+import { useFloatingFollow } from "./floating-context";
 import { hasRail, tabs } from "./navigation";
 import { Brand } from "./text";
 
@@ -19,6 +21,7 @@ export interface PageProps {
   readonly action?: ReactNode;
   readonly onBack?: (() => void) | undefined;
   readonly onEdit?: (() => void) | undefined;
+  readonly reorderable?: boolean;
   readonly footer?: ReactNode;
   readonly children?: ReactNode;
 }
@@ -82,19 +85,23 @@ function PageHeader({ title, action, onBack, onEdit }: PageProps) {
   );
 }
 
-export function Page({ title, action, onBack, onEdit, footer, children }: PageProps) {
+export function Page({ title, action, onBack, onEdit, footer, children, reorderable }: PageProps) {
+  const Scroll = reorderable === true ? ReorderScrollView : ScrollView;
   const { width } = useWindowDimensions();
   const metrics = pageMetrics(width);
+  const follow = useFloatingFollow();
   return (
     <View className="flex-1 bg-paper">
-      <ScrollView
+      <Scroll
         className="flex-1"
         contentContainerStyle={{ gap: metrics.gap, padding: metrics.padding }}
         keyboardShouldPersistTaps="handled"
+        onScroll={() => follow(120)}
+        scrollEventThrottle={16}
       >
         <PageHeader action={action} title={title} onBack={onBack} onEdit={onEdit} />
         {children}
-      </ScrollView>
+      </Scroll>
       {footer !== undefined && (
         <View className={cn("gap-2.5 border-t border-line bg-paper", metrics.footer)}>
           {footer}
@@ -104,7 +111,30 @@ export function Page({ title, action, onBack, onEdit, footer, children }: PagePr
   );
 }
 
-/** A large centred mark for empty and access states. */
+export function EmptyState({
+  symbol,
+  message,
+  children,
+}: {
+  readonly symbol: "emptyCalendar" | "emptyPantry" | "pot" | "bag";
+  readonly message: string;
+  readonly children?: ReactNode;
+}) {
+  const { height } = useWindowDimensions();
+  // Anchor the message independently of the actions below it. Let short screens scroll.
+  const paddingTop = Math.max(0, (height - 480) / 2);
+  return (
+    <View className="gap-5" style={{ paddingTop }}>
+      <View testID="empty-state" className="items-center gap-5">
+        <PlaceholderIcon name={symbol} size={96} />
+        <Text className="max-w-80 text-center text-base leading-6 text-muted">{message}</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** A large centred mark for access and confirmation states. */
 export function Hero({ symbol }: { readonly symbol: SymbolName }) {
   return (
     <View className="min-h-36 items-center justify-center rounded-hero bg-cream">

@@ -278,3 +278,74 @@ test("when everything is bought, the above-fold pane fills the scroller and keep
   );
   expect(sent).toMatchObject([{ kind: "undo", purchase: "pm" }]);
 });
+
+test("closing the new-ingredient modal restores focus without reopening the ingredient listbox", async () => {
+  const body = document.body;
+  body.replaceChildren();
+  const find = (selector: string) => {
+    const found = body.querySelector(selector);
+    return found instanceof HTMLElement ? found : undefined;
+  };
+  const press = (name: string) =>
+    Arr.findFirst(
+      Array.from(body.querySelectorAll("button")),
+      (button) => Str.trim(button.textContent ?? "") === name,
+    )
+      .pipe(Option.getOrUndefined)
+      ?.click();
+  const field = () => {
+    const input = find("#ingredient-0-input");
+    return input instanceof HTMLInputElement ? input : undefined;
+  };
+  const settle = Effect.sleep("20 millis");
+  await BrowserHost.mount(App, {}, body).pipe(
+    Layer.build,
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("+ Nový recept"))),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const input = field();
+        if (input === undefined) return;
+        input.focus();
+        input.value = "Koriandr";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => find('[role="option"]')?.click())),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const modal = find('dialog[aria-label="Nová surovina"]');
+        expect(modal?.hasAttribute("open")).toBe(true);
+        expect(modal?.className).toContain("max-w-none");
+        expect(modal?.className).toContain("tablet:max-w-xl");
+        expect(modal?.className).toContain("tablet:m-auto");
+        press("Přidat surovinu");
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(find('dialog[aria-label="Nová surovina"]')?.hasAttribute("open")).toBe(false);
+        // Simulate native dialog.close() restoring focus to the ingredient input.
+        field()?.focus();
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(find("#ingredient-0-options")).toBeUndefined();
+        // Clicking the input afterward opens the listbox normally.
+        field()?.click();
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => expect(find("#ingredient-0-options")).toBeDefined())),
+    Effect.scoped,
+    Effect.runPromise,
+  );
+});

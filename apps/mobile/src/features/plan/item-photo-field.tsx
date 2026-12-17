@@ -4,8 +4,6 @@ import type { Photo } from "./photo";
 import type { PhotoChoice } from "./photo-controller";
 import { PhotoField } from "./photo-field";
 import { itemPhotoLabels } from "./photo-labels";
-import type { ItemTarget } from "./photo-target";
-import { useItemPhotoChoice } from "./use-item-photo-choice";
 
 interface TileProps {
   readonly name: string;
@@ -27,33 +25,6 @@ export function ItemPhotoTile(props: TileProps & { readonly choice: PhotoChoice 
       current={props.current}
       disabled={props.disabled || Str.trim(props.name) === ""}
       embedded
-      labels={itemPhotoLabels(props.name)}
-      photo={props.photo}
-    >
-      {props.children}
-    </PhotoField>
-  );
-}
-
-/**
- * A compact photo tile for one household item beside `children`, such as its name. It offers
- * the same take, upload and generate choices as a recipe.
- */
-export function ItemPhotoField(
-  props: TileProps & {
-    readonly target: ItemTarget;
-    readonly onPhoto: (photo: Photo) => void;
-    readonly onSaved?: () => void;
-    readonly onBusy?: (busy: boolean) => void;
-  },
-) {
-  const choice = useItemPhotoChoice(props);
-  return (
-    <PhotoField
-      choice={choice}
-      compact
-      current={props.current}
-      disabled={props.disabled || Str.trim(props.name) === ""}
       labels={itemPhotoLabels(props.name)}
       photo={props.photo}
     >

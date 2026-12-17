@@ -5,6 +5,7 @@ import * as Str from "effect/String";
 import { stockStops } from "../../../../packages/core/src/stock";
 import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
 import { t } from "../locale";
+import { checkFreshName, freshNameError, ingredientSuggestions } from "../new-ingredient";
 import type { Batch, Need, Projection, Recipe } from "../present";
 import {
   amountInput,
@@ -13,7 +14,6 @@ import {
   combine,
   fold,
   groupNeeds,
-  lookup,
   multipliers,
   multiplierText,
   numberText,
@@ -36,20 +36,23 @@ import {
 import { unitLookup, unitName, unitNamed } from "../units";
 import {
   type AppMessage,
+  type CommonPack,
   type DraftIngredient,
+  type FreshIngredient,
   type IngredientLookup as IngredientLookupState,
   Msg,
-  type PhotoTarget,
+  type NewIngredientDraft,
 } from "./messages";
 import type { AppModel } from "./model";
 import {
-  BriefPhotoNote,
   ItemPhoto,
   PhotoDialog,
+  PhotoNote,
   photoUrl,
   RecipePhoto,
+  readyText,
 } from "./photo-chooser.etsx";
-import { inEditor } from "./update-photo";
+import { busyFor, inEditor, isNewIngredient } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
 type Units = Projection["units"];
@@ -194,18 +197,30 @@ const RecipeDetail = (props: ScreenProps) => {
   );
 };
 
-/** Household items for an ingredient line, plus an explicit new item for unmatched text. */
+/** Household and staged new items for an ingredient line, plus explicit creation via modal. */
 const lookupOptions = (props: {
   readonly line: DraftIngredient;
   readonly index: number;
+  readonly text: string;
   readonly catalog: Projection["catalog"];
+  readonly fresh: readonly FreshIngredient[];
 }) => {
   const { index } = props;
-  const found = lookup({ catalog: props.catalog, text: props.line.name });
+  const found = ingredientSuggestions({
+    text: props.text,
+    catalog: props.catalog,
+    fresh: props.fresh,
+  });
   const matches = Arr.map(found.matches, (match) => ({
-    key: match.item,
+    key: match.fresh ? `fresh:${match.item}` : match.item,
     label: match.name,
-    onPick: Msg.PickedIngredient({ index, item: match.item, name: match.name }),
+    detail: match.fresh ? t("Nová", "Новий") : "",
+    onPick: Msg.PickedIngredient({
+      index,
+      item: match.item,
+      name: match.name,
+      fresh: match.fresh,
+    }),
   }));
   const create = found.create;
   return create === null
@@ -214,8 +229,8 @@ const lookupOptions = (props: {
         ...matches,
         {
           key: "",
-          label: t(`+ Nová položka „${create}“`, `+ Новий товар «${create}»`),
-          onPick: Msg.PickedIngredient({ index, item: "", name: create }),
+          label: t(`+ Nová surovina „${create}“`, `+ Новий інгредієнт «${create}»`),
+          onPick: Msg.OpenedNewIngredient({ index, name: create }),
           kind: "create" as const,
         },
       ];
@@ -226,30 +241,25 @@ const IngredientLookup = (props: {
   readonly index: number;
   readonly lookup: IngredientLookupState | null;
   readonly catalog: Projection["catalog"];
+  readonly fresh: readonly FreshIngredient[];
 }) => {
   const { line, index } = props;
   const open = props.lookup?.line === index && props.lookup.field === "name";
-  const fresh = line.item === "" && Str.trim(line.name) !== "";
+  const text = open && line.item !== "" && props.lookup?.typed === null ? "" : line.name;
   return (
     <Combobox
       id={`ingredient-${index}`}
       label={t("Surovina", "Інгредієнт")}
       listLabel={t("Položky domácnosti", "Товари домівки")}
+      placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
       value={line.name}
       open={open}
       active={open ? (props.lookup?.active ?? -1) : -1}
-      options={() => lookupOptions(props)}
+      options={() => lookupOptions({ ...props, text })}
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "name", value })}
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "name", active })}
+      onFocus={Msg.FocusedIngredientLookup({ index })}
       onClose={Msg.ClosedIngredientLookup()}
-      hint={
-        fresh && !open
-          ? t(
-              "Nová položka domácnosti, vznikne po uložení receptu.",
-              "Новий товар домівки, з’явиться після збереження рецепта.",
-            )
-          : undefined
-      }
       aside={
         <SwitchBox
           label={tasteText()}
@@ -262,19 +272,18 @@ const IngredientLookup = (props: {
   );
 };
 
-/** Household units for an ingredient line, plus the typed word as a new unit. */
-const unitOptions = (props: {
+/** Household units for any unit combobox, plus the typed word as a new unit. */
+const unitChoices = (props: {
   readonly text: string;
-  readonly index: number;
   readonly units: Units;
+  readonly onPick: (unit: string) => AppMessage;
 }) => {
-  const { index } = props;
   const { matches, create } = unitLookup(props.units)(props.text);
   const known = Arr.map(matches, ({ unit, name, detail }) => ({
     key: unit,
     label: name,
     detail,
-    onPick: Msg.PickedUnit({ index, unit }),
+    onPick: props.onPick(unit),
   }));
   return create === null
     ? known
@@ -283,7 +292,7 @@ const unitOptions = (props: {
         {
           key: "",
           label: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
-          onPick: Msg.PickedUnit({ index, unit: create }),
+          onPick: props.onPick(create),
           kind: "create" as const,
         },
       ];
@@ -313,7 +322,13 @@ const UnitLookup = (props: {
       }
       open={open}
       active={open ? shown.active : -1}
-      options={() => unitOptions({ text: typed ?? "", index, units })}
+      options={() =>
+        unitChoices({
+          text: typed ?? "",
+          units,
+          onPick: (unit) => Msg.PickedUnit({ index, unit }),
+        })
+      }
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "unit", active })}
       onClose={Msg.ClosedIngredientLookup()}
@@ -327,17 +342,34 @@ const UnitLookup = (props: {
   );
 };
 
-const isIngredient = (target: PhotoTarget) => target._tag === "Ingredient";
+/** Read-only photo URL of an ingredient line: catalog photo for existing items, preview for staged ones. */
+const linePhotoSrc = (
+  line: DraftIngredient,
+  shop: Projection,
+  fresh: readonly FreshIngredient[],
+) => {
+  if (line.item === "") return "";
+  if (line.fresh) {
+    const staged = Option.getOrUndefined(Arr.findFirst(fresh, (entry) => entry.id === line.item));
+    if (staged === undefined) return "";
+    if (staged.preview !== "") return staged.preview;
+    return staged.photo === "" ? "" : photoUrl(staged.photo);
+  }
+  const photo = itemPhoto(shop, line.item);
+  return photo === "" ? "" : photoUrl(photo);
+};
 
-/** One ingredient line. An ingredient added to taste has no amount or unit to fill in. */
+/** One ingredient line. Existing catalog items stay read-only; only new items are created via modal. */
 const IngredientEditor = (
   props: ScreenProps & {
     readonly line: DraftIngredient;
     readonly index: number;
     readonly lookup: IngredientLookupState | null;
+    readonly fresh: readonly FreshIngredient[];
   },
 ) => {
   const { line, index } = props;
+  const photoSrc = linePhotoSrc(line, props.shop, props.fresh);
   return (
     <div key={String(index)} class="flex flex-col gap-2 border-t border-line pt-3">
       <div class="flex items-start gap-2">
@@ -346,13 +378,13 @@ const IngredientEditor = (
           index={index}
           lookup={props.lookup}
           catalog={props.shop.catalog}
+          fresh={props.fresh}
         />
-        <ItemPhoto
-          model={props.model}
-          target={{ _tag: "Ingredient", line: index }}
-          saved={itemPhoto(props.shop, line.item)}
-          class="mt-6"
-        />
+        {photoSrc !== "" && (
+          <div class="mt-6 shrink-0">
+            <Photo src={photoSrc} alt="" size="icon" />
+          </div>
+        )}
         <Button
           size="compact"
           variant="quiet"
@@ -380,9 +412,187 @@ const IngredientEditor = (
   );
 };
 
+const PackUnitLookup = (props: {
+  readonly creating: NewIngredientDraft;
+  readonly units: Units;
+}) => {
+  const { creating, units } = props;
+  const shown = creating.packLookup;
+  const open = shown !== null;
+  const typed = open ? shown.typed : null;
+  const amount = parseAmount(creating.packAmount);
+  return (
+    <Combobox
+      id="new-ingredient-pack-unit"
+      kind="select"
+      label={t("Jednotka balení", "Одиниця упаковки")}
+      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
+      placeholder={t("Např. g", "Напр., г")}
+      value={
+        typed ??
+        unitText(units)({ amount: amount === "invalid" ? null : amount, unit: creating.packUnit })
+      }
+      open={open}
+      active={open ? shown.active : -1}
+      options={() =>
+        unitChoices({
+          text: typed ?? "",
+          units,
+          onPick: (unit) => Msg.PickedPackUnit({ unit }),
+        })
+      }
+      onInput={(unit) => Msg.UpdatedPackUnit({ unit })}
+      onOpen={(active) => Msg.OpenedPackUnitLookup({ active })}
+      onClose={Msg.ClosedPackUnitLookup()}
+      class="grow basis-0"
+    />
+  );
+};
+
+const PackList = (props: {
+  readonly packs: readonly CommonPack[];
+  readonly units: Units;
+  readonly disabled: boolean;
+}) =>
+  props.packs.length > 0 && (
+    <ul aria-label={t("Běžná balení", "Звичні упаковки")} class="flex flex-col gap-1">
+      {Arr.map(props.packs, (pack, index) => {
+        const label = amountText(props.units)(pack);
+        return (
+          <li
+            key={`${pack.amount}\u0000${pack.unit}`}
+            class="flex items-center justify-between gap-2 rounded-xl bg-sage px-3 py-1"
+          >
+            <span class="font-semibold tabular-nums">{label}</span>
+            <Button
+              size="compact"
+              variant="quiet"
+              disabled={props.disabled}
+              label={t(`Odebrat balení ${label}`, `Вилучити упаковку ${label}`)}
+              onClick={Msg.ClickedRemovePack({ index })}
+            >
+              <span aria-hidden="true">×</span>
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+const NewIngredientForm = (
+  props: ScreenProps & {
+    readonly creating: NewIngredientDraft;
+    readonly fresh: readonly FreshIngredient[];
+  },
+) => {
+  const { creating, fresh, model, shop } = props;
+  const busy = busyFor(isNewIngredient)(model.picture);
+  const check = checkFreshName({ catalog: shop.catalog, fresh })(creating.name);
+  return (
+    <Form
+      label={t("Nová surovina", "Новий інгредієнт")}
+      onSubmit={Msg.SubmittedNewIngredient()}
+      class="flex flex-col gap-3"
+    >
+      <div class="flex items-start gap-2">
+        <Field
+          label={t("Název", "Назва")}
+          value={creating.name}
+          disabled={busy}
+          invalid={check.kind === "long" ? freshNameError(check) : null}
+          onInput={(name) => Msg.UpdatedNewIngredientName({ name })}
+          class="grow"
+        />
+        <ItemPhoto model={model} target={{ _tag: "NewIngredient" }} saved="" class="mt-6" />
+      </div>
+      <PhotoNote
+        picture={model.picture}
+        owns={isNewIngredient}
+        ready={creating.preview === "" ? null : readyText()}
+      />
+      {check.kind === "existing" && (
+        <Notice tone="warning" class="flex flex-wrap items-center justify-between gap-2">
+          <span>{freshNameError(check)}</span>
+          <Button
+            size="compact"
+            variant="secondary"
+            onClick={Msg.PickedExistingFromNew({
+              item: check.item,
+              name: check.name,
+              fresh: check.fresh,
+            })}
+          >
+            {t(`Použít „${check.name}“`, `Використати «${check.name}»`)}
+          </Button>
+        </Notice>
+      )}
+      {check.kind === "empty" && <p class="text-sm text-muted">{freshNameError(check)}</p>}
+      <p class="text-sm text-muted">
+        {t(
+          "Surovina se přidá do domácnosti, až recept uložíte.",
+          "Інгредієнт додасться до домівки, коли збережете рецепт.",
+        )}
+      </p>
+      <fieldset class="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
+        <legend class="font-bold">
+          {t("Běžná balení (volitelné)", "Звичні упаковки (необов’язково)")}
+        </legend>
+        <PackList packs={creating.packs} units={shop.units} disabled={busy} />
+        <div class="flex items-start gap-2">
+          <Field
+            label={t("Velikost balení", "Розмір упаковки")}
+            mode="decimal"
+            placeholder={t("Např. 500", "Напр., 500")}
+            value={creating.packAmount}
+            disabled={busy}
+            onInput={(amount) => Msg.UpdatedPackAmount({ amount })}
+            class="grow basis-0"
+          />
+          <PackUnitLookup creating={creating} units={shop.units} />
+        </div>
+        {creating.packError !== null && <Notice tone="error">{creating.packError}</Notice>}
+        <Button variant="quiet" disabled={busy} onClick={Msg.ClickedAddPack()}>
+          {t("+ Přidat balení", "+ Додати упаковку")}
+        </Button>
+      </fieldset>
+      <div class="flex justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.CancelledNewIngredient()}>
+          {cancel()}
+        </Button>
+        <Button type="submit" variant="primary" disabled={check.kind !== "ok" || busy}>
+          {t("Přidat surovinu", "Додати інгредієнт")}
+        </Button>
+      </div>
+    </Form>
+  );
+};
+
+const NewIngredientModal = (props: ScreenProps) => {
+  const editor = props.model.editor;
+  const creating = editor?.creating ?? null;
+  return (
+    <Dialog
+      open={creating !== null}
+      title={t("Nová surovina", "Новий інгредієнт")}
+      variant="responsive"
+      onClose={Msg.CancelledNewIngredient()}
+    >
+      {editor !== null && creating !== null && (
+        <NewIngredientForm
+          creating={creating}
+          fresh={editor.fresh}
+          model={props.model}
+          shop={props.shop}
+        />
+      )}
+    </Dialog>
+  );
+};
+
 const RecipeEditor = (props: ScreenProps) => {
   const editor = props.model.editor;
   const lines = editor?.ingredients ?? [];
+  const fresh = editor?.fresh ?? [];
   return (
     <Dialog
       open={editor !== null}
@@ -411,11 +621,11 @@ const RecipeEditor = (props: ScreenProps) => {
               line={line}
               index={index}
               lookup={editor?.lookup ?? null}
+              fresh={fresh}
               model={props.model}
               shop={props.shop}
             />
           ))}
-          <BriefPhotoNote picture={props.model.picture} owns={isIngredient} />
           <Button variant="quiet" onClick={Msg.ClickedAddIngredient()}>
             {t("+ Další surovina", "+ Ще інгредієнт")}
           </Button>
@@ -423,7 +633,6 @@ const RecipeEditor = (props: ScreenProps) => {
         {props.model.editorError !== null && (
           <Notice tone="error">{props.model.editorError}</Notice>
         )}
-        <PhotoDialog model={props.model} owns={inEditor} />
         <div class="flex justify-end gap-2">
           <Button variant="quiet" onClick={Msg.CancelledRecipe()}>
             {editor?.recipe === "" ? cancel() : t("Zavřít", "Закрити")}
@@ -439,11 +648,18 @@ const RecipeEditor = (props: ScreenProps) => {
   );
 };
 
+const changedShare = (need: Need, text: ReturnType<typeof amountText>) => {
+  if (!need.changed || need.share === null) return "";
+  const before = text({ amount: need.share, unit: need.unit });
+  return t(
+    `recept dřív ${before}, teď ${text(need)}`,
+    `рецепт раніше ${before}, тепер ${text(need)}`,
+  );
+};
+
 /** Where an already listed or changed need stands, or what it equals in another unit. */
 const needDetail = (units: Units) => (need: Need) => {
   const text = amountText(units);
-  const changed = need.changed && need.share !== null;
-  const before = text({ amount: need.share, unit: need.unit });
   const parts = [
     need.toTaste === true ? tasteText() : "",
     need.equivalent === undefined
@@ -455,12 +671,7 @@ const needDetail = (units: Units) => (need: Need) => {
           `Na seznamu ${text({ amount: need.current, unit: need.unit })}`,
           `У списку ${text({ amount: need.current, unit: need.unit })}`,
         ),
-    changed
-      ? t(
-          `recept dřív ${before}, teď ${text(need)}`,
-          `рецепт раніше ${before}, тепер ${text(need)}`,
-        )
-      : "",
+    changedShare(need, text),
   ];
   return Arr.join(
     Arr.filter(parts, (part) => part !== ""),
@@ -804,6 +1015,8 @@ export const PlanScreen = (props: ScreenProps): Out => (
     <Recipes model={props.model} shop={props.shop} />
     <RecipeDetail model={props.model} shop={props.shop} />
     <RecipeEditor model={props.model} shop={props.shop} />
+    <NewIngredientModal model={props.model} shop={props.shop} />
+    <PhotoDialog model={props.model} owns={inEditor} />
     <KitchenCheck model={props.model} shop={props.shop} />
   </section>
 );

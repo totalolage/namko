@@ -7,13 +7,21 @@ import type { Intent, Recipe } from "../core";
 import { household, ids } from "../operations-fixture";
 import type { Photo } from "./photo";
 import { makePhotoPersister, ownerOfTarget } from "./photo-target";
-import { emptyIngredient, type RecipeDraft, recipeDraft, recipeIntent } from "./plan";
 import {
-  clearPersistedPhotos,
+  emptyIngredient,
+  type RecipeDraft,
+  recipeDraft,
+  recipeIntent,
+  searched,
+  withFresh,
+} from "./plan";
+import {
+  clearPersistedFresh,
   makeRecipeAutosaver,
   recipeBaseline,
   recipeEditPlan,
 } from "./recipe-autosave";
+import { chooseAll } from "./recipe-fixture";
 
 const photoA: Photo = { bytes: new Uint8Array([1, 2]), type: "image/jpeg" };
 const photoB: Photo = { bytes: new Uint8Array([3, 4]), type: "image/png" };
@@ -35,10 +43,10 @@ function createRecipe(
 ): Recipe {
   const result = recipeIntent({
     recipe: undefined,
-    draft: {
+    draft: chooseAll({ catalog: home.list().catalog, id: ids(`${name}-item`) })({
       name,
       ingredients: Arr.map(ingredients, (line) => ({ ...emptyIngredient, ...line })),
-    },
+    }),
     catalog: home.list().catalog,
     id: ids("r"),
   });
@@ -88,8 +96,8 @@ function makeHarness(
     remember: (id, photo) => {
       remembered.push({ id, photo });
     },
-    onPhotosPersisted: (persisted) => {
-      draft = clearPersistedPhotos(persisted)(draft);
+    onFreshPersisted: (persisted) => {
+      draft = clearPersistedFresh(persisted)(draft);
     },
   });
 
@@ -116,6 +124,17 @@ function makeHarness(
     },
     setDraft: (next: RecipeDraft) => {
       draft = next;
+    },
+    /** Chooses or creates every typed row, as picking from the search would. */
+    choose: (next: RecipeDraft) => {
+      draft = chooseAll({ catalog: home.list().catalog, id: nextId })(next);
+    },
+    /** Creates an item with a photo in the sheet and appends a row for it. */
+    create: (name: string, photo: Photo) => {
+      draft = withFresh({
+        index: draft.ingredients.length,
+        fresh: { item: nextId(), name, photo, packs: [] },
+      })({ ...draft, ingredients: [...draft.ingredients, emptyIngredient] });
     },
     setMembership: (next: string) => {
       membership = next;
@@ -157,7 +176,7 @@ describe("recipe autosave", () => {
     expect(h.recorded).toEqual([]);
 
     // Rename + new ingredient with new unit + to-taste.
-    h.setDraft({
+    h.choose({
       name: "Boršč babičky",
       ingredients: [
         must(h.draft.ingredients[0]),
@@ -193,6 +212,17 @@ describe("recipe autosave", () => {
       unit: "hrnek",
     });
     expect(Arr.filter(h.recorded, (i) => i.kind === "unit")).toHaveLength(1);
+  });
+
+  test("clearing an ingredient search preserves the selected row on close", async () => {
+    const home = household();
+    const initial = createRecipe(home, "Polévka", [{ name: "Mrkev", amount: "2", unit: "ks" }]);
+    const h = makeHarness(initial, home);
+    const line = must(h.draft.ingredients[0]);
+    h.setDraft({ ...h.draft, ingredients: [searched("")(searched("M")(line))] });
+    expect((await h.save()).kind).toBe("invalid");
+    expect(h.recorded).toEqual([]);
+    expect(h.recipe().ingredients).toEqual(initial.ingredients);
   });
 
   test("invalid intermediate input keeps last valid recipe and saves once fixed", async () => {
@@ -270,10 +300,8 @@ describe("recipe autosave", () => {
     const h = makeHarness(initial, home);
 
     // A blank dish name still allows valid ingredients and photos to save.
-    h.setDraft({
-      name: " ",
-      ingredients: [{ ...emptyIngredient, name: "Kopr", photo: photoA }],
-    });
+    h.setDraft({ ...h.draft, name: " " });
+    h.create("Kopr", photoA);
     expect((await h.save()).kind).toBe("invalid");
     expect(h.queued).toEqual([photoA]);
 
@@ -281,7 +309,7 @@ describe("recipe autosave", () => {
     h.setDraft({ ...h.draft, name: "Koprová omáčka" });
     expect(await h.save()).toEqual({ kind: "saved" });
     expect(h.queued).toEqual([photoA]);
-    expect(h.draft.ingredients[0]?.photo).toBeUndefined();
+    expect(h.draft.fresh).toEqual([]);
     const dillId = must(h.recipe().ingredients[0]).item;
     expect(home.list().itemPhotos.get(dillId)).toBe("photo-1");
 
@@ -289,12 +317,14 @@ describe("recipe autosave", () => {
     expect(await h.save()).toEqual({ kind: "noop" });
     expect(h.queued).toEqual([photoA]);
 
-    // clearPersistedPhotos keeps a newer photo if replaced while an earlier photo was saving.
-    const replaced = clearPersistedPhotos(new Map([[0, photoA]]))({
+    // clearPersistedFresh keeps an item staged again while an earlier one was saving.
+    const staged = { item: "dill", name: "Kopr", photo: photoB, packs: [] };
+    const replaced = clearPersistedFresh(new Set([{ ...staged, photo: photoA }]))({
       name: "Koprová omáčka",
-      ingredients: [{ ...emptyIngredient, name: "Kopr", photo: photoB }],
+      ingredients: [],
+      fresh: [staged],
     });
-    expect(replaced.ingredients[0]?.photo).toBe(photoB);
+    expect(replaced.fresh).toEqual([staged]);
   });
 
   test("preserves concurrent unrelated edits across sequential autosaves", async () => {
@@ -381,7 +411,15 @@ describe("recipe autosave", () => {
       },
       draft: {
         name: "Nový název",
-        ingredients: [{ ...emptyIngredient, name: "Brambory", amount: "900", unit: "g" }],
+        ingredients: [
+          {
+            ...emptyIngredient,
+            item: must(initial.ingredients[0]).item,
+            name: "Brambory",
+            amount: "900",
+            unit: "g",
+          },
+        ],
       },
       catalog: home.list().catalog,
       units: ["g"],
@@ -413,10 +451,7 @@ describe("recipe autosave", () => {
 
     // Photo failure fails cleanly without corrupting state.
     h.setFailPhoto(true);
-    h.setDraft({
-      ...h.draft,
-      ingredients: [...h.draft.ingredients, { ...emptyIngredient, name: "Med", photo: photoA }],
-    });
+    h.create("Med", photoA);
     expect((await h.save()).kind).toBe("failed");
     h.setFailPhoto(false);
 
@@ -431,10 +466,7 @@ describe("recipe autosave", () => {
     const mid = makeHarness(r2, home2, {
       onPhotoStart: () => mid.setMembership("other"),
     });
-    mid.setDraft({
-      ...mid.draft,
-      ingredients: [{ ...emptyIngredient, name: "Mouka", photo: photoA }],
-    });
+    mid.create("Mouka", photoA);
     expect(await mid.save()).toEqual({ kind: "noop" });
     expect(mid.recorded).toEqual([]);
   });
@@ -466,24 +498,20 @@ describe("recipe autosave", () => {
     await Effect.runPromise(Effect.sleep("30 millis"));
     expect(h.recorded).toEqual([]);
     type("Česnek", "str");
-    h.setDraft({
-      ...h.draft,
-      ingredients: [...h.draft.ingredients, { ...emptyIngredient, name: "Kopr", photo: photoA }],
-    });
+    h.create("Kopr", photoA);
     controller.schedule("photo");
     await Effect.runPromise(Effect.sleep("30 millis"));
     expect(h.recorded).toEqual([]);
     expect(h.queued).toEqual([]);
     type("Česnek", "stroužek");
+    // Picking "+ Nová surovina" for the typed name chooses it.
+    h.choose(h.draft);
     controller.schedule();
     await Effect.runPromise(Effect.sleep("20 millis"));
     expect(h.recipe().ingredients[0]).toMatchObject({ name: "Česnek", unit: "stroužek" });
     expect(h.recorded).toContainEqual({ kind: "unit", unit: "stroužek" });
     expect(h.queued).toEqual([photoA]);
-    h.setDraft({
-      ...h.draft,
-      ingredients: [...h.draft.ingredients, { ...emptyIngredient, name: "Petržel", photo: photoB }],
-    });
+    h.create("Petržel", photoB);
     controller.schedule("photo");
     await Effect.runPromise(Effect.sleep("30 millis"));
     expect(h.queued).toEqual([photoA, photoB]);

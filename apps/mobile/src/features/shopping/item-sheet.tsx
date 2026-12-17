@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
+import type { MenuOption } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import type { Intent } from "../core";
@@ -30,7 +31,8 @@ interface BaseSheetProps {
   readonly photo: Photo | undefined;
   readonly onPhoto: (photo: Photo) => void;
   readonly onPhotoSaved?: () => void;
-  readonly children?: ReactNode;
+  /** Household items matching the typed name; picking one links the draft to it. */
+  readonly nameSuggestions?: () => readonly MenuOption[];
 }
 
 interface AddSheetProps extends BaseSheetProps {
@@ -73,11 +75,11 @@ function Form(props: FormProps) {
           autoFocus={adding}
           placeholder={adding ? t("Např. jogurt", "Напр., йогурт") : ""}
           onChangeText={props.onName}
+          {...(props.nameSuggestions === undefined ? {} : { suggestions: props.nameSuggestions })}
           onSubmit={props.onSubmit}
           value={draft.name}
         />
       </ItemPhotoTile>
-      {props.children}
       <Text variant="small">
         {adding
           ? t(

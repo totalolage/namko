@@ -2,7 +2,7 @@ import * as Str from "effect/String";
 import type { Refusal } from "../household";
 import { t } from "../locale";
 import { chooseLanguage } from "../ui/language";
-import { EditDelay, stopEditing } from "./autosave";
+import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import { closingRow, perform, rowEdit } from "./update-list";
 import { closingEditor, recipeEdit } from "./update-meals";
@@ -104,11 +104,10 @@ const submittedInvite = AppDef.update("SubmittedInvite", ($) => {
 });
 
 const editPaused = AppDef.update("EditPaused", ($) => {
-  const { picture, editor } = $.model;
-  // A pause inside a lookup isn't confirmation of a new household item or unit.
-  if ((editor?.lookup?.typed ?? null) !== null) return $.model;
-  if (picture.work !== "idle" && picture.target._tag === "Ingredient")
-    return $.run(EditDelay.make({}));
+  const { editor } = $.model;
+  // A pause inside a lookup or the new-ingredient dialog isn't confirmation of a choice.
+  if ((editor?.lookup?.typed ?? null) !== null || (editor?.creating ?? null) !== null)
+    return $.model;
   const recipe = recipeEdit($.model);
   const item = rowEdit($.model);
   return $.evolve({

@@ -3,13 +3,11 @@ import { HtmlFiles } from "@effect/ui/html";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import { ingredientNamed } from "../../../../packages/core/src/ingredient-lookup";
 import { coverBase } from "../../../../packages/core/src/photo-attachment";
 import { type DishCheck, dishLimits, dishOf } from "../../../../packages/core/src/recipe-image";
 import type { GenerationRefusal, Refusal } from "../household";
 import { t } from "../locale";
 import { itemNamed, projection } from "../present";
-import { scheduleRecipe } from "./autosave";
 import { AppDef } from "./def";
 import type { AppMessage, PhotoDraft, PhotoTarget } from "./messages";
 import { Msg } from "./messages";
@@ -40,8 +38,8 @@ export const holderOf = (picked: Picked): Holder | null => {
   switch (target._tag) {
     case "Recipe":
       return editor;
-    case "Ingredient":
-      return editor?.ingredients[target.line] ?? null;
+    case "NewIngredient":
+      return editor?.creating ?? null;
     case "Draft":
       return model.draft;
     default: {
@@ -81,13 +79,9 @@ const ownerOf = ({ model, target }: Picked): PhotoOwner | undefined => {
     const base = coverBase(editor)(current);
     return { recipe: editor.recipe, base };
   }
-  if (target._tag === "Draft") {
-    const item = draft.item ?? itemNamed({ catalog, name: Str.trim(draft.name) });
-    return item !== null ? { item } : undefined;
-  }
-  const line = editor?.ingredients[target.line];
-  if (line === undefined) return undefined;
-  const item = line.item || ingredientNamed(Str.trim(line.name))(catalog);
+  if (target._tag !== "Draft") return undefined;
+  // A new ingredient's photo waits for its explicit creation with the recipe.
+  const item = draft.item ?? itemNamed({ catalog, name: Str.trim(draft.name) });
   return item !== null ? { item } : undefined;
 };
 
@@ -100,12 +94,15 @@ const placing = (picked: Picked, chosen: Omit<Holder, "name">): Placed => {
   switch (target._tag) {
     case "Recipe":
       return { editor: editor && { ...editor, ...chosen }, draft, row };
-    case "Ingredient": {
-      const ingredients = Arr.map(editor?.ingredients ?? [], (line, at) =>
-        at === target.line ? { ...line, ...chosen } : line,
-      );
-      return { editor: editor && { ...editor, ingredients }, draft, row };
-    }
+    case "NewIngredient":
+      return {
+        editor:
+          editor !== null && editor.creating !== null
+            ? { ...editor, creating: { ...editor.creating, ...chosen } }
+            : editor,
+        draft,
+        row,
+      };
     case "Draft":
       return { editor, draft: { ...draft, ...chosen }, row };
     default:
@@ -128,7 +125,8 @@ export const busyFor = (owns: Owns) => (picture: PhotoDraft) =>
 export type Owns = (target: PhotoTarget) => boolean;
 
 export const inEditor = (target: PhotoTarget) =>
-  target._tag === "Recipe" || target._tag === "Ingredient";
+  target._tag === "Recipe" || target._tag === "NewIngredient";
+export const isNewIngredient = (target: PhotoTarget) => target._tag === "NewIngredient";
 export const isDraft = (target: PhotoTarget) => target._tag === "Draft";
 export const isRow = (target: PhotoTarget) => target._tag === "Row";
 
@@ -275,10 +273,7 @@ const uploadedPhoto = AppDef.update("UploadedPhoto", ($, { attached, photo, prev
   return $.evolve({
     ...placing(picked, { photo: attached && target._tag !== "Recipe" ? "" : photo, preview }),
     picture: changing(() => ({ work: "idle" })),
-  }).run(
-    ...releasing(holder.preview),
-    ...(!attached && target._tag === "Ingredient" ? scheduleRecipe($.model) : []),
-  );
+  }).run(...releasing(holder.preview));
 });
 
 /** A failure keeps the previous photo; one that arrives after a cancel says nothing. */

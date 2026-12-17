@@ -28,3 +28,5 @@ At d728a17 kitchen checks can clear fully stocked rows and keep unmeasured check
 At 4f11ef0 replay advances through immutable link snapshots. The same carton and litre observations still agree. Mixed spoon totals and clearing checks across display units are outside the model and covered in unit-shopping.test.ts. Both shopping checks remain in sync.
 
 At ebfb8e7 moves do not introduce units into the catalog. As of 7917bfd explicit item names and unit-specific moves leave the purchase model and replay in sync. Manual order no longer carries to the next trip. The bounded traces contain no moves or renames. household.test.ts checks those separately, including carryover and recipe names. A scratch replay that forgot earlier undos on buy failed as expected.
+
+At 3d2e18d the purchase model remains in sync. The replay now repeats every bounded trace with a 500 ml pack declared in a recipe. The milk row must offer 0.5 l and purchases and amounts due must be unchanged. Removing the offerPacks call in a scratch copy failed that replay. Multiple pack sizes, incompatible units, recipe edits and merged ingredients are covered separately in unit-shopping.test.ts.

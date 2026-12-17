@@ -69,6 +69,7 @@ export interface FieldProps<M> {
   readonly name?: string;
   readonly hint?: string | undefined;
   readonly invalid?: string | null;
+  readonly disabled?: boolean;
   readonly class?: string;
 }
 
@@ -85,8 +86,9 @@ export const Field = <M = never>(props: FieldProps<M>) => (
         placeholder={props.placeholder}
         list={props.list}
         value={props.value}
+        disabled={props.disabled === true}
         aria-invalid={props.invalid === undefined || props.invalid === null ? undefined : "true"}
-        class="min-h-11 w-full rounded-xl border border-line bg-white px-control text-base font-normal tabular-nums text-ink placeholder:text-muted focus-visible:outline-3 focus-visible:outline-focus aria-invalid:border-tomato"
+        class="min-h-11 w-full rounded-xl border border-line bg-white px-control text-base font-normal tabular-nums text-ink placeholder:text-muted focus-visible:outline-3 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-tomato"
         on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
       />
     </label>
@@ -123,6 +125,8 @@ export interface ComboboxProps<M> {
   readonly onInput: (value: string) => M;
   /** Shows the options with `active` highlighted. */
   readonly onOpen: (active: number) => M;
+  /** Runs when the input receives focus; defaults to opening the options. */
+  readonly onFocus?: M;
   readonly onClose: M;
   readonly hint?: string | undefined;
   readonly placeholder?: string;
@@ -234,7 +238,7 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
             "min-h-11 w-full rounded-xl border border-line bg-white text-base font-normal text-ink placeholder:text-muted focus-visible:outline-3 focus-visible:outline-focus",
             comboboxInputs[kind],
           )}
-          on:focus={props.onOpen(-1)}
+          on:focus={props.onFocus ?? props.onOpen(-1)}
           on:click={shown ? undefined : props.onOpen(-1)}
           on:keydown={(key: Html.KeyPayload) => comboboxKey(props, key)}
           on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
@@ -618,25 +622,56 @@ export interface DialogProps<M> {
   readonly open: boolean;
   readonly title: string;
   readonly onClose: M;
+  /** `responsive` is a full-width bottom drawer on phones and a 576px centered dialog from 700px. */
+  readonly variant?: "centered" | "drawer" | "responsive";
   readonly children?: Child<M>;
 }
 
-/** A modal whose open state the Model owns. Escape asks to close through onClose. */
-export const Dialog = <M = never>(props: DialogProps<M>) => (
-  <dialog
-    modal={props.open}
-    aria-label={props.title}
-    class="m-auto w-full max-w-lg rounded-3xl bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
-    on:cancel={props.onClose}
-  >
-    <div class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-5">
-      <h2 class="text-center text-2xl font-extrabold tracking-tight wrap-break-word">
-        {props.title}
-      </h2>
-      {props.children}
-    </div>
-  </dialog>
-);
+const dialogVariants = {
+  centered: {
+    dialog: "m-auto w-full max-w-lg rounded-3xl bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40",
+    body: "flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-5",
+    handle: null,
+    lightDismiss: false,
+  },
+  drawer: {
+    dialog:
+      "fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-lg overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-200 motion-safe:starting:backdrop:opacity-0",
+    body: "flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))]",
+    handle: "mx-auto h-1 w-10 shrink-0 rounded-full bg-line",
+    lightDismiss: true,
+  },
+  responsive: {
+    dialog:
+      "fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-none overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-200 motion-safe:starting:backdrop:opacity-0 tablet:inset-0 tablet:m-auto tablet:max-w-xl tablet:rounded-3xl tablet:motion-safe:starting:translate-y-0",
+    body: "flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))] tablet:p-5",
+    handle: "mx-auto h-1 w-10 shrink-0 rounded-full bg-line tablet:hidden",
+    lightDismiss: true,
+  },
+} as const;
+
+/** A modal whose open state the Model owns. Escape (and backdrop for sheets) asks to close. */
+export const Dialog = <M = never>(props: DialogProps<M>) => {
+  const style = dialogVariants[props.variant ?? "centered"];
+  return (
+    <dialog
+      modal={props.open}
+      closedby={style.lightDismiss ? "any" : undefined}
+      aria-label={props.title}
+      class={style.dialog}
+      on:cancel={props.onClose}
+      on:close={style.lightDismiss && props.open ? props.onClose : undefined}
+    >
+      <div class={style.body}>
+        {style.handle !== null && <span aria-hidden="true" class={style.handle} />}
+        <h2 class="text-center text-2xl font-extrabold tracking-tight wrap-break-word">
+          {props.title}
+        </h2>
+        {props.children}
+      </div>
+    </dialog>
+  );
+};
 
 export interface BottomDrawerProps<M> {
   readonly open: boolean;
@@ -647,22 +682,9 @@ export interface BottomDrawerProps<M> {
 
 /** A bottom-anchored modal drawer whose open state the Model owns. Escape and backdrop dismiss through onClose. */
 export const BottomDrawer = <M = never>(props: BottomDrawerProps<M>) => (
-  <dialog
-    modal={props.open}
-    closedby="any"
-    aria-label={props.title}
-    class="fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-lg overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-200 motion-safe:starting:backdrop:opacity-0"
-    on:cancel={props.onClose}
-    on:close={props.open ? props.onClose : undefined}
-  >
-    <div class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))]">
-      <span aria-hidden="true" class="mx-auto h-1 w-10 shrink-0 rounded-full bg-line" />
-      <h2 class="text-center text-2xl font-extrabold tracking-tight wrap-break-word">
-        {props.title}
-      </h2>
-      {props.children}
-    </div>
-  </dialog>
+  <Dialog open={props.open} title={props.title} onClose={props.onClose} variant="drawer">
+    {props.children}
+  </Dialog>
 );
 
 export interface NoticeProps<M> {

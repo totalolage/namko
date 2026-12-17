@@ -1,0 +1,252 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import * as Arr from "effect/Array";
+import * as Str from "effect/String";
+import { setLocale } from "../../locale";
+import {
+  changeSheet,
+  emptyPack,
+  freshName,
+  freshNameMessage,
+  ingredientSuggestions,
+  nameSuggestions,
+  type SheetChange,
+  sheetDraft,
+  sheetItem,
+  withoutPack,
+  withPack,
+  withPendingPack,
+} from "./new-ingredient";
+
+afterEach(() => setLocale("cs"));
+
+const kopr = { item: "new-1", name: "Kopr", photo: undefined, packs: [] };
+
+describe("ingredient search", () => {
+  test("offers household names first by exactness and creates only an unknown name", () => {
+    const catalog = new Map<string, string>(
+      Arr.map(Arr.range(1, 6), (n) => [String(n), `Mléko ${n}`] as const),
+    );
+    catalog.set("milk", "Mléko");
+    const search = (query: string) => ingredientSuggestions({ query, catalog, fresh: [] });
+    expect(search(" ").matches).toHaveLength(5);
+    expect(search(" ").create).toBeUndefined();
+    const exact = search(" MLEKO ");
+    expect(exact.matches[0]).toEqual({ item: "milk", name: "Mléko", fresh: false });
+    expect(exact.create).toBeUndefined();
+    expect(search("eko 2").matches).toEqual([{ item: "2", name: "Mléko 2", fresh: false }]);
+    expect(search(" Sůl ")).toEqual({ matches: [], create: "Sůl" });
+  });
+
+  test("items created in the draft are found and never offered again", () => {
+    const result = ingredientSuggestions({ query: "kopr", catalog: new Map(), fresh: [kopr] });
+    expect(result).toEqual({
+      matches: [{ item: "new-1", name: "Kopr", fresh: true }],
+      create: undefined,
+    });
+  });
+});
+
+describe("new ingredient names", () => {
+  const catalog = new Map([["milk", "Mléko"]]);
+  const check = freshName({ catalog, fresh: [kopr] });
+
+  test("a unique trimmed name is created and duplicates point at the existing item", () => {
+    expect(check("  Petržel ")).toEqual({ kind: "ok", name: "Petržel" });
+    expect(check("mleko")).toEqual({ kind: "existing", item: "milk", name: "Mléko" });
+    expect(check("KOPR")).toEqual({ kind: "existing", item: "new-1", name: "Kopr" });
+    expect(check("  ")).toEqual({ kind: "empty" });
+    expect(check(Str.repeat(257)("x"))).toEqual({ kind: "long" });
+  });
+
+  test("every refusal explains itself in both languages", () => {
+    const refusals = [check(""), check(Str.repeat(257)("x")), check("mleko")];
+    expect(freshNameMessage(check("Petržel"))).toBe("");
+    expect(Arr.map(refusals, freshNameMessage)).toEqual([
+      "Zadejte název suroviny.",
+      "Název může mít nejvýš 256 znaků.",
+      "„Mléko“ už v domácnosti je.",
+    ]);
+    setLocale("uk");
+    expect(Arr.map(refusals, freshNameMessage)).toEqual([
+      "Введіть назву інгредієнта.",
+      "Назва може мати щонайбільше 256 символів.",
+      "«Mléko» вже є в домівці.",
+    ]);
+  });
+});
+
+describe("common packs", () => {
+  const units = ["g", "lžíce"];
+
+  test("adds positive sizes in household units, refuses duplicates and removes by position", () => {
+    const one = withPack({ amount: "500", unit: " G ", units })([]);
+    expect(one).toEqual({ ok: true, value: [{ amount: 500, unit: "g" }] });
+    if (!one.ok) throw new Error(one.error);
+    const two = withPack({ amount: "1,5", unit: "kelímek", units })(one.value);
+    expect(two).toEqual({
+      ok: true,
+      value: [
+        { amount: 500, unit: "g" },
+        { amount: 1.5, unit: "kelímek" },
+      ],
+    });
+    expect(withPack({ amount: "500", unit: "g", units })(one.value)).toEqual({
+      ok: false,
+      error: "Toto balení už je v seznamu.",
+    });
+    if (!two.ok) throw new Error(two.error);
+    expect(withoutPack(0)(two.value)).toEqual([{ amount: 1.5, unit: "kelímek" }]);
+  });
+
+  test("refuses zero, negative, oversized or unreadable amounts and blank or long units", () => {
+    const error = (amount: string, unit: string) => {
+      const result = withPack({ amount, unit, units })([]);
+      return result.ok ? "" : result.error;
+    };
+    for (const amount of ["0", "-1", "", "x", "2000000000"])
+      expect(error(amount, "g")).toBe("Velikost balení musí být kladné číslo.");
+    expect(error("1", "  ")).toBe("Zadejte jednotku balení.");
+    expect(error("1", Str.repeat(257)("x"))).toBe("Zadejte jednotku balení.");
+  });
+
+  test("a size typed but not added is included on create, checked, or skipped when blank", () => {
+    const packs = [{ amount: 1, unit: "g" }];
+    expect(withPendingPack({ ...emptyPack, units })(packs)).toEqual({ ok: true, value: packs });
+    expect(withPendingPack({ amount: " ", unit: " ", units })(packs)).toEqual({
+      ok: true,
+      value: packs,
+    });
+    expect(withPendingPack({ amount: "2", unit: "lzice", units })(packs)).toEqual({
+      ok: true,
+      value: [...packs, { amount: 2, unit: "lžíce" }],
+    });
+    expect(withPendingPack({ amount: "", unit: "g", units })(packs).ok).toBe(false);
+  });
+
+  test("pack errors read in Ukrainian", () => {
+    setLocale("uk");
+    expect(withPack({ amount: "0", unit: "g", units })([])).toEqual({
+      ok: false,
+      error: "Розмір упаковки має бути додатним числом.",
+    });
+    expect(withPack({ amount: "1", unit: "", units })([])).toEqual({
+      ok: false,
+      error: "Введіть одиницю упаковки.",
+    });
+    expect(withPack({ amount: "1", unit: "g", units })([{ amount: 1, unit: "g" }])).toEqual({
+      ok: false,
+      error: "Ця упаковка вже є у списку.",
+    });
+  });
+});
+
+describe("name suggestions", () => {
+  test("each match chooses itself, draft items say they are new and creating comes last", () => {
+    const picked: string[] = [];
+    const options = nameSuggestions({
+      matches: [
+        { item: "milk", name: "Mléko", fresh: false },
+        { item: "new-1", name: "Mléčná směs", fresh: true },
+      ],
+      create: "Mlé",
+      choose: (match) => picked.push(match.item),
+      createNew: (name) => picked.push(`create:${name}`),
+    });
+    expect(
+      Arr.map(options, ({ key, title, detail, add }) => ({ key, title, detail, add })),
+    ).toEqual([
+      { key: "milk", title: "Mléko", detail: "", add: undefined },
+      { key: "new-1", title: "Mléčná směs", detail: "Nová", add: undefined },
+      { key: "\u0000add", title: "+ Nová surovina „Mlé“", detail: undefined, add: true },
+    ]);
+    for (const option of options) option.onPress();
+    expect(picked).toEqual(["milk", "new-1", "create:Mlé"]);
+    const none = nameSuggestions({
+      matches: [],
+      create: undefined,
+      choose: () => 0,
+      createNew: () => 0,
+    });
+    expect(none).toEqual([]);
+  });
+});
+
+describe("new ingredient sheet", () => {
+  const photo = { bytes: new Uint8Array([1]), type: "image/png" };
+  const units = ["g"];
+  const context = { catalog: new Map([["milk", "Mléko"]]), fresh: [kopr], units };
+  const apply = (changes: readonly SheetChange[]) =>
+    Arr.reduce(changes, sheetDraft(" petržel "), (draft, change) => changeSheet(change)(draft));
+
+  test("starts from the trimmed search and keeps the name while a photo is being made", () => {
+    expect(sheetDraft(" petržel ")).toEqual({
+      name: "petržel",
+      photo: undefined,
+      packs: [],
+      pack: emptyPack,
+      error: "",
+      busy: false,
+    });
+    const busy = apply([{ kind: "busy", busy: true }]);
+    expect(changeSheet({ kind: "busy", busy: true })(busy)).toBe(busy);
+    expect(changeSheet({ kind: "name", name: "Celer" })(busy).name).toBe("petržel");
+    const done = apply([
+      { kind: "busy", busy: true },
+      { kind: "photo", photo },
+      { kind: "busy", busy: false },
+      { kind: "name", name: "Petržel kořen" },
+    ]);
+    expect(done).toMatchObject({ name: "Petržel kořen", photo, busy: false });
+  });
+
+  test("typed sizes are added, refused with a reason, cleared and removed", () => {
+    const added = apply([
+      { kind: "pack", pack: { amount: "100" } },
+      { kind: "pack", pack: { unit: "g" } },
+      { kind: "add", units },
+    ]);
+    expect(added).toMatchObject({
+      packs: [{ amount: 100, unit: "g" }],
+      pack: emptyPack,
+      error: "",
+    });
+    const refused = changeSheet({ kind: "add", units })(added);
+    expect(refused.error).toBe("Velikost balení musí být kladné číslo.");
+    expect(changeSheet({ kind: "remove", index: 0 })(refused).packs).toEqual([]);
+    expect(changeSheet({ kind: "error", error: "x" })(added).error).toBe("x");
+  });
+
+  test("create stages the name, photo and every size, including one typed but not added", () => {
+    const draft = apply([
+      { kind: "photo", photo },
+      { kind: "pack", pack: { amount: "100", unit: "g" } },
+      { kind: "add", units },
+      { kind: "pack", pack: { amount: "1", unit: "svazek" } },
+    ]);
+    expect(sheetItem(context)(draft)).toEqual({
+      ok: true,
+      value: {
+        name: "petržel",
+        photo,
+        packs: [
+          { amount: 100, unit: "g" },
+          { amount: 1, unit: "svazek" },
+        ],
+      },
+    });
+  });
+
+  test("create waits for a photo and refuses duplicate, blank names or a bad typed size", () => {
+    const refusal = (changes: readonly SheetChange[]) => {
+      const result = sheetItem(context)(apply(changes));
+      return result.ok ? "" : result.error;
+    };
+    expect(refusal([{ kind: "busy", busy: true }])).toBe("Počkejte, než bude fotka hotová.");
+    expect(refusal([{ kind: "name", name: "MLEKO" }])).toBe("„Mléko“ už v domácnosti je.");
+    expect(refusal([{ kind: "name", name: "kopr" }])).toBe("„Kopr“ už v domácnosti je.");
+    expect(refusal([{ kind: "name", name: " " }])).toBe("Zadejte název suroviny.");
+    expect(refusal([{ kind: "pack", pack: { unit: "g" } }])).toBe(
+      "Velikost balení musí být kladné číslo.",
+    );
+  });
+});

@@ -259,3 +259,55 @@ test("mixed spoons and liquid use millilitres in either order", () => {
     expect(project([recipe, plan]).kitchen).toMatchObject([{ unit: "ml", amount: 145 }]);
   }
 });
+
+test("declared pack sizes survive recipe edits and merges without recording a purchase", () => {
+  const commonPacks = [
+    { amount: 400, unit: "g" },
+    { amount: 0.4, unit: "kg" },
+    { amount: 0.8, unit: "kg" },
+    { amount: 1, unit: "krabička" },
+  ];
+  const created = event(1, {
+    kind: "recipe",
+    base: "",
+    recipe: "r",
+    name: "Chilli",
+    ingredients: [{ ...grams, item: "old", commonPacks }],
+  });
+  const merge = event(2, { kind: "merge", item: "old", into: grams.item });
+  const edit = event(3, { kind: "recipe", recipe: "r", base: created.id, ingredients: [salt] });
+  expect(Schema.decodeOption(Operation)(created)).toMatchObject({
+    _tag: "Some",
+    value: created,
+  });
+  const ops = [created, merge, edit, extra];
+  for (const events of [ops, [extra, edit, merge, created, created]]) {
+    const state = project(events);
+    expect(unitNames(state.units)).toContain("krabička");
+    expect(state.rows[0]?.usual).toEqual([
+      { amount: 400, unit: "g" },
+      { amount: 800, unit: "g" },
+    ]);
+    expect(state.rows[0]?.due).toBe(400);
+    expect(state.purchases).toEqual([]);
+    expect(state.restock).toEqual([]);
+  }
+  const bought = project([...ops, buy]);
+  expect(bought.rows[0]?.usual).toHaveLength(2);
+  expect(bought.rows[0]?.sizes).toHaveLength(2);
+  expect(bought.rows[0]?.due).toBe(0);
+  expect(bought.purchases).toHaveLength(1);
+});
+
+test("declared sizes require positive amounts and named units", () => {
+  for (const size of [
+    { amount: 0, unit: "g" },
+    { amount: -1, unit: "g" },
+    { amount: 1, unit: " " },
+    { amount: 1, unit: "" },
+  ]) {
+    expect(
+      Schema.is(Operation)({ ...dish, ingredients: [{ ...grams, commonPacks: [size] }] }),
+    ).toBe(false);
+  }
+});

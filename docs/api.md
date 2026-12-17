@@ -127,6 +127,8 @@ A comment line is sent every 20 seconds to keep proxies open. On any error, fall
 
 ## Recipe units
 
+Clients supporting common pack sizes send `commonPacks=1` alongside the earlier capabilities. A recipe line can include `commonPacks`, an array of positive amounts and unit names, for example `[{"amount":400,"unit":"g"}]`. These are shopping shortcuts and do not record purchases. If any line on the requested page includes this field and the client lacks the capability, the server returns HTTP 426 with `minSupportedJsApiVersion: 5`. Upgrade or reload and retry from the same cursor. Earlier pages remain readable. Deploy the server first.
+
 Clients supporting shopping edits send `shoppingEdits=1` alongside `recipeUnits=1` and `itemPhotos=1` on pulls. A page containing `set.name` (household rename) or `move.unit` (trip-only move, including an empty unit) requires this capability. Otherwise the server returns HTTP 426 with `minSupportedJsApiVersion: 4`. Deploy the server first. Upgrade or reload the client and retry from the same cursor.
 
 Clients supporting recipe units send `recipeUnits=1` alongside `itemPhotos=1` on pulls. A page containing a `unit` or `link` operation or a recipe ingredient with a `toTaste` field requires this capability. Otherwise the server returns HTTP 426 with `minSupportedJsApiVersion: 3` before advancing the cursor. Deploy the server first. Upgrade or reload the client and retry from the same cursor.

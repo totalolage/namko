@@ -15,6 +15,7 @@ import {
   recipeEditorPhoto,
 } from "./photo-target";
 import { emptyIngredient, queuedPhotos, recipeDraft, recipeIntent } from "./plan";
+import { chooseAll } from "./recipe-fixture";
 
 const photoA: Photo = { bytes: new Uint8Array([1, 2]), type: "image/jpeg" };
 const photoB: Photo = { bytes: new Uint8Array([3, 4]), type: "image/png" };
@@ -74,10 +75,10 @@ function createRecipe(
 ): Recipe {
   const result = recipeIntent({
     recipe: undefined,
-    draft: {
+    draft: chooseAll({ catalog: home.list().catalog, id: ids(`${name}-item`) })({
       name,
       ingredients: Arr.map(ingredients, (line) => ({ ...emptyIngredient, ...line })),
-    },
+    }),
     catalog: home.list().catalog,
     id: ids("r"),
   });
@@ -140,6 +141,10 @@ describe("target resolution for existing vs new entities", () => {
         catalog,
       }),
     ).toEqual({ kind: "ignore" });
+    // An item being created never attaches its photo to an existing item, even one named alike.
+    expect(decideItemPhoto({ startedName: "Mléko", current: { kind: "new" }, catalog })).toEqual({
+      kind: "stage",
+    });
   });
 
   test("recipeEditorPhoto stages only for new recipes and shows the stored photo for existing ones", () => {
@@ -308,7 +313,7 @@ describe("immediate photo persistence for existing household items across editor
     });
   });
 
-  test("add sheet and recipe ingredients persist existing items without adding rows or duplicating photos", async () => {
+  test("add sheet saves existing item photos at once; recipes queue only created items", async () => {
     const h = makeHarness();
     h.home.send("f", { kind: "add", item: "milk", name: "Mléko", amount: 1, unit: "l" });
     h.home.send("f", { kind: "remove", item: "milk", unit: "l" });
@@ -340,15 +345,16 @@ describe("immediate photo persistence for existing household items across editor
       value: { kind: "add", item: "milk", name: "Mléko", amount: 2, unit: "l" },
     });
 
-    // Recipe editor with one existing item (no staged photo) and one new item (staged photo).
+    // Recipe editor with one existing item (no staged photo) and one created item (staged photo).
     const draft = {
       name: "Palačinky",
       ingredients: [
         { ...emptyIngredient, item: "milk", name: "Mléko", amount: "1", unit: "l" },
-        { ...emptyIngredient, name: "Kopr", photo: photoB },
+        { ...emptyIngredient, item: "dill", name: "Kopr" },
       ],
+      fresh: [{ item: "dill", name: "Kopr", photo: photoB, packs: [] }],
     };
-    expect(queuedPhotos(draft)).toEqual([1]);
+    expect(queuedPhotos(draft)).toEqual([{ item: "dill", photo: photoB }]);
   });
 });
 

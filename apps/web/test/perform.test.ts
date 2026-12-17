@@ -131,7 +131,14 @@ test("item photos reach the recorded intent and stay out when none was chosen", 
     name: null,
     photo: null,
     ingredients: [
-      { item: "", name: "Vejce", unit: "", amount: null, itemPhoto: "photo-3" },
+      {
+        item: "",
+        name: "Vejce",
+        unit: "",
+        amount: null,
+        itemPhoto: "photo-3",
+        commonPacks: [{ amount: 10, unit: "ks" }],
+      },
       { item: "milk", name: "Mléko", unit: "l", amount: 1 },
     ],
   });
@@ -155,6 +162,7 @@ test("item photos reach the recorded intent and stay out when none was chosen", 
         unit: "",
         amount: null,
         itemPhoto: "photo-3",
+        commonPacks: [{ amount: 10, unit: "ks" }],
       },
       { item: "milk", name: "Mléko", unit: "l", amount: 1 },
     ],
@@ -177,9 +185,12 @@ const previous = {
   preview: "",
   photo: "",
   lookup: null,
-  ingredients: [
-    { item: "", name: "Sůl", amount: "1", unit: "g", toTaste: false, photo: "", preview: "" },
-  ],
+  creating: null,
+  suppressFocus: null,
+  // The earlier save explicitly created this staged item.
+  fresh: [{ id: "1", name: "Sůl", photo: "", preview: "", commonPacks: [] }],
+  nextFresh: 2,
+  ingredients: [{ item: "1", fresh: true, name: "Sůl", amount: "1", unit: "g", toTaste: false }],
 };
 const origin = { membership: "me", previous };
 

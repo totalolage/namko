@@ -26,6 +26,7 @@ import {
   selectIntent,
   withNewUnits,
 } from "./plan";
+import { chooseAll } from "./recipe-fixture";
 
 const ok = <A>(
   result: { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: string },
@@ -39,7 +40,7 @@ const line = (change: Partial<RecipeDraft["ingredients"][number]>) => ({
   ...change,
 });
 
-const soup: RecipeDraft = {
+const soup: RecipeDraft = chooseAll({ catalog: new Map(), id: ids("item") })({
   name: "Polévka",
   ingredients: [
     line({ name: "Sůl", amount: "2", unit: "g", toTaste: true }),
@@ -47,7 +48,7 @@ const soup: RecipeDraft = {
     line({ name: "Rýže", amount: "1", unit: " hrnek " }),
     line({ name: "Voda", amount: "", unit: "hrnek" }),
   ],
-};
+});
 
 describe("recipe units and to-taste ingredients", () => {
   test("to taste drops amount and unit, and typed units resolve to household names", () => {
@@ -78,8 +79,12 @@ describe("recipe units and to-taste ingredients", () => {
   });
 
   test("a to-taste row saves even when its hidden amount is not a number", () => {
-    const draft = { name: "Sůl", ingredients: [line({ name: "Sůl", amount: "x", toTaste: true })] };
-    expect(recipeIntent({ recipe: undefined, draft, catalog: new Map(), id: ids() }).ok).toBe(true);
+    const draft = {
+      name: "Sůl",
+      ingredients: [line({ item: "salt", name: "Sůl", amount: "x", toTaste: true })],
+    };
+    const catalog = new Map([["salt", "Sůl"]]);
+    expect(recipeIntent({ recipe: undefined, draft, catalog, id: ids() }).ok).toBe(true);
   });
 
   test("new terms are recorded before the recipe and the saved recipe keeps to taste", () => {
@@ -125,13 +130,13 @@ describe("kitchen stock at home (P5)", () => {
   const kitchen = () => {
     const home = household();
     home.send("f", { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 });
-    const draft: RecipeDraft = {
+    const draft = chooseAll({ catalog: home.list().catalog, id: ids("item") })({
       name: "Rýže",
       ingredients: [
         line({ name: "Mléko", amount: "2", unit: "l" }),
         line({ name: "Sůl", toTaste: true }),
       ],
-    };
+    });
     home.send(
       "f",
       Option.getOrThrow(

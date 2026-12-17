@@ -14,6 +14,7 @@ import { SessionGate } from "../src/features/session/session-gate";
 import { useLocale } from "../src/locale";
 import { installWorker } from "../src/pwa/install";
 import { fork } from "../src/runtime/request-intent";
+import { FloatingHost } from "../src/ui/floating";
 import { UpdateGate } from "../src/updates";
 
 // The saved or device language applies before the first frame.
@@ -44,10 +45,10 @@ function Insets({ children }: { readonly children: ReactNode }) {
       {/* Measure inside the safe area so only the remaining keyboard overlap is padded. */}
       {Platform.OS === "android" ? (
         <KeyboardAvoidingView behavior="padding" className="flex-1">
-          {children}
+          <FloatingHost>{children}</FloatingHost>
         </KeyboardAvoidingView>
       ) : (
-        children
+        <FloatingHost>{children}</FloatingHost>
       )}
     </View>
   );

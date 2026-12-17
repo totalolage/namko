@@ -18,14 +18,11 @@ import { AppDef } from "./def";
 import type { Action, ItemDraft } from "./messages";
 import { type AppModel, emptyDraft } from "./model";
 import { Perform } from "./perform";
-import { withItemPhoto } from "./recipe-changes";
+import { invalidAmount, withItemPhoto } from "./recipe-changes";
 import { busyFor, isDraft, isRow, releasing, settling, waitForPhoto } from "./update-photo";
 
 export const perform = (action: Action) => Perform.make({ action });
 export const record = (intent: Intent) => perform({ _tag: "Record", intent });
-
-export const invalidAmount = () =>
-  t("Množství musí být nezáporné číslo.", "Кількість має бути невід’ємним числом.");
 
 /** Frees the new item's local preview. */
 export const releasingDraft = (draft: ItemDraft) => releasing(draft.preview);
@@ -207,17 +204,24 @@ const rowUpdates = {
 };
 
 export const listUpdates = {
+  HighlightedDraftMatch: AppDef.update("HighlightedDraftMatch", ($, { active }) =>
+    $.evolve({ draft: { ...$.model.draft, active } }),
+  ),
   UpdatedDraft: AppDef.update("UpdatedDraft", ($, { field, value }) => {
     if (field !== "name")
       return $.evolve({ draft: { ...$.model.draft, [field]: value }, draftError: null });
     const next = renamingDraft($.model, { item: null, name: value });
-    return $.evolve({ draft: next.draft, picture: next.picture, draftError: null }).run(
-      ...next.commands,
-    );
+    return $.evolve({
+      draft: { ...next.draft, active: -1 },
+      picture: next.picture,
+      draftError: null,
+    }).run(...next.commands);
   }),
   PickedSuggestion: AppDef.update("PickedSuggestion", ($, named) => {
     const next = renamingDraft($.model, named);
-    return $.evolve({ draft: next.draft, picture: next.picture }).run(...next.commands);
+    return $.evolve({ draft: { ...next.draft, active: null }, picture: next.picture }).run(
+      ...next.commands,
+    );
   }),
   SubmittedDraft: submittedDraft,
   OpenedRow: openedRow,

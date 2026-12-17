@@ -110,7 +110,9 @@ describe("recipe units", () => {
       .click(button("+ Nový recept"))
       .type(textbox("Název jídla"), "Salsa")
       .type(combobox("Surovina"), "Cibule")
-      .expectMount(RevealOption({ key: "ingredient-0-options" })),
+      .expectMount(RevealOption({ key: "ingredient-0-options" }))
+      .click(option("+ Nová surovina „Cibule“"))
+      .click(Locator.inside(dialog("Nová surovina"), button("Přidat surovinu"))),
   );
   const saved = (ingredients: Extract<Action, { _tag: "SaveRecipe" }>["ingredients"]): Action => ({
     _tag: "SaveRecipe",

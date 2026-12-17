@@ -1,7 +1,20 @@
+import * as Arr from "effect/Array";
+
 /** A measured row, relative to its siblings' container. */
 export interface Slot {
   readonly y: number;
   readonly height: number;
+}
+
+/** Web layout events can omit position-only changes. Both lists stack rows without gaps. */
+export function stackedSlots(measured: readonly (Slot | undefined)[]) {
+  let y = 0;
+  return Arr.map(measured, (slot) => {
+    if (slot === undefined) return;
+    const position = { y, height: slot.height };
+    y += slot.height;
+    return position;
+  });
 }
 
 /**

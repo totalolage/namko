@@ -11,6 +11,8 @@
   --color-line: #d9dbd2;
   --color-muted: #596358;
   --color-focus: #3176bd;
+  /* Responsive modals switch from a phone drawer to a centered dialog at 700px. */
+  --breakpoint-tablet: 700px;
   /* Text in fields and selects, and the arrow of controls that open a list. */
   --spacing-control: 14px;
   --spacing-control-arrow: 40px;

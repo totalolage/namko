@@ -43,6 +43,8 @@ function useQuickChoice(target: Target) {
 }
 
 function tapLabel(target: Target, title: string, onPress: Props["onPress"]) {
+  if (onPress !== undefined && "item" in target)
+    return t(`Upravit surovinu: ${target.name}`, `Редагувати інгредієнт: ${target.name}`);
   return onPress !== undefined && "recipe" in target
     ? t(`Otevřít recept: ${target.recipe.name}`, `Відкрити рецепт: ${target.recipe.name}`)
     : title;
@@ -69,7 +71,6 @@ function EmptyPhoto({ id, target, className, onPress }: Props) {
       >
         <PhotoSurface
           id={id}
-          rowSlot={"item" in target}
           compact={"item" in target}
           hold={onPress !== undefined}
           progress={progress}
@@ -95,6 +96,17 @@ export function QuickPhoto(props: Props) {
     "recipe" in target
       ? t("Fotka receptu", "Фото рецепта")
       : t(`Fotka: ${target.name}`, `Фото: ${target.name}`);
+  if ("item" in target && props.onPress !== undefined)
+    return (
+      <Pressable
+        className={props.className}
+        accessibilityRole="button"
+        accessibilityLabel={tapLabel(target, label, props.onPress)}
+        onPress={props.onPress}
+      >
+        <PhotoSurface id={props.id} label={label} compact />
+      </Pressable>
+    );
   return (
     <View className={props.className}>
       <PhotoSurface id={props.id} label={label} compact={"item" in target} />

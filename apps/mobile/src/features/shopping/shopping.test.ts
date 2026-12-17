@@ -452,20 +452,7 @@ describe("Ukrainian copy", () => {
       amount: 3,
       due: 3,
       done: false,
-      usual: [
-        {
-          v: 1,
-          id: "x",
-          membership: "f",
-          trip: 0,
-          at: 1,
-          kind: "buy",
-          item: "milk",
-          unit: "l",
-          amount: 1,
-          purchase: "p",
-        },
-      ],
+      usual: [{ unit: "l", amount: 1 }],
       sizes: [],
     } satisfies Row;
     const options = purchaseOptions(ids())(row);

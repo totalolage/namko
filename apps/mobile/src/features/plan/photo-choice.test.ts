@@ -8,7 +8,6 @@ import {
   photoMessage,
   photoSheetOpen,
   pickedPhoto,
-  updateBusyRows,
 } from "./photo-choice";
 import { GenerationRequestFixture } from "./photo-controller-fixture";
 
@@ -85,13 +84,4 @@ test("every photo problem has distinct Czech and Ukrainian wording", () => {
   expect(new Set(czech).size).toBe(problems.length);
   expect(new Set(ukrainian).size).toBe(problems.length);
   for (const [index, message] of czech.entries()) expect(ukrainian[index]).not.toBe(message);
-});
-
-test("finishing one of two photo choices keeps saving blocked until the other finishes", () => {
-  const first = updateBusyRows(1)(true)(new Set());
-  expect(updateBusyRows(1)(true)(first)).toBe(first);
-  const both = updateBusyRows(2)(true)(first);
-  const remaining = updateBusyRows(2)(false)(both);
-  expect([...remaining]).toEqual([1]);
-  expect(updateBusyRows(1)(false)(remaining).size).toBe(0);
 });

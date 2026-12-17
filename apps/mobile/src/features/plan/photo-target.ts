@@ -17,6 +17,8 @@ export type PhotoOwner =
 
 export type ItemTarget =
   | { readonly kind: "fixed"; readonly item: string }
+  /** An item being created: its photo stays staged until Create, whatever name is typed. */
+  | { readonly kind: "new" }
   | { readonly kind: "draft"; readonly item: string | undefined; readonly name: string };
 
 export type ItemPhotoDecision =
@@ -66,6 +68,7 @@ export function decideItemPhoto(input: {
 }): ItemPhotoDecision {
   if (input.current.kind === "fixed")
     return { kind: "persist", owner: { item: input.current.item } };
+  if (input.current.kind === "new") return { kind: "stage" };
   if (!sameName({ before: input.startedName, after: input.current.name }))
     return { kind: "ignore" };
   const item = existingItem({
