@@ -5,10 +5,12 @@ const tomato = "#d81308";
 const sprout = "#105529";
 const stone = "#596358";
 
-// Approved line art and Czech wordmark from docs/design/screens.html.
+// Navigation icons follow the line art in docs/design/screens.html.
 const paths = {
-  list: "M4 5h16v16H4z M9 3v4m6-4v4M8 11l1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3",
-  plan: "M5 5h13a2 2 0 0 1 2 2v14H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12M3 18q0-2 3-2h14M8 6v5l2-1 2 1V6",
+  book: "M4 18V6a3 3 0 0 1 3-3h13v13H7a2.5 2.5 0 0 0 0 5h13v-5M9 3v8l2.5-2 2.5 2V3",
+  calendar: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M3 10h18M9 15l2 2 4-4",
+  cart: "M2 3h3l3 13h11M6 7h16l-2.5 6H7.5M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M19 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+  shelves: "M2 10h20M2 21h20M5 10V3h5v7m4 0V5h5v5M5 21v-5h6v5m4 0v-7h4v7",
   stock: "M3 8h13l-3-3m3 3-3 3M21 16H8l3 3m-3-3 3-3M4 12v4M20 8v4",
   pot: "M4 10h16v6q0 4-4 4H8q-4 0-4-4zM2 12h2m16 0h2M3 7l17-2M9 4l4-.5M8 1v1",
   people:

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
+import { locale, setLocale } from "../locale";
 import { entryDirection, hasRail, sectionEntry, sectionFor, tabs } from "./navigation";
 
 test("the full rail dictates entry direction even when skipping sections", () => {
@@ -16,7 +18,7 @@ test("nested routes belong to the same section on entry and back", () => {
   expect(entryDirection({ from: "/recipe", to: "/meals" })).toBe(0);
   expect(entryDirection({ from: "/remove", to: "/batch" })).toBe(-1);
   expect(entryDirection({ from: "/history", to: "/invite" })).toBe(1);
-  expect(entryDirection({ from: "/add", to: "/recipe-edit" })).toBe(1);
+  expect(entryDirection({ from: "/add", to: "/recipe-edit" })).toBe(-1);
   expect(entryDirection({ from: "/auth/android", to: "/plan" })).toBe(0);
 });
 
@@ -31,4 +33,22 @@ test("only a focused, visible destination consumes the transition", () => {
     offset: -56,
     ready: true,
   });
+});
+
+test("phone tabs keep their destinations and icons when the language changes", () => {
+  const before = locale();
+  const phone = tabs.slice(0, 4);
+  try {
+    setLocale("cs");
+    expect(Arr.map(phone, ({ key, symbol, label }) => [key, symbol, label()])).toEqual([
+      ["/plan", "book", "Kuchařka"],
+      ["/cooking", "calendar", "Plán"],
+      ["/", "cart", "Nákup"],
+      ["/restock", "shelves", "Spíž"],
+    ]);
+    setLocale("uk");
+    expect(Arr.map(phone, (tab) => tab.label())).toEqual(["Рецепти", "План", "Покупки", "Комора"]);
+  } finally {
+    setLocale(before);
+  }
 });

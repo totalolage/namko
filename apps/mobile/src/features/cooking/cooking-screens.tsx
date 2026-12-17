@@ -36,22 +36,22 @@ const status = (entry: CookingBatch) =>
 export function CookingScreen() {
   const { list } = useHousehold();
   const queue = cookingQueue(list);
-  if (queue.length === 0)
+  if (queue.length === 0 && list.plan.length === 0)
     return (
       <Page
         footer={
           <Button
-            label={t("Vybrat další jídla", "Вибрати ще страви")}
+            label={t("Vybrat z kuchařky", "Вибрати з рецептів")}
             onPress={() => router.navigate("/plan")}
           />
         }
-        title={t("Všechno uvařeno", "Усе приготовано")}
+        title={t("Plán jídel", "План страв")}
       >
         <Hero symbol="pot" />
         <Text>
           {t(
-            "Po dalším nákupu se tu objeví vybraná jídla.",
-            "Після наступної покупки тут з’являться вибрані страви.",
+            "Vyberte v kuchařce jídla na příští nákup.",
+            "Виберіть у рецептах страви для наступної покупки.",
           )}
         </Text>
       </Page>
@@ -65,23 +65,38 @@ export function CookingScreen() {
           variant="plain"
         />
       }
-      title={t("Co vaříme", "Що готуємо")}
+      title={t("Plán jídel", "План страв")}
     >
-      <Text>
-        {t("Každou várku můžete dokončit zvlášť.", "Кожну порцію можна завершити окремо.")}
-      </Text>
-      <Section>
-        {Arr.map(queue, (entry) => (
-          <Row
-            detail={status(entry)}
-            key={entry.batch.batch}
-            onPress={() =>
-              router.push({ pathname: "/batch", params: { batch: entry.batch.batch } })
-            }
-            title={entry.batch.name}
+      {list.plan.length > 0 && (
+        <Section>
+          <Text variant="title">{t("Na příští nákup", "На наступну покупку")}</Text>
+          {Arr.map(list.plan, (batch) => (
+            <Row key={batch.batch} title={batch.name} end={formatMultiplier(batch.multiplier)} />
+          ))}
+          <Button
+            label={t("Zkontrolovat kuchyni", "Перевірити кухню")}
+            onPress={() => router.push("/kitchen")}
           />
-        ))}
-      </Section>
+        </Section>
+      )}
+      {queue.length > 0 && (
+        <Section>
+          <Text variant="title">{t("Co vaříme", "Що готуємо")}</Text>
+          <Text>
+            {t("Každou várku můžete dokončit zvlášť.", "Кожну порцію можна завершити окремо.")}
+          </Text>
+          {Arr.map(queue, (entry) => (
+            <Row
+              detail={status(entry)}
+              key={entry.batch.batch}
+              onPress={() =>
+                router.push({ pathname: "/batch", params: { batch: entry.batch.batch } })
+              }
+              title={entry.batch.name}
+            />
+          ))}
+        </Section>
+      )}
     </Page>
   );
 }

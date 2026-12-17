@@ -36,10 +36,10 @@ async function railJourney(page) {
     });
   });
   for (const [name, direction] of [
+    ["Kuchařka", -1],
     ["Plán", 1],
-    ["Vaříme", 1],
     ["Domácnost", 1],
-    ["Zásoby", -1],
+    ["Spíž", -1],
     ["Nákup", -1],
   ]) {
     await page.getByRole("tab", { name }).click();
@@ -386,6 +386,11 @@ async function checkPlanControls(page) {
   await button("½×").click();
   await amount("½").waitFor();
   await checkWidth(page);
+  await page.getByRole("tab", { name: "Plán", exact: true }).click();
+  await page.getByText("Na příští nákup", { exact: true }).waitFor();
+  await page.getByText("Bramboráky", { exact: true }).waitFor();
+  await page.getByText("½×", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Kuchařka" }).click();
   await kitchen.click();
   await page.getByRole("heading", { name: "Co doma chybí?" }).waitFor();
   await page.getByRole("button", { name: potatoNeed }).click();
@@ -562,7 +567,7 @@ async function emptyShopping() {
     .click();
   await addSheet.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("tab", { name: "Plán" }).click();
+  await page.getByRole("tab", { name: "Kuchařka" }).click();
   await page.getByText("Vaše recepty", { exact: true }).waitFor();
   if (await page.getByTestId("section-pane").getAttribute("data-entry")) {
     throw new Error("Phone tabs used a rail transition");
@@ -577,11 +582,11 @@ async function emptyShopping() {
   await linked.keyboard.press("Escape");
   await drawer.waitFor({ state: "hidden" });
   await linked.getByRole("tab", { name: "Nákup", selected: true }).waitFor();
-  await linked.getByRole("tab", { name: "Plán" }).click();
-  await linked.getByRole("tab", { name: "Plán", selected: true }).waitFor();
+  await linked.getByRole("tab", { name: "Kuchařka" }).click();
+  await linked.getByRole("tab", { name: "Kuchařka", selected: true }).waitFor();
   await linked.close();
   const direct = await visit("/app/restock", 390, 844);
-  await direct.getByRole("tab", { name: "Zásoby", selected: true }).waitFor();
+  await direct.getByRole("tab", { name: "Spíž", selected: true }).waitFor();
   await direct.getByText("Doplnit zásoby", { exact: true }).waitFor();
   await direct.close();
   return potatoId;
@@ -615,9 +620,9 @@ async function ukrainianFirstVisit() {
   await page.getByRole("button", { name: "Додати товар", exact: true }).waitFor();
   await checkWidth(page);
   for (const [tab, title] of [
-    ["План", "Ваші рецепти"],
-    ["Запаси", "Поповнити запаси"],
-    ["Готуємо", "Усе приготовано"],
+    ["Рецепти", "Ваші рецепти"],
+    ["Комора", "Поповнити запаси"],
+    ["План", "План страв"],
   ]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.getByText(title, { exact: true }).waitFor();

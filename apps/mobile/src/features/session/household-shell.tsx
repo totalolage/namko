@@ -55,7 +55,7 @@ function Aside() {
                   onPress={() => router.navigate("/add")}
                 />
                 <Choice
-                  icon="plan"
+                  icon="book"
                   title={t("Nový recept", "Новий рецепт")}
                   onPress={() => router.navigate("/recipe-edit")}
                 />
@@ -83,7 +83,7 @@ function Aside() {
                   onPress={() => router.navigate("/household")}
                 />
                 <Choice
-                  icon="plan"
+                  icon="book"
                   title={t("Upravit plán", "Змінити план")}
                   onPress={() => router.navigate("/plan")}
                 />
