@@ -144,17 +144,20 @@ export const withFresh =
     };
   };
 
+/** Editable amounts must round-trip without display rounding or grouping separators. */
+export const ingredientDraft = (i: Ingredient): IngredientDraft => ({
+  item: i.item,
+  name: i.name,
+  amount: i.amount === null ? "" : Str.replace(".", ",")(String(i.amount)),
+  unit: i.unit,
+  toTaste: i.toTaste === true,
+});
+
 export function recipeDraft(recipe: Recipe | undefined): RecipeDraft {
   if (recipe === undefined) return { name: "", ingredients: [emptyIngredient] };
   return {
     name: recipe.name,
-    ingredients: Arr.map(recipe.ingredients, (i) => ({
-      item: i.item,
-      name: i.name,
-      amount: i.amount === null ? "" : formatNumber(i.amount),
-      unit: i.unit,
-      toTaste: i.toTaste === true,
-    })),
+    ingredients: Arr.map(recipe.ingredients, ingredientDraft),
   };
 }
 

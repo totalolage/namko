@@ -1,22 +1,26 @@
 import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
 import { useState } from "react";
 import { View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { Field } from "../../ui/field";
-import { Pair } from "../../ui/layout";
-import { Section } from "../../ui/rows";
+import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
+import type { Recipe } from "../core";
+import { ErrorNote } from "../error-note";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
 import { toTaste } from "../units/units";
 import { ingredientSuggestions, nameSuggestions } from "./new-ingredient";
 import { NewIngredientSheet } from "./new-ingredient-sheet";
+import { PhotoSurface } from "./photo-surface";
 import {
   chosen,
   type IngredientDraft,
   type RecipeDraft,
+  recipeDraft,
   rowQuery,
   searched,
   withFresh,
@@ -24,10 +28,12 @@ import {
   withRow,
 } from "./plan";
 import { UnitField } from "./unit-field";
+import { useRecipeSave } from "./use-recipe-editor";
 
 type Update = (change: (draft: RecipeDraft) => RecipeDraft) => void;
 
 function IngredientFields(props: {
+  readonly embedded?: boolean;
   readonly draft: IngredientDraft;
   readonly fresh: RecipeDraft["fresh"];
   readonly onChange: (change: (line: IngredientDraft) => IngredientDraft) => void;
@@ -35,54 +41,74 @@ function IngredientFields(props: {
 }) {
   const { draft, onChange } = props;
   const { list } = useHousehold();
+  const item = draft.item;
+  const photo = Option.getOrUndefined(
+    Arr.findFirst(props.fresh ?? [], (f) => f.item === item),
+  )?.photo;
+  const id = item === undefined ? "" : (list.itemPhotos.get(item) ?? "");
   return (
-    <Section>
-      <Field
-        accessory={
-          <Checkbox
-            checked={draft.toTaste}
-            label={toTaste()}
-            onChange={(checked) => onChange((line) => ({ ...line, toTaste: checked }))}
-          />
-        }
-        dropdown
-        label={t("Surovina", "Інгредієнт")}
-        onChangeText={(name) => onChange(searched(name))}
-        placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
-        suggestions={() =>
-          nameSuggestions({
-            ...ingredientSuggestions({
-              query: rowQuery(draft),
-              catalog: list.catalog,
-              fresh: props.fresh ?? [],
-            }),
-            choose: (match) => onChange(chosen(match)),
-            createNew: props.createNew,
-          })
-        }
-        value={draft.name}
-      />
-      {!draft.toTaste && (
-        <Pair>
-          <View className="flex-1 basis-28">
-            <Field
-              keyboard="decimal"
-              label={t("Množství", "Кількість")}
-              onChangeText={(amount) => onChange((line) => ({ ...line, amount }))}
-              placeholder={t("Volitelné", "Необов’язково")}
-              value={draft.amount}
-            />
-          </View>
-          <View className="flex-1 basis-40">
-            <UnitField
-              amount={draft.amount}
-              onChange={(unit) => onChange((line) => ({ ...line, unit }))}
-              unit={draft.unit}
-            />
-          </View>
-        </Pair>
-      )}
-    </Section>
+    <View className="flex-row gap-3">
+      <View
+        testID="ingredient-preview"
+        className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
+      >
+        <PhotoSurface rowSlot compact id={id} photo={photo} />
+      </View>
+      <View className="min-w-0 flex-1 gap-1.5">
+        <Field
+          labelPosition={props.embedded === true ? "hidden" : "border"}
+          dropdown
+          label={t("Surovina", "Інгредієнт")}
+          onChangeText={(name) => onChange(searched(name))}
+          placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
+          suggestions={() =>
+            nameSuggestions({
+              ...ingredientSuggestions({
+                query: rowQuery(draft),
+                catalog: list.catalog,
+                fresh: props.fresh ?? [],
+              }),
+              choose: (match) => onChange(chosen(match)),
+              createNew: props.createNew,
+            })
+          }
+          value={draft.name}
+        />
+        <View className="flex-row flex-wrap items-end gap-x-3 gap-y-1">
+          {!draft.toTaste && (
+            <View className="min-w-0 grow shrink basis-52 flex-row gap-2">
+              <Field
+                labelPosition="border"
+                keyboard="decimal"
+                label={t("Množství", "Кількість")}
+                onChangeText={(amount) => onChange((line) => ({ ...line, amount }))}
+                value={draft.amount}
+              />
+              <UnitField
+                border
+                amount={draft.amount}
+                onChange={(unit) => onChange((line) => ({ ...line, unit }))}
+                unit={draft.unit}
+              />
+            </View>
+          )}
+          {props.embedded !== true && <Taste draft={draft} onChange={onChange} />}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Taste(props: {
+  readonly draft: IngredientDraft;
+  readonly onChange: (edit: (line: IngredientDraft) => IngredientDraft) => void;
+}) {
+  return (
+    <Checkbox
+      checked={props.draft.toTaste}
+      label={toTaste()}
+      onChange={(checked) => props.onChange((line) => ({ ...line, toTaste: checked }))}
+    />
   );
 }
 
@@ -157,5 +183,52 @@ export function IngredientList(props: { readonly draft: RecipeDraft; readonly up
         />
       )}
     </>
+  );
+}
+
+/** The recipe detail shortcut edits the same draft, restricted to one row. */
+export function IngredientEditor({
+  selection,
+  close,
+}: {
+  readonly selection: { readonly recipe: Recipe; readonly index: number };
+  readonly close: () => void;
+}) {
+  const { recipe, index } = selection;
+  const [draft, update] = useState(() => recipeDraft(recipe));
+  const [creating, setCreating] = useState<Creating>();
+  const { save, pending, error } = useRecipeSave(close);
+  const line = draft.ingredients[index];
+  if (line === undefined) return null;
+  if (creating !== undefined)
+    return (
+      <CreateSheet
+        creating={creating}
+        fresh={draft.fresh}
+        update={update}
+        close={() => setCreating(undefined)}
+      />
+    );
+  const onChange = rowUpdate(update, index);
+  return (
+    <Sheet
+      title={t("Upravit surovinu", "Редагувати інгредієнт")}
+      onClose={close}
+      accessory={<Taste draft={line} onChange={onChange} />}
+    >
+      <IngredientFields
+        embedded
+        draft={line}
+        fresh={draft.fresh}
+        onChange={onChange}
+        createNew={(query) => setCreating({ index, query })}
+      />
+      <ErrorNote error={error} />
+      <Button
+        label={t("Uložit", "Зберегти")}
+        disabled={pending || line.item === undefined}
+        onPress={() => save({ recipe, draft, photo: undefined })}
+      />
+    </Sheet>
   );
 }

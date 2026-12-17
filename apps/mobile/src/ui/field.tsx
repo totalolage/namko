@@ -1,7 +1,6 @@
 import {
   type ComponentRef,
   type Dispatch,
-  type ReactNode,
   type RefObject,
   type SetStateAction,
   useId,
@@ -35,6 +34,7 @@ const keyboards = {
 
 export interface FieldProps {
   readonly label: string;
+  readonly labelPosition?: "above" | "border" | "hidden";
   readonly value: string;
   readonly onChangeText: (value: string) => void;
   readonly multiline?: boolean;
@@ -45,8 +45,6 @@ export interface FieldProps {
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
   readonly onSubmit?: () => void;
-  /** A control beside the label, such as a checkbox. */
-  readonly accessory?: ReactNode;
   /** Marks a searchable dropdown: a trailing chevron and the whole text selected on focus. */
   readonly dropdown?: boolean;
   /**
@@ -252,11 +250,24 @@ export function Field(props: FieldProps) {
     input,
   );
   return (
-    <View className={cn(props.multiline !== true && "flex-1", "gap-1.5")}>
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Text className="text-sm font-semibold text-ink">{label}</Text>
-        {props.accessory}
-      </View>
+    <View
+      className={cn(
+        props.multiline !== true && "min-w-0 flex-1",
+        props.labelPosition !== "border" && "gap-1.5",
+      )}
+    >
+      {props.labelPosition !== "hidden" && (
+        <Text
+          pointerEvents="none"
+          className={
+            props.labelPosition === "border"
+              ? "z-10 -mb-2 ml-2 self-start bg-paper px-1 text-xs font-semibold text-muted"
+              : "text-sm font-semibold text-ink"
+          }
+        >
+          {label}
+        </Text>
+      )}
       <View onPointerDown={box.reopen}>
         <FieldInput {...props} box={box} input={input} />
         {props.dropdown === true && <Chevron />}

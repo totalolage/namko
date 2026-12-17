@@ -16,7 +16,7 @@ import { ErrorNote } from "../error-note";
 import { param } from "../params";
 import { useHousehold } from "../session/hooks";
 import { quantityText, toTaste } from "../units/units";
-import { IngredientList } from "./ingredient-fields";
+import { IngredientEditor, IngredientList } from "./ingredient-fields";
 import { ItemPhoto } from "./item-photo";
 import { changedNeeds } from "./kitchen";
 import {
@@ -162,29 +162,37 @@ function RecipeList({ list, count }: { readonly list: List; readonly count: numb
   );
 }
 
-function Ingredients({
-  recipe,
-  multiplier,
-}: {
+interface Selection {
   readonly recipe: Recipe;
-  readonly multiplier: number;
-}) {
+  readonly index: number;
+}
+
+function Ingredients({ recipe }: { readonly recipe: Recipe }) {
   const { list } = useHousehold();
+  const [selected, select] = useState<Selection>();
   const quantity = quantityText((unit, amount) => unitLabel(list.units, unit, amount));
   return (
     <Section>
-      {Arr.map(recipe.ingredients, (i) => (
-        <Row
-          end={
-            i.toTaste === true
-              ? toTaste()
-              : quantity({ amount: i.amount === null ? null : i.amount * multiplier, unit: i.unit })
-          }
-          key={`${i.item}:${i.unit}`}
-          start={<ItemPhoto item={i.item} id={list.itemPhotos.get(i.item) ?? ""} name={i.name} />}
-          title={i.name}
-        />
-      ))}
+      {Arr.map(recipe.ingredients, (i, index) => {
+        const edit = () => select({ recipe, index });
+        return (
+          <Row
+            end={i.toTaste === true ? toTaste() : quantity(i)}
+            key={String(index)}
+            onPress={edit}
+            start={
+              <ItemPhoto
+                onPress={edit}
+                item={i.item}
+                id={list.itemPhotos.get(i.item) ?? ""}
+                name={i.name}
+              />
+            }
+            title={i.name}
+          />
+        );
+      })}
+      {selected && <IngredientEditor selection={selected} close={() => select(undefined)} />}
     </Section>
   );
 }
@@ -218,7 +226,7 @@ export function RecipeScreen() {
           target={{ recipe: dish }}
         />
       </View>
-      <Ingredients multiplier={1} recipe={dish} />
+      <Ingredients recipe={dish} />
     </Page>
   );
 }

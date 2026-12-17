@@ -54,6 +54,7 @@ function saveDraft(
   input: SaveInput,
   setPending: (value: boolean) => void,
   setError: (error: string) => void,
+  onSuccess: () => void,
 ) {
   // Checks the draft before any photo is queued; ids only fill in which items carry one.
   const pending = new Map(Arr.map(queuedPhotos(input.draft), ({ item }) => [item, ""] as const));
@@ -63,7 +64,7 @@ function saveDraft(
   fork(
     record(input).pipe(
       Effect.match({
-        onSuccess: () => router.back(),
+        onSuccess,
         onFailure: () => {
           setPending(false);
           setError(t("Recept se nepodařilo uložit.", "Не вдалося зберегти рецепт."));
@@ -73,6 +74,20 @@ function saveDraft(
   );
 }
 
+export function useRecipeSave(onSuccess: () => void) {
+  const { list } = useHousehold();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const save = (input: Pick<SaveInput, "recipe" | "draft" | "photo">) =>
+    saveDraft(
+      { ...input, catalog: list.catalog, units: unitNames(list.units) },
+      setPending,
+      setError,
+      onSuccess,
+    );
+  return { save, pending, error };
+}
+
 export function useRecipeEditor({
   recipe,
   draft,
@@ -80,20 +95,14 @@ export function useRecipeEditor({
   readonly recipe: Recipe | undefined;
   readonly draft: RecipeDraft;
 }) {
-  const { list, membership } = useHousehold();
+  const { membership } = useHousehold();
   const [photo, setPhoto] = useState<Photo>();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const { save: submit, pending, error } = useRecipeSave(router.back);
   const choice = usePhotoChoice({
     request: () => generationRequest(membership)(draft),
     onPhoto: setPhoto,
   });
-  const save = () =>
-    saveDraft(
-      { recipe, draft, catalog: list.catalog, units: unitNames(list.units), photo },
-      setPending,
-      setError,
-    );
+  const save = () => submit({ recipe, draft, photo });
   const picker = (
     <PhotoField
       choice={choice}

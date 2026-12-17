@@ -129,6 +129,24 @@ describe("recipes (P0–P3, P8)", () => {
     );
   });
 
+  test("editing one ingredient preserves the exact amounts of the other rows", () => {
+    const home = household();
+    const recipe = saveRecipe(home, "Chléb", [
+      { name: "Mouka", amount: "10000,1234", unit: "g" },
+      { name: "Sůl", amount: "2", unit: "g" },
+    ]);
+    const original = recipeDraft(recipe);
+    const next = { ...must(original.ingredients[1]), toTaste: true };
+    const draft = withIngredient({ index: 1, next })(original);
+    const edit = Option.getOrThrow(
+      ok(recipeIntent({ recipe, draft, catalog: home.list().catalog, id: ids() })),
+    );
+    expect(edit.ingredients).toMatchObject([
+      { name: "Mouka", amount: 10000.1234, unit: "g" },
+      { name: "Sůl", amount: null, unit: "", toTaste: true },
+    ]);
+  });
+
   test("edits submit only changed fields from their base version", () => {
     const home = household();
     const recipe = saveRecipe(home, "Boršč", [{ name: "Brambory", amount: "500", unit: "g" }]);
