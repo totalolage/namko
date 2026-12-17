@@ -14,7 +14,7 @@ import { ErrorNote } from "../error-note";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
 import { toTaste } from "../units/units";
-import { ingredientSuggestions, nameSuggestions } from "./new-ingredient";
+import { type FreshItem, ingredientSuggestions, nameSuggestions } from "./new-ingredient";
 import { NewIngredientSheet } from "./new-ingredient-sheet";
 import { PhotoSurface } from "./photo-surface";
 import {
@@ -33,34 +33,54 @@ import { useRecipeSave } from "./use-recipe-editor";
 
 type Update = (change: (draft: RecipeDraft) => RecipeDraft) => void;
 
-function IngredientFields(props: {
-  readonly embedded?: boolean;
+interface RowProps {
   readonly draft: IngredientDraft;
   readonly fresh: RecipeDraft["fresh"];
-  readonly onChange: (change: (line: IngredientDraft) => IngredientDraft) => void;
-  readonly createNew: (name: string) => void;
-}) {
-  const { draft, onChange } = props;
+}
+
+/** Read-only, including while a photo is still staged in the recipe draft. */
+function IngredientPreview({ draft, fresh = [] }: RowProps) {
   const { list } = useHousehold();
   const item = draft.item;
-  const photo = Option.getOrUndefined(
-    Arr.findFirst(props.fresh ?? [], (f) => f.item === item),
-  )?.photo;
+  const photo = Option.getOrUndefined(Arr.findFirst(fresh, (f) => f.item === item))?.photo;
   const id = item === undefined ? "" : (list.itemPhotos.get(item) ?? "");
   return (
+    <View
+      testID="ingredient-preview"
+      className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
+    >
+      <PreviewContent id={id} photo={photo} />
+    </View>
+  );
+}
+
+function PreviewContent({
+  id,
+  photo,
+}: {
+  readonly id: string;
+  readonly photo: FreshItem["photo"];
+}) {
+  if (id !== "" || photo !== undefined) return <PhotoSurface compact id={id} photo={photo} />;
+  return (
+    <View className="flex-1 items-center justify-center bg-soft">
+      <Icon name="pot" size={28} />
+    </View>
+  );
+}
+
+function IngredientFields(
+  props: RowProps & {
+    readonly embedded?: boolean;
+    readonly onChange: (change: (line: IngredientDraft) => IngredientDraft) => void;
+    readonly createNew: (name: string) => void;
+  },
+) {
+  const { draft, onChange } = props;
+  const { list } = useHousehold();
+  return (
     <View className="flex-row gap-3">
-      <View
-        testID="ingredient-preview"
-        className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
-      >
-        {id === "" && photo === undefined ? (
-          <View className="flex-1 items-center justify-center bg-soft">
-            <Icon name="pot" size={28} />
-          </View>
-        ) : (
-          <PhotoSurface compact id={id} photo={photo} />
-        )}
-      </View>
+      <IngredientPreview draft={draft} fresh={props.fresh} />
       <View className="min-w-0 flex-1 gap-1.5">
         <Field
           labelPosition={props.embedded === true ? "hidden" : "border"}
@@ -158,19 +178,34 @@ function CreateSheet(props: {
   );
 }
 
+function useCreation(draft: RecipeDraft, update: Update) {
+  const [creating, setCreating] = useState<Creating | undefined>(undefined);
+  const create = (index: number) => (query: string) => setCreating({ index, query });
+  const sheet =
+    creating === undefined ? null : (
+      <CreateSheet
+        creating={creating}
+        fresh={draft.fresh}
+        update={update}
+        close={() => setCreating(undefined)}
+      />
+    );
+  return { create, sheet };
+}
+
 /**
  * The recipe's ingredient rows. Each row names a household item chosen from the search or one
  * created in a sheet; the editor never renames an item or changes its photo.
  */
 export function IngredientList(props: { readonly draft: RecipeDraft; readonly update: Update }) {
   const { draft, update } = props;
-  const [creating, setCreating] = useState<Creating | undefined>(undefined);
+  const { create, sheet } = useCreation(draft, update);
   return (
     <>
       <Text variant="title">{t("Suroviny", "Інгредієнти")}</Text>
       {Arr.map(draft.ingredients, (ingredient, index) => (
         <IngredientFields
-          createNew={(query) => setCreating({ index, query })}
+          createNew={create(index)}
           draft={ingredient}
           fresh={draft.fresh}
           key={String(index)}
@@ -182,14 +217,7 @@ export function IngredientList(props: { readonly draft: RecipeDraft; readonly up
         onPress={() => update(withNewRow)}
         variant="plain"
       />
-      {creating !== undefined && (
-        <CreateSheet
-          close={() => setCreating(undefined)}
-          creating={creating}
-          fresh={draft.fresh}
-          update={update}
-        />
-      )}
+      {sheet}
     </>
   );
 }
@@ -204,19 +232,11 @@ export function IngredientEditor({
 }) {
   const { recipe, index } = selection;
   const [draft, update] = useState(() => recipeDraft(recipe));
-  const [creating, setCreating] = useState<Creating | undefined>(undefined);
+  const { create, sheet } = useCreation(draft, update);
   const { save, pending, error } = useRecipeSave(close);
   const line = draft.ingredients[index];
   if (line === undefined) return null;
-  if (creating !== undefined)
-    return (
-      <CreateSheet
-        creating={creating}
-        fresh={draft.fresh}
-        update={update}
-        close={() => setCreating(undefined)}
-      />
-    );
+  if (sheet !== null) return sheet;
   const onChange = rowUpdate(update, index);
   return (
     <Sheet
@@ -229,7 +249,7 @@ export function IngredientEditor({
         draft={line}
         fresh={draft.fresh}
         onChange={onChange}
-        createNew={(query) => setCreating({ index, query })}
+        createNew={create(index)}
       />
       <ErrorNote error={error} />
       <Button
