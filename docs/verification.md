@@ -35,17 +35,17 @@ Use the versions in [CI](../.github/workflows/ci.yml). Install dependencies with
 
 ## Shared Turbo cache
 
-`bun run check` and `bun run check:changed` use the signed remote cache at
-`https://turbo.nas.kalny.net` for team `namko`. For individual tasks use
-`bash scripts/with-turbo-cache.sh bunx turbo run build:web` with the project dependencies installed.
-Keep the bearer token and signing key in separate owner-only files named
-`token` and `signature` under `${XDG_CONFIG_HOME:-$HOME/.config}/namko-turbo/`.
-Only provision trusted machines. Anyone with both secrets can publish trusted results.
-Keep the signing key off the cache server.
+`bun run check`, `bun run check:changed` and direct `bunx turbo run ...` commands use the signed
+remote cache configured in [turbo.json](../turbo.json) (`https://turbo.nas.kalny.net`, team
+`namko`). Export `TURBO_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY` in the environment on
+trusted machines (for example via an owner-only `~/.config/environment.d/*.conf` sourced from your
+shell profile). Anyone with both secrets can publish trusted results. Keep the signing key off the
+cache server.
 
 GitHub Actions passes repository secrets `TURBO_TOKEN` and
 `TURBO_REMOTE_CACHE_SIGNATURE_KEY` to the check step, including when called
-by the release workflow. Missing credentials select local caching only.
+by the release workflow. Without those variables, Turbo still runs and uses local
+caching (printing a signature warning unless `TURBO_CACHE=local:rw` is set).
 GitHub still restores the local cache snapshot. Set `TURBO_CACHE=local:rw`
 to skip remote artifact reads and writes during maintenance. Tests, coverage, formal verification,
 packaging and smoke checks still run on every check.
