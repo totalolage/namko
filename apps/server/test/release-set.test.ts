@@ -39,7 +39,7 @@ const history = await run(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const work = yield* tempDir;
-    yield* writeExport(`${work}/export-1`, "bundle one");
+    yield* writeExport(`${work}/export-1`, "Ňamko bundle");
     yield* writeExport(`${work}/export-2`, "bundle two");
     yield* fs.writeFileString(`${work}/app.apk`, "signed apk bytes");
     const firstInput = yield* assembleInput({
@@ -93,7 +93,8 @@ describe("release assembly", () => {
     ]);
     expect(await expoAccepts(update.body, update.signature, keys.publicPem)).toBe(true);
     const manifest = await parseJson(update.body);
-    const bundleSha = await run(sha256Hex("bundle one"));
+    const bundleSha = await run(sha256Hex("Ňamko bundle"));
+    const assetSha = await run(sha256Hex("png bytes"));
     expect(manifest).toMatchObject({
       id: update.id,
       createdAt: "2026-12-01T00:00:00.000Z",
@@ -104,8 +105,16 @@ describe("release assembly", () => {
         contentType: "application/javascript",
         url: `${origin}/api/mobile/updates/assets/${bundleSha}`,
       },
-      assets: [expect.objectContaining({ contentType: "image/png", fileExtension: ".png" })],
-      extra: { expoClient: { extra: { apiOrigin: origin } } },
+      assets: [
+        expect.objectContaining({ key: assetSha, contentType: "image/png", fileExtension: ".png" }),
+      ],
+      extra: {
+        expoClient: { name: "Ňamko", extra: { apiOrigin: origin } },
+        assetSizes: {
+          [bundleSha]: 13,
+          [assetSha]: 9,
+        },
+      },
     });
     expect(await Bun.file(`${work}/r1/${apkPath(1)}`).text()).toBe("signed apk bytes");
     expect(await run(readIndex(`${work}/r1`))).toEqual(first);

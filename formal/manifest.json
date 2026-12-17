@@ -505,7 +505,7 @@
       }
     },
     {
-      "syncCommit": "a2a4ed7",
+      "syncCommit": "f606052",
       "id": "release.model",
       "tier": 1,
       "kind": "tlc",
@@ -561,7 +561,7 @@
         },
         {
           "path": "apps/server/src/release/expo.ts",
-          "sha256": "52c5b42bd20eeaddd01eb7293074f1222f5de4cda39b5c8466df1f872ab6a248"
+          "sha256": "2c6c85989ce75295aa3d9f354ade14b1a7e60bd93c85ec0d775bf6e905aa11f7"
         },
         {
           "path": "apps/server/src/release/store.ts",
@@ -587,7 +587,7 @@
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "bounds": "Fixed crash, stream error during upload retry, access and promotion scenarios in the replay suites.",
       "assumptions": ["In-memory stores and disposable release files."],
-      "syncCommit": "08aabc5",
+      "syncCommit": "f606052",
       "coveredFiles": [
         {
           "path": "formal/protocol/boundaries.replay.test.ts",
@@ -599,7 +599,7 @@
         },
         {
           "path": "apps/server/test/release-set.test.ts",
-          "sha256": "c78b3c26506a661919921eb81b9c08a4dedf713c7400f8d767291963db40154e"
+          "sha256": "f4ba5e409ecbf5e45cd5e2d9a1879dd4b5d86786ba5775fb6e9d39e7ae004048"
         },
         {
           "path": "packages/core/src/client-store.ts",
@@ -643,7 +643,7 @@
         },
         {
           "path": "apps/server/src/release/expo.ts",
-          "sha256": "52c5b42bd20eeaddd01eb7293074f1222f5de4cda39b5c8466df1f872ab6a248"
+          "sha256": "2c6c85989ce75295aa3d9f354ade14b1a7e60bd93c85ec0d775bf6e905aa11f7"
         },
         {
           "path": "apps/server/src/release/store.ts",

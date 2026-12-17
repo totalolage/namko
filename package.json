@@ -19,7 +19,8 @@
     "check": "turbo run build:web build:mobile smoke:deploy smoke:db smoke:recovery lint typecheck knip:check crapload test crapload:crap verify:formal --concurrency=2",
     "check:changed": "bun run check",
     "smoke:db": "bash deploy/check-db.sh",
-    "package:server": "bash deploy/package.sh"
+    "package:server": "bash deploy/package.sh",
+    "postinstall": "bash scripts/detach-expo-files.sh && cd apps/mobile && patch-package --error-on-fail"
   },
   "devDependencies": {
     "@babel/parser": "8.1.5",
@@ -34,6 +35,7 @@
     "crapload": "github:totalolage/crapload#82ac62f",
     "effect": "4.2.0",
     "knip": "6.50.0",
+    "patch-package": "8.0.1",
     "playwright": "1.65.1",
     "turbo": "2.11.13",
     "typescript": "7.0.2"

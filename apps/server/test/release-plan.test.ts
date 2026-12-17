@@ -3,8 +3,10 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Order from "effect/Order";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import {
+  manifestBody,
   multipartResponse,
   selectUpdate,
   type UpdateRequest,
@@ -256,5 +258,27 @@ describe("Expo manifest selection", () => {
     }
     const leading = (digit: string) => updateIdFrom(Str.padEnd(64, "0")(digit));
     expect(leading("1")).not.toBe(leading("2"));
+  });
+
+  test("includes the bundle size when the update has no other assets", async () => {
+    const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
+    const launch = { sha256: sha(1), hash: "launch-hash", extension: "hbc", sizeBytes: 1024 };
+    const launchOnly = await manifestBody({
+      id: updateIdFrom(sha(1)),
+      createdAt: "2026-12-01T00:00:00.000Z",
+      runtimeVersion: "runtime-a",
+      origin: "https://namko.f8y.dev",
+      launchAsset: launch,
+      assets: [],
+      expoClient: null,
+    }).pipe(Effect.flatMap(decodeJson), Effect.runPromise);
+    expect(launchOnly).toMatchObject({
+      extra: {
+        expoClient: null,
+        assetSizes: {
+          [launch.sha256]: 1024,
+        },
+      },
+    });
   });
 });

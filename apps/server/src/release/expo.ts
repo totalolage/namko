@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import * as Rec from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import type { ReleaseIndex } from "./model";
@@ -32,11 +33,12 @@ const contentTypes = new Map([
 export const contentTypeFor = (extension: string) =>
   contentTypes.get(Str.toLowerCase(extension)) ?? "application/octet-stream";
 
-/** One stored asset: lowercase hex SHA-256 for its key and URL, unpadded base64url for Expo's `hash`. */
+/** One stored asset: lowercase hex SHA-256 for its key and URL, unpadded base64url for Expo's `hash`, and exact byte length. */
 export interface ManifestAsset {
   readonly sha256: string;
   readonly hash: string;
   readonly extension: string;
+  readonly sizeBytes: number;
 }
 
 export interface ManifestInput {
@@ -59,6 +61,12 @@ export const manifestBody = (input: ManifestInput) => {
     url: `${input.origin}/api/mobile/updates/assets/${asset.sha256}`,
   });
   const launch = describe(input.launchAsset);
+  const assetSizes = Rec.fromEntries(
+    Arr.map(
+      [input.launchAsset, ...input.assets],
+      (asset) => [asset.sha256, asset.sizeBytes] as const,
+    ),
+  );
   return toJson({
     id: input.id,
     createdAt: input.createdAt,
@@ -71,7 +79,7 @@ export const manifestBody = (input: ManifestInput) => {
     },
     assets: Arr.map(input.assets, describe),
     metadata: {},
-    extra: { expoClient: input.expoClient },
+    extra: { expoClient: input.expoClient, assetSizes },
   });
 };
 

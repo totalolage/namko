@@ -17,7 +17,8 @@
     "scripts/**",
     "apps/mobile/plugins/**",
     "apps/mobile/locales/**",
-    "apps/mobile/certs/**"
+    "apps/mobile/certs/**",
+    "apps/mobile/patches/**"
   ],
   "tasks": {
     "//#smoke:recovery": { "cache": false },

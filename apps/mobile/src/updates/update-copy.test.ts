@@ -5,7 +5,9 @@ import {
   activityMessage,
   bannerContent,
   bannerMessage,
+  foregroundDownload,
   optionalAction,
+  otaDownloadProgress,
   progressPercent,
   requiredAction,
   requiredTitle,
@@ -74,11 +76,75 @@ test("an uncached optional APK offers a localized download action", () => {
   );
 });
 
-test("download progress stays within the accessible percentage range", () => {
+test("download progress stays within the accessible percentage range without rounding to 100 early", () => {
   expect(progressPercent(-0.2)).toBe(0);
+  expect(progressPercent(0)).toBe(0);
   expect(progressPercent(0.426)).toBe(43);
+  expect(progressPercent(0.995)).toBe(99);
+  expect(progressPercent(0.999)).toBe(99);
+  expect(progressPercent(1)).toBe(100);
   expect(progressPercent(1.2)).toBe(100);
   expect(progressPercent(Number.NaN)).toBe(0);
+  expect(progressPercent(Number.POSITIVE_INFINITY)).toBe(0);
+});
+
+const otaProgress = (
+  downloadProgress: number | undefined,
+  downloadTotalBytes: number | undefined,
+) => otaDownloadProgress({ isDownloading: true, downloadProgress, downloadTotalBytes });
+
+test("OTA progress shows localized transferred and total megabytes", () => {
+  expect(otaDownloadProgress({ isDownloading: false })).toBeUndefined();
+  expect(otaProgress(0, 4_200_000)?.message).toBe("Stahuji aktualizaci… 0 % · 0,0 / 4,2 MB");
+  expect(otaProgress(0.426, 4_200_000)).toEqual({
+    message: "Stahuji aktualizaci… 43 % · 1,8 / 4,2 MB",
+    fraction: 0.426,
+    accessibilityLabel: "Stahuji aktualizaci…",
+  });
+  expect(otaProgress(0.996, 4_200_000)?.message).toContain("99 %");
+  setLocale("uk");
+  expect(otaProgress(0.5, 4_200_000)?.message).toBe("Завантажуємо оновлення… 50 % · 2,1 / 4,2 МБ");
+});
+
+test("OTA hides the percentage and bar without a usable total and fraction", () => {
+  const unknown = {
+    message: "Stahuji aktualizaci…",
+    fraction: undefined,
+    accessibilityLabel: "Stahuji aktualizaci…",
+  };
+  for (const total of [undefined, 0, -500, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(otaProgress(0.5, total)).toEqual(unknown);
+  }
+  for (const fraction of [undefined, Number.NaN]) {
+    expect(otaProgress(fraction, 4_200_000)).toEqual(unknown);
+  }
+});
+
+test("OTA switches to preparation after the final byte", () => {
+  expect(otaProgress(1, 4_200_000)).toEqual({
+    message: "Připravuji aktualizaci…",
+    fraction: 1,
+    accessibilityLabel: "Připravuji aktualizaci…",
+  });
+  expect(otaProgress(1, 0)?.fraction).toBeUndefined();
+  setLocale("uk");
+  expect(otaProgress(1, 4_200_000)?.message).toBe("Готуємо оновлення…");
+});
+
+test("foreground download keeps APK progress separate and takes precedence over OTA", () => {
+  const ota = otaProgress(0.5, 4_200_000);
+  expect(foregroundDownload({ activity: { kind: "downloading", fraction: 0.426 }, ota })).toEqual({
+    message: "Stahuji aktualizaci… 43 %",
+    fraction: 0.426,
+    accessibilityLabel: "Stahuji aktualizaci…",
+  });
+  expect(foregroundDownload({ activity: { kind: "downloading", fraction: 0.996 }, ota })).toEqual({
+    message: "Stahuji aktualizaci… 99 %",
+    fraction: 0.996,
+    accessibilityLabel: "Stahuji aktualizaci…",
+  });
+  expect(foregroundDownload({ activity: { kind: "idle" }, ota })).toEqual(ota);
+  expect(foregroundDownload({ activity: { kind: "working" }, ota: undefined })).toBeUndefined();
 });
 
 test("background progress reserves the ready prompt even when an OTA is pending", () => {
@@ -94,20 +160,25 @@ test("background progress reserves the ready prompt even when an OTA is pending"
   for (const locale of ["cs", "uk"] as const) {
     setLocale(locale);
     const message = bannerMessage(ready.prompt);
-    expect(bannerContent({ snapshot: pending, fraction: undefined })).toEqual({
+    expect(bannerContent({ snapshot: pending, download: undefined })).toEqual({
       background: backgroundProgress,
       message,
       showActions: true,
     });
-    expect(bannerContent({ snapshot: ready, fraction: undefined })).toEqual({
+    expect(bannerContent({ snapshot: ready, download: undefined })).toEqual({
       background: undefined,
       message,
       showActions: true,
     });
   }
-  expect(bannerContent({ snapshot: pending, fraction: 0.2 })?.background).toBeUndefined();
-  expect(bannerContent({ snapshot: pending, fraction: 0.2 })?.showActions).toBe(false);
+  const activeOta = otaProgress(0.2, 4_000_000);
+  const indeterminateOta = otaProgress(0.2, 0);
+  for (const download of [activeOta, indeterminateOta]) {
+    expect(bannerContent({ snapshot: pending, download })?.background).toBeUndefined();
+    expect(bannerContent({ snapshot: pending, download })?.showActions).toBe(false);
+    expect(bannerContent({ snapshot: { ...ready, prompt: undefined }, download })).not.toBeNull();
+  }
   expect(
-    bannerContent({ snapshot: { ...ready, prompt: undefined }, fraction: undefined }),
+    bannerContent({ snapshot: { ...ready, prompt: undefined }, download: undefined }),
   ).toBeNull();
 });

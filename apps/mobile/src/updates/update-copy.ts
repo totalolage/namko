@@ -1,4 +1,5 @@
-import { t } from "../locale";
+import { languageTag } from "../../../../packages/core/src/locale";
+import { locale, t } from "../locale";
 import type { UpgradeRequired } from "./app-version";
 import type { UpdateActivity } from "./update-activity";
 import type { UpdatePrompt } from "./update-prompt";
@@ -10,6 +11,7 @@ export const updateCopy = {
   install: () => t("Aktualizovat", "Оновити"),
   download: () => t("Stáhnout", "Завантажити"),
   downloading: () => t("Stahuji aktualizaci…", "Завантажуємо оновлення…"),
+  preparing: () => t("Připravuji aktualizaci…", "Готуємо оновлення…"),
   retry: () => t("Zkusit znovu", "Спробувати ще раз"),
   later: () => t("Teď ne", "Не зараз"),
   browser: () => t("Stáhnout v prohlížeči", "Завантажити в браузері"),
@@ -17,8 +19,96 @@ export const updateCopy = {
     t("Neodeslané změny zůstanou v telefonu.", "Ненадіслані зміни залишаться в телефоні."),
 } as const;
 
-export const progressPercent = (fraction: number): number =>
-  Number.isFinite(fraction) ? Math.round(Math.max(0, Math.min(1, fraction)) * 100) : 0;
+const megabyteFormat = {
+  cs: new Intl.NumberFormat(languageTag("cs"), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }),
+  uk: new Intl.NumberFormat(languageTag("uk"), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }),
+} as const;
+
+const bytesPerMegabyte = 1_000_000;
+
+const formatMegabytes = (bytes: number): string =>
+  megabyteFormat[locale()].format(bytes / bytesPerMegabyte);
+
+/** Rounds to whole percent, holding below 100 until the download reaches fraction 1. */
+export const progressPercent = (fraction: number): number => {
+  if (!Number.isFinite(fraction)) return 0;
+  const clamped = Math.max(0, Math.min(1, fraction));
+  return clamped >= 1 ? 100 : Math.min(99, Math.round(clamped * 100));
+};
+
+export interface OtaDownloadState {
+  readonly isDownloading: boolean;
+  readonly downloadProgress?: number | undefined;
+  readonly downloadTotalBytes?: number | undefined;
+}
+
+export interface ForegroundDownload {
+  readonly message: string;
+  readonly fraction: number | undefined;
+  readonly accessibilityLabel: string;
+}
+
+const finiteFraction = (value: number | undefined): number | undefined =>
+  value !== undefined && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
+
+const positiveBytes = (value: number | undefined): number | undefined =>
+  value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
+
+/** Formats Expo's OTA download state without inventing progress when total bytes are absent. */
+export const otaDownloadProgress = ({
+  isDownloading,
+  downloadProgress,
+  downloadTotalBytes,
+}: OtaDownloadState): ForegroundDownload | undefined => {
+  if (!isDownloading) return undefined;
+  const fraction = finiteFraction(downloadProgress);
+  const totalBytes = positiveBytes(downloadTotalBytes);
+  if (fraction !== undefined && fraction >= 1) {
+    const label = updateCopy.preparing();
+    return {
+      message: label,
+      fraction: totalBytes === undefined ? undefined : 1,
+      accessibilityLabel: label,
+    };
+  }
+  if (fraction !== undefined && totalBytes !== undefined) {
+    const label = updateCopy.downloading();
+    const read = formatMegabytes(fraction * totalBytes);
+    const total = formatMegabytes(totalBytes);
+    const transferred = t(`${read} / ${total} MB`, `${read} / ${total} МБ`);
+    return {
+      message: `${label} ${progressPercent(fraction)} % · ${transferred}`,
+      fraction,
+      accessibilityLabel: label,
+    };
+  }
+  const label = updateCopy.downloading();
+  return { message: label, fraction: undefined, accessibilityLabel: label };
+};
+
+export const foregroundDownload = ({
+  activity,
+  ota,
+}: {
+  readonly activity: UpdateActivity;
+  readonly ota: ForegroundDownload | undefined;
+}): ForegroundDownload | undefined => {
+  if (activity.kind === "downloading") {
+    const label = updateCopy.downloading();
+    return {
+      message: `${label} ${progressPercent(activity.fraction)} %`,
+      fraction: activity.fraction,
+      accessibilityLabel: label,
+    };
+  }
+  return ota;
+};
 
 export const activityMessage = (activity: UpdateActivity): string | undefined => {
   switch (activity.kind) {
@@ -81,19 +171,19 @@ export const actionsEnabled = (activity: UpdateActivity): boolean =>
 
 export function bannerContent({
   snapshot,
-  fraction,
+  download,
 }: {
   readonly snapshot: Pick<UpdateSnapshot, "activity" | "backgroundProgress" | "prompt">;
-  readonly fraction: number | undefined;
+  readonly download: ForegroundDownload | undefined;
 }) {
   const { activity, backgroundProgress, prompt } = snapshot;
   const background =
-    activity.kind === "idle" && fraction === undefined ? backgroundProgress : undefined;
+    activity.kind === "idle" && download === undefined ? backgroundProgress : undefined;
   const displayedPrompt =
     background === undefined ? prompt : { ...background.offer, kind: "native-release" as const };
-  if (displayedPrompt === undefined && fraction === undefined) return null;
+  if (displayedPrompt === undefined && download === undefined) return null;
   const showActions =
-    displayedPrompt !== undefined && fraction === undefined && actionsEnabled(activity);
+    displayedPrompt !== undefined && download === undefined && actionsEnabled(activity);
   const message = activityMessage(activity) ?? (displayedPrompt && bannerMessage(displayedPrompt));
   return { background, message, showActions };
 }
