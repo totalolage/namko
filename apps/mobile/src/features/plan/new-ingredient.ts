@@ -151,10 +151,7 @@ export const sheetDraft = (query: string): SheetDraft => ({
   busy: false,
 });
 
-export const editSheetDraft = (initial: {
-  readonly name: string;
-  readonly packs: readonly CommonPack[];
-}): SheetDraft => ({
+export const editSheetDraft = (initial: PantryItemBaseline): SheetDraft => ({
   name: initial.name,
   photo: undefined,
   packs: initial.packs,

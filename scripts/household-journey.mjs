@@ -1286,22 +1286,22 @@ async function editPantryItemFromSwipe(page) {
   if ((await name.inputValue()) !== "Brambory") throw new Error("Wrong pantry item opened");
   await sheet.getByRole("button", { name: "Změnit fotku: Brambory" }).waitFor();
   await sheet.getByText("2 ks", { exact: true }).waitFor();
+  const saved = pushed(page, "set", "commonPacks");
   await sheet.getByLabel("Velikost", { exact: true }).fill("500");
   await sheet.getByRole("combobox", { name: "Jednotka", exact: true }).fill("g");
   await sheet.getByRole("option", { name: gramOption }).first().click();
   await sheet.getByRole("button", { name: "+ Přidat balení" }).click();
   await sheet.getByText("500 g", { exact: true }).waitFor();
-  const saved = pushed(page, "set", "commonPacks");
-  await sheet.getByRole("button", { name: "Uložit", exact: true }).click();
-  await sheet.waitFor({ state: "hidden" });
   await saved;
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
   await revealActions(page, potato, "Brambory", "Brambory");
   await page.getByRole("button", { name: "Upravit Brambory" }).click();
   await sheet.getByText("500 g", { exact: true }).waitFor();
+  const restored = pushed(page, "set", "commonPacks");
   await sheet.getByRole("button", { name: "Odebrat 500 g" }).click();
   await sheet.getByText("500 g", { exact: true }).waitFor({ state: "hidden" });
-  const restored = pushed(page, "set", "commonPacks");
-  await sheet.getByRole("button", { name: "Uložit", exact: true }).click();
+  await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "hidden" });
   await restored;
 }

@@ -382,3 +382,32 @@ test("a metadata set replaces declared item packs, registers their units and pre
   expect(empty.rows[0]?.usual).toEqual([]);
   expect(empty.rows[0]?.due).toBe(400);
 });
+
+test("pack edits replace only the group that existed at edit time", () => {
+  const size = (amount: number) => ({ amount, unit: "g" });
+  const created = event(1, {
+    kind: "recipe",
+    recipe: "r",
+    base: "",
+    ingredients: [
+      { ...grams, commonPacks: [size(400)] },
+      { ...grams, item: "old", commonPacks: [size(1000)] },
+    ],
+  });
+  const edit = (at: number, item: string, amount: number) =>
+    event(at, {
+      kind: "set",
+      item,
+      amount: null,
+      unit: "",
+      photoOnly: true,
+      commonPacks: [size(amount)],
+    });
+  const merge = event(3, { kind: "merge", item: "old", into: "t" });
+  for (const item of ["old", "t"]) {
+    const ops = [created, edit(2, item, 2000), merge];
+    const expected = [size(item === "old" ? 400 : 1000), size(2000)];
+    expect(project(ops).itemPacks.get("t")).toEqual(expect.arrayContaining(expected));
+    expect(project([...ops, edit(4, "t", 500)]).itemPacks.get("t")).toEqual([size(500)]);
+  }
+});

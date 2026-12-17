@@ -4,10 +4,7 @@ import { searchKey } from "./ingredient-lookup";
 import type { Operation } from "./operations";
 import type { Quantities } from "./units";
 export type Buy = Extract<Operation, { kind: "buy" }>;
-interface CommonPack {
-  readonly amount: number;
-  readonly unit: string;
-}
+type CommonPack = NonNullable<Extract<Operation, { kind: "set" }>["commonPacks"]>[number];
 export type Ingredient = Pick<
   Extract<Operation, { kind: "add" }>,
   "item" | "name" | "amount" | "unit"
@@ -37,18 +34,40 @@ function recordRecipePacks(
   }
 }
 
-/** Declared packs per canonical item. Recipes introduce packs; an explicit set replaces them. */
-function itemPacks(ops: readonly Operation[], root: (item: string) => string) {
+/** Resolve aliases as of each edit. A later merge must retain both earlier pack lists. */
+function packGroups() {
+  const links = new Map<string, string>();
   const packs = new Map<string, CommonPack[]>();
+  function resolve(item: string) {
+    let id = item;
+    while (links.has(id)) id = links.get(id) ?? id;
+    return id;
+  }
+  function merge(item: string, into: string) {
+    const source = resolve(item);
+    const target = resolve(into);
+    if (source === target) return;
+    links.set(source, target);
+    const group = packs.get(target) ?? [];
+    appendPacks(group, packs.get(source) ?? []);
+    packs.delete(source);
+    packs.set(target, group);
+  }
+  return { resolve, merge, packs };
+}
+
+function itemPacks(ops: readonly Operation[], root: (item: string) => string) {
+  const { resolve, merge, packs } = packGroups();
   for (const op of ops) {
-    if (op.kind === "recipe") recordRecipePacks(packs, op, root);
-    else if (op.kind === "set" && op.commonPacks !== undefined) {
+    if (op.kind === "merge") merge(op.item, op.into);
+    if (op.kind === "recipe") recordRecipePacks(packs, op, resolve);
+    if (op.kind === "set" && op.commonPacks !== undefined) {
       const group: CommonPack[] = [];
       appendPacks(group, op.commonPacks);
-      packs.set(root(op.item), group);
+      packs.set(resolve(op.item), group);
     }
   }
-  return packs;
+  return new Map(Arr.map([...packs], ([item, group]) => [root(item), group] as const));
 }
 
 // Declared packs are shortcuts, never purchases or evidence for restocking.

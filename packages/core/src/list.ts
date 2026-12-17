@@ -302,9 +302,8 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const unique = [...new Map(Arr.map(operations, (o) => [o.id, o])).values()];
   const root = canonical(unique);
   const catalog = catalogOf(unique, root);
-  const ops = Arr.map(unique, (o) => ("item" in o ? { ...o, item: root(o.item) } : o)).sort(
-    (a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  const ordered = unique.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const ops = Arr.map(ordered, (o) => ("item" in o ? { ...o, item: root(o.item) } : o));
   // Explicit household names outrank cached labels on additions and recipe lines.
   for (const op of ops) {
     if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
@@ -313,7 +312,7 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const q = timeline.current;
   const purchases = historyOf(ops, review);
   const { checks, ...shop } = shopping(timeline, ops, catalog, purchases, review);
-  const itemPacks = learning.itemPacks(ops, root);
+  const itemPacks = learning.itemPacks(ordered, root);
   learning.offerPacks(itemPacks, q, shop.rows);
   const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
