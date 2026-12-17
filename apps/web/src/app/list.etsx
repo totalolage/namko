@@ -274,6 +274,7 @@ const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
 );
 
 type Size = Row["usual"][number];
+const sizeKey = (size: Size) => `${size.amount ?? ""} ${size.unit} ${size.label ?? ""}`;
 type Custom = NonNullable<NonNullable<AppModel["picker"]>["custom"]>;
 
 const dueText = (units: Units) => (row: Row) =>
@@ -293,7 +294,7 @@ const BuyDue = (props: { readonly row: Row; readonly units: Units }) => (
 
 const UsualSize = (props: { readonly size: Size; readonly units: Units }) => (
   <Button
-    key={props.size.purchase}
+    key={sizeKey(props.size)}
     onClick={Msg.PickedSize({
       amount: props.size.amount,
       unit: props.size.unit,
@@ -307,7 +308,7 @@ const UsualSize = (props: { readonly size: Size; readonly units: Units }) => (
 /** An older size opens the custom form prefilled, so its count can change. */
 const OlderSize = (props: { readonly size: Size; readonly units: Units }) => (
   <Button
-    key={props.size.purchase}
+    key={sizeKey(props.size)}
     variant="quiet"
     onClick={Msg.OpenedCustomSize({
       count: "1",

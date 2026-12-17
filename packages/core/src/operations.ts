@@ -8,7 +8,15 @@ const quantity = { item: text, unit: Schema.String, amount };
 const ingredient = { ...quantity, name: text };
 const itemPhoto = Schema.optional(Schema.String.check(Schema.isPattern(/^[\w-]{1,128}$/)));
 const pictured = { ...ingredient, itemPhoto };
-const recipeLine = Schema.Struct({ ...pictured, toTaste: Schema.optional(Schema.Boolean) }).check(
+const commonPacks = Schema.Struct({
+  amount: positive,
+  unit: text.check(Schema.isTrimmed()),
+}).pipe(Schema.Array, Schema.optional);
+const recipeLine = Schema.Struct({
+  ...pictured,
+  commonPacks,
+  toTaste: Schema.optional(Schema.Boolean),
+}).check(
   Schema.makeFilter((line) => line.toTaste !== true || (line.amount === null && line.unit === "")),
 );
 const meta = {

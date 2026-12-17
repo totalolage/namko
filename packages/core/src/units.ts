@@ -21,7 +21,10 @@ export function quantities({
   for (const op of ops) {
     if (op.kind !== "move" && "unit" in op && Str.trim(op.unit) !== "") names.add(op.unit);
     if (op.kind === "recipe")
-      for (const line of op.ingredients ?? []) if (Str.trim(line.unit) !== "") names.add(line.unit);
+      for (const line of op.ingredients ?? []) {
+        if (Str.trim(line.unit) !== "") names.add(line.unit);
+        for (const pack of line.commonPacks ?? []) names.add(pack.unit);
+      }
     if (op.kind === "link") {
       const { forItem, from, to, fromAmount, toAmount } = op;
       const link = { from, to, fromAmount, toAmount };
