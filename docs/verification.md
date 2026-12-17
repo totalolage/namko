@@ -32,3 +32,20 @@ Track the [roadmap](../ROADMAP.md) here. A local check establishes only the beha
 ## Reproduction
 
 Use the versions in [CI](../.github/workflows/ci.yml). Install dependencies with the frozen lockfile and install Playwright Chromium. Run `bun run check:changed` for the integrated checks. Run `bun run verify:formal --wide --only shopping.model` for the larger shopping bound. The [formal manifest](../formal/manifest.json) records the checked assumptions and negative controls. The [release guide](../deploy/release.md) describes the isolated signing rehearsal. Only disposable databases may be used for integration tests.
+
+## Shared Turbo cache
+
+`bun run check` and `bun run check:changed` use the signed remote cache at
+`https://turbo.nas.kalny.net` for team `namko`. For individual tasks use
+`bash scripts/turbo.sh run build:web` with the project dependencies installed.
+Keep the bearer token and signing key in separate owner-only files named
+`token` and `signature` under `${XDG_CONFIG_HOME:-$HOME/.config}/namko-turbo/`.
+Only provision trusted machines. Anyone with both secrets can publish trusted results.
+Keep the signing key off the cache server.
+
+GitHub Actions passes repository secrets `TURBO_TOKEN` and
+`TURBO_REMOTE_CACHE_SIGNATURE_KEY` to the check step, including when called
+by the release workflow. Missing credentials select local caching only.
+GitHub still restores the local cache snapshot. Set `TURBO_CACHE=local:rw`
+to skip remote access during maintenance. Tests, coverage, formal verification,
+packaging and smoke checks still run on every check.

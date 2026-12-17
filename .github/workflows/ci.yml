@@ -1,6 +1,11 @@
 name: Namko checks
 on:
   workflow_call:
+    secrets:
+      TURBO_TOKEN:
+        required: false
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY:
+        required: false
   push:
     # The release workflow calls these checks on every main push.
     branches-ignore: [main]
@@ -35,6 +40,9 @@ jobs:
           key: turbo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/ci.yml', 'bun.lock', 'turbo.json') }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/ci.yml', 'bun.lock', 'turbo.json') }}-
       - run: bun run check
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       # Each snapshot includes restored entries. Drop old results before the post-job upload.
       - run: find .turbo/cache -type f -mtime +6 -delete
       - if: github.event_name == 'schedule'
