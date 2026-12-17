@@ -4,10 +4,10 @@ import { t } from "../locale";
 export const hasRail = (width: number) => width >= 700;
 
 export const tabs = [
-  { key: "/", label: () => t("Nákup", "Покупки"), symbol: "list" },
-  { key: "/plan", label: () => t("Plán", "План"), symbol: "plan" },
-  { key: "/restock", label: () => t("Zásoby", "Запаси"), symbol: "stock" },
-  { key: "/cooking", label: () => t("Vaříme", "Готуємо"), symbol: "pot" },
+  { key: "/plan", label: () => t("Kuchařka", "Рецепти"), symbol: "book" },
+  { key: "/cooking", label: () => t("Plán", "План"), symbol: "calendar" },
+  { key: "/", label: () => t("Nákup", "Покупки"), symbol: "cart" },
+  { key: "/restock", label: () => t("Spíž", "Комора"), symbol: "shelves" },
   { key: "/household", label: () => t("Domácnost", "Домівка"), symbol: "people" },
 ] as const;
 

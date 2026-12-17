@@ -56,7 +56,7 @@ function EmptyList() {
       </Text>
       <Section>
         <Choice
-          icon="plan"
+          icon="book"
           onPress={() => router.navigate("/plan")}
           title={t("Přidat první recept", "Додати перший рецепт")}
         />
