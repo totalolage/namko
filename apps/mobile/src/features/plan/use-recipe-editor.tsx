@@ -31,16 +31,16 @@ const recordAll = (edits: readonly Intent[]) =>
 /** Queues every new photo locally, then records the edits naming them, so saves work offline. */
 const record = Effect.fn("recipe.save")(function* (input: SaveInput) {
   const { recipe, photo, draft } = input;
-  const lines = queuedPhotos(draft);
-  const ids = yield* Effect.forEach(
-    lines,
-    (index) => {
-      const line = draft.ingredients[index]?.photo;
-      return line === undefined ? Effect.succeed("") : host.photo(line);
-    },
-    { concurrency: 1 },
+  const queued = queuedPhotos(draft);
+  const ids = yield* Effect.forEach(queued, (line) => host.photo(line.photo), {
+    concurrency: 1,
+  });
+  const photos = new Map(
+    Arr.zip(
+      Arr.map(queued, ({ item }) => item),
+      ids,
+    ),
   );
-  const photos = new Map(Arr.zip(lines, ids));
   const result = withNewUnits(input.units)(
     recipeChanges(recipeIntent({ ...input, id: freshId, photos })),
   );
@@ -55,8 +55,8 @@ function saveDraft(
   setPending: (value: boolean) => void,
   setError: (error: string) => void,
 ) {
-  // Checks the draft before any photo is queued; ids only fill in which lines carry one.
-  const pending = new Map(Arr.map(queuedPhotos(input.draft), (index) => [index, ""] as const));
+  // Checks the draft before any photo is queued; ids only fill in which items carry one.
+  const pending = new Map(Arr.map(queuedPhotos(input.draft), ({ item }) => [item, ""] as const));
   const result = recipeIntent({ ...input, id: freshId, photos: pending });
   if (!result.ok) return setError(result.error);
   setPending(true);
@@ -103,5 +103,5 @@ export function useRecipeEditor({
       photo={photo}
     />
   );
-  return { save, error, saving: pending, pending: photoBusy(choice.step) ? true : pending, picker };
+  return { save, error, pending: photoBusy(choice.step) ? true : pending, picker };
 }

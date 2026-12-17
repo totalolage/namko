@@ -1,44 +1,31 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { unitDetail, unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
-
 import { Button } from "../../ui/button";
-
-import { Checkbox } from "../../ui/checkbox";
 import { Field } from "../../ui/field";
 import { Hero, Page, Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
-import { Choice, Row, Section } from "../../ui/rows";
-import { Menu } from "../../ui/select";
+import { Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { List, Recipe } from "../core";
 import { ErrorNote } from "../error-note";
-import { amountValue } from "../format";
 import { param } from "../params";
 import { useHousehold } from "../session/hooks";
-import { quantityText, toTaste, unitChoices, unitFieldText } from "../units/units";
+import { quantityText, toTaste } from "../units/units";
+import { IngredientList } from "./ingredient-fields";
 import { ItemPhoto } from "./item-photo";
-import { ItemPhotoField } from "./item-photo-field";
 import { changedNeeds } from "./kitchen";
-import type { Photo } from "./photo";
-import { updateBusyRows } from "./photo-choice";
 import {
   cookbookColumns,
   type Dish,
   dishes,
-  emptyIngredient,
-  type IngredientDraft,
-  ingredientOptions,
   type RecipeDraft,
   recipeDraft,
   recipeTitle,
-  renamed,
-  withIngredient,
-  withItemPhoto,
 } from "./plan";
 import { PlanControls } from "./plan-controls";
 import { QuickPhoto } from "./quick-photo";
@@ -236,287 +223,25 @@ export function RecipeScreen() {
   );
 }
 
-function IngredientChoices(props: {
-  readonly query: string;
-  readonly choose: (name: string, item?: string) => void;
-}) {
-  const { list } = useHousehold();
-  const { choices, create } = ingredientOptions(props.query)(list.catalog);
-  return (
-    <>
-      {Arr.map(choices, ({ item, name }) => (
-        <Choice key={item} title={name} onPress={() => props.choose(name, item)} />
-      ))}
-      {create !== undefined && (
-        <Button
-          label={t(`+ Přidat „${create}“`, `+ Додати «${create}»`)}
-          variant="plain"
-          onPress={() => props.choose(create)}
-        />
-      )}
-    </>
-  );
-}
-
-/** Row edits. `photo` applies a chosen photo only while the row keeps the name it was for. */
-interface RowChanges {
-  readonly onChange: (next: IngredientDraft) => void;
-  readonly onPhoto: (name: string, photo: Photo) => void;
-  readonly onBusy: (busy: boolean) => void;
-}
-
-/** The ingredient name with a compact photo tile; its choices open under the name. */
-function IngredientName(props: {
-  readonly draft: IngredientDraft;
-  readonly disabled: boolean;
-  readonly changes: RowChanges;
-  readonly children: ReactNode;
-}) {
-  const { draft, changes } = props;
-  const { list } = useHousehold();
-  const current = draft.item === undefined ? "" : (list.itemPhotos.get(draft.item) ?? "");
-  return (
-    <ItemPhotoField
-      current={current}
-      disabled={props.disabled}
-      name={draft.name}
-      onBusy={changes.onBusy}
-      onPhoto={(photo) => changes.onPhoto(draft.name, photo)}
-      photo={draft.photo}
-    >
-      {props.children}
-    </ItemPhotoField>
-  );
-}
-
-/** Which menu is open under a row: the ingredient name or its unit. */
-type MenuKind = "name" | "unit";
-
-/** A searchable unit dropdown. Picking or adding a term closes it; new terms save with the recipe. */
-function UnitField(props: {
-  readonly draft: IngredientDraft;
-  readonly open: boolean;
-  readonly show: () => void;
-  readonly close: () => void;
-  readonly onChange: (unit: string) => void;
-}) {
-  const { draft, open } = props;
-  const { list } = useHousehold();
-  const [query, setQuery] = useState("");
-  const text = unitFieldText({
-    editing: open,
-    unit: draft.unit,
-    label: (unit) => unitLabel(list.units, unit, amountValue(draft.amount)),
-  });
-  return (
-    <View className="flex-1 basis-40 gap-1.5">
-      <Field
-        dropdown
-        keyboard="unit"
-        label={t("Jednotka", "Одиниця")}
-        onChangeText={(unit) => {
-          setQuery(unit);
-          props.show();
-          props.onChange(unit);
-        }}
-        onFocus={() => {
-          setQuery("");
-          props.show();
-        }}
-        placeholder={t("Volitelná", "Необов’язково")}
-        value={text}
-      />
-      {open && (
-        <UnitMenu
-          choose={(unit) => {
-            props.onChange(unit);
-            props.close();
-          }}
-          query={query}
-        />
-      )}
-    </View>
-  );
-}
-
-function UnitMenu(props: { readonly query: string; readonly choose: (unit: string) => void }) {
-  const { list } = useHousehold();
-  const choices = unitChoices(unitNames(list.units))(props.query);
-  return (
-    <Menu
-      options={Arr.map(choices, (choice) => ({
-        ...choice,
-        detail: unitDetail(list.units, choice.unit),
-        onPress: () => props.choose(choice.unit),
-      }))}
-    />
-  );
-}
-
-function IngredientFields({
-  draft,
-  changes,
-  disabled,
-  open,
-  show,
-  close,
-}: {
-  readonly open: MenuKind | undefined;
-  readonly show: (menu: MenuKind) => void;
-  readonly close: () => void;
-  readonly draft: IngredientDraft;
-  readonly changes: RowChanges;
-  readonly disabled: boolean;
-}) {
-  const { onChange } = changes;
-  return (
-    <Section>
-      <IngredientName changes={changes} disabled={disabled} draft={draft}>
-        <Field
-          accessory={
-            <Checkbox
-              checked={draft.toTaste}
-              label={toTaste()}
-              onChange={(checked) => {
-                close();
-                onChange({ ...draft, toTaste: checked });
-              }}
-            />
-          }
-          label={t("Surovina", "Інгредієнт")}
-          onFocus={() => show("name")}
-          onChangeText={(name) => {
-            show("name");
-            onChange(renamed({ name, item: undefined })(draft));
-          }}
-          placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
-          value={draft.name}
-        />
-      </IngredientName>
-      {open === "name" && (
-        <IngredientChoices
-          query={draft.name}
-          choose={(name, item) => {
-            onChange(renamed({ name, item })(draft));
-            close();
-          }}
-        />
-      )}
-      {!draft.toTaste && (
-        <Pair>
-          <View className="flex-1 basis-28">
-            <Field
-              keyboard="decimal"
-              label={t("Množství", "Кількість")}
-              onFocus={close}
-              onChangeText={(amount) => onChange({ ...draft, amount })}
-              placeholder={t("Volitelné", "Необов’язково")}
-              value={draft.amount}
-            />
-          </View>
-          <UnitField
-            close={close}
-            draft={draft}
-            onChange={(unit) => onChange({ ...draft, unit })}
-            open={open === "unit"}
-            show={() => show("unit")}
-          />
-        </Pair>
-      )}
-    </Section>
-  );
-}
-
-/** The row and menu open in the editor, if any. */
-interface Active {
-  readonly index: number;
-  readonly menu: MenuKind;
-}
-
-function IngredientList(props: {
-  readonly active: Active | undefined;
-  readonly activate: (active: Active | undefined) => void;
-  readonly draft: RecipeDraft;
-  readonly onChange: (draft: RecipeDraft) => void;
-  readonly onPhoto: (index: number, name: string, photo: Photo) => void;
-  readonly busy: (index: number) => (busy: boolean) => void;
-  readonly disabled: boolean;
-}) {
-  const { draft, onChange, active, activate } = props;
-  const close = () => activate(undefined);
-  const update = (index: number) => (next: IngredientDraft) =>
-    onChange(withIngredient({ index, next })(draft));
-  return (
-    <>
-      <Text variant="title">{t("Suroviny", "Інгредієнти")}</Text>
-      {Arr.map(draft.ingredients, (ingredient, index) => (
-        <IngredientFields
-          changes={{
-            onChange: update(index),
-            onPhoto: (name, photo) => props.onPhoto(index, name, photo),
-            onBusy: props.busy(index),
-          }}
-          close={close}
-          disabled={props.disabled}
-          draft={ingredient}
-          key={String(index)}
-          open={active?.index === index ? active.menu : undefined}
-          show={(menu) => activate({ index, menu })}
-        />
-      ))}
-      <Button
-        label={t("+ Další surovina", "+ Ще інгредієнт")}
-        onPress={() => {
-          close();
-          update(draft.ingredients.length)(emptyIngredient);
-        }}
-        variant="plain"
-      />
-    </>
-  );
-}
-
-/** Which ingredient rows wait on a camera, picker or generator. Saving waits for none. */
-function useBusyRows() {
-  const [rows, setRows] = useState<ReadonlySet<number>>(new Set());
-  const reporter = (index: number) => (busy: boolean) => setRows(updateBusyRows(index)(busy));
-  return { busy: rows.size > 0, reporter };
-}
-
 function Editor({ recipe }: { readonly recipe: Recipe | undefined }) {
-  const [active, activate] = useState<Active>();
   const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(recipe));
-  const { save, error, pending, saving, picker } = useRecipeEditor({ recipe, draft });
-  const rows = useBusyRows();
+  const { save, error, pending, picker } = useRecipeEditor({ recipe, draft });
   return (
     <Page
       footer={
-        <Button
-          disabled={rows.busy ? true : pending}
-          label={t("Uložit recept", "Зберегти рецепт")}
-          onPress={save}
-        />
+        <Button disabled={pending} label={t("Uložit recept", "Зберегти рецепт")} onPress={save} />
       }
       onBack={router.back}
       title={recipeTitle(recipe)}
     >
       <Field
         label={t("Název jídla", "Назва страви")}
-        onFocus={() => activate(undefined)}
-        onChangeText={(name) => setDraft({ ...draft, name })}
+        onChangeText={(name) => setDraft((latest) => ({ ...latest, name }))}
         placeholder={t("Např. Bramboráky", "Напр., Деруни")}
         value={draft.name}
       />
       {picker}
-      <IngredientList
-        activate={activate}
-        active={active}
-        busy={rows.reporter}
-        disabled={saving}
-        draft={draft}
-        onChange={setDraft}
-        onPhoto={(index, name, photo) => setDraft(withItemPhoto({ index, name, photo }))}
-      />
+      <IngredientList draft={draft} update={setDraft} />
       <ErrorNote error={error} />
     </Page>
   );

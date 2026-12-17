@@ -20,27 +20,34 @@ import {
   toggleKey,
   withAmount,
 } from "./kitchen";
+import { ingredientSuggestions } from "./new-ingredient";
 import { attach, requestFor } from "./photo-target";
 import {
+  chosen,
   cookbookColumns,
   dishes,
   emptyIngredient,
   formatMultiplier,
-  ingredientOptions,
   planChange,
   queuedPhotos,
+  type RecipeDraft,
   recipeChanges,
   recipeDraft,
   recipeIntent,
   recipeTitle,
-  renamed as renamedLine,
+  rowQuery,
   scaled,
   scaleIntent,
+  searched,
   selectIntent,
+  withFresh,
   withIngredient,
-  withItemPhoto,
+  withNewRow,
+  withNewUnits,
+  withRow,
 } from "./plan";
 import { makePlanWriter } from "./plan-writer";
+import { chooseAll } from "./recipe-fixture";
 
 const must = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("missing value");
@@ -59,13 +66,12 @@ function saveRecipe(
   name: string,
   ingredients: readonly { name: string; amount: string; unit: string }[],
 ) {
-  const draft = {
+  const catalog = home.list().catalog;
+  const draft = chooseAll({ catalog, id: ids(`${name}-item`) })({
     name,
     ingredients: Arr.map(ingredients, (i) => ({ ...emptyIngredient, ...i })),
-  };
-  const intent = ok(
-    recipeIntent({ recipe: undefined, draft, catalog: home.list().catalog, id: ids(name) }),
-  );
+  });
+  const intent = ok(recipeIntent({ recipe: undefined, draft, catalog, id: ids(name) }));
   home.send("f", Option.getOrThrow(intent));
   return must(
     Arr.findFirst(home.list().recipes, (r) => r.name === name).pipe(Option.getOrUndefined),
@@ -90,40 +96,37 @@ describe("recipes (P0–P3, P8)", () => {
     expect(dishes({ recipes: home.list().recipes, plan: [], query: "rýže" })).toEqual([]);
   });
 
-  test("lookup offers household names and keeps exact matches ahead of partial results", () => {
-    const catalog = new Map<string, string>(
-      Arr.map(Arr.range(1, 6), (n) => [String(n), `Mléko ${n}`] as const),
-    );
-    catalog.set("milk", "Mléko");
-    expect(ingredientOptions(" ")(catalog).choices).toHaveLength(5);
-    expect(ingredientOptions(" ")(catalog).create).toBeUndefined();
-    const exact = ingredientOptions(" MLEKO ")(catalog);
-    expect(exact.choices[0]).toEqual({ item: "milk", name: "Mléko" });
-    expect(exact.create).toBeUndefined();
-    expect(ingredientOptions("eko 2")(catalog).choices).toEqual([{ item: "2", name: "Mléko 2" }]);
-    expect(ingredientOptions(" Sůl ")(catalog)).toEqual({ choices: [], create: "Sůl" });
-  });
-
-  test("saving respects the chosen ID, canonical spelling and new items shared by draft rows", () => {
+  test("saving names chosen items as the household does and never infers one from text", () => {
     const catalog = new Map([
       ["a", "Mléko"],
       ["b", "Mléko"],
     ]);
-    const ingredients = [
-      { ...emptyIngredient, item: "b", name: "Mléko", amount: "2", unit: "l" },
-      { ...emptyIngredient, name: "mleko" },
-      { ...emptyIngredient, name: "Sůl" },
-      { ...emptyIngredient, name: "sul", amount: "2", unit: "g" },
-    ];
-    const draft = { name: "Kaše", ingredients };
+    const kasha = (ingredients: RecipeDraft["ingredients"]) => ({ name: "Kaše", ingredients });
     const saved = Option.getOrThrow(
-      ok(recipeIntent({ recipe: undefined, draft, catalog, id: ids() })),
+      ok(
+        recipeIntent({
+          recipe: undefined,
+          draft: kasha([{ ...emptyIngredient, item: "b", name: "mleko", amount: "2", unit: "l" }]),
+          catalog,
+          id: ids(),
+        }),
+      ),
     );
-    const lines = must(saved.ingredients);
-    expect(lines[0]).toEqual({ item: "b", name: "Mléko", amount: 2, unit: "l" });
-    expect(lines[1]).toMatchObject({ item: "a", name: "Mléko" });
-    expect(lines[3]).toMatchObject({ item: must(lines[2]).item, name: "Sůl" });
-    expect(catalog.size).toBe(2);
+    expect(saved.ingredients).toEqual([{ item: "b", name: "Mléko", amount: 2, unit: "l" }]);
+    const typed = kasha([{ ...emptyIngredient, name: " Mléko " }]);
+    expect(recipeIntent({ recipe: undefined, draft: typed, catalog, id: ids() })).toEqual({
+      ok: false,
+      error: "Vyberte „Mléko“ ze seznamu, nebo ji přidejte jako novou surovinu.",
+    });
+    const gone = kasha([{ ...emptyIngredient, item: "merged", name: "Smetana" }]);
+    expect(recipeIntent({ recipe: undefined, draft: gone, catalog, id: ids() })).toEqual({
+      ok: false,
+      error: "Surovina „Smetana“ už v domácnosti není. Vyberte ji znovu.",
+    });
+    const blank = kasha([{ ...emptyIngredient, name: "  " }]);
+    expect(ok(recipeIntent({ recipe: undefined, draft: blank, catalog, id: ids() }))).toMatchObject(
+      Option.some({ ingredients: [] }),
+    );
   });
 
   test("edits submit only changed fields from their base version", () => {
@@ -151,16 +154,23 @@ describe("recipes (P0–P3, P8)", () => {
       ...draft,
       ingredients: [...draft.ingredients, { ...emptyIngredient, name: "Kopr" }],
     };
+    const dill = chooseAll({ catalog: home.list().catalog, id: ids("dill") })(more);
     const edited = Option.getOrThrow(
-      ok(recipeIntent({ recipe, draft: more, catalog: home.list().catalog, id: ids("k") })),
+      ok(recipeIntent({ recipe, draft: dill, catalog: home.list().catalog, id: ids("k") })),
     );
     expect(edited.name).toBeUndefined();
     expect(edited.ingredients).toHaveLength(2);
     expect(
       recipeIntent({ recipe, draft: { ...draft, name: " " }, catalog: new Map(), id: ids() }).ok,
     ).toBe(false);
-    const bad = { ...draft, ingredients: [{ ...emptyIngredient, name: "Sůl", amount: "hodně" }] };
-    expect(recipeIntent({ recipe, draft: bad, catalog: new Map(), id: ids() }).ok).toBe(false);
+    const bad = {
+      ...draft,
+      ingredients: [{ ...emptyIngredient, item: "salt", name: "Sůl", amount: "hodně" }],
+    };
+    expect(recipeIntent({ recipe, draft: bad, catalog: new Map(), id: ids() })).toEqual({
+      ok: false,
+      error: "Množství u „Sůl“ musí být číslo.",
+    });
   });
 
   test("selection adds an undated batch at 1× and multipliers scale measured ingredients", () => {
@@ -269,7 +279,7 @@ describe("recipe editor (P3, P8)", () => {
     expect(recipeChanges({ ok: false, error: "x" })).toEqual({ ok: false, error: "x" });
     const created = recipeIntent({
       recipe: undefined,
-      draft: { ...named, name: "Lívance" },
+      draft: chooseAll({ catalog: new Map(), id: ids("i") })({ ...named, name: "Lívance" }),
       catalog: new Map(),
       id: ids("r"),
     });
@@ -278,80 +288,132 @@ describe("recipe editor (P3, P8)", () => {
   });
 });
 
-describe("ingredient photos", () => {
+describe("choosing and creating ingredients", () => {
   const photo = { bytes: new Uint8Array([1]), type: "image/jpeg" };
+  const kopr = { item: "new-1", name: "Kopr", photo, packs: [{ amount: 1, unit: "svazek" }] };
 
-  test("a photo-only edit saves every line and names the photo only on its own line", () => {
-    const home = household();
-    const recipe = saveRecipe(home, "Chléb", [
-      { name: "Mouka", amount: "500", unit: "g" },
-      { name: "Voda", amount: "", unit: "" },
-    ]);
-    const draft = recipeDraft(recipe);
-    expect(queuedPhotos(draft)).toEqual([]);
-    const pictured = withItemPhoto({ index: 1, name: "Voda", photo })(draft);
-    expect(queuedPhotos(pictured)).toEqual([1]);
-    const catalog = home.list().catalog;
-    const edit = Option.getOrThrow(
-      ok(
-        recipeIntent({ recipe, draft: pictured, catalog, id: ids(), photos: new Map([[1, "p"]]) }),
+  test("a row searches until an item is chosen and keeps its measure through every choice", () => {
+    const row = { ...emptyIngredient, item: "milk", name: "Mléko", amount: "2", unit: "l" };
+    expect(rowQuery(row)).toBe("");
+    const typed = searched("mle")(row);
+    expect(typed).toEqual({ ...row, item: undefined, name: "mle" });
+    expect(rowQuery(typed)).toBe("mle");
+    const salted = { ...typed, toTaste: true };
+    expect(chosen({ item: "salt", name: "Sůl" })(salted)).toEqual({
+      ...salted,
+      item: "salt",
+      name: "Sůl",
+    });
+  });
+
+  test("rows are edited through the latest draft and a vanished row stays vanished", () => {
+    const draft = withNewRow({ name: "Chléb", ingredients: [] });
+    expect(draft.ingredients).toEqual([emptyIngredient]);
+    const named = withRow({ index: 0, edit: searched("mouka") })(draft);
+    expect(named.ingredients[0]?.name).toBe("mouka");
+    expect(withRow({ index: 2, edit: searched("x") })(named)).toBe(named);
+  });
+
+  test("a created item is chosen on its row and staged only in the draft", () => {
+    const draft = {
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, name: "kopr", amount: "1", unit: "svazek" }],
+    };
+    const staged = withFresh({ index: 0, fresh: kopr })(draft);
+    expect(staged.ingredients[0]).toEqual({
+      ...emptyIngredient,
+      item: "new-1",
+      name: "Kopr",
+      amount: "1",
+      unit: "svazek",
+    });
+    expect(staged.fresh).toEqual([kopr]);
+    expect(withFresh({ index: 4, fresh: kopr })(draft)).toBe(draft);
+  });
+
+  test("a created item's photo and packs ride on its first line and units are recorded", () => {
+    const draft = withFresh({ index: 1, fresh: kopr })({
+      name: "Polévka",
+      ingredients: [
+        { ...emptyIngredient, item: "salt", name: "Sůl", toTaste: true },
+        { ...emptyIngredient, name: "Kopr" },
+        { ...emptyIngredient, item: "new-1", name: "Kopr", amount: "2", unit: "SVAZEK" },
+      ],
+    });
+    expect(queuedPhotos(draft)).toEqual([{ item: "new-1", photo }]);
+    const sent = ok(
+      withNewUnits(["g", "svazek"])(
+        recipeChanges(
+          recipeIntent({
+            recipe: undefined,
+            draft,
+            catalog: new Map([["salt", "Sůl"]]),
+            id: ids("r"),
+            photos: new Map([["new-1", "p"]]),
+            units: ["g", "svazek"],
+          }),
+        ),
       ),
     );
-    expect(edit.name).toBeUndefined();
-    expect(edit.ingredients).toEqual([
-      { item: must(recipe.ingredients[0]).item, name: "Mouka", amount: 500, unit: "g" },
+    const recipe = sent[0];
+    if (recipe?.kind !== "recipe") throw new Error("missing recipe");
+    expect(recipe.ingredients).toEqual([
+      { item: "salt", name: "Sůl", amount: null, unit: "", toTaste: true },
       {
-        item: must(recipe.ingredients[1]).item,
-        name: "Voda",
+        item: "new-1",
+        name: "Kopr",
         amount: null,
         unit: "",
         itemPhoto: "p",
+        commonPacks: [{ amount: 1, unit: "svazek" }],
       },
+      { item: "new-1", name: "Kopr", amount: 2, unit: "svazek" },
     ]);
-    home.send("f", edit);
-    expect(home.list().itemPhotos.get(must(recipe.ingredients[1]).item)).toBe("p");
+    const home = household();
+    home.send("f", recipe);
+    expect(home.list().itemPhotos.get("new-1")).toBe("p");
+    expect(home.list().catalog.get("new-1")).toBe("Kopr");
   });
 
-  test("a new recipe line carries its photo to the item it creates", () => {
-    const draft = {
-      name: "Polévka",
-      ingredients: [{ ...emptyIngredient, name: "Kopr", photo }],
-    };
-    const created = Option.getOrThrow(
-      ok(
-        recipeIntent({
-          recipe: undefined,
-          draft,
-          catalog: new Map(),
-          id: ids("n"),
-          photos: new Map([[0, "p"]]),
-        }),
+  test("pack units new to the household are recorded before the recipe", () => {
+    const draft = withFresh({
+      index: 0,
+      fresh: { ...kopr, photo: undefined, packs: [{ amount: 3, unit: "trs" }] },
+    })({ name: "Polévka", ingredients: [{ ...emptyIngredient, name: "Kopr" }] });
+    const sent = ok(
+      withNewUnits(["g"])(
+        recipeChanges(recipeIntent({ recipe: undefined, draft, catalog: new Map(), id: ids() })),
       ),
     );
-    expect(created.ingredients).toMatchObject([{ name: "Kopr", itemPhoto: "p" }]);
+    expect(sent[0]).toEqual({ kind: "unit", unit: "trs" });
   });
 
-  test("renaming drops a chosen photo and a late photo never lands on a renamed line", () => {
-    const line = { ...emptyIngredient, item: "flour", name: "Mouka", photo };
-    expect(renamedLine({ name: "Mouka", item: "flour" })(line).photo).toBe(photo);
-    expect(renamedLine({ name: " mouka ", item: undefined })(line).photo).toBe(photo);
-    expect(renamedLine({ name: "Cukr", item: undefined })(line)).toMatchObject({
-      name: "Cukr",
-      item: undefined,
-      photo: undefined,
+  test("abandoned created items never reach the household or queue a photo", () => {
+    const draft = withFresh({ index: 0, fresh: kopr })({
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, name: "Kopr" }],
     });
-    expect(renamedLine({ name: "Mouka", item: "other" })(line).photo).toBeUndefined();
-    const draft = { name: "Chléb", ingredients: [{ ...emptyIngredient, name: "Cukr" }] };
-    expect(withItemPhoto({ index: 0, name: "Mouka", photo })(draft)).toBe(draft);
-    expect(withItemPhoto({ index: 3, name: "Cukr", photo })(draft)).toBe(draft);
-    expect(withItemPhoto({ index: 0, name: "Cukr", photo })(draft).ingredients[0]?.photo).toBe(
-      photo,
-    );
+    const retyped = withIngredient({ index: 0, next: searched("Petržel")(emptyIngredient) })(draft);
+    expect(queuedPhotos(retyped)).toEqual([]);
+    const blanked = withIngredient({ index: 0, next: emptyIngredient })(draft);
+    expect(queuedPhotos(blanked)).toEqual([]);
+    expect(
+      ok(recipeIntent({ recipe: undefined, draft: blanked, catalog: new Map(), id: ids() })),
+    ).toMatchObject(Option.some({ ingredients: [] }));
   });
 
-  test("blank lines never queue a photo", () => {
-    const draft = { name: "Chléb", ingredients: [{ ...emptyIngredient, name: "  ", photo }] };
-    expect(queuedPhotos(draft)).toEqual([]);
+  test("an edit choosing an existing item sends the lines without touching the item", () => {
+    const home = household();
+    home.send("f", { kind: "add", item: "dill", name: "Kopr", unit: "", amount: null });
+    const recipe = saveRecipe(home, "Chléb", [{ name: "Mouka", amount: "500", unit: "g" }]);
+    const draft = withIngredient({
+      index: 1,
+      next: chosen({ item: "dill", name: "Kopr" })(emptyIngredient),
+    })(recipeDraft(recipe));
+    const edit = Option.getOrThrow(
+      ok(recipeIntent({ recipe, draft, catalog: home.list().catalog, id: ids() })),
+    );
+    expect(edit.ingredients?.[1]).toEqual({ item: "dill", name: "Kopr", amount: null, unit: "" });
   });
 });
 
@@ -362,8 +424,8 @@ describe("Ukrainian copy", () => {
     setLocale("uk");
     const names = ["Їжа", "Іриска", "Єнот", "Ґудзик", "Гречка"];
     const catalog = new Map(Arr.map(names, (name) => [name, name] as const));
-    const ordered = (text: string) =>
-      Arr.map(ingredientOptions(text)(catalog).choices, (i) => i.name);
+    const ordered = (query: string) =>
+      Arr.map(ingredientSuggestions({ query, catalog, fresh: [] }).matches, (i) => i.name);
     expect(ordered("")).toEqual(["Гречка", "Ґудзик", "Єнот", "Іриска", "Їжа"]);
     expect(ordered("а")).toEqual(["Гречка", "Іриска", "Їжа"]);
   });
@@ -379,10 +441,18 @@ describe("Ukrainian copy", () => {
     expect(
       recipeIntent({ recipe, draft: { ...draft, name: "" }, catalog: new Map(), id: ids() }),
     ).toEqual({ ok: false, error: "Введіть назву страви." });
-    const bad = { ...draft, ingredients: [{ ...emptyIngredient, name: "Sůl", amount: "x" }] };
+    const bad = {
+      ...draft,
+      ingredients: [{ ...emptyIngredient, item: "salt", name: "Sůl", amount: "x" }],
+    };
     expect(recipeIntent({ recipe, draft: bad, catalog: new Map(), id: ids() })).toEqual({
       ok: false,
       error: "Кількість для «Sůl» має бути числом.",
+    });
+    const typed = { ...draft, ingredients: [{ ...emptyIngredient, name: "Sůl" }] };
+    expect(recipeIntent({ recipe, draft: typed, catalog: new Map(), id: ids() })).toEqual({
+      ok: false,
+      error: "Виберіть «Sůl» зі списку або додайте як новий інгредієнт.",
     });
     home.send("f", selectIntent(ids("b"))(recipe));
     const need = milkOf(home.list().kitchen);

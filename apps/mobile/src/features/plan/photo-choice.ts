@@ -81,11 +81,3 @@ const messages: Readonly<Record<PhotoProblem, readonly [cs: string, uk: string]>
 };
 
 export const photoMessage = (problem: PhotoProblem) => t(...messages[problem]);
-
-export const updateBusyRows = (index: number) => (busy: boolean) => (rows: ReadonlySet<number>) => {
-  if (rows.has(index) === busy) return rows;
-  const next = new Set(rows);
-  if (busy) next.add(index);
-  else next.delete(index);
-  return next;
-};
