@@ -14,7 +14,7 @@ import { submitItem } from "./item-save";
 /** A link or reload can open the item sheet without a previous screen. */
 export function closeItemSheet() {
   if (router.canGoBack()) router.back();
-  else router.replace("/");
+  else router.replace("/list");
 }
 
 /** Queues the photo locally first, so the save works offline, then records the intents. */

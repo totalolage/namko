@@ -851,6 +851,10 @@ async function emptyHistory() {
 
 async function emptyShopping() {
   const page = await visit("/app/", 390, 844, true);
+  await page.getByText("Kde začít?", { exact: true }).waitFor();
+  await page.getByText("Přidat první recept", { exact: true }).waitFor();
+  await checkWidth(page);
+  await page.getByRole("tab", { name: "Nákup", exact: true }).click();
   const title = page.getByText("První nákup", { exact: true });
   await title.waitFor();
   await emptyTabPositions(page);
@@ -876,20 +880,35 @@ async function emptyShopping() {
           heading.bottom > button.top ||
           button.height < 44 ||
           button.bottom < h - 95 ||
-          tabs.length !== 4
+          tabs.length !== 5
         )
           return false;
-        return tabs.every((tab, i) => {
-          const box = tab.getBoundingClientRect();
-          return (
-            tab.querySelector("svg") &&
-            box.top >= button.bottom &&
-            box.bottom <= h &&
-            box.bottom > h - 15 &&
-            box.height >= 44 &&
-            Math.abs(box.left + box.width / 2 - (w * (i + 0.5)) / 4) < 8
-          );
-        });
+        const tablist = document.querySelector('[role="tablist"]')?.getBoundingClientRect();
+        const boxes = tabs.map((tab) => tab.getBoundingClientRect());
+        const center = boxes[2];
+        const edge = boxes[0];
+        if (!(tablist && center && edge)) return false;
+        const centeredHome =
+          Math.abs(center.left + center.width / 2 - w / 2) < 8 &&
+          center.top <= tablist.top - 8 &&
+          center.top < edge.top;
+        return (
+          centeredHome &&
+          tabs.every((tab, i) => {
+            const box = boxes[i];
+            const prev = boxes[i - 1];
+            return (
+              tab.querySelector("svg") &&
+              box.left >= -1 &&
+              box.right <= w + 1 &&
+              (prev === undefined || prev.left < box.left) &&
+              box.bottom <= h &&
+              box.bottom > (i === 2 ? h - 36 : h - 18) &&
+              box.height >= 44 &&
+              (i === 2 || box.top >= button.bottom)
+            );
+          })
+        );
       },
       [width, height],
     );
@@ -993,6 +1012,9 @@ async function ukrainianFirstVisit() {
   page.setDefaultTimeout(15000);
   await connect(page);
   await page.goto(`${origin}/app/`);
+  await page.getByText("З чого почати?", { exact: true }).waitFor();
+  await checkWidth(page);
+  await page.getByRole("tab", { name: "Покупки", exact: true }).click();
   await page.getByText("Перша покупка", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Додати товар", exact: true }).waitFor();
   await checkWidth(page);
@@ -1046,6 +1068,7 @@ async function languages() {
   await page.setExtraHTTPHeaders({ "Accept-Language": "cs" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${origin}/?desktop=1`);
+  await page.getByRole("button", { name: "Головна", exact: true }).waitFor();
   await page.getByPlaceholder("Що потрібно?").waitFor();
   await page.getByLabel("Купити Молоко", { exact: true }).waitFor();
   await checkWidth(page);
@@ -1648,6 +1671,7 @@ async function swipeRemoval(page) {
 
 async function desktop() {
   const page = await visit("/?desktop=1", 1280, 800);
+  await page.getByRole("button", { name: "Seznam", exact: true }).click();
   const input = page.getByPlaceholder("Co je potřeba?");
   await input.fill("Молоко");
   await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
@@ -1655,6 +1679,7 @@ async function desktop() {
   await buy.waitFor();
   await checkWidth(page);
   await page.reload();
+  await page.getByRole("button", { name: "Otevřít nákup", exact: true }).click();
   await buy.click();
   await page.waitForFunction(() => {
     const basket = document.querySelector('section[aria-label="V košíku"]');
@@ -1840,9 +1865,75 @@ async function installed() {
   });
   if (privateCache) throw new Error("Private API response in CacheStorage");
 }
+async function homeAccessRequest() {
+  await Effect.runPromise(household.as("marta@example.invalid").request("GET", "/api/household"));
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.on("pageerror", (error) => errors.push(error));
+  page.setDefaultTimeout(15000);
+  await connect(page);
+  let holdMembers = null;
+  let releaseMembers = null;
+  let membersHit = null;
+  await page.route(`${origin}/api/household/members**`, async (route) => {
+    if (holdMembers !== null) {
+      membersHit?.();
+      await holdMembers;
+    }
+    await route.fallback();
+  });
+  await page.goto(`${origin}/app/`);
+  const requestCard = page.getByText("Žádost o přístup", { exact: true });
+  await requestCard.waitFor();
+  const householdButton = page.getByRole("button", { name: "Domácnost" });
+  const initialBefore = (await householdButton.textContent())?.trim() ?? "";
+  if (initialBefore.length === 0) throw new Error("Header missed household avatar initials");
+
+  await page.getByRole("tab", { name: "Kuchařka" }).click();
+  await page.getByText("Vaše recepty", { exact: true }).waitFor();
+
+  // Hold the focus-triggered directory refresh and verify Home keeps the request and initials without flickering.
+  const hitPromise = new Promise((resolve) => {
+    membersHit = resolve;
+  });
+  holdMembers = new Promise((resolve) => {
+    releaseMembers = resolve;
+  });
+  await page.getByRole("tab", { name: "Domů" }).click();
+  await hitPromise;
+  if (!(await requestCard.isVisible())) {
+    throw new Error("Home dropped pending access request during in-flight refresh");
+  }
+  if ((await page.getByText("Kde začít?", { exact: true }).count()) !== 0) {
+    throw new Error("Home flickered to empty state during in-flight refresh");
+  }
+  if (((await householdButton.textContent())?.trim() ?? "") !== initialBefore) {
+    throw new Error("Header dropped household initials during in-flight refresh");
+  }
+  holdMembers = null;
+  releaseMembers?.();
+
+  // Approve the pending request and verify Home drops the card once back on Home.
+  await page.getByRole("button", { name: "Zobrazit žádost", exact: true }).click();
+  await page.getByRole("heading", { name: "Domácnost", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Zobrazit žádost", exact: true }).click();
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/household/members" && response.ok(),
+  );
+  await page.getByRole("button", { name: "Schválit", exact: true }).click();
+  await refreshed;
+  await page.getByRole("button", { name: "Zpět do domácnosti", exact: true }).click();
+  await page.getByRole("link", { name: "Zpět", exact: true }).click();
+  await page.getByText("Kde začít?", { exact: true }).waitFor();
+  if ((await requestCard.count()) !== 0) {
+    throw new Error("Home kept approved access request after decision");
+  }
+  await page.close();
+}
+
 try {
   // The Czech journey adds a recipe to the shared household.
   await ukrainianFirstVisit();
+  await homeAccessRequest();
   await emptyHistory();
   const potatoId = await emptyShopping();
   await landing();

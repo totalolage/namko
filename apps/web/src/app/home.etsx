@@ -1,0 +1,429 @@
+import type { View } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import * as Arr from "effect/Array";
+import type { StripRecommendation } from "../../../../packages/core/src/home";
+import { t } from "../locale";
+import { numberText, type Projection } from "../present";
+import { Button, Photo } from "../ui/kit.etsx";
+import {
+  buildHomeDashboard,
+  type CookingCardItem,
+  cookingTileMeta,
+  type HeroPresentation,
+  type HeroTone,
+  type HomeIcon,
+  heroPresentation,
+  mealsCount,
+  type PantryCardItem,
+  pantryTileMeta,
+  type SecondaryPresentation,
+  secondaryPresentation,
+} from "./home";
+import { type AppMessage, Msg } from "./messages";
+import type { AppModel } from "./model";
+import { photoUrl } from "./photo-chooser.etsx";
+
+type Out = View.Content<AppMessage>;
+
+const iconClass: Readonly<Record<HomeIcon, string>> = {
+  cart: "icon-cart",
+  pot: "icon-pot",
+  shelves: "icon-shelves",
+  calendar: "icon-calendar",
+  book: "icon-book",
+  people: "icon-people",
+  check: "icon-check",
+  plus: "icon-plus",
+  sync: "icon-sync",
+  cloud: "icon-cloud",
+  close: "icon-close",
+};
+
+const Glyph = (props: { readonly name: HomeIcon; readonly class?: string }) => (
+  <span
+    aria-hidden="true"
+    class={Html.classNames(
+      "inline-block size-5 shrink-0 icon-mask",
+      iconClass[props.name],
+      props.class,
+    )}
+  />
+);
+
+const heroSurface: Readonly<
+  Record<HeroTone, { readonly box: string; readonly iconBox: string; readonly sub: string }>
+> = {
+  sage: { box: "bg-sage text-ink", iconBox: "bg-white text-leaf", sub: "text-leaf" },
+  white: { box: "bg-white text-ink", iconBox: "bg-cream text-tomato", sub: "text-muted" },
+  warn: { box: "bg-warn text-warn-ink", iconBox: "bg-white text-warn-ink", sub: "text-warn-ink" },
+};
+
+const HeroCard = (props: { readonly card: HeroPresentation }) => {
+  const { card } = props;
+  const style = heroSurface[card.tone];
+  return (
+    <div
+      key={card.key}
+      class={Html.classNames(
+        "flex flex-col gap-3 rounded-3xl p-4 lg:flex-row lg:items-center lg:gap-4",
+        style.box,
+      )}
+    >
+      <div class="flex min-w-0 grow items-center gap-3">
+        <span
+          class={Html.classNames(
+            "inline-flex size-10 shrink-0 items-center justify-center rounded-full",
+            style.iconBox,
+          )}
+        >
+          <Glyph name={card.icon} />
+        </span>
+        <div class="min-w-0 grow">
+          <h2 class="text-base font-extrabold leading-tight">{card.title}</h2>
+          {card.subtitle !== "" && (
+            <p class={Html.classNames("text-sm tabular-nums", style.sub)}>{card.subtitle}</p>
+          )}
+        </div>
+      </div>
+      <Button
+        variant={card.actionVariant}
+        onClick={card.onAction}
+        class="w-full shrink-0 lg:w-auto"
+      >
+        {card.actionLabel}
+      </Button>
+    </div>
+  );
+};
+
+const CookingTile = (props: { readonly item: CookingCardItem }) => {
+  const { item } = props;
+  const meta = cookingTileMeta(item);
+  return (
+    <li
+      key={item.batch.batch}
+      class={Html.classNames(
+        "flex w-40 shrink-0 flex-col gap-2.5 rounded-2xl p-3",
+        item.canQuickCook ? "bg-white" : "bg-warn",
+      )}
+    >
+      <div class="flex items-center gap-2">
+        {item.photo === "" ? (
+          <Glyph
+            name="pot"
+            class={item.canQuickCook ? "size-7 text-leaf" : "size-7 text-warn-ink"}
+          />
+        ) : (
+          <Photo src={photoUrl(item.photo)} alt="" size="icon" />
+        )}
+        <div class="min-w-0 grow">
+          <Button
+            variant="quiet"
+            size="inline"
+            onClick={Msg.ClickedHomeOpenBatch({ batch: item.batch.batch })}
+            class="justify-start"
+          >
+            <span class="truncate">{item.batch.name}</span>
+          </Button>
+          <p
+            class={Html.classNames(
+              "truncate text-xs tabular-nums",
+              item.canQuickCook ? "text-muted" : "font-bold text-warn-ink",
+            )}
+          >
+            {meta}
+          </p>
+        </div>
+      </div>
+      <div class="mt-auto flex items-center gap-1.5">
+        {item.canQuickCook ? (
+          <Button
+            size="tile"
+            variant="leaf"
+            onClick={Msg.ClickedCooked({ batch: item.batch.batch })}
+            class="w-full"
+          >
+            {t("Uvařeno", "Приготовано")}
+          </Button>
+        ) : (
+          <Button
+            size="tile"
+            variant="warn"
+            onClick={Msg.ClickedHomeOpenBatch({ batch: item.batch.batch })}
+            class="w-full"
+          >
+            {t("Detail ›", "Деталі ›")}
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+};
+
+const PantryTile = (props: { readonly item: PantryCardItem; readonly shop: Projection }) => {
+  const { item } = props;
+  const { row } = item;
+  return (
+    <li
+      key={`${row.item}/${row.unit}`}
+      class="flex w-40 shrink-0 flex-col gap-2.5 rounded-2xl bg-white p-3"
+    >
+      <div class="flex items-center gap-2">
+        {item.photo === "" ? (
+          <Glyph name="shelves" class="size-7 text-tomato" />
+        ) : (
+          <Photo src={photoUrl(item.photo)} alt="" size="icon" />
+        )}
+        <div class="min-w-0 grow">
+          <p class="truncate text-sm font-bold leading-tight">{row.name}</p>
+          <p class="truncate text-xs tabular-nums text-muted">{pantryTileMeta(props.shop)(item)}</p>
+        </div>
+      </div>
+      <div class="mt-auto flex items-center gap-1.5">
+        <Button
+          size="tile"
+          variant="leaf"
+          onClick={Msg.ClickedRestock({
+            item: row.item,
+            name: row.name,
+            unit: row.unit,
+            amount: row.amount,
+          })}
+          class="grow"
+        >
+          {t("+ Přidat", "+ Додати")}
+        </Button>
+        <Button
+          size="compact"
+          variant="subtle"
+          label={t("Tentokrát ne", "Цього разу ні")}
+          onClick={Msg.ClickedSkip({ item: row.item, forever: false })}
+        >
+          <Glyph name="close" class="size-4" />
+        </Button>
+      </div>
+    </li>
+  );
+};
+
+const StripBlock = (props: { readonly strip: StripRecommendation; readonly shop: Projection }) => {
+  const { strip } = props;
+  if (strip.kind === "cooking") {
+    return (
+      <section aria-label={t("Vaříme", "Готуємо")} class="flex flex-col gap-2">
+        <div class="flex items-center gap-2">
+          <Glyph name="pot" class="text-leaf" />
+          <h2 class="text-base font-extrabold">{t("Vaříme", "Готуємо")}</h2>
+          <span class="text-sm font-bold tabular-nums text-muted">
+            {numberText(strip.batches.length)}
+          </span>
+          <Button
+            size="compact"
+            variant="link"
+            onClick={Msg.SelectedSection({ section: "cooking" })}
+            class="ml-auto"
+          >
+            {t("Vaříme ›", "Готуємо ›")}
+          </Button>
+        </div>
+        <ul class="flex gap-2.5 overflow-x-auto pb-1">
+          {Arr.map(strip.batches, (item) => (
+            <CookingTile item={item} />
+          ))}
+        </ul>
+      </section>
+    );
+  }
+  return (
+    <section aria-label={t("Dochází", "Закінчується")} class="flex flex-col gap-2">
+      <div class="flex items-center gap-2">
+        <Glyph name="shelves" class="text-tomato" />
+        <h2 class="text-base font-extrabold">{t("Dochází", "Закінчується")}</h2>
+        <span class="text-sm font-bold tabular-nums text-muted">
+          {numberText(strip.items.length)}
+        </span>
+        <Button
+          size="compact"
+          variant="link"
+          onClick={Msg.SelectedSection({ section: "restock" })}
+          class="ml-auto"
+        >
+          {t("Dochází ›", "Запаси ›")}
+        </Button>
+      </div>
+      <ul class="flex gap-2.5 overflow-x-auto pb-1">
+        {Arr.map(strip.items, (item) => (
+          <PantryTile item={item} shop={props.shop} />
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+/**
+ * Flat hairline secondary rows directly on cream (0 card nesting).
+ * Never draws a trailing bottom divider; omits desktop top divider when items sit above.
+ */
+const SecondaryList = (props: {
+  readonly items: readonly SecondaryPresentation[];
+  readonly desktopTopRule: "show" | "omit";
+}) =>
+  props.items.length > 0 && (
+    <ul
+      class={Html.classNames(
+        "flex flex-col divide-y divide-line border-t border-line",
+        props.desktopTopRule === "omit" && "lg:border-t-0",
+      )}
+    >
+      {Arr.map(props.items, (item) => (
+        <li key={item.key}>
+          <Button variant="row" size="row" onClick={item.onOpen} class="w-full justify-start">
+            <Glyph name={item.icon} class="text-leaf" />
+            <span class="flex min-w-0 grow flex-col">
+              <span class="text-sm font-bold text-ink">{item.title}</span>
+              {item.subtitle !== "" && (
+                <span class="text-xs font-normal tabular-nums text-muted">{item.subtitle}</span>
+              )}
+            </span>
+            <span aria-hidden="true" class="text-lg text-muted">
+              ›
+            </span>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+
+const OfflineStatus = () => (
+  <p
+    role="status"
+    class="flex items-center gap-2 rounded-2xl bg-warn px-3.5 py-2.5 text-sm font-bold text-warn-ink"
+  >
+    <Glyph name="cloud" class="size-4" />
+    <span>{t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}</span>
+  </p>
+);
+
+const EmptyHome = (props: { readonly pendingClosure: boolean }): Out => {
+  const secondary: readonly SecondaryPresentation[] = [
+    {
+      key: "add-item",
+      icon: "plus",
+      title: t("Přidat první položku", "Додати перший товар"),
+      subtitle: t("Seznam", "Список"),
+      onOpen: Msg.SelectedSection({ section: "list" }),
+    },
+    {
+      key: "invite",
+      icon: "people",
+      title: t("Pozvat člena", "Запросити учасника"),
+      subtitle: t("Domácnost", "Домівка"),
+      onOpen: Msg.SelectedSection({ section: "household" }),
+    },
+  ];
+  const hero: HeroPresentation = {
+    key: "first-recipe",
+    tone: "white",
+    icon: "book",
+    title: t("Přidat první recept", "Додати перший рецепт"),
+    subtitle: t("Kuchařka je prázdná", "Рецептів ще немає"),
+    actionLabel: t("+ Nový recept", "+ Новий рецепт"),
+    actionVariant: "primary",
+    onAction: Msg.ClickedHomeStartRecipe(),
+  };
+  return (
+    <section
+      aria-label={t("Domů", "Головна")}
+      class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+    >
+      {props.pendingClosure && <OfflineStatus />}
+      <div class="flex grow flex-col items-center justify-center gap-2 py-4 text-center lg:hidden">
+        <Glyph name="pot" class="size-16 text-line" />
+        <h2 class="text-lg font-extrabold">{t("Kde začít?", "З чого почати?")}</h2>
+      </div>
+      <div class="flex flex-col-reverse gap-4 lg:flex-col">
+        <HeroCard card={hero} />
+        <SecondaryList items={secondary} desktopTopRule="omit" />
+      </div>
+    </section>
+  );
+};
+
+const CaughtUpHome = (props: {
+  readonly planned: number;
+  readonly pendingClosure: boolean;
+}): Out => {
+  const rows: readonly SecondaryPresentation[] = [
+    {
+      key: "plan",
+      icon: "calendar",
+      title: t("Plán jídel", "План страв"),
+      subtitle: mealsCount(props.planned),
+      onOpen: Msg.SelectedSection({ section: "plan" }),
+    },
+    {
+      key: "add",
+      icon: "plus",
+      title: t("Přidat položku", "Додати товар"),
+      subtitle: t("Na seznam", "До списку"),
+      onOpen: Msg.SelectedSection({ section: "list" }),
+    },
+  ];
+  return (
+    <section
+      aria-label={t("Domů", "Головна")}
+      class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+    >
+      {props.pendingClosure && <OfflineStatus />}
+      <div class="flex grow flex-col items-center justify-center gap-2 py-6 text-center">
+        <span class="inline-flex size-16 items-center justify-center rounded-full bg-sage text-leaf">
+          <Glyph name="check" class="size-8" />
+        </span>
+        <h2 class="text-lg font-extrabold">{t("Vše je připraveno", "Усе готово")}</h2>
+        {props.planned > 0 && (
+          <p class="text-sm tabular-nums text-muted">
+            {t(`${mealsCount(props.planned)} v plánu`, `${mealsCount(props.planned)} у плані`)}
+          </p>
+        )}
+      </div>
+      <SecondaryList items={rows} desktopTopRule="omit" />
+    </section>
+  );
+};
+
+export const HomeScreen = (props: { readonly model: AppModel; readonly shop: Projection }): Out => {
+  const dashboard = buildHomeDashboard({ model: props.model, shop: props.shop });
+  if (dashboard.state === "empty") return <EmptyHome pendingClosure={dashboard.pendingClosure} />;
+  if (dashboard.state === "caughtUp")
+    return <CaughtUpHome planned={dashboard.planned} pendingClosure={dashboard.pendingClosure} />;
+
+  const heroCards = Arr.map(dashboard.heroes, heroPresentation);
+  const secondaryItems = Arr.map(dashboard.secondary, secondaryPresentation);
+  const hasAbove = heroCards.length > 0 || dashboard.strips.length > 0;
+
+  return (
+    <section
+      aria-label={t("Domů", "Головна")}
+      class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
+    >
+      {dashboard.pendingClosure && <OfflineStatus />}
+      <div class="mt-auto flex flex-col-reverse gap-4 lg:mt-0 lg:flex-col">
+        {heroCards.length > 0 && (
+          <div class="flex flex-col-reverse gap-3 lg:flex-col">
+            {Arr.map(heroCards, (card) => (
+              <HeroCard card={card} />
+            ))}
+          </div>
+        )}
+        {dashboard.strips.length > 0 && (
+          <div class="flex flex-col-reverse gap-4 lg:flex-col">
+            {Arr.map(dashboard.strips, (strip) => (
+              <StripBlock strip={strip} shop={props.shop} />
+            ))}
+          </div>
+        )}
+        <SecondaryList items={secondaryItems} desktopTopRule={hasAbove ? "omit" : "show"} />
+      </div>
+    </section>
+  );
+};

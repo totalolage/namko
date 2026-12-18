@@ -6,6 +6,7 @@ import {
   hasRail,
   isSectionRoot,
   pageMetrics,
+  phoneTabs,
   sectionEntry,
   sectionFor,
   tabs,
@@ -22,7 +23,8 @@ test("the full rail dictates entry direction even when skipping sections", () =>
 });
 
 test("nested routes belong to the same section on entry and back", () => {
-  expect(sectionFor("/sync")).toBe("/");
+  expect(sectionFor("/sync")).toBe("/list");
+  expect(sectionFor("/")).toBe("/");
   expect(entryDirection({ from: "/recipe", to: "/meals" })).toBe(0);
   expect(entryDirection({ from: "/remove", to: "/batch" })).toBe(-1);
   expect(entryDirection({ from: "/history", to: "/invite" })).toBe(1);
@@ -43,19 +45,25 @@ test("only a focused, visible destination consumes the transition", () => {
   });
 });
 
-test("phone tabs keep their destinations and icons when the language changes", () => {
+test("phone tabs keep Home in the center and preserve destinations and icons across languages", () => {
   const before = locale();
-  const phone = tabs.slice(0, 4);
   try {
     setLocale("cs");
-    expect(Arr.map(phone, ({ key, symbol, label }) => [key, symbol, label()])).toEqual([
+    expect(Arr.map(phoneTabs, ({ key, symbol, label }) => [key, symbol, label()])).toEqual([
       ["/plan", "book", "Kuchařka"],
       ["/cooking", "calendar", "Plán"],
-      ["/", "cart", "Nákup"],
+      ["/", "home", "Domů"],
+      ["/list", "cart", "Nákup"],
       ["/restock", "shelves", "Spíž"],
     ]);
     setLocale("uk");
-    expect(Arr.map(phone, (tab) => tab.label())).toEqual(["Рецепти", "План", "Покупки", "Комора"]);
+    expect(Arr.map(phoneTabs, (tab) => tab.label())).toEqual([
+      "Рецепти",
+      "План",
+      "Головна",
+      "Покупки",
+      "Комора",
+    ]);
   } finally {
     setLocale(before);
   }
@@ -70,6 +78,28 @@ test("section roots use custom motion without a second stack animation", () => {
     sectionEntry({ from: "/recipe", to: "/cooking", enabled: true, focused: true, appeared: true })
       .offset,
   ).toBeGreaterThan(0);
+});
+
+test("phone tab transitions follow phone bottom-bar order with Home centered", () => {
+  for (const [i, from] of phoneTabs.entries()) {
+    for (const [j, to] of phoneTabs.entries()) {
+      expect(entryDirection({ from: from.key, to: to.key, rail: false })).toBe(Math.sign(j - i));
+    }
+  }
+  expect(entryDirection({ from: "/plan", to: "/", rail: false })).toBe(1);
+  expect(entryDirection({ from: "/cooking", to: "/", rail: false })).toBe(1);
+  expect(entryDirection({ from: "/", to: "/plan", rail: false })).toBe(-1);
+  expect(entryDirection({ from: "/list", to: "/", rail: false })).toBe(-1);
+  expect(
+    sectionEntry({
+      from: "/plan",
+      to: "/",
+      focused: true,
+      enabled: true,
+      appeared: true,
+      rail: false,
+    }),
+  ).toEqual({ offset: 28, ready: true });
 });
 
 test("page metrics adapt spacing across phone, rail and desktop widths", () => {

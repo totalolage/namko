@@ -17,7 +17,7 @@ export function useTabMotion({ path, rail }: { readonly path: string; readonly r
   if (reduced || rail) return { active, select: navigate, reduced };
   const select = (to: Tab) => {
     const screen = active.current;
-    const direction = entryDirection({ from: path, to });
+    const direction = entryDirection({ from: path, to, rail: false });
     if (screen === null || direction === 0) {
       screen?.setValue(0);
       navigate(to);

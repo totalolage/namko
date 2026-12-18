@@ -13,8 +13,17 @@ type Child<M> = View.Input<M>;
 
 export interface ButtonProps<M> {
   readonly key?: string;
-  readonly variant?: "primary" | "leaf" | "secondary" | "quiet" | "danger";
-  readonly size?: "regular" | "compact" | "tab";
+  readonly variant?:
+    | "primary"
+    | "leaf"
+    | "secondary"
+    | "quiet"
+    | "danger"
+    | "warn"
+    | "subtle"
+    | "link"
+    | "row";
+  readonly size?: "regular" | "compact" | "tab" | "tile" | "row" | "inline";
   readonly type?: "button" | "submit";
   readonly onClick?: M;
   readonly disabled?: boolean;
@@ -30,13 +39,20 @@ const variants = {
   secondary: "bg-sage text-ink",
   quiet: "bg-transparent text-ink",
   danger: "bg-white text-tomato ring-1 ring-tomato",
+  warn: "bg-white text-warn-ink",
+  subtle: "bg-cream text-muted",
+  link: "bg-transparent text-leaf font-bold text-sm",
+  row: "bg-transparent text-ink rounded-none text-left",
 } as const;
 
 const sizes = {
   regular: "min-h-11 px-4 py-2",
   compact: "min-h-11 min-w-11 px-2 py-1",
-  // Five tabs share a 320px phone, so long words hyphenate or break rather than overflow.
+  // Six tabs share a 320px phone, so long words hyphenate or break rather than overflow.
   tab: "min-h-11 min-w-0 px-1 py-1 text-xs hyphens-auto wrap-anywhere sm:px-2 sm:text-base",
+  tile: "min-h-11 px-2.5 py-1 text-xs",
+  row: "min-h-11 px-1 py-3",
+  inline: "min-h-0 min-w-0 px-0 py-0 text-left text-sm font-bold leading-tight",
 } as const;
 
 export const Button = <M = never>(props: ButtonProps<M>) => (

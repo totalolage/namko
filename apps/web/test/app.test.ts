@@ -8,9 +8,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { Operation } from "../../../packages/core/src/operations";
 import { Action, EditOrigin } from "../src/app/messages";
 import type { ClientState, Members } from "../src/household";
+import { projection } from "../src/present";
 import { Language } from "../src/ui/language";
 import { load } from "./etsx";
 import { by, op, ready } from "./fixtures";
@@ -74,11 +76,22 @@ const switchesToUkrainian = (s: Scene) => {
   s.resolve(ChooseLanguage, undefined);
 };
 
-/** Opens the app on a client state, as the sync engine would publish it. */
+/** Opens the app on a client state, settling initial Home launch to the list when applicable. */
 const open = (state: ClientState) =>
-  Effect.map(HtmlScene.make(components.App, {}), (s) =>
-    s.subscription("client", Msg.ChangedClient({ state })),
-  );
+  Effect.map(HtmlScene.make(components.App, {}), (s) => {
+    s.subscription("client", Msg.ChangedClient({ state }));
+    if (
+      state.status === "ready" &&
+      smartLaunchTarget({
+        projection: projection(state.operations),
+        membership: state.membership,
+      }) === "home"
+    ) {
+      if (!state.offline) performed(s, { _tag: "LoadMembers" });
+      s.click(button("Seznam"));
+    }
+    return s;
+  });
 
 type Scene = Effect.Success<ReturnType<typeof open>>;
 
@@ -109,6 +122,9 @@ describe("access (A1–A4, A7)", () => {
           s.click(button("Zkusit znovu"));
           performed(s, { _tag: "Sync" });
           s.subscription("client", Msg.ChangedClient({ state: ready([]) }));
+          performed(s, { _tag: "LoadMembers" });
+          s.expect(heading("Kde začít?")).toExist();
+          s.click(button("Seznam"));
           s.expect(heading("Seznam je prázdný")).toExist();
         }),
       ),

@@ -80,8 +80,15 @@ function useSectionEntry(offset: Animated.Value, focused: boolean, appeared: boo
   const transition = useContext(Transition);
   useLayoutEffect(() => {
     if (transition === undefined) return;
-    const { last, current, enabled } = transition;
-    const entry = sectionEntry({ from: last.current, to: current, focused, enabled, appeared });
+    const { last, current, enabled, rail } = transition;
+    const entry = sectionEntry({
+      from: last.current,
+      to: current,
+      focused,
+      enabled,
+      appeared,
+      rail,
+    });
     if (!focused) return;
     offset.setValue(entry.offset);
     if (!entry.ready) return;

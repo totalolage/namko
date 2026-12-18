@@ -476,14 +476,9 @@ const without = (shares: AppModel["shares"], key: string) => {
 
 const kitchenUpdates = {
   /** Each check starts fresh. A changed plan starts with every affected need chosen. */
-  OpenedKitchen: AppDef.update("OpenedKitchen", ($) => {
-    const { reviewing, needs } = kitchenNeeds(projection($.model.client.operations).kitchen);
-    return $.evolve({
-      ...freshKitchen,
-      kitchen: "check",
-      missing: reviewing ? Arr.map(needs, needKey) : [],
-    });
-  }),
+  OpenedKitchen: AppDef.update("OpenedKitchen", ($) =>
+    $.evolve(openKitchenState($.model.client.operations)),
+  ),
   ToggledNeed: AppDef.update("ToggledNeed", ($, { key }) =>
     $.evolve({
       missing: (missing) =>
@@ -565,19 +560,7 @@ export const mealUpdates = {
   ClosedRecipe: AppDef.update("ClosedRecipe", ($) => $.evolve({ viewing: null })),
   ClickedNewRecipe: AppDef.update("ClickedNewRecipe", ($) =>
     $.evolve({
-      editor: {
-        recipe: "",
-        base: "",
-        name: "",
-        photo: "",
-        preview: "",
-        ingredients: [blank],
-        fresh: [],
-        nextFresh: 1,
-        creating: null,
-        lookup: null,
-        suppressFocus: null,
-      },
+      editor: emptyRecipeDraft(),
       editorError: null,
     }),
   ),
@@ -611,6 +594,22 @@ export const mealUpdates = {
     $.run(record({ kind: "plan", recipe, batch, multiplier })),
   ),
   ...kitchenUpdates,
+  ClickedHomeOpenKitchen: AppDef.update("ClickedHomeOpenKitchen", ($) =>
+    $.evolve({
+      section: "plan",
+      ...openKitchenState($.model.client.operations),
+    }),
+  ),
+  ClickedHomeStartRecipe: AppDef.update("ClickedHomeStartRecipe", ($) =>
+    $.evolve({
+      section: "plan",
+      editor: emptyRecipeDraft(),
+      editorError: null,
+    }),
+  ),
+  ClickedHomeOpenBatch: AppDef.update("ClickedHomeOpenBatch", ($, { batch }) =>
+    $.evolve({ section: "cooking", batch }),
+  ),
   OpenedBatch: AppDef.update("OpenedBatch", ($, { batch }) => $.evolve({ batch })),
   ClosedBatch: AppDef.update("ClosedBatch", ($) => $.evolve({ batch: null })),
   ClickedCooked: AppDef.update("ClickedCooked", ($, { batch }) =>
@@ -652,3 +651,28 @@ export const mealUpdates = {
   ConfirmedMerge: confirmedMerge,
   ClosedMerge: AppDef.update("ClosedMerge", ($) => $.evolve({ merge: null })),
 } as const;
+
+function emptyRecipeDraft(): RecipeDraft {
+  return {
+    recipe: "",
+    base: "",
+    name: "",
+    photo: "",
+    preview: "",
+    ingredients: [blank],
+    fresh: [],
+    nextFresh: 1,
+    creating: null,
+    lookup: null,
+    suppressFocus: null,
+  };
+}
+
+function openKitchenState(operations: AppModel["client"]["operations"]) {
+  const { reviewing, needs } = kitchenNeeds(projection(operations).kitchen);
+  return {
+    ...freshKitchen,
+    kitchen: "check" as const,
+    missing: reviewing ? Arr.map(needs, needKey) : [],
+  };
+}

@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Str from "effect/String";
+import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { ClientState, Members } from "../src/household";
 import { type Availability, judge } from "../src/install/release";
 import { load } from "./etsx";
@@ -49,9 +50,23 @@ const language = (name: string) =>
   Locator.inside(HtmlLocator.role("group", { name: "Мова" }), button(name));
 
 const open = (state: ClientState) =>
-  Effect.map(HtmlScene.make(components.App, {}), (s) =>
-    s.subscription("client", Msg.ChangedClient({ state })),
-  );
+  Effect.map(HtmlScene.make(components.App, {}), (s) => {
+    s.subscription("client", Msg.ChangedClient({ state }));
+    if (
+      state.status === "ready" &&
+      smartLaunchTarget({
+        projection: projection(state.operations),
+        membership: state.membership,
+      }) === "home"
+    ) {
+      if (!state.offline) {
+        s.expectHas(Perform);
+        s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
+      }
+      s.click(button("Список"));
+    }
+    return s;
+  });
 
 const milk = op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1.5 });
 
@@ -299,6 +314,46 @@ describe("Ukrainian shopping", () => {
           s.expect(dialog("Завершити покупки")).toHaveText(carriesMilk);
           s.click(Locator.inside(dialog("Завершити покупки"), button("Назад до списку")));
           s.expect(dialog("Завершити покупки")).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the Home dashboard reads onboarding, recommendations and missing ingredients in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const empty = yield* HtmlScene.make(components.App, {});
+          empty.subscription("client", Msg.ChangedClient({ state: ready([]) }));
+          empty.expectHas(Perform);
+          empty.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
+          empty.expect(heading("З чого почати?")).toExist();
+          empty.expect(button("+ Новий рецепт")).toExist();
+
+          const borscht = op({
+            kind: "recipe",
+            recipe: "r1",
+            base: "",
+            name: "Борщ",
+            ingredients: [{ item: "butter", name: "Масло", unit: "g", amount: 50 }],
+          });
+          const active = yield* HtmlScene.make(components.App, {});
+          active.subscription(
+            "client",
+            Msg.ChangedClient({
+              state: ready([
+                milk,
+                op({ kind: "buy", item: "milk", unit: "l", amount: 1.5, purchase: "pm" }),
+                borscht,
+                op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
+                op({ kind: "add", item: "butter", name: "Масло", unit: "g", amount: 50 }),
+                op({ kind: "finish", everyone: true }),
+              ]),
+            }),
+          );
+          active.expectHas(Perform);
+          active.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
+          active.expect(heading("Час за покупками")).toExist();
+          active.expect(Locator.text("Бракує: Масло")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

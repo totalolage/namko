@@ -8,8 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import { smartLaunchTarget } from "../../../packages/core/src/home";
 import { Action } from "../src/app/messages";
 import type { ClientState } from "../src/household";
+import { projection } from "../src/present";
 import { load } from "./etsx";
 import { op, ready } from "./fixtures";
 
@@ -39,9 +41,20 @@ const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 const image = (within: ReturnType<typeof button>) => Locator.inside(within, Locator.tag("img"));
 
 const open = (state: ClientState) =>
-  Effect.map(HtmlScene.make(components.App, {}), (s) =>
-    s.subscription("client", Msg.ChangedClient({ state })),
-  );
+  Effect.map(HtmlScene.make(components.App, {}), (s) => {
+    s.subscription("client", Msg.ChangedClient({ state }));
+    if (
+      state.status === "ready" &&
+      smartLaunchTarget({
+        projection: projection(state.operations),
+        membership: state.membership,
+      }) === "home"
+    ) {
+      if (!state.offline) performed(s, { _tag: "LoadMembers" });
+      s.click(button("Seznam"));
+    }
+    return s;
+  });
 type Scene = Effect.Success<ReturnType<typeof open>>;
 
 const performed = (s: Scene, action: Action) => {

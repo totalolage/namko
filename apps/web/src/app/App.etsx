@@ -4,6 +4,7 @@ import { t } from "../locale";
 import { numberText, type Projection, projection, split } from "../present";
 import { Brand, Button, InstallLink, LanguageChoice, Notice } from "../ui/kit.etsx";
 import { AppDef } from "./def";
+import { HomeScreen } from "./home.etsx";
 import { HouseholdScreen } from "./household.etsx";
 import { ListScreen } from "./list.etsx";
 import { CookingScreen, PlanScreen } from "./meals.etsx";
@@ -18,6 +19,7 @@ import { mealUpdates } from "./update-meals";
 import { unitUpdates } from "./update-units";
 
 const sections = (): ReadonlyArray<readonly [Section, string]> => [
+  ["home", t("Domů", "Головна")],
   ["list", t("Seznam", "Список")],
   ["plan", t("Plán", "План")],
   ["restock", t("Dochází", "Запаси")],
@@ -167,7 +169,7 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
 const Navigation = (props: { readonly model: AppModel }) => (
   <nav
     aria-label={t("Sekce", "Розділи")}
-    class="grid grid-cols-5 border-t border-line bg-white lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-3"
+    class="grid grid-cols-6 border-t border-line bg-white lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-3"
   >
     {Arr.map(sections(), ([section, title]) => (
       <Button
@@ -224,6 +226,8 @@ const Context = (props: { readonly model: AppModel; readonly shop: Projection })
 
 const Screen = (props: { readonly model: AppModel; readonly shop: Projection }): Out => {
   switch (props.model.section) {
+    case "home":
+      return <HomeScreen model={props.model} shop={props.shop} />;
     case "plan":
       return <PlanScreen model={props.model} shop={props.shop} />;
     case "restock":
@@ -242,6 +246,7 @@ const Screen = (props: { readonly model: AppModel; readonly shop: Projection }):
 };
 
 const titles = (): Readonly<Record<Section, string>> => ({
+  home: t("Domů", "Головна"),
   list: t("Nákup", "Покупки"),
   plan: t("Plán jídel", "План страв"),
   restock: t("Co dochází", "Що закінчується"),
@@ -253,6 +258,7 @@ const otherAccount = () => t("Přihlásit jiný účet", "Увійти з інш
 
 const Household = (props: { readonly model: AppModel }): Out => {
   const shop = projection(props.model.client.operations);
+  const home = props.model.section === "home";
   return (
     <div class="grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
       <header class="grid items-center justify-items-center gap-1 px-4 pt-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:[&>span]:justify-self-start lg:col-span-3">
@@ -263,7 +269,13 @@ const Household = (props: { readonly model: AppModel }): Out => {
             : unitsTitle(props.model.units)}
         </h1>
       </header>
-      <main class="flex min-h-0 flex-col lg:col-start-2 lg:row-start-2">
+      <main
+        class={
+          home
+            ? "flex min-h-0 flex-col lg:col-start-2 lg:row-start-2 xl:col-span-2 xl:max-w-4xl"
+            : "flex min-h-0 flex-col lg:col-start-2 lg:row-start-2"
+        }
+      >
         {props.model.notice !== null && (
           <Notice tone="error" class="mx-4 mt-2 flex items-center gap-2">
             <span class="grow">{props.model.notice}</span>
@@ -274,7 +286,7 @@ const Household = (props: { readonly model: AppModel }): Out => {
         )}
         <Screen model={props.model} shop={shop} />
       </main>
-      <Context model={props.model} shop={shop} />
+      {!home && <Context model={props.model} shop={shop} />}
       <Navigation model={props.model} />
     </div>
   );

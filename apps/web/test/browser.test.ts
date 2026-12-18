@@ -79,8 +79,22 @@ test("a native checkbox records the purchase and leaves the tick to the store", 
     const box = body.querySelector('input[type="checkbox"][aria-label="Koupit Mléko"]');
     return box instanceof HTMLInputElement ? box : undefined;
   };
+  const press = (name: string) =>
+    Arr.findFirst(
+      Array.from(body.querySelectorAll("button")),
+      (button) => Str.trim(button.textContent ?? "") === name,
+    )
+      .pipe(Option.getOrUndefined)
+      ?.click();
   await BrowserHost.mount(App, {}, body).pipe(
     Layer.build,
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(body.querySelector("h1")?.textContent).toBe("Domů");
+        press("Otevřít nákup");
+      }),
+    ),
     Effect.andThen(Effect.sleep("20 millis")),
     Effect.andThen(
       Effect.sync(() => {

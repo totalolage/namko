@@ -7,6 +7,7 @@ const sprout = "#105529";
 
 // Navigation icons follow the line art in docs/design/screens.html.
 const paths = {
+  home: "M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H15V15h-6v6.5H4.5A1.5 1.5 0 0 1 3 20z",
   book: "M4 18V6a3 3 0 0 1 3-3h13v13H7a2.5 2.5 0 0 0 0 5h13v-5M9 3v8l2.5-2 2.5 2V3",
   calendar: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M3 10h18M9 15l2 2 4-4",
   cart: "M2 3h3l3 13h11M6 7h16l-2.5 6H7.5M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M19 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0",

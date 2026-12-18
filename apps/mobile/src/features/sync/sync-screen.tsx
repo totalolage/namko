@@ -21,7 +21,7 @@ export function SyncScreen() {
       footer={
         <Button
           label={t("Zpět na seznam", "Назад до списку")}
-          onPress={() => router.navigate("/")}
+          onPress={() => router.navigate("/list")}
           variant="plain"
         />
       }
@@ -49,7 +49,7 @@ function Settled({ chosen }: { readonly chosen: string }) {
       footer={
         <Button
           label={t("Zpět na seznam", "Назад до списку")}
-          onPress={() => router.navigate("/")}
+          onPress={() => router.navigate("/list")}
         />
       }
       title={t("Už je rozhodnuto", "Уже вирішено")}
