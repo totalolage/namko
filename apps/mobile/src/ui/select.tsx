@@ -57,7 +57,7 @@ function OptionRow(props: {
       aria-selected={props.selected}
       className={cn(
         props.active ? "bg-line" : option.add === true ? "bg-soft" : "bg-white",
-        "min-h-11.5 flex-row items-center justify-between gap-2 border-b border-line px-3.5 py-2.5",
+        "min-h-11.5 flex-row items-center justify-between gap-3 border-b border-line px-3.5 py-2.5",
       )}
       id={props.id}
       onPress={props.onPress}
@@ -70,7 +70,7 @@ function OptionRow(props: {
         {option.title}
       </Text>
       {option.detail !== undefined && option.detail !== "" && (
-        <Text className="text-sm text-muted">{option.detail}</Text>
+        <Text className="shrink-0 text-sm text-muted">{option.detail}</Text>
       )}
     </Pressable>
   );
