@@ -26,6 +26,8 @@
     "packages/*/*.{json,mjs,ts,mts}",
     "knip.ts",
     "deploy/**",
+    "e2e/**",
+    "playwright.config.ts",
     "scripts/**",
     "apps/mobile/plugins/**",
     "apps/mobile/locales/**",
@@ -36,7 +38,8 @@
     "//#smoke:recovery": { "cache": false },
     "//#smoke:deploy": {
       "dependsOn": ["//#package:server"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["NAMKO_ORIGIN", "NAMKO_HARNESS_ORIGIN"]
     },
     "//#test": {
       "cache": false

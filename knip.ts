@@ -13,8 +13,19 @@ export default {
   },
   workspaces: {
     ".": {
-      entry: ["formal/selftest/negative/*.replay-fixture.ts", "scripts/*.{ts,mjs}", "**/*.test.ts"],
-      project: ["formal/**/*.ts", "scripts/*.{ts,mjs}", "lint/**/*.ts", "packages/**/*.ts"],
+      entry: [
+        "formal/selftest/negative/*.replay-fixture.ts",
+        "scripts/*.{ts,mjs}",
+        "e2e/harness-server.ts",
+        "**/*.test.ts",
+      ],
+      project: [
+        "formal/**/*.ts",
+        "scripts/*.{ts,mjs}",
+        "lint/**/*.ts",
+        "packages/**/*.ts",
+        "e2e/**/*.ts",
+      ],
     },
     "apps/mobile": {
       entry: ["app/**/*.tsx", "src/pwa/sw.ts", "src/**/*.test.ts"],
