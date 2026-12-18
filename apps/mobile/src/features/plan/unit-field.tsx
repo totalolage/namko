@@ -1,25 +1,37 @@
 import * as Arr from "effect/Array";
 import { useState } from "react";
-import { unitDetail, unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { itemUnitGroups } from "../../../../../packages/core/src/item-units";
+import { unitDetail, unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Field } from "../../ui/field";
 import type { MenuOption } from "../../ui/select";
 import type { List } from "../core";
 import { amountValue } from "../format";
 import { useHousehold } from "../session/hooks";
-import { unitChoices, unitFieldText } from "../units/units";
+import { sectionedUnitChoices, unitFieldText } from "../units/units";
 
-/** Household units matching a search, then the typed term to add. */
+/** Household units matching a search (ingredient units first), then the typed term to add. */
 const unitSuggestions =
-  (units: List["units"]) =>
-  (query: string, choose: (unit: string) => void): readonly MenuOption[] =>
-    Arr.map(unitChoices(unitNames(units))(query), (choice) => ({
+  (input: {
+    readonly list: List;
+    readonly item: string | undefined;
+    readonly extraUnits: readonly string[] | undefined;
+  }) =>
+  (query: string, choose: (unit: string) => void): readonly MenuOption[] => {
+    const groups = itemUnitGroups({
+      source: input.list,
+      item: input.item,
+      extraUnits: input.extraUnits,
+    });
+    return Arr.map(sectionedUnitChoices(groups)(query), (choice) => ({
       key: choice.key,
       title: choice.title,
       add: choice.add,
-      detail: unitDetail(units, choice.unit),
+      section: choice.section,
+      detail: unitDetail(input.list.units, choice.unit),
       onPress: () => choose(choice.unit),
     }));
+  };
 
 /**
  * A searchable unit dropdown. It shows the raw term while focused and its form for the amount
@@ -28,6 +40,8 @@ const unitSuggestions =
 export function UnitField(props: {
   readonly label?: string;
   readonly border?: boolean;
+  readonly item?: string | undefined;
+  readonly extraUnits?: readonly string[] | undefined;
   readonly unit: string;
   readonly amount: string;
   readonly placeholder?: string;
@@ -62,7 +76,11 @@ export function UnitField(props: {
         setEditing(true);
       }}
       placeholder={props.placeholder ?? t("Volitelná", "Необов’язково")}
-      suggestions={() => unitSuggestions(list.units)(query, (unit) => props.onChange(unit))}
+      suggestions={() =>
+        unitSuggestions({ list, item: props.item, extraUnits: props.extraUnits })(query, (unit) =>
+          props.onChange(unit),
+        )
+      }
       value={text}
     />
   );

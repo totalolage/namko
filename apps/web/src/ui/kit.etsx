@@ -122,6 +122,8 @@ interface ComboboxOption<M> {
   readonly label: string;
   /** Extra text after the label, such as an abbreviation. */
   readonly detail?: string;
+  /** Optional section heading grouping consecutive options inside the listbox. */
+  readonly section?: string | undefined;
   readonly onPick: M;
   /** `create` offers something new rather than an existing match. */
   readonly kind?: "match" | "create";
@@ -187,8 +189,30 @@ const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
 
 const optionId = (id: string, index: number) => `${id}-option-${index}`;
 
-const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<ComboboxOption<M>>) =>
-  Arr.map(options, (choice, index) => (
+const groupComboboxOptions = <M,>(options: ReadonlyArray<ComboboxOption<M>>) => {
+  const groups: {
+    readonly key: string;
+    readonly section: string | undefined;
+    readonly entries: { readonly choice: ComboboxOption<M>; readonly index: number }[];
+  }[] = [];
+  for (const [index, choice] of options.entries()) {
+    const last = groups.at(-1);
+    if (last !== undefined && last.section === choice.section) {
+      last.entries.push({ choice, index });
+    } else {
+      groups.push({
+        key: `${groups.length}:${choice.section ?? ""}`,
+        section: choice.section,
+        entries: [{ choice, index }],
+      });
+    }
+  }
+  return groups;
+};
+
+const renderOption =
+  <M,>(props: ComboboxProps<M>) =>
+  (choice: ComboboxOption<M>, index: number) => (
     <div
       key={choice.key}
       mount={index === props.active ? RevealOption({ key: choice.key }) : undefined}
@@ -210,7 +234,35 @@ const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<Combo
         <span class="text-end text-sm text-muted">{choice.detail}</span>
       )}
     </div>
-  ));
+  );
+
+const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<ComboboxOption<M>>) => {
+  const one = renderOption(props);
+  return Arr.flatMap(groupComboboxOptions(options), (group, groupIndex) => {
+    const items = Arr.map(group.entries, ({ choice, index }) => one(choice, index));
+    if (group.section === undefined) return items;
+    return [
+      <fieldset
+        key={`section:${group.key}`}
+        aria-label={group.section}
+        class="flex min-w-0 flex-col"
+      >
+        <div
+          role="presentation"
+          prevent={["pointerdown"]}
+          on:pointerdown={props.onOpen(props.active)}
+          class={Html.classNames(
+            "px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted",
+            groupIndex > 0 ? "mt-1 border-t border-line pt-2" : "pt-1.5",
+          )}
+        >
+          {group.section}
+        </div>
+        {items}
+      </fieldset>,
+    ];
+  });
+};
 
 /**
  * A text field with a list of options (WAI-ARIA combobox, list autocomplete). Focus stays in the

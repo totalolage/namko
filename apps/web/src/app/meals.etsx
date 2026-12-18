@@ -2,6 +2,7 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { type ItemUnitGroups, itemUnitGroups } from "../../../../packages/core/src/item-units";
 import { stockStops } from "../../../../packages/core/src/stock";
 import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
 import { t } from "../locale";
@@ -33,7 +34,7 @@ import {
   Slider,
   SwitchBox,
 } from "../ui/kit.etsx";
-import { unitLookup, unitName, unitNamed } from "../units";
+import { sectionedUnitLookup, unitName, unitNamed } from "../units";
 import {
   type AppMessage,
   type CommonPack,
@@ -272,19 +273,42 @@ const IngredientLookup = (props: {
   );
 };
 
-/** Household units for any unit combobox, plus the typed word as a new unit. */
+const unitSectionLabels = () => ({
+  existing: t("Pro tuto surovinu", "Для цього інгредієнта"),
+  other: t("Ostatní jednotky", "Інші одиниці"),
+});
+
+/** Household units for any unit combobox (ingredient units first), plus the typed word to add. */
 const unitChoices = (props: {
   readonly text: string;
   readonly units: Units;
+  readonly groups: ItemUnitGroups;
   readonly onPick: (unit: string) => AppMessage;
 }) => {
-  const { matches, create } = unitLookup(props.units)(props.text);
-  const known = Arr.map(matches, ({ unit, name, detail }) => ({
-    key: unit,
-    label: name,
-    detail,
-    onPick: props.onPick(unit),
-  }));
+  const { existing, other, create } = sectionedUnitLookup({
+    units: props.units,
+    groups: props.groups,
+  })(props.text);
+  const labels = unitSectionLabels();
+  const sectioned = existing.length > 0;
+  const toOption =
+    (section: string | undefined) =>
+    ({
+      unit,
+      name,
+      detail,
+    }: {
+      readonly unit: string;
+      readonly name: string;
+      readonly detail: string;
+    }) => {
+      const option = { key: unit, label: name, detail, onPick: props.onPick(unit) };
+      return section === undefined ? option : { ...option, section };
+    };
+  const known = [
+    ...Arr.map(existing, toOption(sectioned ? labels.existing : undefined)),
+    ...Arr.map(other, toOption(sectioned ? labels.other : undefined)),
+  ];
   return create === null
     ? known
     : [
@@ -298,14 +322,53 @@ const unitChoices = (props: {
       ];
 };
 
+const lineExtraUnits = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly fresh: readonly FreshIngredient[];
+}): readonly string[] => {
+  if (props.line.item === "") return [];
+  const staged = props.line.fresh
+    ? Option.getOrUndefined(Arr.findFirst(props.fresh, (entry) => entry.id === props.line.item))
+    : undefined;
+  const fromPacks = Arr.map(staged?.commonPacks ?? [], (pack) => pack.unit);
+  const fromSiblings = Arr.flatMap(props.lines, (other, at) =>
+    at !== props.index &&
+    other.item === props.line.item &&
+    other.fresh === props.line.fresh &&
+    !other.toTaste &&
+    other.unit !== ""
+      ? [other.unit]
+      : [],
+  );
+  return [...fromPacks, ...fromSiblings];
+};
+
+const lineUnitGroups = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly fresh: readonly FreshIngredient[];
+  readonly shop: Projection;
+}) =>
+  itemUnitGroups({
+    source: props.shop,
+    item: props.line.fresh || props.line.item === "" ? undefined : props.line.item,
+    extraUnits: lineExtraUnits(props),
+  });
+
 /** The unit in the form its amount calls for, except while it is being typed. */
 const UnitLookup = (props: {
   readonly line: DraftIngredient;
   readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly fresh: readonly FreshIngredient[];
   readonly lookup: IngredientLookupState | null;
-  readonly units: Units;
+  readonly shop: Projection;
 }) => {
-  const { line, index, units, lookup: shown } = props;
+  const { line, index, shop, lookup: shown } = props;
+  const { units } = shop;
   const open = shown?.line === index && shown.field === "unit";
   const typed = open ? shown.typed : null;
   const amount = parseAmount(line.amount);
@@ -326,6 +389,7 @@ const UnitLookup = (props: {
         unitChoices({
           text: typed ?? "",
           units,
+          groups: lineUnitGroups(props),
           onPick: (unit) => Msg.PickedUnit({ index, unit }),
         })
       }
@@ -364,6 +428,7 @@ const IngredientEditor = (
   props: ScreenProps & {
     readonly line: DraftIngredient;
     readonly index: number;
+    readonly lines: readonly DraftIngredient[];
     readonly lookup: IngredientLookupState | null;
     readonly fresh: readonly FreshIngredient[];
   },
@@ -405,7 +470,14 @@ const IngredientEditor = (
             onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
             class="grow basis-0"
           />
-          <UnitLookup line={line} index={index} lookup={props.lookup} units={props.shop.units} />
+          <UnitLookup
+            line={line}
+            index={index}
+            lines={props.lines}
+            fresh={props.fresh}
+            lookup={props.lookup}
+            shop={props.shop}
+          />
         </div>
       )}
     </div>
@@ -414,9 +486,10 @@ const IngredientEditor = (
 
 const PackUnitLookup = (props: {
   readonly creating: NewIngredientDraft;
-  readonly units: Units;
+  readonly shop: Projection;
 }) => {
-  const { creating, units } = props;
+  const { creating, shop } = props;
+  const { units } = shop;
   const shown = creating.packLookup;
   const open = shown !== null;
   const typed = open ? shown.typed : null;
@@ -438,6 +511,11 @@ const PackUnitLookup = (props: {
         unitChoices({
           text: typed ?? "",
           units,
+          groups: itemUnitGroups({
+            source: shop,
+            item: undefined,
+            extraUnits: Arr.map(creating.packs, (pack) => pack.unit),
+          }),
           onPick: (unit) => Msg.PickedPackUnit({ unit }),
         })
       }
@@ -548,7 +626,7 @@ const NewIngredientForm = (
             onInput={(amount) => Msg.UpdatedPackAmount({ amount })}
             class="grow basis-0"
           />
-          <PackUnitLookup creating={creating} units={shop.units} />
+          <PackUnitLookup creating={creating} shop={shop} />
         </div>
         {creating.packError !== null && <Notice tone="error">{creating.packError}</Notice>}
         <Button variant="quiet" disabled={busy} onClick={Msg.ClickedAddPack()}>
@@ -620,6 +698,7 @@ const RecipeEditor = (props: ScreenProps) => {
             <IngredientEditor
               line={line}
               index={index}
+              lines={lines}
               lookup={editor?.lookup ?? null}
               fresh={fresh}
               model={props.model}

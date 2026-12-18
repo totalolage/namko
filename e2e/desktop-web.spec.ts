@@ -7,6 +7,7 @@ import {
   expectQuietSync,
   gramOption,
   householdUnits,
+  pieceOption,
   requireBox,
   tinyJpegBytes,
   waitForSyncPush,
@@ -173,6 +174,18 @@ test.describe("desktop web app", () => {
         ),
       potatoPhotoId,
     );
+
+    const unitField = page.getByRole("combobox", { name: "Jednotka" });
+    await unitField.click();
+    const unitList = page.getByRole("listbox", { name: "Jednotky domácnosti" });
+    const existingSection = unitList.getByRole("group", { name: "Pro tuto surovinu" });
+    const otherSection = unitList.getByRole("group", { name: "Ostatní jednotky" });
+    await expect(existingSection).toBeVisible();
+    await expect(otherSection).toBeVisible();
+    await expect(unitList.getByRole("option").first()).toHaveAccessibleName(pieceOption);
+    await expect(existingSection.getByRole("option", { name: pieceOption })).toBeVisible();
+    await unitField.press("Escape");
+    await expect(unitList).toBeHidden();
 
     await exerciseResponsiveNewIngredientDialog(page, field);
     await expect(field, "Picking an ingredient must keep focus").toBeFocused();

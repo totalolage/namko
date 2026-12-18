@@ -21,6 +21,7 @@ import {
   chosen,
   type IngredientDraft,
   type RecipeDraft,
+  rowExtraUnits,
   rowQuery,
   searched,
   withFresh,
@@ -72,6 +73,7 @@ function PreviewContent({
 function IngredientFields(
   props: RowProps & {
     readonly embedded?: boolean;
+    readonly extraUnits?: readonly string[] | undefined;
     readonly onChange: RowChange;
     /** A typed name or unit finished: autosave may check it now. */
     readonly onFinish?: (() => void) | undefined;
@@ -116,6 +118,8 @@ function IngredientFields(
               />
               <UnitField
                 border
+                extraUnits={props.extraUnits}
+                item={draft.item}
                 placeholder=""
                 amount={draft.amount}
                 onBlur={props.onFinish}
@@ -213,6 +217,7 @@ export function IngredientList(props: {
         <IngredientFields
           createNew={create(index)}
           draft={ingredient}
+          extraUnits={rowExtraUnits({ draft, index })}
           fresh={draft.fresh}
           key={String(index)}
           onChange={rowUpdate(update, index)}
@@ -254,6 +259,7 @@ export function IngredientEditor({
       <IngredientFields
         embedded
         draft={line}
+        extraUnits={rowExtraUnits({ draft, index })}
         fresh={draft.fresh}
         onChange={onChange}
         onFinish={editor.finishField}

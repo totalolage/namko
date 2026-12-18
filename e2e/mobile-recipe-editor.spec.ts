@@ -5,12 +5,17 @@ import {
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectRecipeHero,
+  gramOption,
   pieceOption,
   requireBox,
   tinyJpegBase64,
   tinyJpegBytes,
   waitForSyncPush,
 } from "./helpers";
+
+const packOption = /^balení$/;
+const canOption = /^konzerva( |$)/;
+const kilogramOption = /^kilogram( |$)/;
 
 const GenerateRequest = Schema.Struct({
   membership: Schema.String,
@@ -483,5 +488,72 @@ test.describe("mobile recipe editor", () => {
     await expect(names.first()).toHaveValue("Brambory");
     await expect(field).toHaveValue("Kmín");
     await editedPromise;
+  });
+
+  test("lists an ingredient's existing and convertible units in a top section first", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([
+      { kind: "unit", unit: "balení" },
+      { kind: "unit", unit: "konzerva" },
+      { kind: "add", item: "item-cibule", name: "Cibule", amount: 2, unit: "ks" },
+      { kind: "add", item: "item-rajcata", name: "Rajčata", amount: 400, unit: "g" },
+      { kind: "add", item: "item-sul", name: "Sůl", amount: null, unit: "" },
+      {
+        kind: "link",
+        from: "konzerva",
+        to: "g",
+        fromAmount: 1,
+        toAmount: 400,
+        forItem: "item-rajcata",
+      },
+    ]);
+
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
+
+    const nameField = page.getByRole("combobox", { name: "Surovina", exact: true }).first();
+    const unitField = page.getByRole("combobox", { name: "Jednotka", exact: true }).first();
+    await nameField.click();
+    await page.getByRole("option", { name: "Cibule", exact: true }).click();
+
+    await unitField.click();
+    const listbox = page.getByRole("listbox", { name: "Jednotka" });
+    const existingGroup = listbox.getByRole("group", { name: "Pro tuto surovinu" });
+    const otherGroup = listbox.getByRole("group", { name: "Ostatní jednotky" });
+    await expect(existingGroup).toBeVisible();
+    await expect(otherGroup).toBeVisible();
+    await expect(listbox.getByRole("option").first()).toHaveAccessibleName(pieceOption);
+    await expect(existingGroup.getByRole("option", { name: pieceOption })).toBeVisible();
+    await expect(otherGroup.getByRole("option", { name: packOption })).toBeVisible();
+    await existingGroup.getByRole("option", { name: pieceOption }).click();
+    await expect(unitField).toHaveValue("ks");
+
+    // Ingredient with weight + item-specific package link surfaces both direct and convertible units.
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    const secondName = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
+    const secondUnit = page.getByRole("combobox", { name: "Jednotka", exact: true }).last();
+    await secondName.click();
+    await page.getByRole("option", { name: "Rajčata", exact: true }).click();
+    await secondUnit.click();
+    await expect(existingGroup.getByRole("option", { name: gramOption })).toBeVisible();
+    await expect(existingGroup.getByRole("option", { name: canOption })).toBeVisible();
+    await expect(existingGroup.getByRole("option", { name: kilogramOption })).toBeVisible();
+    await expect(otherGroup.getByRole("option", { name: pieceOption })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Unmeasured ingredient with no known units omits section headers.
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    const thirdName = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
+    const thirdUnit = page.getByRole("combobox", { name: "Jednotka", exact: true }).last();
+    await thirdName.click();
+    await page.getByRole("option", { name: "Sůl", exact: true }).click();
+    await thirdUnit.click();
+    await expect(listbox).toBeVisible();
+    await expect(existingGroup).toHaveCount(0);
+    await expect(otherGroup).toHaveCount(0);
   });
 });

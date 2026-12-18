@@ -124,6 +124,28 @@ export const chosen =
 /** The search a row offers: everything once an item is chosen, so another is easy to pick. */
 export const rowQuery = (line: IngredientDraft) => (line.item === undefined ? line.name : "");
 
+/**
+ * Units known for a recipe row's chosen item within the unsaved draft: staged common packs and
+ * units already entered on other rows for the same item.
+ */
+export function rowExtraUnits(input: {
+  readonly draft: RecipeDraft;
+  readonly index: number;
+}): readonly string[] {
+  const item = input.draft.ingredients[input.index]?.item;
+  if (item === undefined || item === "") return [];
+  const staged = Option.getOrUndefined(
+    Arr.findFirst(input.draft.fresh ?? [], (entry) => entry.item === item),
+  );
+  const fromPacks = Arr.map(staged?.packs ?? [], (pack) => pack.unit);
+  const fromSiblings = Arr.flatMap(input.draft.ingredients, (line, at) =>
+    at !== input.index && line.item === item && !line.toTaste && line.unit !== ""
+      ? [line.unit]
+      : [],
+  );
+  return [...fromPacks, ...fromSiblings];
+}
+
 const filledRows = (draft: RecipeDraft) =>
   Arr.filter(draft.ingredients, (line) => Str.trim(line.name) !== "");
 

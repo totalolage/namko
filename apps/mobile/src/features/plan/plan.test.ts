@@ -37,6 +37,7 @@ import {
   recipeDraft,
   recipeIntent,
   recipeTitle,
+  rowExtraUnits,
   rowQuery,
   scaled,
   scaleIntent,
@@ -636,4 +637,23 @@ test("repeat lines have distinct keys", () => {
   const rows = ingredientRows(recipe);
   expect(must(rows[0]).key).not.toBe(must(rows[1]).key);
   expect(must(rows[1]).last).toBe(true);
+});
+
+test("rowExtraUnits collects staged packs and sibling row units while excluding the active row", () => {
+  const draft: RecipeDraft = {
+    name: "Guláš",
+    ingredients: [
+      { item: "fresh-1", name: "Cibule", amount: "2", unit: "g", toTaste: false },
+      { item: "fresh-1", name: "Cibule", amount: "1", unit: "ks", toTaste: false },
+      { item: "fresh-1", name: "Cibule", amount: "", unit: "kg", toTaste: true },
+      { item: undefined, name: "Pepř", amount: "", unit: "g", toTaste: false },
+    ],
+    fresh: [
+      { item: "fresh-1", name: "Cibule", photo: undefined, packs: [{ amount: 500, unit: "g" }] },
+    ],
+  };
+  expect(rowExtraUnits({ draft, index: 0 })).toEqual(["g", "ks"]);
+  expect(rowExtraUnits({ draft, index: 1 })).toEqual(["g", "g"]);
+  expect(rowExtraUnits({ draft, index: 3 })).toEqual([]);
+  expect(rowExtraUnits({ draft, index: 99 })).toEqual([]);
 });
