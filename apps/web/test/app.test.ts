@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { Component } from "@effect/ui";
-import { HtmlFiles } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import * as Arr from "effect/Array";
@@ -8,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Str from "effect/String";
 import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { Operation } from "../../../packages/core/src/operations";
 import { Action, EditOrigin } from "../src/app/messages";
@@ -23,7 +23,6 @@ const { EditDelay } = await import("../src/app/autosave");
 const { Perform } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { ChooseLanguage } = await import("../src/ui/language");
-const { ShowCamera } = await import("../src/ui/camera");
 const { PhotoSource, PhotoWork, ReleasePreview } = await import("../src/app/photo");
 
 const carriesMilk = /Přejde do dalšího nákupu.*Mléko 3 l/s;
@@ -38,7 +37,6 @@ const pendingClose = "Uzavření nákupu čeká na připojení.";
 const sendsOnlyNames =
   /pošle jen název jídla a názvy surovin, nejdřív službě OpenAI\..*pošle stejné názvy službě Google Gemini/;
 const generatorBusy = /Generátor je teď vytížený/;
-const cameraDenied = /nemá povolený přístup ke kameře/;
 const bottomDrawerClass = /\bbottom-0\b/;
 const drawerSheetCorners = /\brounded-t-3xl\b/;
 const centeredDialogClass = /\bm-auto\b/;
@@ -922,7 +920,6 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
 
   const photoDialog = dialog("Fotka jídla");
   const inPhoto = (name: string) => Locator.inside(photoDialog, button(name));
-  const jpeg = new File([new Uint8Array([1])], "a.jpg", { type: "image/jpeg" });
   const sentSource = Schema.decodeUnknownOption(Schema.Struct({ source: PhotoSource }));
   /** The source the newest PhotoWork run was issued with. */
   const photoSource = (s: Scene) => {
@@ -942,7 +939,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
     s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit")),
   );
 
-  test("an uploaded photo previews in the tile and is saved with the recipe", () =>
+  test("a generated photo previews in the tile and is saved with the recipe (user uploads retired)", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -957,17 +954,17 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           // Unrelated dialogs keep the centered modal presentation without light-dismiss.
           s.expect(dialog("Nový recept")).toHaveAttribute("closedby", false);
           s.expect(dialog("Nový recept")).toHaveAttribute("class", centeredDialogClass);
-          s.click(inPhoto("Nahrát obrázek"));
-          s.expectHas(HtmlFiles.Pick);
-          // A dismissed picker changes nothing.
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [] });
-          s.expect(photoDialog).toExist();
-          s.click(inPhoto("Nahrát obrázek"));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
-          expect(photoSource(s)).toEqual({ _tag: "Chosen", file: jpeg });
+          // User upload and camera buttons are retired.
+          s.expect(inPhoto("Nahrát obrázek")).toBeAbsent();
+          s.expect(inPhoto("Vyfotit")).toBeAbsent();
+          s.click(inPhoto("Vygenerovat obrázek")).click(inPhoto("Odeslat a vygenerovat"));
+          expect(photoSource(s)).toEqual({
+            _tag: "Generated",
+            dish: { name: "Lívance", ingredients: [] },
+          });
           s.expect(photoDialog).toBeAbsent();
           s.expect(button("Přidat fotku jídla")).toBeDisabled();
-          s.expect(Locator.text("Fotka se ukládá do fronty…")).toExist();
+          s.expect(Locator.text("Obrázek se generuje…")).toExist();
           s.click(button("Uložit recept"));
           s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
           s.resolve(
@@ -1034,7 +1031,9 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(Locator.text("Nejdřív pojmenujte jídlo.")).toExist();
           s.expect(inPhoto("Odeslat a vygenerovat")).toBeAbsent();
           s.click(inPhoto("Zpět"));
-          s.expect(inPhoto("Vyfotit")).toExist();
+          s.expect(inPhoto("Vygenerovat obrázek")).toExist();
+          s.expect(inPhoto("Vyfotit")).toBeAbsent();
+          s.expect(inPhoto("Nahrát obrázek")).toBeAbsent();
           s.fire(photoDialog, "cancel", { cancelable: true });
           s.expect(photoDialog).toBeAbsent();
           s.expect(dialog("Nový recept")).toExist();
@@ -1066,35 +1065,45 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("the live camera captures a photo and falls back to the camera app when refused", () =>
+  test("enrichment manifest supplies localized names and generated variant URLs", () =>
     expect(
       run(
         Effect.gen(function* () {
-          const s = yield* newRecipe;
-          s.click(button("Přidat fotku jídla")).click(inPhoto("Vyfotit"));
-          s.expectMount(ShowCamera({ shot: 0 }));
-          s.expect(Locator.text("Zapínám kameru…")).toExist();
-          s.expect(inPhoto("Vyfotit")).toBeDisabled();
-          s.mounted(ShowCamera, { _tag: "Live" });
-          s.click(inPhoto("Vyfotit"));
-          s.expectMount(ShowCamera({ shot: 1 }));
-          s.mounted(ShowCamera, { _tag: "Captured", file: jpeg });
-          expect(photoSource(s)).toEqual({ _tag: "Chosen", file: jpeg });
-          s.expect(photoDialog).toBeAbsent();
-          s.resolve(PhotoWork, Msg.FailedPhoto({ reason: "offline" }));
-          s.expect(Locator.text("Až budete online, zkuste fotku uložit znovu.")).toExist();
-          s.click(button("Přidat fotku jídla")).click(inPhoto("Vyfotit"));
-          s.expectMount(ShowCamera({ shot: 0 }));
-          s.mounted(ShowCamera, { _tag: "Refused", reason: "denied" });
-          s.expect(photoDialog).toHaveText(cameraDenied);
-          s.click(inPhoto("Otevřít fotoaparát"));
-          s.expectHas(HtmlFiles.Pick);
-          expect(s.pending.at(-1)?.command.args).toMatchObject({ capture: "environment" });
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [] });
-          s.click(inPhoto("Zpět"));
-          s.expect(inPhoto("Nahrát obrázek")).toExist();
-          s.click(inPhoto("Zrušit"));
-          s.expect(photoDialog).toBeAbsent();
+          const sha = Str.repeat(64)("a");
+          const s = yield* open(ready([withPhoto]));
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({
+              manifest: {
+                revision: 2,
+                locales: ["cs", "uk"],
+                entities: {
+                  "recipe:r1": {
+                    conceptId: "c-r1",
+                    source: "auto",
+                    status: "ready",
+                    sharedCount: 1,
+                  },
+                },
+                concepts: {
+                  "c-r1": {
+                    id: "c-r1",
+                    kind: "recipe",
+                    slug: "bramboraky",
+                    variants: {
+                      hero: { sha256: sha, contentType: "image/webp", width: 1200, height: 800 },
+                    },
+                  },
+                },
+                translations: {
+                  "recipe:r1": { cs: "Domácí bramboráky", uk: "Деруни" },
+                },
+              },
+            }),
+          );
+          s.click(button("Plán"));
+          s.expect(button("Domácí bramboráky")).toExist();
+          s.expect(Locator.tag("img")).toHaveAttribute("src", `/api/enrichment/blobs/${sha}`);
         }),
       ),
     ).resolves.toBeUndefined());
@@ -1340,6 +1349,79 @@ describe("household (H1–H6)", () => {
           s.expect(Locator.text("Jste offline. Změny členství počkají na připojení.")).toExist();
           s.click(button("Schválit Petr"));
           s.expect(HtmlLocator.role("alert")).toHaveText(needsConnection);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("household AI settings display spend, toggle automation and Gemini fallback, and update cap", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          const aiSettings = {
+            month: "2026-12",
+            spentMicrousd: 1_250_000,
+            settings: {
+              enabled: true,
+              geminiFallback: true,
+              monthlyCapMicrousd: 10_000_000,
+              locales: ["cs", "uk"],
+            },
+          };
+          s.click(button("Domácnost"));
+          s.expectHas(Perform);
+          s.resolve(Perform, Msg.LoadedMembers({ members, aiSettings }));
+          s.expect(Locator.text("Útrata za 2026-12: $1.25 / $10.00 · Jazyky: cs, uk")).toExist();
+
+          s.click(button("Automatické generování: Zapnuto"));
+          s.expectHas(Perform);
+          expect(s.pending.at(-1)?.command.args).toEqual({
+            action: { _tag: "UpdateAiSettings", enabled: false },
+          });
+          s.resolve(
+            Perform,
+            Msg.LoadedAiSettings({
+              settings: { ...aiSettings, settings: { ...aiSettings.settings, enabled: false } },
+            }),
+          );
+          s.expect(button("Automatické generování: Pozastaveno")).toExist();
+
+          s.click(button("Záložní Gemini: Zapnuto"));
+          s.expectHas(Perform);
+          expect(s.pending.at(-1)?.command.args).toEqual({
+            action: { _tag: "UpdateAiSettings", geminiFallback: false },
+          });
+          s.resolve(
+            Perform,
+            Msg.LoadedAiSettings({
+              settings: {
+                ...aiSettings,
+                settings: { ...aiSettings.settings, enabled: false, geminiFallback: false },
+              },
+            }),
+          );
+          s.expect(button("Záložní Gemini: Vypnuto")).toExist();
+
+          s.type(textbox("Měsíční limit (USD)"), "7.50").click(button("Uložit"));
+          s.expectHas(Perform);
+          expect(s.pending.at(-1)?.command.args).toEqual({
+            action: { _tag: "UpdateAiSettings", monthlyCapMicrousd: 7_500_000 },
+          });
+          s.resolve(
+            Perform,
+            Msg.LoadedAiSettings({
+              settings: {
+                ...aiSettings,
+                settings: {
+                  ...aiSettings.settings,
+                  enabled: false,
+                  geminiFallback: false,
+                  monthlyCapMicrousd: 7_500_000,
+                },
+              },
+            }),
+          );
+          s.expect(Locator.text("Útrata za 2026-12: $1.25 / $7.50 · Jazyky: cs, uk")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

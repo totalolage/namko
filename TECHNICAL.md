@@ -12,9 +12,9 @@ Follow KvitBit’s local-first design (ADR 0014 at KvitBit revision `af8c487de89
 | Mobile PWA and Android | Expo, React Native and Uniwind |
 | Server | Effect HTTP API, Better Auth, PostgreSQL and Drizzle |
 
-## Photo generation
+## AI enrichment (multi-asset illustrations and auto-translations)
 
-The server’s `Generation` Effect service owns consent, fallback and the household limit. OpenAI and Gemini adapters translate provider events to JPEGs. The [generation endpoint](docs/api.md#post-apiphotosgenerate) offers an opt-in stream alongside the single JPEG response. OpenAI can return partial images. Gemini thought parts stay private and its final image arrives after a successful finish. Previews exist only in the active choice and never enter storage or sync.
+Server-derived illustration packs and row-per-locale auto-translations live in a separate enrichment catalog outside `sync_operation`, so human edits never conflict with background AI work and adding new locales requires no sync schema migration. The server’s `Enrichment` Effect service tails `sync_operation` with a quiet-window debounce, runs a structured-output text LLM pass (OpenAI primary, optional Gemini fallback) to detect input language, translate into all configured locales, and match ingredients against existing household visual concepts, then runs a 2-stage profile-first image pipeline (`profile` 1:1 anchor → parallel `icon`, 2-pass toroidal half-shift + masked seamless `texture`, and `hero` for recipes) stored as WebP in the SHA-256 disk store. A PostgreSQL `ai_usage_ledger` enforces the household-wide monthly spending cap. Clients fetch `GET /api/enrichment`, cache manifests and immutable WebP blobs locally per membership (wiping on revocation), and refresh live on `enrichment` SSE events. The legacy `POST /api/photos/generate` endpoint and `PUT /api/photos/:id` route remain for server compatibility while manual upload UI flows are retired.
 
 ## Release and deployment
 

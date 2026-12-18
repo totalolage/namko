@@ -12,6 +12,7 @@ import { hasRail } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
+import { AiSettingsSection } from "../enrichment/settings-section";
 import { LanguageChoice } from "../language/language-choice";
 import { param } from "../params";
 import { api } from "../session/app-session";
@@ -161,6 +162,7 @@ export function HouseholdScreen() {
         />
         <Row onPress={() => leave(signOut(api))} title={t("Odhlásit se", "Вийти")} />
       </Section>
+      <AiSettingsSection />
       <Text variant="title">Jazyk · Мова</Text>
       <LanguageChoice />
     </Page>

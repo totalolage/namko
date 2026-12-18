@@ -10,6 +10,7 @@ export function ItemPhoto(props: {
       className="size-11 rounded-lg overflow-hidden"
       onPress={props.onPress}
       id={props.id}
+      variant="icon"
       target={{ item: props.item, name: props.name }}
     />
   );

@@ -2,10 +2,14 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import {
+  type EnrichmentManifest,
+  localizedEntityName,
+} from "../../../../packages/core/src/enrichment";
 import { itemUnitGroups } from "../../../../packages/core/src/item-units";
 import { stockStops } from "../../../../packages/core/src/stock";
 import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
-import { t } from "../locale";
+import { locale, t } from "../locale";
 import { checkFreshName, freshNameError, ingredientSuggestions } from "../new-ingredient";
 import type { Batch, Need, Projection, Recipe } from "../present";
 import {
@@ -44,6 +48,7 @@ import {
 } from "./messages";
 import type { AppModel } from "./model";
 import {
+  entityAssetUrl,
   ItemPhoto,
   PhotoDialog,
   PhotoNote,
@@ -75,17 +80,31 @@ const ingredientText = (units: Units) => (ingredient: Recipe["ingredients"][numb
 /** The household's photo of an item, or "". */
 const itemPhoto = (shop: Projection, item: string) => shop.itemPhotos.get(item) ?? "";
 
-/** An ingredient with its item's photo when the household has one. */
+/** An ingredient with its item's icon variant when available. */
 const IngredientLine = (props: {
   readonly ingredient: Recipe["ingredients"][number];
   readonly shop: Projection;
+  readonly enrichment: EnrichmentManifest;
 }) => {
   const { ingredient } = props;
-  const photo = itemPhoto(props.shop, ingredient.item);
+  const localized = localizedEntityName(
+    props.enrichment,
+    "ingredient",
+    ingredient.item,
+    ingredient.name,
+    locale,
+  );
+  const src = entityAssetUrl({
+    manifest: props.enrichment,
+    kind: "ingredient",
+    id: ingredient.item,
+    variant: "icon",
+    legacy: itemPhoto(props.shop, ingredient.item),
+  });
   return (
     <li key={`${ingredient.item}/${ingredient.unit}`} class="flex min-h-11 items-center gap-3">
-      {photo !== "" && <Photo src={photoUrl(photo)} alt="" size="icon" />}
-      <span>{ingredientText(props.shop.units)(ingredient)}</span>
+      {src !== "" && <Photo src={src} alt="" size="icon" />}
+      <span>{ingredientText(props.shop.units)({ ...ingredient, name: localized })}</span>
     </li>
   );
 };
@@ -130,61 +149,104 @@ const PlanBatch = (props: { readonly batch: Batch }) => (
   </li>
 );
 
-const RecipeCard = (props: { readonly recipe: Recipe; readonly planned: number }) => (
-  <li key={props.recipe.recipe} class="flex items-center gap-3 rounded-2xl bg-white p-3">
-    {props.recipe.photo !== "" && (
-      <Photo src={photoUrl(props.recipe.photo)} alt="" size="thumbnail" />
-    )}
-    <div class="flex min-w-0 grow flex-col">
+const RecipeCard = (props: {
+  readonly recipe: Recipe;
+  readonly enrichment: EnrichmentManifest;
+  readonly planned: number;
+}) => {
+  const title = localizedEntityName(
+    props.enrichment,
+    "recipe",
+    props.recipe.recipe,
+    props.recipe.name,
+    locale,
+  );
+  const src = entityAssetUrl({
+    manifest: props.enrichment,
+    kind: "recipe",
+    id: props.recipe.recipe,
+    variant: "hero",
+    legacy: props.recipe.photo,
+  });
+  return (
+    <li key={props.recipe.recipe} class="flex items-center gap-3 rounded-2xl bg-white p-3">
+      {src !== "" && <Photo src={src} alt="" size="thumbnail" />}
+      <div class="flex min-w-0 grow flex-col">
+        <Button
+          variant="quiet"
+          size="compact"
+          class="justify-start"
+          onClick={Msg.OpenedRecipe({ recipe: props.recipe.recipe })}
+        >
+          {title}
+        </Button>
+        <span class="truncate px-2 text-sm text-muted">
+          {Arr.join(
+            Arr.map(props.recipe.ingredients, (i) =>
+              localizedEntityName(props.enrichment, "ingredient", i.item, i.name, locale),
+            ),
+            ", ",
+          )}
+        </span>
+      </div>
       <Button
-        variant="quiet"
         size="compact"
-        class="justify-start"
-        onClick={Msg.OpenedRecipe({ recipe: props.recipe.recipe })}
+        variant={props.planned > 0 ? "leaf" : "secondary"}
+        label={t(`Přidat ${title} do dalšího nákupu`, `Додати ${title} до наступних покупок`)}
+        onClick={Msg.ClickedPlanRecipe({ recipe: props.recipe.recipe })}
       >
-        {props.recipe.name}
+        {props.planned > 0 ? `+1 (${numberText(props.planned)})` : "+ 1×"}
       </Button>
-      <span class="truncate px-2 text-sm text-muted">
-        {Arr.join(
-          Arr.map(props.recipe.ingredients, (i) => i.name),
-          ", ",
-        )}
-      </span>
-    </div>
-    <Button
-      size="compact"
-      variant={props.planned > 0 ? "leaf" : "secondary"}
-      label={t(
-        `Přidat ${props.recipe.name} do dalšího nákupu`,
-        `Додати ${props.recipe.name} до наступних покупок`,
-      )}
-      onClick={Msg.ClickedPlanRecipe({ recipe: props.recipe.recipe })}
-    >
-      {props.planned > 0 ? `+1 (${numberText(props.planned)})` : "+ 1×"}
-    </Button>
-  </li>
-);
+    </li>
+  );
+};
 
 const RecipeDetail = (props: ScreenProps) => {
   const recipe = Option.getOrUndefined(
     Arr.findFirst(props.shop.recipes, (r) => r.recipe === props.model.viewing),
   );
+  const title =
+    recipe === undefined
+      ? t("Recept", "Рецепт")
+      : localizedEntityName(props.model.enrichment, "recipe", recipe.recipe, recipe.name, locale);
+  const heroSrc =
+    recipe === undefined
+      ? ""
+      : entityAssetUrl({
+          manifest: props.model.enrichment,
+          kind: "recipe",
+          id: recipe.recipe,
+          variant: "hero",
+          legacy: recipe.photo,
+        });
   return (
     <Dialog
       open={recipe !== undefined && props.model.editor === null}
-      title={recipe?.name ?? t("Recept", "Рецепт")}
+      title={title}
       onClose={Msg.ClosedRecipe()}
     >
-      {recipe !== undefined && recipe.photo !== "" && (
-        <Photo src={photoUrl(recipe.photo)} alt={recipe.name} size="banner" />
-      )}
+      {heroSrc !== "" && <Photo src={heroSrc} alt={title} size="banner" />}
       <ul aria-label={ingredientsLabel()} class="flex flex-col gap-1 tabular-nums">
         {Arr.map(recipe?.ingredients ?? [], (ingredient) => (
-          <IngredientLine ingredient={ingredient} shop={props.shop} />
+          <IngredientLine
+            ingredient={ingredient}
+            shop={props.shop}
+            enrichment={props.model.enrichment}
+          />
         ))}
       </ul>
       {recipe !== undefined && (
         <div class="flex flex-wrap justify-end gap-2">
+          <Button
+            variant="quiet"
+            onClick={Msg.ClickedRegenerateVisual({
+              entityKind: "recipe",
+              entityId: recipe.recipe,
+              detach: false,
+            })}
+          >
+            {t("Přegenerovat ilustraci", "Перегенерувати ілюстрацію")}
+          </Button>
           <Button onClick={Msg.ClickedEditRecipe({ recipe: recipe.recipe })}>
             {t("Upravit", "Змінити")}
           </Button>
@@ -1001,7 +1063,11 @@ const Recipes = (props: ScreenProps) => {
       <RecipeSearch model={props.model} shop={props.shop} />
       <ul class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
         {Arr.map(recipes, (recipe) => (
-          <RecipeCard recipe={recipe} planned={planned(recipe.recipe)} />
+          <RecipeCard
+            recipe={recipe}
+            enrichment={props.model.enrichment}
+            planned={planned(recipe.recipe)}
+          />
         ))}
       </ul>
     </section>

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { Component } from "@effect/ui";
-import { HtmlFiles } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import * as Effect from "effect/Effect";
@@ -63,8 +62,6 @@ const performed = (s: Scene, action: Action) => {
     throw new Error(`Expected ${Bun.inspect(action)}, got ${Bun.inspect(sent?.action)}`);
   s.resolve(Perform, Msg.SucceededAction({ action: action._tag }));
 };
-
-const jpeg = new File([new Uint8Array([1])], "a.jpg", { type: "image/jpeg" });
 const milk = op({
   kind: "add",
   item: "milk",
@@ -164,10 +161,10 @@ describe("new ingredient modal flow", () => {
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.click(option("+ Nová surovina „ml“"));
           const modal = dialog("Nová surovina");
-          // Upload a photo, then refine name to an existing item: picking existing frees preview and never overwrites.
+          // Generate a photo, then refine name to an existing item: picking existing frees preview and never overwrites.
           s.click(Locator.inside(modal, button("Přidat fotku suroviny ml")));
-          s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
           s.resolve(
             PhotoWork,
             Msg.UploadedPhoto({ attached: false, photo: "p-unused", preview: "blob:unused" }),
@@ -265,8 +262,8 @@ describe("new ingredient modal flow", () => {
           s.click(option("+ Nová surovina „Koriandr“"));
           const modal = dialog("Nová surovina");
           s.click(Locator.inside(modal, button("Přidat fotku suroviny Koriandr")));
-          s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
           s.resolve(
             PhotoWork,
             Msg.UploadedPhoto({ attached: false, photo: "cor-1", preview: "blob:cor" }),

@@ -21,6 +21,7 @@ import {
   Members,
   type Refusal,
 } from "../household";
+import { makeEnrichmentClient } from "./enrichment";
 
 /** The household origin and how the app was opened. Supplied by the browser entry. */
 export interface Place {
@@ -262,11 +263,7 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
   yield* Effect.forkScoped(client.start);
 
   const provideHttp = Effect.provideService(HttpClient.HttpClient, http);
-  const membership = Effect.suspend(() =>
-    latest !== null && latest.status === "ready" && latest.membership !== ""
-      ? Effect.succeed(latest.membership)
-      : Effect.fail(refuse("stale", "No active household")),
-  );
+  const membership = Effect.suspend(() => activeMembership(latest));
   const request = Effect.fn("Household.request")(
     function* (build: (membership: string) => HttpClientRequest.HttpClientRequest) {
       const scope = yield* membership;
@@ -285,13 +282,31 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     Effect.forkScoped,
   );
   const url = (path: string) => `${place.origin}${path}`;
+  const journalServices = journal(client, http);
+  const enrichment = yield* makeEnrichmentClient({
+    origin: place.origin,
+    platform: place.platform,
+    reconnects: place.reconnects,
+    http,
+    membership,
+    states: journalServices.states,
+    latestMembership: () => (latest?.status === "ready" ? latest.membership : ""),
+  });
+
   return Household.of({
     ...generation({ membership, http, url, resync: provideHttp(client.sync) }),
     ...directory(request, url),
     ...account({ place, client, http, url }),
-    ...journal(client, http),
+    ...journalServices,
+    ...enrichment,
   });
 });
+
+function activeMembership(latest: ClientState | null) {
+  if (latest === null || latest.status !== "ready" || latest.membership === "")
+    return Effect.fail(refuse("stale", "No active household"));
+  return Effect.succeed(latest.membership);
+}
 
 export const householdLayer = (place: Place) =>
   Layer.effect(

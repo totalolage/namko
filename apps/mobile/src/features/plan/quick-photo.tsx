@@ -1,46 +1,40 @@
-import * as Fn from "effect/Function";
+import * as Str from "effect/String";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
+import {
+  type AssetVariantName,
+  type EntityKind,
+  entityKey,
+} from "../../../../../packages/core/src/enrichment";
+import { dishLimits } from "../../../../../packages/core/src/recipe-image";
 import { t } from "../../locale";
+import { fork } from "../../runtime/request-intent";
+import { Button } from "../../ui/button";
+import { Field } from "../../ui/field";
 import { useHoldFeedback } from "../../ui/haptics";
+import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
-import { Text } from "../../ui/text";
+import { useEnrichment } from "../enrichment/hooks";
+import { triggerRegenerate } from "../enrichment/store";
 import { useSession } from "../session/hooks";
-import { type PhotoProblem, photoMessage, photoSheetOpen } from "./photo-choice";
-import { ChoiceSheet } from "./photo-field";
-import { holdHint, itemPhotoLabels, photoProgress, recipePhotoLabels } from "./photo-labels";
+import { holdHint } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
-import { ownerOfTarget, requestFor, type Target } from "./photo-target";
-import { usePersistPhoto, usePhotoChoice } from "./use-photo-choice";
+import type { Target } from "./photo-target";
 
 interface Props {
   readonly target: Target;
   readonly id: string;
+  readonly variant?: AssetVariantName | undefined;
   readonly className: string;
   readonly onPress?: (() => void) | undefined;
 }
 
-const choiceProblem = (problem: PhotoProblem | "") => (problem === "" ? "" : photoMessage(problem));
+const entityOf = (target: Target): { readonly kind: EntityKind; readonly id: string } =>
+  "recipe" in target
+    ? { kind: "recipe", id: target.recipe.recipe }
+    : { kind: "ingredient", id: target.item };
 
-function useQuickChoice(target: Target) {
-  const { client } = useSession();
-  const persist = usePersistPhoto();
-  const owner = ownerOfTarget(target);
-  const choice = usePhotoChoice({
-    request: () => requestFor(client.membership)(target),
-    onPhoto: Fn.constVoid,
-    deliver: (photo) => ({
-      kind: "persist",
-      run: persist({ membership: client.membership, owner, photo }),
-    }),
-  });
-
-  return {
-    choice,
-    progress: photoProgress(choice.step),
-    problem: choiceProblem(choice.problem),
-    close: choice.close,
-  } as const;
-}
+const defaultVariant = (target: Target): AssetVariantName => ("recipe" in target ? "hero" : "icon");
 
 function tapLabel(target: Target, title: string, onPress: Props["onPress"]) {
   if (onPress !== undefined && "item" in target)
@@ -50,72 +44,120 @@ function tapLabel(target: Target, title: string, onPress: Props["onPress"]) {
     : title;
 }
 
-function EmptyPhoto({ id, target, className, onPress }: Props) {
-  const { choice, progress, problem, close } = useQuickChoice(target);
-  const busy = progress !== undefined;
-  const hold = useHoldFeedback({ delayLongPress: 500, onHold: choice.toggle });
-  const title = "recipe" in target ? recipePhotoLabels().add : itemPhotoLabels(target.name).add;
+function RegenerateSheet(props: {
+  readonly entity: { readonly kind: EntityKind; readonly id: string };
+  readonly title: string;
+  readonly shared: boolean;
+  readonly onClose: () => void;
+}) {
+  const { client } = useSession();
+  const [instructions, setInstructions] = useState("");
+  const [queued, setQueued] = useState<boolean>(false);
+
+  const submit = (detach: boolean) => {
+    const trimmed = Str.trim(instructions);
+    const body =
+      trimmed === ""
+        ? {
+            membership: client.membership,
+            entityKind: props.entity.kind,
+            entityId: props.entity.id,
+            detach,
+          }
+        : {
+            membership: client.membership,
+            entityKind: props.entity.kind,
+            entityId: props.entity.id,
+            instructions: trimmed,
+            detach,
+          };
+    fork(triggerRegenerate(body));
+    setQueued(true);
+  };
+
+  return (
+    <Sheet onClose={props.onClose} title={props.title}>
+      <View className="gap-2.5">
+        <Field
+          label={t("Další pokyny (volitelné)", "Додаткові вказівки (необов’язково)")}
+          maxLength={dishLimits.instructions}
+          multiline
+          onChangeText={setInstructions}
+          value={instructions}
+        />
+        <Button
+          label={t("Přegenerovat ilustraci", "Перегенерувати ілюстрацію")}
+          onPress={() => submit(false)}
+        />
+        {props.shared && (
+          <Button
+            label={t("Vlastní obrázek (oddělit od skupiny)", "Власне зображення (відокремити)")}
+            onPress={() => submit(true)}
+            variant="plain"
+          />
+        )}
+        {queued && (
+          <Note
+            title={t("Zařazeno do fronty na serveru.", "Додано в чергу на сервері.")}
+            tone="good"
+          />
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
+function quickPhotoTitle(target: Props["target"]): string {
+  return "recipe" in target
+    ? t("Ilustrace receptu", "Ілюстрація рецепта")
+    : t(`Ilustrace: ${target.name}`, `Ілюстрація: ${target.name}`);
+}
+
+function quickPhotoLabel(target: Props["target"]): string {
+  return "recipe" in target
+    ? t("Fotka receptu", "Фото рецепта")
+    : t(`Fotka: ${target.name}`, `Фото: ${target.name}`);
+}
+
+export function QuickPhoto(props: Props) {
+  const [open, setOpen] = useState<boolean>(false);
+  const { manifest } = useEnrichment();
+  const entity = entityOf(props.target);
+  const binding = manifest.entities[entityKey(entity.kind, entity.id)];
+  const shared = entity.kind === "ingredient" && (binding?.sharedCount ?? 1) > 1;
+  const hold = useHoldFeedback({ delayLongPress: 500, onHold: () => setOpen(true) });
+  const title = quickPhotoTitle(props.target);
+
   return (
     <>
       <Pressable
         {...hold}
-        className={className}
-        accessibilityRole="button"
-        accessibilityLabel={progress?.label ?? tapLabel(target, title, onPress)}
-        accessibilityActions={[{ name: "longpress", label: title }]}
-        onAccessibilityAction={busy ? undefined : choice.toggle}
-        accessibilityHint={holdHint()}
-        disabled={busy}
-        accessibilityState={{ busy }}
-        onPress={onPress ?? choice.toggle}
-      >
-        <PhotoSurface
-          id={id}
-          dish={"recipe" in target}
-          compact={"item" in target}
-          hold={onPress !== undefined}
-          progress={progress}
-        />
-      </Pressable>
-      {photoSheetOpen(choice.step) ? (
-        <ChoiceSheet title={title} choice={choice} disabled={false} />
-      ) : (
-        problem !== "" && (
-          <Sheet title={title} onClose={close}>
-            <Text>{problem}</Text>
-          </Sheet>
-        )
-      )}
-    </>
-  );
-}
-
-export function QuickPhoto(props: Props) {
-  if (props.id === "") return <EmptyPhoto {...props} />;
-  const { target } = props;
-  const label =
-    "recipe" in target
-      ? t("Fotka receptu", "Фото рецепта")
-      : t(`Fotka: ${target.name}`, `Фото: ${target.name}`);
-  if ("item" in target && props.onPress !== undefined)
-    return (
-      <Pressable
         className={props.className}
         accessibilityRole="button"
-        accessibilityLabel={tapLabel(target, label, props.onPress)}
-        onPress={props.onPress}
+        accessibilityLabel={tapLabel(props.target, title, props.onPress)}
+        accessibilityActions={[{ name: "longpress", label: title }]}
+        onAccessibilityAction={() => setOpen(true)}
+        accessibilityHint={holdHint()}
+        onPress={props.onPress ?? (() => setOpen(true))}
       >
-        <PhotoSurface id={props.id} label={label} compact />
+        <PhotoSurface
+          id={props.id}
+          entity={entity}
+          variant={props.variant ?? defaultVariant(props.target)}
+          label={quickPhotoLabel(props.target)}
+          dish={"recipe" in props.target}
+          compact={"item" in props.target}
+          hold={props.onPress !== undefined}
+        />
       </Pressable>
-    );
-  return (
-    <View className={props.className}>
-      <PhotoSurface
-        id={props.id}
-        label={label}
-        dish={"recipe" in target}
-        compact={"item" in target}
-      />
-    </View>
+      {open && (
+        <RegenerateSheet
+          entity={entity}
+          title={title}
+          shared={shared}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   );
 }

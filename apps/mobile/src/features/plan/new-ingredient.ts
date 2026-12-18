@@ -49,11 +49,14 @@ export const ingredientSuggestions = (input: {
   readonly query: string;
   readonly catalog: ReadonlyMap<string, string>;
   readonly fresh: readonly FreshItem[];
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
 }) => {
   const created = new Set(Arr.map(input.fresh, (f) => f.item));
-  const { matches, create } = ingredientLookup({ text: input.query, locale: locale() })(
-    known(input.catalog, input.fresh),
-  );
+  const { matches, create } = ingredientLookup({
+    text: input.query,
+    locale: locale(),
+    aliases: input.aliases,
+  })(known(input.catalog, input.fresh));
   return {
     matches: Arr.map(
       Arr.take(matches, 5),

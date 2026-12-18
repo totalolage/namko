@@ -1,6 +1,7 @@
 import { Command, Subscription } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
@@ -91,6 +92,17 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
   }
 });
 
+const loadMembersWithAi = Effect.fn("Perform.loadMembers")(function* (
+  household: Household["Service"],
+) {
+  const members = yield* household.members;
+  const ai = yield* household.enrichmentSettings.pipe(Effect.option);
+  return Option.match(ai, {
+    onNone: () => AppMessage.LoadedMembers({ members }),
+    onSome: (aiSettings) => AppMessage.LoadedMembers({ members, aiSettings }),
+  });
+});
+
 const online = (
   household: Household["Service"],
   action: Action,
@@ -104,13 +116,32 @@ const online = (
     case "SignOut":
       return Effect.as(household.signOut, done);
     case "LoadMembers":
-      return Effect.map(household.members, (members) => AppMessage.LoadedMembers({ members }));
+      return loadMembersWithAi(household);
     case "Invite":
       return Effect.as(household.invite(action.email), done);
     case "Decide":
       return Effect.as(household.decide({ id: action.request, decision: action.decision }), done);
     case "Remove":
       return Effect.as(household.remove(action.target), done);
+    case "UpdateAiSettings":
+      return Effect.map(
+        household.updateEnrichmentSettings({
+          enabled: action.enabled,
+          geminiFallback: action.geminiFallback,
+          monthlyCapMicrousd: action.monthlyCapMicrousd,
+        }),
+        (settings) => AppMessage.LoadedAiSettings({ settings }),
+      );
+    case "RegenerateVisual":
+      return Effect.as(
+        household.regenerateEnrichment({
+          entityKind: action.entityKind,
+          entityId: action.entityId,
+          instructions: action.instructions,
+          detach: action.detach,
+        }),
+        done,
+      );
     default:
       return Effect.succeed(done);
   }
@@ -190,6 +221,19 @@ export const clientStates = Subscription.make(
     Effect.gen(function* () {
       const household = yield* Household;
       return Stream.map(household.states, (state) => AppMessage.ChangedClient({ state }));
+    }),
+  ),
+);
+
+/** Server-derived illustrations and translations cached locally for offline reading. */
+export const enrichmentManifests = Subscription.make(
+  "enrichment",
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const household = yield* Household;
+      return Stream.map(household.enrichments, (manifest) =>
+        AppMessage.ChangedEnrichment({ manifest }),
+      );
     }),
   ),
 );

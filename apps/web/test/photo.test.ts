@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
+import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { dishLimits, dishOf } from "../../../packages/core/src/recipe-image";
 import { AppMessage } from "../src/app/messages";
 import { type PhotoOwner, type PhotoSource, PhotoWork } from "../src/app/photo";
@@ -70,6 +71,7 @@ const work = (
     Household,
     Household.of({
       states: Stream.make(ready([])),
+      enrichments: Stream.make(emptyEnrichmentManifest),
       send: (intent) =>
         Effect.sync(() => calls.sent.push(intent)).pipe(
           Effect.andThen(options.send ?? Effect.void),
@@ -87,6 +89,12 @@ const work = (
               : GenerationError.make({ reason: options.generate, detail: "refused" }),
           ),
         ),
+      enrichmentSettings: Effect.fail(
+        HouseholdError.make({ reason: "offline", detail: "offline" }),
+      ),
+      updateEnrichmentSettings: () =>
+        Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+      regenerateEnrichment: () => Effect.void,
       signIn: Effect.void,
       signOut: Effect.void,
       members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),

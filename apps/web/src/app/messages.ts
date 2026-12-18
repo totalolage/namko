@@ -1,5 +1,10 @@
 import { UiSchema } from "@effect/ui";
 import * as Schema from "effect/Schema";
+import {
+  EnrichmentManifest,
+  EnrichmentSettingsResponse,
+  EntityKind,
+} from "../../../../packages/core/src/enrichment";
 import { ClientState, Decision, GenerationRefusal, Intent, Members, Refusal } from "../household";
 import { CameraRefusal } from "../ui/camera";
 import { Language } from "../ui/language";
@@ -234,6 +239,17 @@ export const Action = Schema.Union([
   Schema.TaggedStruct("Invite", { email: Schema.String }),
   Schema.TaggedStruct("Decide", { request: Schema.String, decision: Decision }),
   Schema.TaggedStruct("Remove", { target: Schema.String }),
+  Schema.TaggedStruct("UpdateAiSettings", {
+    enabled: Schema.optionalKey(Schema.Boolean),
+    geminiFallback: Schema.optionalKey(Schema.Boolean),
+    monthlyCapMicrousd: Schema.optionalKey(Schema.Int),
+  }),
+  Schema.TaggedStruct("RegenerateVisual", {
+    entityKind: EntityKind,
+    entityId: Schema.String,
+    instructions: Schema.optionalKey(Schema.String),
+    detach: Schema.optionalKey(Schema.Boolean),
+  }),
 ]);
 export type Action = typeof Action.Type;
 
@@ -245,10 +261,24 @@ export type EditOrigin = typeof EditOrigin.Type;
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedClient: { state: ClientState },
+  ChangedEnrichment: { manifest: EnrichmentManifest },
+  LoadedAiSettings: { settings: EnrichmentSettingsResponse },
+  UpdatedAiCapInput: { value: Schema.String },
+  ClickedToggleAi: {},
+  ClickedToggleGemini: {},
+  SubmittedAiCap: {},
+  ClickedRegenerateVisual: {
+    entityKind: EntityKind,
+    entityId: Schema.String,
+    detach: Schema.Boolean,
+  },
   SucceededAction: { action: Schema.String },
   FailedEdit: { origin: EditOrigin },
   FailedAction: { action: Schema.String, reason: Refusal, detail: Schema.String },
-  LoadedMembers: { members: Members },
+  LoadedMembers: {
+    members: Members,
+    aiSettings: Schema.optionalKey(EnrichmentSettingsResponse),
+  },
   UploadedPhoto: { attached: Schema.Boolean, photo: Schema.String, preview: Schema.String },
   FailedPhoto: { reason: Refusal },
   FailedGeneratePhoto: { reason: GenerationRefusal },

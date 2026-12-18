@@ -10,15 +10,13 @@ export interface PhotoLabels {
 }
 
 export interface PhotoAction {
-  readonly key: "take" | "upload" | "askGenerate";
-  readonly icon: Extract<SymbolName, "camera" | "gallery" | "sparkles">;
+  readonly key: "askGenerate";
+  readonly icon: Extract<SymbolName, "sparkles">;
   readonly label: string;
 }
 
-/** The shared take, upload and generate actions shown in the photo drawer. */
+/** AI illustration action shown in the photo drawer (manual uploads are retired). */
 export const photoActions = (): readonly PhotoAction[] => [
-  { key: "take", icon: "camera", label: t("Vyfotit", "Сфотографувати") },
-  { key: "upload", icon: "gallery", label: t("Nahrát obrázek", "Завантажити зображення") },
   { key: "askGenerate", icon: "sparkles", label: t("Vygenerovat obrázek", "Створити зображення") },
 ];
 

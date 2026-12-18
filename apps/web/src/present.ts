@@ -230,7 +230,8 @@ export const suggest = (input: {
 export const lookup = (input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly text: string;
-}) => ingredientLookup({ text: input.text, locale })(input.catalog);
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
+}) => ingredientLookup({ text: input.text, locale, aliases: input.aliases })(input.catalog);
 
 /** The catalog item an exact name refers to, ignoring case. */
 export const itemNamed = (input: {

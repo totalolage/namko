@@ -13,6 +13,7 @@ import { Field } from "../../ui/field";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import type { Recipe } from "../core";
+import { useItemAliases } from "../enrichment/hooks";
 import { ErrorNote } from "../error-note";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
@@ -218,19 +219,30 @@ function IngredientPreview({ draft, fresh = [] }: RowProps) {
       testID="ingredient-preview"
       className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
     >
-      <PreviewContent id={id} photo={photo} />
+      <PreviewContent id={id} item={item} photo={photo} />
     </View>
   );
 }
 
 function PreviewContent({
   id,
+  item,
   photo,
 }: {
   readonly id: string;
+  readonly item: string | undefined;
   readonly photo: FreshItem["photo"];
 }) {
-  if (id !== "" || photo !== undefined) return <PhotoSurface compact id={id} photo={photo} />;
+  if (item !== undefined || id !== "" || photo !== undefined)
+    return (
+      <PhotoSurface
+        compact
+        entity={item === undefined ? undefined : { kind: "ingredient", id: item }}
+        variant="profile"
+        id={id}
+        photo={photo}
+      />
+    );
   return (
     <View className="flex-1 items-center justify-center bg-soft">
       <Icon name="pot" size={28} />
@@ -277,6 +289,7 @@ function IngredientFields(
 ) {
   const { draft, onChange } = props;
   const { list } = useHousehold();
+  const aliases = useItemAliases();
   return (
     <View className="flex-row gap-3">
       <IngredientPreview draft={draft} fresh={props.fresh} />
@@ -294,6 +307,7 @@ function IngredientFields(
                   query: rowQuery(draft),
                   catalog: list.catalog,
                   fresh: props.fresh ?? [],
+                  aliases,
                 }),
                 choose: (match) => onChange(chosen(match)),
                 createNew: props.createNew,

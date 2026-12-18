@@ -14,6 +14,7 @@ import { Note } from "../../ui/note";
 import { Text } from "../../ui/text";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { List, Recipe } from "../core";
+import { useLocalizedName } from "../enrichment/hooks";
 import { ErrorNote } from "../error-note";
 import { param } from "../params";
 import { useHousehold, useSend } from "../session/hooks";
@@ -23,6 +24,7 @@ import { IngredientEditor, IngredientList } from "./ingredient-fields";
 import { ItemPhoto } from "./item-photo";
 import { changedNeeds } from "./kitchen";
 import { PantryItemSheet } from "./new-ingredient-sheet";
+import { TextureBackdrop } from "./photo-surface";
 import {
   changeIngredients,
   cookbookColumns,
@@ -210,6 +212,11 @@ function IngredientRow({
 }) {
   const { line: i, index, last } = row;
   const send = useSend();
+  const displayName = useLocalizedName({
+    kind: "ingredient",
+    id: i.item,
+    fallbackName: i.name,
+  });
   const editLine = () => open({ kind: "line", recipe, index });
   const editItem = () => open({ kind: "item", item: i.item, name: i.name });
   const amount = ingredientAmount(list)(i);
@@ -217,14 +224,14 @@ function IngredientRow({
     <ActionRow
       index={index}
       last={last}
-      name={i.name}
+      name={displayName}
       amount={amount}
       leading={
         <ItemPhoto
           onPress={editLine}
           item={i.item}
           id={list.itemPhotos.get(i.item) ?? ""}
-          name={i.name}
+          name={displayName}
         />
       }
       onPress={editLine}
@@ -234,7 +241,7 @@ function IngredientRow({
     >
       <View className="min-h-16 flex-row items-center gap-3 py-3">
         <View className="flex-1">
-          <Text variant="strong">{i.name}</Text>
+          <Text variant="strong">{displayName}</Text>
         </View>
         <Text variant="amount">{amount}</Text>
       </View>
@@ -316,6 +323,7 @@ const styles = StyleSheet.create({
 function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: List["plan"] }) {
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const title = useLocalizedName({ kind: "recipe", id: dish.recipe, fallbackName: dish.name });
   const { endpoint, hidden, back } = useHeroFlight(dish);
   const fade = useFlightFade("hero");
   const ingredients = useIngredientsEntrance({ key: dish.recipe, reduced });
@@ -328,11 +336,12 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
         }
         onBack={back}
         onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
-        title={dish.name}
+        title={title}
         titleRef={endpoint.title}
         titleStyle={hidden ? hiddenStyle : undefined}
       >
-        <View>
+        <View className="relative">
+          <TextureBackdrop kind="recipe" id={dish.recipe} />
           <View
             testID="recipe-hero"
             ref={endpoint.photo}
@@ -344,6 +353,7 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
             <QuickPhoto
               className="h-48 w-full rounded-2xl overflow-hidden"
               id={dish.photo}
+              variant="hero"
               target={{ recipe: dish }}
             />
           </View>

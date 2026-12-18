@@ -1,6 +1,8 @@
 import { router } from "expo-router";
 import { Text as NativeText, Pressable, View } from "react-native";
+import { resolveEntityAsset } from "../../../../../packages/core/src/enrichment";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
+import { useEnrichment, useLocalizedName } from "../enrichment/hooks";
 import type { Dish } from "./plan";
 import { CardControls } from "./plan-controls";
 import { QuickPhoto } from "./quick-photo";
@@ -11,6 +13,10 @@ import { launchFlight, useFlightEndpoint, useFlightHidden } from "./shared-photo
 export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const { recipe, batches } = dish;
   const key = recipe.recipe;
+  const { manifest } = useEnrichment();
+  const hasVisual =
+    recipe.photo !== "" || resolveEntityAsset(manifest, "recipe", key, "hero") !== undefined;
+  const title = useLocalizedName({ kind: "recipe", id: key, fallbackName: recipe.name });
   const endpoint = useFlightEndpoint({
     role: "card",
     key,
@@ -22,7 +28,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
     launchFlight({
       key,
       photo: recipe.photo,
-      title: recipe.name,
+      title,
       direction: "open",
       measure: endpoint.measure,
       reduced,
@@ -38,6 +44,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
       <QuickPhoto
         target={{ recipe }}
         id={recipe.photo}
+        variant="hero"
         className="w-full overflow-hidden rounded-xl aspect-[8/5]"
         onPress={open}
       />
@@ -48,7 +55,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
       <View className="gap-1.5">
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={recipe.name}
+          accessibilityLabel={title}
           onPress={open}
           className="gap-1.5"
         >
@@ -58,11 +65,11 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
             numberOfLines={2}
             style={{ opacity: hidden ? 0 : 1 }}
           >
-            {recipe.name}
+            {title}
           </NativeText>
-          {recipe.photo !== "" && cover}
+          {hasVisual && cover}
         </Pressable>
-        {recipe.photo === "" && cover}
+        {!hasVisual && cover}
       </View>
     </CardControls>
   );

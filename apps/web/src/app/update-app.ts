@@ -12,6 +12,15 @@ import { refreshCover } from "./update-photo";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
 
+const capPattern = /^\d+(?:\.\d{1,2})?$/u;
+
+const parseCap = (value: string): number | undefined => {
+  const clean = Str.replace(",", ".")(Str.trim(value));
+  if (!capPattern.test(clean)) return undefined;
+  const parsed = Number(clean);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 1_000_000) : undefined;
+};
+
 const refusals = (): Readonly<Record<Refusal, string>> => ({
   offline: t(
     "Tohle vyžaduje připojení k serveru. Zkuste to znovu po připojení.",
@@ -181,10 +190,60 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
 export const appUpdates = {
   EditPaused: editPaused,
   ChangedClient: changedClient,
+  ChangedEnrichment: AppDef.update("ChangedEnrichment", ($, { manifest }) =>
+    $.evolve({ enrichment: manifest }),
+  ),
+  LoadedAiSettings: AppDef.update("LoadedAiSettings", ($, { settings }) =>
+    $.evolve({
+      aiSettings: settings,
+      aiCapInput: (settings.settings.monthlyCapMicrousd / 1_000_000).toFixed(2),
+    }),
+  ),
+  UpdatedAiCapInput: AppDef.update("UpdatedAiCapInput", ($, { value }) =>
+    $.evolve({ aiCapInput: value }),
+  ),
+  ClickedToggleAi: AppDef.update("ClickedToggleAi", ($) =>
+    $.model.aiSettings === null
+      ? $.model
+      : $.run(
+          perform({
+            _tag: "UpdateAiSettings",
+            enabled: !$.model.aiSettings.settings.enabled,
+          }),
+        ),
+  ),
+  ClickedToggleGemini: AppDef.update("ClickedToggleGemini", ($) =>
+    $.model.aiSettings === null
+      ? $.model
+      : $.run(
+          perform({
+            _tag: "UpdateAiSettings",
+            geminiFallback: !$.model.aiSettings.settings.geminiFallback,
+          }),
+        ),
+  ),
+  SubmittedAiCap: AppDef.update("SubmittedAiCap", ($) => {
+    const cap = parseCap($.model.aiCapInput);
+    if (cap === undefined) return $.model;
+    return $.run(perform({ _tag: "UpdateAiSettings", monthlyCapMicrousd: cap }));
+  }),
+  ClickedRegenerateVisual: AppDef.update(
+    "ClickedRegenerateVisual",
+    ($, { entityKind, entityId, detach }) =>
+      $.run(perform({ _tag: "RegenerateVisual", entityKind, entityId, detach })),
+  ),
   SucceededAction: succeededAction,
   FailedEdit: failedEdit,
   FailedAction: failedAction,
-  LoadedMembers: AppDef.update("LoadedMembers", ($, { members }) => $.evolve({ members })),
+  LoadedMembers: AppDef.update("LoadedMembers", ($, { members, aiSettings }) =>
+    aiSettings === undefined
+      ? $.evolve({ members })
+      : $.evolve({
+          members,
+          aiSettings,
+          aiCapInput: (aiSettings.settings.monthlyCapMicrousd / 1_000_000).toFixed(2),
+        }),
+  ),
   DismissedNotice: AppDef.update("DismissedNotice", ($) => $.evolve({ notice: null })),
   SelectedSection: selectedSection,
   ClickedHomeOpenFinish: AppDef.update("ClickedHomeOpenFinish", ($) =>

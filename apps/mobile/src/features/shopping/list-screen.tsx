@@ -12,6 +12,7 @@ import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
+import { useLocalizedName } from "../enrichment/hooks";
 import { formatPurchase } from "../format";
 import { freshId } from "../ids";
 import { PhotoSurface } from "../plan/photo-surface";
@@ -37,6 +38,8 @@ function photoOf(photos: List["itemPhotos"], item: string, name: string) {
       <PhotoSurface
         compact
         rowSlot
+        entity={{ kind: "ingredient", id: item }}
+        variant="icon"
         id={photos.get(item) ?? ""}
         label={t(`Fotka: ${name}`, `Фото: ${name}`)}
       />
@@ -171,6 +174,11 @@ function PendingRow({
 }: PendingProps & { readonly row: Row; readonly index: number }) {
   const send = useSend();
   const remove = useRemove();
+  const displayName = useLocalizedName({
+    kind: "ingredient",
+    id: row.item,
+    fallbackName: row.name,
+  });
   const move = (to: number) => {
     const intent = moveIntent({ rows: list.rows, row, to });
     if (intent !== undefined) send(intent);
@@ -179,14 +187,14 @@ function PendingRow({
     <ShoppingRow
       index={index}
       amount={rowAmount(row)}
-      name={row.name}
+      name={displayName}
       next={row === view.next}
       onHold={() => openSizes(row)}
       onEdit={() => openRow(row)}
       onDelete={() => remove(row)}
       onMove={move}
       onTick={() => send(tap(freshId)(row))}
-      photo={photoOf(list.itemPhotos, row.item, row.name)}
+      photo={photoOf(list.itemPhotos, row.item, displayName)}
     />
   );
 }
@@ -215,6 +223,34 @@ function AddButton({ compact = false }: { readonly compact?: boolean }) {
   );
 }
 
+function BasketRow({
+  buy,
+  fallbackName,
+  photos,
+  onUndo,
+}: {
+  readonly buy: Buy;
+  readonly fallbackName: string;
+  readonly photos: List["itemPhotos"];
+  readonly onUndo: () => void;
+}) {
+  const name = useLocalizedName({
+    kind: "ingredient",
+    id: buy.item,
+    fallbackName,
+  });
+  return (
+    <GroceryRow
+      amount={formatPurchase(buy)}
+      checked
+      name={name}
+      next={false}
+      onTick={onUndo}
+      photo={photoOf(photos, buy.item, name)}
+    />
+  );
+}
+
 function Basket({
   basket,
   catalog,
@@ -239,20 +275,15 @@ function Basket({
   return (
     <>
       <Text variant="title">{t("V košíku", "У кошику")}</Text>
-      {Arr.map(basket, (buy) => {
-        const name = catalog.get(buy.item) ?? buy.item;
-        return (
-          <GroceryRow
-            amount={formatPurchase(buy)}
-            checked
-            key={buy.purchase}
-            name={name}
-            next={false}
-            onTick={() => send(undo(buy))}
-            photo={photoOf(photos, buy.item, name)}
-          />
-        );
-      })}
+      {Arr.map(basket, (buy) => (
+        <BasketRow
+          key={buy.purchase}
+          buy={buy}
+          fallbackName={catalog.get(buy.item) ?? buy.item}
+          photos={photos}
+          onUndo={() => send(undo(buy))}
+        />
+      ))}
     </>
   );
 }

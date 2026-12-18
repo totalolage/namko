@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
+import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { AppMessage, type EditOrigin } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
 import { fresh, GenerationError, Household, HouseholdError, type Intent } from "../src/household";
@@ -21,6 +22,7 @@ const fake = Layer.succeed(
   Household,
   Household.of({
     states: Stream.make(ready([currentRecipe])),
+    enrichments: Stream.make(emptyEnrichmentManifest),
     send: (intent) =>
       intent.kind === "join"
         ? Effect.fail(HouseholdError.make({ reason: "stale", detail: "no household" }))
@@ -35,6 +37,10 @@ const fake = Layer.succeed(
           )
         : Effect.succeed("photo-1"),
     generatePhoto: () => Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
+    enrichmentSettings: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+    updateEnrichmentSettings: () =>
+      Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+    regenerateEnrichment: () => Effect.void,
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),

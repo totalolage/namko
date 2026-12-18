@@ -21,6 +21,7 @@ import * as Str from "effect/String";
 import * as SqlClient from "effect/sql/SqlClient";
 import { householdApi } from "../src/app";
 import { Identity, type Viewer } from "../src/auth/identity";
+import { EnrichmentProviders } from "../src/enrichment/providers";
 import { Generation } from "../src/photos/generation";
 import { PhotoFiles } from "../src/photos/service";
 
@@ -73,7 +74,9 @@ export interface Harness {
 }
 
 const tables = `household_seed, membership, invitation, access_request, sync_operation, resolution,
-  photo, session, account, verification, "user"`;
+  photo, household_ai_settings, visual_concept, concept_alias, entity_visual, asset_variant,
+  entity_translation, enrichment_job, ai_usage_ledger, enrichment_cursor,
+  session, account, verification, "user"`;
 
 /** Real PostgreSQL through the production layers. */
 const postgres = (url: string) =>
@@ -98,6 +101,7 @@ export const decode =
 const makeHarness = Effect.fn("makeHarness")(function* (
   seed: string | undefined,
   generation: Layer.Layer<Generation>,
+  providers: Layer.Layer<EnrichmentProviders>,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const services = yield* Effect.context<FileSystem.FileSystem>();
@@ -113,6 +117,7 @@ const makeHarness = Effect.fn("makeHarness")(function* (
   const server = ManagedRuntime.make(
     householdApi.pipe(
       Layer.provide(generation),
+      Layer.provide(providers),
       Layer.provide(headerIdentity),
       Layer.provide(Layer.succeedContext(context)),
       (app) => HttpRouter.serve(app, { disableLogger: true, disableListenLog: true }),
@@ -143,7 +148,11 @@ const makeHarness = Effect.fn("makeHarness")(function* (
         yield* register;
         const response = yield* http.execute(HttpClientRequest.setHeaders(outgoing, signedIn));
         // A web Response keeps assertions close to what browsers see.
-        return new Response(Stream.toReadableStream(response.stream), {
+        const body =
+          response.status === 204 || response.status === 304
+            ? null
+            : Stream.toReadableStream(response.stream);
+        return new Response(body, {
           status: response.status,
           headers: response.headers,
         });
@@ -191,11 +200,16 @@ const makeHarness = Effect.fn("makeHarness")(function* (
 export const startWithGeneration = ({
   seed,
   generation,
+  providers = EnrichmentProviders.off,
 }: {
   seed: string | undefined;
   generation: Layer.Layer<Generation>;
+  providers?: Layer.Layer<EnrichmentProviders>;
 }): Promise<Harness> =>
-  makeHarness(seed, generation).pipe(Effect.provide(BunServices.layer), Effect.runPromise);
+  makeHarness(seed, generation, providers).pipe(
+    Effect.provide(BunServices.layer),
+    Effect.runPromise,
+  );
 
 export const startHarness = (seed?: string): Promise<Harness> =>
   startWithGeneration({ seed, generation: Generation.off });

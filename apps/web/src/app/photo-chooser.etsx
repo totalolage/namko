@@ -1,6 +1,12 @@
 import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
+import {
+  type AssetVariantName,
+  type EnrichmentManifest,
+  type EntityKind,
+  resolveEntityAsset,
+} from "../../../../packages/core/src/enrichment";
 import { t } from "../locale";
 import { BottomDrawer, Button, CameraView, Notice, PhotoButton, PhotoTile } from "../ui/kit.etsx";
 import { type AppMessage, Msg, type PhotoDraft, type PhotoTarget } from "./messages";
@@ -11,6 +17,22 @@ type Out = View.Content<AppMessage>;
 type Maybe = Out | false | null;
 
 export const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
+
+const enrichmentBlobPath = (sha256: string) =>
+  `/api/enrichment/blobs/${encodeURIComponent(sha256)}`;
+
+/** Prefers the server-generated enrichment variant, falling back to any legacy photo ID. */
+export const entityAssetUrl = (input: {
+  readonly manifest: EnrichmentManifest;
+  readonly kind: EntityKind;
+  readonly id: string;
+  readonly variant: AssetVariantName;
+  readonly legacy: string;
+}): string => {
+  const asset = resolveEntityAsset(input.manifest, input.kind, input.id, input.variant);
+  if (asset !== undefined) return enrichmentBlobPath(asset.sha256);
+  return input.legacy === "" ? "" : photoUrl(input.legacy);
+};
 
 /** A local preview first, then a newly queued photo, then the one the household already has. */
 const shownPhoto = (chosen: {
@@ -164,12 +186,6 @@ const uploadLabel = () => t("Nahrát obrázek", "Завантажити зобр
 
 const Choices = (): Out => (
   <div class="flex flex-col gap-2">
-    <Button class="justify-start" onClick={Msg.ClickedTakePhoto()}>
-      {t("Vyfotit", "Сфотографувати")}
-    </Button>
-    <Button class="justify-start" onClick={Msg.ClickedUploadPhoto()}>
-      {uploadLabel()}
-    </Button>
     <Button class="justify-start" onClick={Msg.ClickedGeneratePhoto()}>
       {t("Vygenerovat obrázek", "Створити зображення")}
     </Button>
