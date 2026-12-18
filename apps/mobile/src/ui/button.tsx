@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Icon, type SymbolName } from "./art";
 import {
@@ -18,6 +19,7 @@ export interface ButtonProps {
   readonly accessibilityLabel?: string;
   /** A leading icon, drawn in the label's colour. */
   readonly icon?: SymbolName;
+  readonly buttonRef?: Ref<ComponentRef<typeof Pressable>> | undefined;
 }
 
 /** A labelled action. Disabled actions stay visible and announce their state. */
@@ -31,10 +33,12 @@ export function Button({
   selected,
   accessibilityLabel,
   icon,
+  buttonRef,
 }: ButtonProps) {
   const layout = buttonLayout({ variant, size, align, hasIcon: icon !== undefined });
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}

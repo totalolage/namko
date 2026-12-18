@@ -8,6 +8,7 @@ import {
   expectRecipeHero,
   pieceOption,
   requireBox,
+  sleep,
   tinyJpegBase64,
   tinyJpegBytes,
   waitForSyncPush,
@@ -286,12 +287,14 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
         .querySelector('[data-testid="ingredient-preview"]')
         ?.getBoundingClientRect();
       const name = box("Surovina");
+      const remove = box("Odebrat surovinu Brambory");
       const amount = box("Množství");
       const unit = box("Jednotka");
       const taste = box("Podle chuti");
       if (
         photo === undefined ||
         name === undefined ||
+        remove === undefined ||
         amount === undefined ||
         unit === undefined ||
         taste === undefined
@@ -303,6 +306,9 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
         photo.right <= amount.left &&
         photo.top <= name.top + 1 &&
         photo.bottom >= amount.bottom - 1 &&
+        name.right <= remove.left &&
+        remove.width >= 44 &&
+        remove.height >= 44 &&
         amount.right <= unit.left &&
         (wide ? taste.left >= unit.right && taste.top < unit.bottom : taste.top >= unit.bottom)
       );
@@ -354,6 +360,13 @@ test.describe("mobile recipe editor", () => {
       }
     }
 
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    await createStagedIngredient(page, "Kopr");
+    const removeDill = page.getByRole("button", { name: "Odebrat surovinu Kopr", exact: true });
+    await expect(removeDill.locator("svg")).toBeVisible();
+    await removeDill.click();
+    await expect(removeDill).toHaveCount(0);
+
     await page.getByRole("checkbox", { name: "Podle chuti" }).last().click();
     await page.getByLabel("Množství", { exact: true }).first().fill("4");
     await page.getByRole("combobox", { name: "Jednotka", exact: true }).first().fill("ks");
@@ -372,6 +385,7 @@ test.describe("mobile recipe editor", () => {
     const recipe = pushPayload.operations.find((op) => op.kind === "recipe");
     expect(recipe).toBeDefined();
     const lines = recipe?.ingredients ?? [];
+    expect(lines.some((line) => line.name === "Kopr")).toBe(false);
     const flour = lines.filter((line) => line.name === "Mouka");
     expect(flour).toHaveLength(2);
     expect(flour[0]?.item).toBe(flour[1]?.item);
@@ -491,5 +505,57 @@ test.describe("mobile recipe editor", () => {
     await expect(names.first()).toHaveValue("Brambory");
     await expect(field).toHaveValue("Kmín");
     await editedPromise;
+
+    const removedPromise = waitForSyncPush(page, "recipe");
+    await page.getByRole("button", { name: "Odebrat surovinu Kmín", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Odebrat surovinu Kmín", exact: true }),
+    ).toHaveCount(0);
+    const removedPayload = decodeSyncPush((await removedPromise).request().postDataJSON());
+    const updatedRecipe = removedPayload.operations.find((op) => op.kind === "recipe");
+    expect(updatedRecipe?.ingredients?.some((line) => line.name === "Kmín")).toBe(false);
+
+    // Double-tapping a remove cross deletes only one row, never the next row shifting under it.
+    await sleep(400);
+    const removePotato = page.getByRole("button", {
+      name: "Odebrat surovinu Brambory",
+      exact: true,
+    });
+    const doubleTapSaved = waitForSyncPush(page, "recipe");
+    await removePotato.dblclick();
+    await expect(removePotato).toHaveCount(0);
+    await expect(names.first()).toHaveValue("Mouka");
+    const afterDoubleTap = decodeSyncPush((await doubleTapSaved).request().postDataJSON());
+    const afterDoubleTapLines =
+      afterDoubleTap.operations.find((op) => op.kind === "recipe")?.ingredients ?? [];
+    expect(afterDoubleTapLines.map((line) => line.name)).toEqual([
+      "Mouka",
+      "Vejce",
+      "Mouka",
+      "Česnek",
+      "Majoránka",
+    ]);
+
+    // A deliberate second removal at the same position via keyboard removes that row and moves focus.
+    await sleep(400);
+    const removeFirstFlour = page
+      .getByRole("button", { name: "Odebrat surovinu Mouka", exact: true })
+      .first();
+    const secondRemoveSaved = waitForSyncPush(page, "recipe");
+    await removeFirstFlour.focus();
+    await page.keyboard.press("Enter");
+    await expect(names.first()).toHaveValue("Vejce");
+    await expect(
+      page.getByRole("button", { name: "Odebrat surovinu Vejce", exact: true }),
+    ).toBeFocused();
+    const afterSecondRemove = decodeSyncPush((await secondRemoveSaved).request().postDataJSON());
+    const afterSecondLines =
+      afterSecondRemove.operations.find((op) => op.kind === "recipe")?.ingredients ?? [];
+    expect(afterSecondLines.map((line) => line.name)).toEqual([
+      "Vejce",
+      "Mouka",
+      "Česnek",
+      "Majoránka",
+    ]);
   });
 });
