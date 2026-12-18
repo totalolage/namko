@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 import { fork } from "../../runtime/request-intent";
+import { curves, durations } from "../../ui/motion";
 import { phoneDistance, sectionDistance, sectionEntry } from "../../ui/navigation";
 
 type Active = RefObject<Animated.Value | null>;
@@ -137,8 +138,8 @@ export function SectionView({
 function animateEntry(offset: Animated.Value, rail: boolean) {
   const motion = Animated.timing(offset, {
     toValue: 0,
-    duration: rail ? 300 : 154,
-    easing: rail ? Easing.inOut(Easing.quad) : Easing.out(Easing.cubic),
+    duration: rail ? durations.short : durations.quick,
+    easing: Easing.bezier(...curves.out),
     useNativeDriver: Platform.OS !== "web",
     isInteraction: false,
   });

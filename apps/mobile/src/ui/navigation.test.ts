@@ -5,6 +5,7 @@ import {
   entryDirection,
   hasRail,
   isSectionRoot,
+  pageMetrics,
   sectionEntry,
   sectionFor,
   tabs,
@@ -31,13 +32,13 @@ test("nested routes belong to the same section on entry and back", () => {
 
 test("only a focused, visible destination consumes the transition", () => {
   const change = { from: "/", to: "/household", enabled: true, focused: true, appeared: false };
-  expect(sectionEntry(change)).toEqual({ offset: 56, ready: false });
+  expect(sectionEntry(change)).toEqual({ offset: 28, ready: false });
   const visible = { ...change, appeared: true };
-  expect(sectionEntry(visible)).toEqual({ offset: 56, ready: true });
+  expect(sectionEntry(visible)).toEqual({ offset: 28, ready: true });
   expect(sectionEntry({ ...visible, focused: false })).toEqual({ offset: 0, ready: false });
   expect(sectionEntry({ ...visible, enabled: false })).toEqual({ offset: 0, ready: true });
   expect(sectionEntry({ ...visible, from: "/household", to: "/" })).toEqual({
-    offset: -56,
+    offset: -28,
     ready: true,
   });
 });
@@ -69,4 +70,11 @@ test("section roots use custom motion without a second stack animation", () => {
     sectionEntry({ from: "/recipe", to: "/cooking", enabled: true, focused: true, appeared: true })
       .offset,
   ).toBeGreaterThan(0);
+});
+
+test("page metrics adapt spacing across phone, rail and desktop widths", () => {
+  expect(pageMetrics(320).gap).toBe(13);
+  expect(pageMetrics(390).gap).toBe(17);
+  expect(pageMetrics(820).gap).toBe(22);
+  expect(pageMetrics(1280).padding).toBe(34);
 });

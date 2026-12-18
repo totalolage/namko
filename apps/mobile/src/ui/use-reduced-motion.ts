@@ -1,25 +1,34 @@
 import * as Effect from "effect/Effect";
-import { useEffect, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useSyncExternalStore } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
 import { fork } from "../runtime/request-intent";
+import { createReducedMotionStore } from "./reduced-motion";
 
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(true);
-  useEffect(() => {
-    const cancel = fork(
+function initialReduced(): boolean {
+  if (Platform.OS !== "web") return true;
+  const query = Reflect.get(globalThis, "matchMedia")?.("(prefers-reduced-motion: reduce)");
+  return query?.matches === true;
+}
+
+const store = createReducedMotionStore({
+  initial: initialReduced,
+  query: (onResult) => {
+    fork(
       Effect.tryPromise({
         try: () => AccessibilityInfo.isReduceMotionEnabled(),
         catch: () => "unavailable",
       }).pipe(
-        Effect.match({ onFailure: () => true, onSuccess: (value) => value }),
-        Effect.map(setReduced),
+        Effect.match({ onFailure: () => store.snapshot(), onSuccess: (value) => value }),
+        Effect.map(onResult),
       ),
     );
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
-    return () => {
-      cancel();
-      subscription.remove();
-    };
-  }, []);
-  return reduced;
+  },
+  listen: (onChange) => {
+    AccessibilityInfo.addEventListener("reduceMotionChanged", onChange);
+  },
+});
+
+/** Shared OS reduced-motion state, cached across mounts so entering screens animate on frame 1. */
+export function useReducedMotion(): boolean {
+  return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 }

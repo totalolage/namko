@@ -26,6 +26,7 @@ import {
   useTapGesture,
 } from "react-native-gesture-handler";
 import Animated, {
+  Easing,
   type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
@@ -39,6 +40,7 @@ import { Icon, TrashMark } from "../../ui/art";
 import { GroceryFace } from "../../ui/grocery";
 import { checkLabel } from "../../ui/grocery-label";
 import { holdPreview, pulse, tactile } from "../../ui/haptics";
+import { curves, durations } from "../../ui/motion";
 import { type Slot, shiftOf } from "../../ui/reorder";
 import { type ReorderList, useReorderList } from "../../ui/reorder-list";
 import {
@@ -170,15 +172,17 @@ interface SwipeControl {
   readonly keys: { readonly onKeyDown: (event: KeyDownEvent) => void };
 }
 
+const rowEasing = Easing.bezier(...curves.out);
+
 function useSwipe(props: ActionRowProps, node: RowNode): SwipeControl {
   const [state, setState] = useState<Swipe>("closed");
   const reveal = useSharedValue(0);
-  const duration = useReducedMotion() ? 0 : 150;
+  const duration = useReducedMotion() ? 0 : durations.quick;
   const commands = swipeCommands(props);
   const send = (event: SwipeEvent) => {
     const next = step(state, event);
     setState(next.swipe);
-    reveal.value = withTiming(restingReveal(next.swipe), { duration });
+    reveal.value = withTiming(restingReveal(next.swipe), { duration, easing: rowEasing });
     commands[next.command]();
   };
   return { state, reveal, send, keys: rowKeys(send, node) };
@@ -443,7 +447,13 @@ function useRowStyle(list: ReorderList, index: number, armed: SharedValue<boolea
       zIndex: own ? 3 : 0,
       boxShadow: own && drag.active ? liftedShadow : "none",
       transform: [
-        { translateY: own ? drag.offset : glide ? withTiming(shift, { duration: 130 }) : shift },
+        {
+          translateY: own
+            ? drag.offset
+            : glide
+              ? withTiming(shift, { duration: durations.micro, easing: rowEasing })
+              : shift,
+        },
       ],
     };
   });

@@ -1,6 +1,25 @@
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import * as Effect from "effect/Effect";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { HostInstance } from "react-native";
-import { makeMutable, useAnimatedStyle } from "react-native-reanimated";
+import {
+  Easing,
+  makeMutable,
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { fork } from "../../runtime/request-intent";
+import { curves, durations } from "../../ui/motion";
 import {
   createFlightStore,
   type Direction,
@@ -9,6 +28,9 @@ import {
   type Frames,
   fade,
   hiddenBy,
+  ingredientsAction,
+  ingredientsFrame,
+  landingMillis,
   type Pair,
   type Rect,
   type Role,
@@ -79,6 +101,107 @@ export function useFlightEndpoint({
     onLayout: () => setLaidOut(true),
     measure: endpoint.measure,
   };
+}
+
+const ingredientsClipDeadline =
+  landingMillis + durations.ingredientsDelay + durations.ingredientsEnter + 150;
+
+const ingredientsEnterEasing = Easing.bezier(...curves.out);
+const ingredientsExitEasing = Easing.bezier(...curves.exit);
+
+/**
+ * Choreographs the ingredients list sliding down from below the hero photo.
+ * Clips only while animating so lifted rows and shadows stay unclipped during drag-to-reorder.
+ */
+export function useIngredientsEntrance({
+  key,
+  reduced,
+}: {
+  readonly key: string;
+  readonly reduced: boolean;
+}) {
+  const flight = useSyncExternalStore(flights.subscribe, current, current);
+  const reveal = useSharedValue(reduced ? 1 : 0);
+  const [clipping, setClipping] = useState<boolean>(!reduced);
+  const started = useRef(false);
+
+  useLayoutEffect(() => {
+    const action = ingredientsAction({ key, flight, reduced, started: started.current });
+    applyIngredientsAction({ action, reveal, started, setClipping });
+  }, [key, flight, reduced, reveal]);
+
+  useClipDeadline(clipping, reduced, setClipping);
+  return { style: useAnimatedStyle(() => ingredientsFrame(reveal.get())), clipping };
+}
+
+function applyIngredientsAction({
+  action,
+  reveal,
+  started,
+  setClipping,
+}: {
+  readonly action: ReturnType<typeof ingredientsAction>;
+  readonly reveal: SharedValue<number>;
+  readonly started: RefObject<boolean>;
+  readonly setClipping: (value: boolean) => void;
+}) {
+  if (action.kind === "wait") return;
+  if (action.kind === "instant") return settleInstant(reveal, started, setClipping);
+  if (action.kind === "cancel") return cancelIngredientsEnter(reveal, setClipping);
+  started.current = true;
+  runIngredientsEnter(reveal, action.delay, setClipping);
+}
+
+function settleInstant(
+  reveal: SharedValue<number>,
+  started: RefObject<boolean>,
+  setClipping: (value: boolean) => void,
+) {
+  started.current = true;
+  reveal.set(1);
+  setClipping(false);
+}
+
+function cancelIngredientsEnter(
+  reveal: SharedValue<number>,
+  setClipping: (value: boolean) => void,
+) {
+  setClipping(true);
+  reveal.set(
+    withTiming(0.5, { duration: durations.ingredientsExit, easing: ingredientsExitEasing }),
+  );
+}
+
+function useClipDeadline(
+  clipping: boolean,
+  reduced: boolean,
+  setClipping: (value: boolean) => void,
+) {
+  useEffect(() => {
+    if (!clipping || reduced) return;
+    return fork(
+      Effect.sleep(`${ingredientsClipDeadline} millis`).pipe(
+        Effect.andThen(Effect.sync(() => setClipping(false))),
+      ),
+    );
+  }, [clipping, reduced, setClipping]);
+}
+
+function runIngredientsEnter(
+  reveal: SharedValue<number>,
+  delay: number,
+  setClipping: (value: boolean) => void,
+) {
+  setClipping(true);
+  reveal.set(0);
+  const enter = withTiming(
+    1,
+    { duration: durations.ingredientsEnter, easing: ingredientsEnterEasing },
+    (finished) => {
+      if (finished === true) scheduleOnRN(setClipping, false);
+    },
+  );
+  reveal.set(delay > 0 ? withDelay(delay, enter) : enter);
 }
 
 /**

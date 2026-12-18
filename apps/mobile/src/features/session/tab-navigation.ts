@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { createContext, useContext, useRef } from "react";
 import { Animated, Easing, Platform } from "react-native";
+import { curves, durations } from "../../ui/motion";
 import { entryDirection, sectionDistance, type tabs } from "../../ui/navigation";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 
@@ -32,8 +33,8 @@ export function useTabMotion({ path, rail }: { readonly path: string; readonly r
 function exitScreen(screen: Animated.Value, direction: number) {
   return Animated.timing(screen, {
     toValue: -direction * sectionDistance,
-    duration: 76,
-    easing: Easing.out(Easing.quad),
+    duration: durations.tabExit,
+    easing: Easing.bezier(...curves.exit),
     useNativeDriver: Platform.OS !== "web",
     isInteraction: false,
   });

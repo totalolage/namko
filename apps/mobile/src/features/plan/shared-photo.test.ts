@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { durations } from "../../ui/motion";
 import {
   abandon,
   awaitLanding,
@@ -9,8 +10,12 @@ import {
   endProgress,
   endpointOf,
   fade,
+  flightDuration,
   heroFrames,
   hiddenBy,
+  ingredientsAction,
+  ingredientsFrame,
+  ingredientsOffset,
   measured,
   photoFrame,
   type Rect,
@@ -104,11 +109,57 @@ describe("shared recipe photo", () => {
     expect(fade({ role: "hero", p: 1 })).toBe(1);
   });
 
-  test("opening flies card to hero and closing flies hero to card", () => {
+  test("opening flies card to hero and closing returns faster than opening", () => {
     expect(destination("open")).toBe("hero");
     expect(destination("close")).toBe("card");
     expect([startProgress("open"), endProgress("open")]).toEqual([0, 1]);
     expect([startProgress("close"), endProgress("close")]).toEqual([1, 0]);
+    expect(flightDuration("open")).toBeLessThanOrEqual(250);
+    expect(flightDuration("close")).toBeLessThan(flightDuration("open"));
+  });
+
+  test("ingredients slide down from below the hero image and settle opaque at rest", () => {
+    expect(ingredientsFrame(0)).toEqual({
+      opacity: 0,
+      transform: [{ translateY: -ingredientsOffset }],
+    });
+    expect(ingredientsFrame(0.5)).toEqual({
+      opacity: 1,
+      transform: [{ translateY: -ingredientsOffset / 2 }],
+    });
+    expect(ingredientsFrame(1)).toEqual({
+      opacity: 1,
+      transform: [{ translateY: 0 }],
+    });
+    expect(ingredientsFrame(-0.5)).toEqual(ingredientsFrame(0));
+    expect(ingredientsFrame(1.5)).toEqual(ingredientsFrame(1));
+  });
+
+  test("ingredients entrance waits for landing, staggers on open, runs at once directly and respects reduced motion", () => {
+    const opening = {
+      key: "r1",
+      photo: "p1",
+      title: "Chili",
+      direction: "open" as const,
+      from: card,
+      to: undefined,
+    };
+    const base = { key: "r1", flight: undefined, reduced: false, started: false };
+    expect(ingredientsAction({ ...base, reduced: true })).toEqual({ kind: "instant" });
+    expect(
+      ingredientsAction({ ...base, flight: { ...opening, direction: "close", to: card } }),
+    ).toEqual({ kind: "cancel" });
+    expect(ingredientsAction({ ...base, flight: opening })).toEqual({ kind: "wait" });
+    expect(ingredientsAction({ ...base, started: true })).toEqual({ kind: "wait" });
+    expect(ingredientsAction({ ...base, flight: { ...opening, to: hero } })).toEqual({
+      kind: "run",
+      delay: durations.ingredientsDelay,
+    });
+    expect(ingredientsAction({ ...base, flight: { ...opening, key: "other" } })).toEqual({
+      kind: "run",
+      delay: 0,
+    });
+    expect(ingredientsAction(base)).toEqual({ kind: "run", delay: 0 });
   });
 
   test("only views with a size count as measured", () => {
@@ -205,6 +256,27 @@ describe("endpoint measurement", () => {
 
   test("a laid-out photo and title become frames", () => {
     expect(measure(rects(card.photo, card.title))).toEqual(card);
+  });
+
+  test("photo and title are requested together before resolving", () => {
+    const requested: string[] = [];
+    const callbacks = new Map<string, (rect: Rect | undefined) => void>();
+    const endpoint = endpointOf({
+      read: (part, done) => {
+        requested.push(part);
+        callbacks.set(part, done);
+      },
+      frames: () => cardFrames,
+    });
+    let result: unknown = "pending";
+    endpoint.measure((frames) => {
+      result = frames;
+    });
+    expect(requested).toEqual(["photo", "title"]);
+    callbacks.get("title")?.(card.title);
+    expect(result).toBe("pending");
+    callbacks.get("photo")?.(card.photo);
+    expect(result).toEqual(card);
   });
 
   test("a missing or zero-sized part fails the measurement", () => {

@@ -1,5 +1,7 @@
 /** The photo and title one recipe shares between its cookbook card and its recipe screen. */
 
+import { durations } from "../../ui/motion";
+
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -31,9 +33,12 @@ export interface Flight {
   readonly to: Frames | undefined;
 }
 
-export const flightMillis = 390;
+export const flightDuration = (direction: Direction) =>
+  direction === "open" ? durations.flightOpen : durations.flightClose;
 /** A destination that has not laid out by then is abandoned without motion. */
 export const landingMillis = 600;
+/** Distance the ingredients list glides downward from below the hero image. */
+export const ingredientsOffset = 28;
 
 export const destination = (direction: Direction): Role => (direction === "open" ? "hero" : "card");
 export const startProgress = (direction: Direction) => (direction === "open" ? 0 : 1);
@@ -83,7 +88,7 @@ export function titleFrame({
     hero.title.y + hero.title.height / 2,
     p,
   );
-  const heading = clamp((p - 0.4) * 5);
+  const heading = clamp((p - 0.3) * 5);
   return {
     width,
     opacity: role === "card" ? 1 - heading : heading,
@@ -95,10 +100,44 @@ export function titleFrame({
   };
 }
 
-/** The cookbook fades out early and the recipe body fades in late, so their text never overlaps. */
+/** The cookbook fades out early and the recipe body fades in right after, with no overlap. */
 export function fade({ role, p }: { readonly role: Role; readonly p: number }) {
   "worklet";
-  return role === "card" ? clamp(1 - p * 2.8) : clamp((p - 0.36) * 1.6);
+  return role === "card" ? clamp(1 - p * 3) : clamp((p - 0.35) * 2.2);
+}
+
+/**
+ * Slides the ingredients list down from below the hero photo. Opacity completes in the first half
+ * of the glide so solid rows visibly emerge out from underneath the image.
+ */
+export function ingredientsFrame(p: number) {
+  "worklet";
+  const clamped = clamp(p);
+  return {
+    opacity: clamp(clamped * 2),
+    transform: [{ translateY: (clamped - 1) * ingredientsOffset }] as const,
+  };
+}
+
+export type IngredientsAction =
+  | { readonly kind: "instant" }
+  | { readonly kind: "cancel" }
+  | { readonly kind: "wait" }
+  | { readonly kind: "run"; readonly delay: number };
+
+/** Coordinates the ingredients slide-down with an active recipe flight or direct entry. */
+export function ingredientsAction(input: {
+  readonly key: string;
+  readonly flight: Flight | undefined;
+  readonly reduced: boolean;
+  readonly started: boolean;
+}): IngredientsAction {
+  if (input.reduced) return { kind: "instant" };
+  const own = input.flight?.key === input.key ? input.flight : undefined;
+  if (own?.direction === "close") return { kind: "cancel" };
+  const opening = own?.direction === "open";
+  if (input.started || (opening && own.to === undefined)) return { kind: "wait" };
+  return { kind: "run", delay: opening ? durations.ingredientsDelay : 0 };
 }
 
 /** Window rects of a photo and its title. */
@@ -138,7 +177,7 @@ export type ReadRect = (part: keyof Pair, done: (rect: Rect | undefined) => void
 const usable = (rect: Rect | undefined) =>
   rect !== undefined && measured(rect) ? rect : undefined;
 
-/** An endpoint that measures its photo, then its title, and fails if either has no size. */
+/** Measures photo and title in parallel so takeoff and landing spend one layout roundtrip. */
 export const endpointOf = ({
   read,
   frames,
@@ -146,17 +185,28 @@ export const endpointOf = ({
   readonly read: ReadRect;
   readonly frames: () => (pair: Pair) => Frames;
 }): Endpoint => ({
-  measure: (done) =>
+  measure: (done) => {
+    let settled = 0;
+    let photoRect: Rect | undefined;
+    let titleRect: Rect | undefined;
+    const finish = () => {
+      settled += 1;
+      if (settled < 2) return;
+      done(
+        photoRect !== undefined && titleRect !== undefined
+          ? frames()({ photo: photoRect, title: titleRect })
+          : undefined,
+      );
+    };
     read("photo", (photo) => {
-      const photoRect = usable(photo);
-      if (photoRect === undefined) return done(undefined);
-      read("title", (title) => {
-        const titleRect = usable(title);
-        done(
-          titleRect === undefined ? undefined : frames()({ photo: photoRect, title: titleRect }),
-        );
-      });
-    }),
+      photoRect = usable(photo);
+      finish();
+    });
+    read("title", (title) => {
+      titleRect = usable(title);
+      finish();
+    });
+  },
 });
 
 const endpointKey = (role: Role, key: string) => `${role}:${key}`;

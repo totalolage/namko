@@ -31,6 +31,7 @@ import { fork } from "../runtime/request-intent";
 import { Icon } from "./art";
 import { FloatingHost } from "./floating";
 import { useFloatingFollow } from "./floating-context";
+import type { Timing } from "./motion";
 import {
   closeDeadline,
   dialogEntrance,
@@ -38,7 +39,6 @@ import {
   type SheetLayout,
   sheetLayout,
   sheetMotion,
-  type Timing,
 } from "./sheet-motion";
 import { Text } from "./text";
 import { useReducedMotion } from "./use-reduced-motion";
@@ -65,12 +65,15 @@ const timing = (step: Timing) => ({
   easing: Easing.bezier(...step.curve),
 });
 
-/** An opacity animated on the UI thread, optionally reporting when it settles. */
-function useFade() {
-  const opacity = useSharedValue(0);
-  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+/** An opacity (and optional subtle scale) animated on the UI thread, reporting when it settles. */
+function useFade(scale = false) {
+  const progress = useSharedValue(0);
+  const style = useAnimatedStyle(() => {
+    const p = progress.get();
+    return scale ? { opacity: p, transform: [{ scale: 0.97 + 0.03 * p }] } : { opacity: p };
+  });
   const to = (value: number, step: Timing, done?: () => void) =>
-    opacity.set(
+    progress.set(
       withTiming(value, timing(step), (finished) => {
         if (finished === true && done !== undefined) scheduleOnRN(done);
       }),
@@ -324,7 +327,7 @@ function useDialogEntrance(isClosing: () => boolean, show: () => void) {
 /** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
 function Dialog(props: Props & { readonly reduced: boolean }) {
   const scrim = useFade();
-  const panel = useFade();
+  const panel = useFade(!props.reduced);
   const { enter, exit } = motions("dialog", props.reduced);
   const { onBack } = props;
   const closing = useClosing(props.onClose);

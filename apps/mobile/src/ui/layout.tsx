@@ -15,7 +15,7 @@ import { ReorderScrollView } from "./anchored-list";
 import { Icon, PlaceholderIcon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { useFloatingFollow } from "./floating-context";
-import { hasRail, tabs } from "./navigation";
+import { pageMetrics, tabs } from "./navigation";
 import { pageTitleClass, pageTitleType } from "./page-title";
 import { Brand } from "./text";
 
@@ -37,13 +37,6 @@ export interface PageProps {
   /** Lets a shared title transition measure the heading and hide it while a copy flies in. */
   readonly titleRef?: Ref<HostInstance>;
   readonly titleStyle?: StyleProp<TextStyle>;
-}
-
-function pageMetrics(width: number) {
-  if (width >= 1050) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
-  if (hasRail(width)) return { padding: 28, gap: 22, footer: "px-7 py-3" };
-  if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 py-2" };
-  return { padding: 20, gap: 17, footer: "px-5 py-3" };
 }
 
 /** Equal side insets keep the title centered independently of the back label. */

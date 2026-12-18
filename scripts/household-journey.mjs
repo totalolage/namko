@@ -370,6 +370,40 @@ async function checkBowl(surface) {
     throw new Error("An empty dish must have a centered bowl without a caption");
 }
 
+async function checkIngredientsSlide(page, open) {
+  await page.evaluate(() => {
+    globalThis.ingredientsSlide = { minY: 0, clipped: false };
+    const sample = () => {
+      const node = document.querySelector('[data-testid="recipe-ingredients"]');
+      if (node) {
+        const y = new DOMMatrix(getComputedStyle(node).transform).m42;
+        if (y < globalThis.ingredientsSlide.minY) globalThis.ingredientsSlide.minY = y;
+        if (node.parentElement && getComputedStyle(node.parentElement).overflow === "hidden")
+          globalThis.ingredientsSlide.clipped = true;
+      }
+      if (!node || new DOMMatrix(getComputedStyle(node).transform).m42 !== 0)
+        requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await open();
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="recipe-ingredients"]');
+    return (
+      node &&
+      Number(getComputedStyle(node).opacity) === 1 &&
+      new DOMMatrix(getComputedStyle(node).transform).m42 === 0 &&
+      node.parentElement &&
+      getComputedStyle(node.parentElement).overflow !== "hidden"
+    );
+  });
+  const slide = await page.evaluate(() => globalThis.ingredientsSlide);
+  if (!(slide.minY < -5 && slide.clipped))
+    throw new Error(
+      `Ingredients must slide down from behind the hero image: ${JSON.stringify(slide)}`,
+    );
+}
+
 async function checkRecipeReturn(page, card) {
   const photo = page.getByTestId("recipe-flight-photo");
   await photo.waitFor({ state: "detached" });
@@ -522,7 +556,7 @@ async function checkCookbook(page) {
     throw new Error("Recipe titles must sit above both photos and placeholders");
   await checkBowl(placeholder);
   await checkPlannedIndicators(page, placeholder);
-  await placeholder.click();
+  await checkIngredientsSlide(page, () => placeholder.click());
   await page.getByRole("heading", { name: "Rizoto", exact: true }).waitFor();
   if (await page.getByRole("dialog").isVisible()) throw new Error("Tap opened photo choices");
   await checkBowl(page.getByTestId("recipe-hero"));
@@ -1076,9 +1110,47 @@ async function desktopPhoto(page) {
   }, captured);
 }
 
+async function checkDialogEntrance(page, label, property, open) {
+  await page.evaluate(
+    ({ target, prop }) => {
+      globalThis.dialogEntrance = { animated: false, props: "" };
+      const sample = () => {
+        const dialog = document.querySelector(`dialog[open][aria-label="${target}"]`);
+        if (dialog) {
+          const style = getComputedStyle(dialog);
+          globalThis.dialogEntrance.props = style.transitionProperty;
+          if (style[prop] && style[prop] !== "none") globalThis.dialogEntrance.animated = true;
+          if (!globalThis.dialogEntrance.animated) requestAnimationFrame(sample);
+        } else {
+          requestAnimationFrame(sample);
+        }
+      };
+      requestAnimationFrame(sample);
+    },
+    { target: label, prop: property },
+  );
+  await open();
+  await page.getByRole("dialog", { name: label, exact: true }).waitFor();
+  await page.waitForFunction(
+    ({ target, prop }) => {
+      const dialog = document.querySelector(`dialog[open][aria-label="${target}"]`);
+      return dialog && getComputedStyle(dialog)[prop] === "none";
+    },
+    { target: label, prop: property },
+  );
+  const result = await page.evaluate(() => globalThis.dialogEntrance);
+  if (!(result.animated && result.props.includes(property)))
+    throw new Error(
+      `Dialog "${label}" must animate ${property} on entrance: ${JSON.stringify(result)}`,
+    );
+}
+
 async function desktopCreateIngredient(page, field) {
+  await page.setViewportSize({ width: 390, height: 800 });
   await field.fill("Mořská");
-  await page.getByRole("option", { name: "+ Nová surovina „Mořská“" }).click();
+  await checkDialogEntrance(page, "Nová surovina", "translate", () =>
+    page.getByRole("option", { name: "+ Nová surovina „Mořská“" }).click(),
+  );
   const dialog = page.getByRole("dialog", { name: "Nová surovina", exact: true });
   const name = dialog.getByLabel("Název", { exact: true });
   if ((await name.inputValue()) !== "Mořská") throw new Error("Missing search term");
@@ -1106,7 +1178,9 @@ async function desktopCreateIngredient(page, field) {
 async function desktopIngredients(potatoId) {
   const page = await visit("/?desktop=1", 1280, 800);
   await page.getByRole("button", { name: "Plán", exact: true }).click();
-  await page.getByRole("button", { name: "+ Nový recept" }).click();
+  await checkDialogEntrance(page, "Nový recept", "scale", () =>
+    page.getByRole("button", { name: "+ Nový recept" }).click(),
+  );
   await desktopPhoto(page);
   const field = page.getByRole("combobox", { name: "Surovina" });
   await field.click();
@@ -1298,6 +1372,10 @@ async function dragBack(page, row, potatoes) {
 }
 
 async function checkLiftedIngredientPadding(page) {
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="recipe-ingredients"]');
+    return !node || new DOMMatrix(getComputedStyle(node).transform).m42 === 0;
+  });
   const potato = page.getByText("Brambory", { exact: true });
   await potato.scrollIntoViewIfNeeded();
   const box = await potato.boundingBox();
