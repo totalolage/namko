@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
+import { buildUnits } from "../../../../../packages/core/src/unit-catalog";
+import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { setLocale } from "../../locale";
 import { household } from "../operations-fixture";
 import {
@@ -410,6 +412,81 @@ describe("pantry item editor", () => {
     for (const intent of removed.value) home.send("f", intent);
     expect(home.list().itemPacks.get("potato")).toEqual([]);
     expect(home.list().rows[0]?.usual).toEqual([]);
+  });
+
+  test("preserves untouched historical dotted pack units on rename while canonicalizing new packs", () => {
+    const home = household();
+    home.send("f", {
+      kind: "recipe",
+      recipe: "r-eggs",
+      base: "",
+      name: "Omeleta",
+      ingredients: [
+        {
+          item: "eggs",
+          name: "Vejce",
+          amount: 6,
+          unit: "ks.",
+          commonPacks: [{ amount: 10, unit: "ks." }],
+        },
+      ],
+    });
+    home.send("f", { kind: "add", item: "eggs", name: "Vejce", amount: 6, unit: "ks." });
+    const eggBaseline = { name: "Vejce", packs: [{ amount: 10, unit: "ks." }] };
+    const options = unitOptionsOf(buildUnits(["ks."], []));
+    const eggContext = {
+      item: "eggs",
+      baseline: eggBaseline,
+      catalog: home.list().catalog,
+      units: options,
+    };
+
+    expect(pantryItemIntents(eggContext)(editSheetDraft(eggBaseline))).toEqual({
+      ok: true,
+      value: [],
+    });
+
+    const renamed = pantryItemIntents(eggContext)(
+      changeSheet({ kind: "name", name: "Vejce M" })(editSheetDraft(eggBaseline)),
+    );
+    expect(renamed).toEqual({
+      ok: true,
+      value: [
+        {
+          kind: "set",
+          item: "eggs",
+          unit: "",
+          amount: null,
+          photoOnly: true,
+          name: "Vejce M",
+        },
+      ],
+    });
+    if (!renamed.ok) throw new Error(renamed.error);
+    for (const intent of renamed.value) home.send("f", intent);
+    expect(home.list().rows[0]?.usual).toEqual([{ amount: 10, unit: "ks." }]);
+
+    const withNewPack = pantryItemIntents(eggContext)(
+      changeSheet({ kind: "pack", pack: { amount: "6", unit: "ks." } })(
+        editSheetDraft(eggBaseline),
+      ),
+    );
+    expect(withNewPack).toEqual({
+      ok: true,
+      value: [
+        {
+          kind: "set",
+          item: "eggs",
+          unit: "",
+          amount: null,
+          photoOnly: true,
+          commonPacks: [
+            { amount: 10, unit: "ks." },
+            { amount: 6, unit: "ks" },
+          ],
+        },
+      ],
+    });
   });
 
   test("refuses saving while photo is busy, on duplicate/blank names or invalid pending pack", () => {

@@ -3,6 +3,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { stockStops } from "../../../../packages/core/src/stock";
+import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
 import { t } from "../locale";
 import { checkFreshName, freshNameError, ingredientSuggestions } from "../new-ingredient";
@@ -33,7 +34,7 @@ import {
   Slider,
   SwitchBox,
 } from "../ui/kit.etsx";
-import { unitLookup, unitName, unitNamed } from "../units";
+import { canonicalUnitNamed, unitLookup, unitName } from "../units";
 import {
   type AppMessage,
   type CommonPack,
@@ -309,7 +310,7 @@ const UnitLookup = (props: {
   const open = shown?.line === index && shown.field === "unit";
   const typed = open ? shown.typed : null;
   const amount = parseAmount(line.amount);
-  const fresh = Str.trim(line.unit) !== "" && unitNamed(units)(line.unit) === null;
+  const fresh = unitKey(line.unit) !== "" && canonicalUnitNamed(units)(line.unit) === null;
   return (
     <Combobox
       id={`unit-${index}`}

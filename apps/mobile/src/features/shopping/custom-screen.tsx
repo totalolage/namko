@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
@@ -166,11 +167,13 @@ function ValidationMessage({ message }: { readonly message: string }) {
 
 /** L5: earlier packs, count stepper, editable contents, optional name and live total. */
 export function CustomPackForm({ row, size }: { readonly row: Row; readonly size: Size }) {
+  const { list } = useHousehold();
   const [draft, setDraft] = useState(() => packageDraft(size)(row));
   const packs = earlierPacks(row);
   const { error, submit } = useSubmit(tactile(() => router.back()));
   const checked = packageTotal(draft);
-  const save = () => submit(customPurchase({ row, draft, id: freshId }));
+  const save = () =>
+    submit(customPurchase({ row, draft, id: freshId, units: unitOptionsOf(list.units) }));
   return (
     <View className="gap-4">
       <EarlierPackRow draft={draft} onPick={setDraft} packs={packs} />

@@ -7,9 +7,10 @@ import {
   ingredientNameMessage,
 } from "../../../packages/core/src/ingredient-creation";
 import type { UnitCatalog } from "../../../packages/core/src/unit-catalog";
+import { unitKey } from "../../../packages/core/src/unit-lookup";
 import { t } from "./locale";
 import { lookup } from "./present";
-import { unitNamed } from "./units";
+import { canonicalUnitNamed } from "./units";
 
 export interface NamedFresh {
   readonly id: string;
@@ -100,8 +101,8 @@ export type PackResult =
 export const addPack =
   (input: { readonly amount: string; readonly unit: string; readonly units: UnitCatalog }) =>
   (packs: readonly PackSize[]): PackResult => {
-    const typed = Str.trim(input.unit);
-    const unit = unitNamed(input.units)(typed) ?? typed;
+    const typed = unitKey(input.unit) === "" ? "" : Str.trim(input.unit);
+    const unit = typed === "" ? "" : (canonicalUnitNamed(input.units)(typed) ?? typed);
     const result = appendPack(t)({ amount: input.amount, unit })(packs);
     return result.ok ? { ok: true, packs: result.value } : result;
   };

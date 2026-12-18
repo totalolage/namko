@@ -378,6 +378,43 @@ describe("add and edit (L2, L3)", () => {
     expect(home.list().rows[0]?.amount).toBe(3);
   });
 
+  test("adding or editing shopping units resolves dotted and cased spellings to canonical units", () => {
+    const units = ["g", "ks", "l"];
+    expect(
+      addIntent({
+        draft: { name: "Vejce", amount: "6", unit: "ks." },
+        catalog: new Map(),
+        id: ids(),
+        chosen: undefined,
+        units,
+      }),
+    ).toEqual({
+      ok: true,
+      value: { kind: "add", item: "id-1", name: "Vejce", amount: 6, unit: "ks" },
+    });
+    const row = {
+      item: "eggs",
+      name: "Vejce",
+      amount: 6,
+      unit: "ks.",
+      due: 6,
+      done: false,
+      usual: [],
+      sizes: [],
+    };
+    expect(editIntents({ name: "Vejce", amount: "10", unit: "ks.", units })(row)).toEqual({
+      ok: true,
+      value: [{ kind: "set", item: "eggs", unit: "ks.", amount: 10 }],
+    });
+    expect(editIntents({ name: "Vejce", amount: "10", unit: "KS.", units })(row)).toEqual({
+      ok: true,
+      value: [
+        { kind: "remove", item: "eggs", unit: "ks." },
+        { kind: "add", item: "eggs", name: "Vejce", unit: "ks", amount: 10 },
+      ],
+    });
+  });
+
   test("edits amounts and changes units for this trip only", () => {
     const home = household();
     home.send("f", add("Chléb", "1", "ks"));

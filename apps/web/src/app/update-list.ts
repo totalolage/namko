@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { sameName } from "../../../../packages/core/src/ingredient-lookup";
+import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
 import {
@@ -13,6 +14,7 @@ import {
   type Row,
   tap,
 } from "../present";
+import { canonicalUnitNamed } from "../units";
 import { EditDelay, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { Action, ItemDraft } from "./messages";
@@ -50,14 +52,19 @@ const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
   const amount = parseAmount(draft.amount);
   if (amount === "invalid") return $.evolve({ draftError: invalidAmount() });
   if (busyFor(isDraft)($.model.picture)) return $.evolve({ draftError: waitForPhoto() });
-  const item = draft.item ?? itemNamed({ catalog: projection(client.operations).catalog, name });
+  const shop = projection(client.operations);
+  const item = draft.item ?? itemNamed({ catalog: shop.catalog, name });
+  const unit =
+    amount === null || unitKey(draft.unit) === ""
+      ? ""
+      : (canonicalUnitNamed(shop.units)(draft.unit) ?? Str.trim(draft.unit));
   return $.evolve({ draft: emptyDraft, draftError: null }).run(
     ...releasingDraft(draft),
     perform({
       _tag: "AddItem",
       item,
       name,
-      unit: amount === null ? "" : Str.trim(draft.unit),
+      unit,
       amount,
       ...withItemPhoto(draft.photo),
     }),
@@ -143,7 +150,12 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
       ),
     });
   const packs = count ?? 1;
-  const unit = size === null ? "" : Str.trim(custom.unit);
+  const rawUnit = Str.trim(custom.unit);
+  const resolvedUnit =
+    rawUnit === picker.unit
+      ? rawUnit
+      : (canonicalUnitNamed(projection($.model.client.operations).units)(rawUnit) ?? rawUnit);
+  const unit = size === null || unitKey(resolvedUnit) === "" ? "" : resolvedUnit;
   const amount = size === null ? null : Number((packs * size).toFixed(6));
   const named = Str.trim(custom.label);
   const label =

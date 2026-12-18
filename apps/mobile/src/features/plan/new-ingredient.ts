@@ -7,6 +7,7 @@ import {
   ingredientNameMessage,
 } from "../../../../../packages/core/src/ingredient-creation";
 import { ingredientLookup } from "../../../../../packages/core/src/ingredient-lookup";
+import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { locale, t } from "../../locale";
 import type { MenuOption } from "../../ui/select";
 import type { Intent } from "../core";
@@ -106,7 +107,7 @@ export const freshNameMessage = ingredientNameMessage(t);
 export const withPack = (input: {
   readonly amount: string;
   readonly unit: string;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
 }) => appendPack(t)({ amount: input.amount, unit: resolveUnit(input.units)(input.unit) });
 
 export const withoutPack =
@@ -124,7 +125,7 @@ export const emptyPack: PackDraft = { amount: "", unit: "" };
 
 /** Creating keeps a typed but unadded size: it is checked and included, never dropped. */
 export const withPendingPack =
-  (input: PackDraft & { readonly units: readonly string[] }) =>
+  (input: PackDraft & { readonly units: UnitSource }) =>
   (packs: readonly CommonPack[]): Checked<readonly CommonPack[]> =>
     !hasPendingPack(input) ? { ok: true, value: packs } : withPack(input)(packs);
 
@@ -174,11 +175,11 @@ export type SheetChange =
   | { readonly kind: "photo"; readonly photo: Photo }
   | { readonly kind: "busy"; readonly busy: boolean }
   | { readonly kind: "pack"; readonly pack: Partial<PackDraft> }
-  | { readonly kind: "add"; readonly units: readonly string[] }
+  | { readonly kind: "add"; readonly units: UnitSource }
   | { readonly kind: "remove"; readonly index: number }
   | { readonly kind: "error"; readonly error: string };
 
-const addPack = (draft: SheetDraft, units: readonly string[]): SheetDraft => {
+const addPack = (draft: SheetDraft, units: UnitSource): SheetDraft => {
   const next = withPack({ ...draft.pack, units })(draft.packs);
   return next.ok
     ? { ...draft, packs: next.value, pack: emptyPack, error: "" }
@@ -212,7 +213,7 @@ export const sheetItem =
   (context: {
     readonly catalog: ReadonlyMap<string, string>;
     readonly fresh: readonly FreshItem[];
-    readonly units: readonly string[];
+    readonly units: UnitSource;
   }) =>
   (draft: SheetDraft): Checked<Omit<FreshItem, "item">> => {
     if (draft.busy)
@@ -236,7 +237,7 @@ export interface PantryItemContext {
   readonly item: string;
   readonly baseline: PantryItemBaseline;
   readonly catalog: ReadonlyMap<string, string>;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
 }
 
 type SetIntent = Extract<Intent, { kind: "set" }>;
@@ -274,9 +275,7 @@ function validatePantryDraft(
   if (check.kind !== "ok") return { ok: false, error: freshNameMessage(check) };
   const pending = withPendingPack({ ...draft.pack, units: context.units })(draft.packs);
   if (!pending.ok) return pending;
-  const resolve = resolveUnit(context.units);
-  const packs = Arr.map(pending.value, (pack) => ({ ...pack, unit: resolve(pack.unit) }));
-  return { ok: true, value: { name: check.name, packs } };
+  return { ok: true, value: { name: check.name, packs: pending.value } };
 }
 
 /**

@@ -1,23 +1,23 @@
 import * as Arr from "effect/Array";
 import { useState } from "react";
-import { unitDetail, unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { unitDetail, unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Field } from "../../ui/field";
 import type { MenuOption } from "../../ui/select";
 import type { List } from "../core";
 import { amountValue } from "../format";
 import { useHousehold } from "../session/hooks";
-import { unitChoices, unitFieldText } from "../units/units";
+import { catalogUnitChoices, unitFieldText } from "../units/units";
 
 /** Household units matching a search, then the typed term to add. */
 const unitSuggestions =
   (units: List["units"]) =>
   (query: string, choose: (unit: string) => void): readonly MenuOption[] =>
-    Arr.map(unitChoices(unitNames(units))(query), (choice) => ({
+    Arr.map(catalogUnitChoices(units)(query), (choice) => ({
       key: choice.key,
       title: choice.title,
       add: choice.add,
-      detail: unitDetail(units, choice.unit),
+      detail: choice.add ? "" : unitDetail(units, choice.unit),
       onPress: () => choose(choice.unit),
     }));
 

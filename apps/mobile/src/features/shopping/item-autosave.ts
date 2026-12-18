@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { rounded } from "../../../../../packages/core/src/units";
 import { t } from "../../locale";
 import type { AutosaveOutcome } from "../autosave";
@@ -81,12 +82,14 @@ function prepareItemSave<E, R>(
 ): AutosaveOutcome | ItemEditPlan {
   const client = ports.snapshot().client;
   if (client.membership !== ports.membership) return { kind: "noop" };
-  const row = findRow({ item: ports.item, unit: state.unit })(project(client.operations).rows);
+  const projected = project(client.operations);
+  const row = findRow({ item: ports.item, unit: state.unit })(projected.rows);
   if (Option.isNone(row)) return { kind: "noop" };
+  const units = unitOptionsOf(projected.units);
   const draft = ports.draft();
   const baseline = state.baseline;
   const detached = state.share === "detached";
-  const plan = planItemEdit({ draft, baseline, row: row.value, detached });
+  const plan = planItemEdit({ draft, baseline, row: row.value, detached, units });
   if (!plan.ok) {
     const nameOnly = itemName(draft).ok;
     const valid = nameOnly ? { ...baseline, name: draft.name } : { ...draft, name: baseline.name };
@@ -95,6 +98,7 @@ function prepareItemSave<E, R>(
       baseline,
       row: row.value,
       detached: detached && !nameOnly,
+      units,
     });
     if (!partial.ok || partial.value.intents.length === 0)
       return { kind: "invalid", error: plan.error };
@@ -210,11 +214,13 @@ function planItemEdit(input: {
   readonly draft: ItemDraft;
   readonly baseline: ItemDraft;
   readonly row: Row;
+  readonly units: UnitSource;
 }): Checked<ItemEditPlan> {
   const checked = editIntents({
     ...input.draft,
     baseline: input.baseline,
     detached: input.detached,
+    units: input.units,
   })(input.row);
   if (!checked.ok) return checked;
   if (checked.value.length === 0) {

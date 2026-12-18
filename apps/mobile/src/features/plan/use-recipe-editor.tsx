@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Fn from "effect/Function";
 import { useContext, useRef, useState } from "react";
-import { unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
 import type { Intent, Recipe } from "../core";
@@ -35,7 +35,7 @@ type Remember = (id: string, photo: Photo) => void;
 interface SaveInput {
   readonly draft: RecipeDraft;
   readonly catalog: ReadonlyMap<string, string>;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
   readonly photo: Photo | undefined;
   readonly remember: Remember;
 }
@@ -64,7 +64,7 @@ export function useRecipeCreate({
       {
         draft,
         catalog: list.catalog,
-        units: unitNames(list.units),
+        units: unitOptionsOf(list.units),
         photo,
         remember: rememberIn(cache),
       },

@@ -2,8 +2,20 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
-import type { UnitLink } from "../../../../../packages/core/src/unit-catalog";
-import { aliases, namedUnit } from "../../../../../packages/core/src/unit-lookup";
+import type { UnitCatalog, UnitLink } from "../../../../../packages/core/src/unit-catalog";
+import { unitDetail, unitLabel } from "../../../../../packages/core/src/unit-catalog";
+import {
+  aliases,
+  matchesUnitTerms,
+  namedUnit,
+  namedUnitIn,
+  namedUnitOption,
+  optionTerms,
+  toUnitOptions,
+  type UnitSource,
+  unitKey,
+  unitOptionsOf,
+} from "../../../../../packages/core/src/unit-lookup";
 import { equalUnitPreview } from "../../../../../packages/core/src/unit-preview";
 import { seedOf } from "../../../../../packages/core/src/unit-seeds";
 import { t } from "../../locale";
@@ -29,16 +41,17 @@ export const quantityText =
       : Str.trim(`${formatNumber(quantity.amount)} ${label(quantity.unit, quantity.amount)}`);
 
 /** The household unit typed text names, by name, form or abbreviation, or the trimmed text. */
-export const resolveUnit = (names: readonly string[]) => (text: string) =>
-  namedUnit(names)(text) ?? Str.trim(text);
+export const resolveUnit = (names: UnitSource) => (text: string) =>
+  unitKey(text) === "" ? "" : (namedUnitIn(names)(text) ?? Str.trim(text));
 
 /** Units matching a search by any spelling, and the typed term to add when it names none. */
 export const unitOptions = (names: readonly string[]) => (query: string) => {
   const term = Str.trim(query);
-  const matches = matchesQuery(term);
+  const key = unitKey(term);
+  const matches = matchesUnitTerms(term);
   return {
-    matches: Arr.filter(names, (name) => Arr.some(aliases(name), matches)),
-    create: term === "" || namedUnit(names)(term) !== null ? undefined : term,
+    matches: Arr.filter(names, (name) => matches([name, ...aliases(name)])),
+    create: key === "" || namedUnit(names)(term) !== null ? undefined : term,
   };
 };
 
@@ -49,6 +62,12 @@ export interface UnitChoice {
   readonly unit: string;
   readonly add: boolean;
 }
+
+const withAddChoice = (found: UnitChoice[], create: string | undefined): UnitChoice[] => {
+  if (create === undefined) return found;
+  const title = t(`+ Přidat „${create}“`, `+ Додати «${create}»`);
+  return [...found, { key: "\u0000add", title, unit: create, add: true }];
+};
 
 /** All matching units, then the typed term when the household lacks it. */
 export const unitChoices =
@@ -61,9 +80,30 @@ export const unitChoices =
       unit,
       add: false,
     }));
-    if (create === undefined) return found;
-    const title = t(`+ Přidat „${create}“`, `+ Додати «${create}»`);
-    return [...found, { key: "\u0000add", title, unit: create, add: true }];
+    return withAddChoice(found, create);
+  };
+
+/** Deduplicated household unit options matching a search, then the typed term when new. */
+export const catalogUnitChoices =
+  (units: UnitCatalog) =>
+  (query: string): UnitChoice[] => {
+    const term = Str.trim(query);
+    const key = unitKey(term);
+    const options = unitOptionsOf(units);
+    const matches = matchesUnitTerms(term);
+    const found = Arr.map(
+      Arr.filter(options, (option) =>
+        matches([...optionTerms(option), unitDetail(units, option.unit)]),
+      ),
+      (option) => ({
+        key: option.unit,
+        title: unitLabel(units, option.unit, null),
+        unit: option.unit,
+        add: false,
+      }),
+    );
+    const create = key === "" || namedUnitOption(options)(term) !== null ? undefined : term;
+    return withAddChoice(found, create);
   };
 
 /** The unit field's text: the raw term while editing, its plural for the amount otherwise. */
@@ -75,24 +115,26 @@ export const unitFieldText = (input: {
 
 /** Terms a recipe introduces, each recorded once before the recipe that uses it. */
 export const newUnits =
-  (names: readonly string[]) =>
+  (names: UnitSource) =>
   (units: readonly string[]): Intent[] => {
+    const known = namedUnitIn(names);
     const fresh: string[] = [];
     for (const unit of units)
-      if (Str.trim(unit) !== "" && namedUnit([...names, ...fresh])(unit) === null) fresh.push(unit);
+      if (unitKey(unit) !== "" && known(unit) === null && namedUnit(fresh)(unit) === null)
+        fresh.push(unit);
     return Arr.map(fresh, (unit) => ({ kind: "unit", unit }));
   };
 
 /** Adds a household unit by name. */
 export const unitIntent =
-  (names: readonly string[]) =>
+  (names: UnitSource) =>
   (text: string): Checked<Intent> => {
     const unit = Str.trim(text);
-    if (unit === "")
+    if (unitKey(unit) === "")
       return { ok: false, error: t("Zadejte název jednotky.", "Введіть назву одиниці.") };
     if (unit.length > 256)
       return { ok: false, error: t("Název jednotky je příliš dlouhý.", "Назва одиниці задовга.") };
-    if (namedUnit(names)(unit) !== null)
+    if (namedUnitIn(names)(unit) !== null)
       return {
         ok: false,
         error: t(`Jednotka „${unit}“ už existuje.`, `Одиниця «${unit}» вже існує.`),
@@ -102,16 +144,22 @@ export const unitIntent =
 
 /** Household units and suggestions matching a search on the units screen. */
 export const unitDirectory = (input: {
-  readonly names: readonly string[];
+  readonly names: UnitSource;
   readonly detail: (unit: string) => string;
   readonly suggestions: readonly { readonly from: string; readonly to: string }[];
   readonly query: string;
 }) => {
   const matches = matchesQuery(input.query);
+  const matchesTerms = matchesUnitTerms(input.query);
   return {
-    units: Arr.filter(
-      input.names,
-      (name) => matches(`${name} ${input.detail(name)}`) || Arr.some(aliases(name), matches),
+    units: Arr.map(
+      Arr.filter(
+        toUnitOptions(input.names),
+        (option) =>
+          matches(`${option.unit} ${input.detail(option.unit)}`) ||
+          matchesTerms(optionTerms(option)),
+      ),
+      (option) => option.unit,
     ),
     suggestions: Arr.filter(input.suggestions, (s) => matches(`${s.from} ${s.to}`)),
   };

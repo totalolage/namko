@@ -1,10 +1,12 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { Intent, Row } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import { param } from "../params";
+import { resolveUnit } from "../units/units";
 import type { Checked } from "./purchase";
 
 /** A typed item (L2) or a row being edited (L3). Fields stay as typed until saved. */
@@ -46,11 +48,14 @@ export const draftFromParams = (params: {
   unit: param(params.unit),
 });
 
-function quantity(draft: ItemDraft): Checked<{ amount: number | null; unit: string }> {
+function quantity(
+  draft: ItemDraft,
+  units?: UnitSource,
+): Checked<{ amount: number | null; unit: string }> {
   const amount = parseAmount(draft.amount);
   if (Option.isNone(amount))
     return { ok: false, error: t("Množství musí být číslo.", "Кількість має бути числом.") };
-  const unit = Str.trim(draft.unit);
+  const unit = units === undefined ? Str.trim(draft.unit) : resolveUnit(units)(draft.unit);
   return { ok: true, value: { amount: amount.value, unit: amount.value === null ? "" : unit } };
 }
 
@@ -73,12 +78,13 @@ export function addIntent(input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly id: () => string;
   readonly chosen: string | undefined;
+  readonly units?: UnitSource;
 }): Checked<Intent> {
-  const { draft, catalog, id, chosen } = input;
+  const { draft, catalog, id, chosen, units } = input;
   const named = itemName(draft);
   if (!named.ok) return named;
   const name = named.value;
-  const size = quantity(draft);
+  const size = quantity(draft, units);
   if (!size.ok) return size;
   const existing = Arr.findFirst(
     Array.from(catalog),
@@ -104,6 +110,7 @@ type Edit = ItemDraft & {
   readonly detached?: boolean | undefined;
   /** Values shown when editing began, before concurrent household changes. */
   readonly baseline?: ItemDraft | undefined;
+  readonly units?: UnitSource | undefined;
 };
 
 function sameQuantity(change: SetChange, baseline: ItemDraft | undefined): boolean {
@@ -151,7 +158,7 @@ export const editIntents =
   (row: Row): Checked<readonly Intent[]> => {
     const name = itemName(draft);
     if (!name.ok) return name;
-    const size = quantity(draft);
+    const size = quantity(draft, Str.trim(draft.unit) === row.unit ? undefined : draft.units);
     if (!size.ok) return size;
     // A concurrent rename survives when this shopper only edits the amount.
     const untouchedName =

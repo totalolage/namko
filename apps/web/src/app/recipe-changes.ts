@@ -7,6 +7,7 @@ import {
 } from "../../../../packages/core/src/ingredient-creation";
 import { ingredientNamed } from "../../../../packages/core/src/ingredient-lookup";
 import type { UnitCatalog } from "../../../../packages/core/src/unit-catalog";
+import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import { t } from "../locale";
 import { freshNameError } from "../new-ingredient";
 import { type Projection, parseAmount, type Recipe } from "../present";
@@ -51,7 +52,10 @@ const parseQuantity = (line: DraftIngredient, units: UnitCatalog) => {
   const amount = parseAmount(line.amount);
   if (amount === "invalid") return null;
   const typed = Str.trim(line.unit);
-  return { unit: amount === null ? "" : (unitNamed(units)(typed) ?? typed), amount };
+  return {
+    unit: amount === null || unitKey(typed) === "" ? "" : (unitNamed(units)(typed) ?? typed),
+    amount,
+  };
 };
 
 type Quantity = NonNullable<ReturnType<typeof parseQuantity>>;

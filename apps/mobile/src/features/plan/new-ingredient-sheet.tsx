@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import { useCallback, useReducer, useRef, useState } from "react";
 import { View } from "react-native";
 import type { FreshNameCheck } from "../../../../../packages/core/src/ingredient-creation";
-import { unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
+import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
@@ -63,7 +64,7 @@ export interface PantryItemProps {
 interface Form {
   readonly draft: SheetDraft;
   readonly change: (change: SheetChange) => void;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
   readonly choice: PhotoChoice;
   readonly check: FreshNameCheck;
   readonly current: string;
@@ -95,7 +96,7 @@ const newItem = { kind: "new" } as const;
 
 function useNewIngredient(props: NewIngredientProps): Form {
   const { list } = useHousehold();
-  const units = unitNames(list.units);
+  const units = unitOptionsOf(list.units);
   const { draft, change, choice } = useItemDraft(newItem, props.query, sheetDraft);
   const submit = () => {
     const item = sheetItem({ ...props, units })(draft);
@@ -159,7 +160,7 @@ function usePantryAutosave(input: PantrySave) {
 
 function usePantryItem(props: PantryItemProps): Form {
   const { list } = useHousehold();
-  const units = unitNames(list.units);
+  const units = unitOptionsOf(list.units);
   const [baseline] = useState<PantryItemBaseline>(() => ({
     name: list.catalog.get(props.item) ?? props.name,
     packs: list.itemPacks.get(props.item) ?? [],

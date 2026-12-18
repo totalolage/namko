@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import {
+  buildUnits,
   linkError,
   unitLabel,
   unitNames,
   unitScope,
   unitSuggestions,
 } from "../../../../../packages/core/src/unit-catalog";
+import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { setLocale } from "../../locale";
 import { household } from "../operations-fixture";
 import {
+  catalogUnitChoices,
   itemChoices,
   type LinkDraft,
   linkCheck,
@@ -74,6 +78,46 @@ describe("unit terms", () => {
     ]);
     setLocale("uk");
     expect(unitChoices(names)("hrnek").at(-1)?.title).toBe("+ Додати «hrnek»");
+  });
+
+  test("catalog dropdown deduplicates dotted, cased and linked variants without offering duplicates to add", () => {
+    const units = buildUnits(
+      ["konzervy", "ks.", "KS", "kus", "G", "konzerva", "konz."],
+      [{ from: "konzerva", to: "konz.", fromAmount: 1, toAmount: 1 }],
+    );
+    const all = catalogUnitChoices(units)("");
+    expect(Arr.filter(all, (choice) => choice.unit === "ks")).toHaveLength(1);
+    expect(
+      Arr.some(
+        all,
+        (choice) => choice.unit === "ks." || choice.unit === "KS" || choice.unit === "kus",
+      ),
+    ).toBe(false);
+    expect(Arr.some(all, (choice) => choice.unit === "G")).toBe(false);
+    expect(Arr.some(all, (choice) => choice.unit === "konzervy" || choice.unit === "konz.")).toBe(
+      false,
+    );
+    expect(catalogUnitChoices(units)("ks.")).toEqual([
+      { key: "ks", title: "kus", unit: "ks", add: false },
+    ]);
+    expect(catalogUnitChoices(units)("konz.")).toEqual([
+      { key: "konzerva", title: "konzerva", unit: "konzerva", add: false },
+    ]);
+    const options = unitOptionsOf(units);
+    expect(catalogUnitChoices(units)(".")).toEqual(all);
+    expect(unitIntent(options)("ks.").ok).toBe(false);
+    expect(unitIntent(options)("konz.").ok).toBe(false);
+    expect(unitIntent(options)(".").ok).toBe(false);
+    expect(resolveUnit(options)("konz.")).toBe("konzerva");
+    expect(newUnits(options)(["konz.", "ks.", "."])).toEqual([]);
+    expect(
+      unitDirectory({
+        names: options,
+        detail: () => "",
+        suggestions: [],
+        query: "konz.",
+      }).units,
+    ).toEqual(["konzerva"]);
   });
 
   test("the unit field shows the raw term while editing and the plural otherwise", () => {

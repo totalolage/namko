@@ -1,10 +1,12 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { Buy, Intent, Row } from "../core";
 import { formatNumber, formatPurchase, formatQuantity, parseAmount } from "../format";
 import { param } from "../params";
+import { resolveUnit } from "../units/units";
 
 type BuyIntent = Extract<Intent, { kind: "buy" }>;
 
@@ -323,13 +325,16 @@ export function customPurchase(input: {
   readonly row: Row;
   readonly draft: PackageDraft;
   readonly id: () => string;
+  readonly units?: UnitSource;
 }): Checked<BuyIntent> {
-  const { row, draft, id } = input;
+  const { row, draft, id, units } = input;
   const total = packageTotal(draft);
   if (!total.ok) return total;
   const count = Option.getOrElse(parseCount(draft.count), () => 1);
   const contents = Option.getOrNull(parseAmount(draft.contents));
-  const unit = total.value === null ? "" : Str.trim(draft.unit);
+  const raw = Str.trim(draft.unit);
+  const resolved = units === undefined || raw === row.unit ? raw : resolveUnit(units)(raw);
+  const unit = total.value === null ? "" : resolved;
   const label = packageLabel(draft, count, contents, unit);
   return {
     ok: true,

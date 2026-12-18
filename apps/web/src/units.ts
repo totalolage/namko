@@ -1,7 +1,6 @@
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
-import { searchKey } from "../../../packages/core/src/ingredient-lookup";
 import {
   linkError,
   type UnitCatalog,
@@ -11,7 +10,14 @@ import {
   unitNames,
   unitScope,
 } from "../../../packages/core/src/unit-catalog";
-import { aliases, namedUnit } from "../../../packages/core/src/unit-lookup";
+import {
+  matchesUnitTerms,
+  namedUnit,
+  namedUnitOption,
+  optionTerms,
+  unitKey,
+  unitOptionsOf,
+} from "../../../packages/core/src/unit-lookup";
 import { equalUnitPreview } from "../../../packages/core/src/unit-preview";
 import type { LinkDraft } from "./app/messages";
 import { t } from "./locale";
@@ -23,20 +29,27 @@ export const unitName = (units: UnitCatalog) => (unit: string) => unitLabel(unit
 /** The household unit a typed word refers to. A unit's own name wins over another's plural. */
 export const unitNamed = (units: UnitCatalog) => namedUnit(unitNames(units));
 
-/** Household units matching the typed text by name, form or detail, and whether it is a new one. */
+/** The canonical household unit a newly typed word refers to, collapsing aliases and linked forms. */
+export const canonicalUnitNamed = (units: UnitCatalog) => namedUnitOption(unitOptionsOf(units));
+
+/** Deduplicated household units matching the typed text by name, form, alias or detail. */
 export const unitLookup = (units: UnitCatalog) => (text: string) => {
-  const key = searchKey(text);
+  const key = unitKey(text);
   const collator = new Intl.Collator(languageTag());
+  const options = unitOptionsOf(units);
+  const matchesQuery = matchesUnitTerms(text);
   const found = Arr.map(
-    Arr.filter(unitNames(units), (unit) =>
-      Arr.some([unit, unitDetail(units, unit), unitName(units)(unit), ...aliases(unit)], (name) =>
-        Str.includes(key)(searchKey(name)),
-      ),
+    Arr.filter(options, (option) =>
+      matchesQuery([
+        ...optionTerms(option),
+        unitDetail(units, option.unit),
+        unitName(units)(option.unit),
+      ]),
     ),
-    (unit) => ({ unit, name: unitName(units)(unit), detail: unitDetail(units, unit) }),
+    ({ unit }) => ({ unit, name: unitName(units)(unit), detail: unitDetail(units, unit) }),
   );
-  const starts = (name: string) => Str.startsWith(key)(searchKey(name));
-  const named = unitNamed(units)(text);
+  const starts = (name: string) => Str.startsWith(key)(unitKey(name));
+  const named = namedUnitOption(options)(text);
   type Match = (typeof found)[number];
   // The named unit first, then names starting with the text, each alphabetically.
   const rank = ({ unit, name }: Match) => (unit === named ? 0 : starts(name) ? 1 : 2);

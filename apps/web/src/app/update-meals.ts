@@ -13,7 +13,7 @@ import {
   projection,
   type Recipe,
 } from "../present";
-import { unitNamed } from "../units";
+import { canonicalUnitNamed } from "../units";
 import { scheduleRecipe, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { DraftIngredient, FreshIngredient, NewIngredientDraft, RecipeDraft } from "./messages";
@@ -186,7 +186,7 @@ const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field,
     }).run(...scheduleRecipe($.model));
   const lookup: Lookup = { line: index, field, active: -1, typed: value };
   if (field === "unit") {
-    const unit = unitNamed(projection($.model.client.operations).units)(value) ?? value;
+    const unit = canonicalUnitNamed(projection($.model.client.operations).units)(value) ?? value;
     return $.evolve({ editorError: null, editor: changingLine(index, lookup, { unit }) }).run(
       ...scheduleRecipe($.model),
     );
@@ -356,7 +356,7 @@ const updatedNewIngredientName = AppDef.update("UpdatedNewIngredientName", ($, {
 });
 
 const updatedPackUnit = AppDef.update("UpdatedPackUnit", ($, { unit }) => {
-  const resolved = unitNamed(projection($.model.client.operations).units)(unit) ?? unit;
+  const resolved = canonicalUnitNamed(projection($.model.client.operations).units)(unit) ?? unit;
   return $.evolve({
     editor: editingCreating((c) => ({
       ...c,
