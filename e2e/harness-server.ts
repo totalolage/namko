@@ -52,7 +52,7 @@ async function handleApiForward(
   const method = methods.get(request.method.toUpperCase());
   if (method === undefined) return new Response("Unsupported method", { status: 405 });
   const email = decodeURIComponent(encodedEmail);
-  const client = email === "__anonymous__" ? harness.anonymous : harness.as(email);
+  const client = harness.as(email);
   const bytes = new Uint8Array(await request.arrayBuffer());
   const accept = request.headers.get("accept");
   const contentType = request.headers.get("content-type");

@@ -15,7 +15,7 @@ import {
 async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
   const visible = await page.getByRole("option").evaluateAll(
     (nodes) =>
-      nodes.length >= 5 &&
+      nodes.length >= 6 &&
       nodes.every((node, index) => {
         // Five fit at once. A staged item can add a sixth result in the scrollable list.
         if (index >= 5) node.scrollIntoView({ block: "nearest" });
@@ -130,6 +130,16 @@ test.describe("desktop web app", () => {
     origin,
   }) => {
     const { potatoPhotoId } = await household.seedBramboraky();
+    // Add a sixth household item so the 5-item visible listbox exercises scrolling at 1280x800 too.
+    await household.push([
+      {
+        kind: "recipe",
+        recipe: "recipe-kmin-seed",
+        base: "",
+        name: "Kmínka",
+        ingredients: [{ item: "item-kmin", name: "Kmín", amount: null, unit: "" }],
+      },
+    ]);
 
     await page.goto(`${origin}/?desktop=1`);
     await page.getByRole("button", { name: "Plán", exact: true }).click();

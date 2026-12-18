@@ -2,6 +2,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 import type { Intent, Operation } from "../packages/core/src/operations";
 import { tinyJpegBytes } from "./helpers";
+import { assertLoopbackOrigin } from "./origin";
 
 const defaultSeed = "shopper@example.invalid";
 
@@ -10,32 +11,18 @@ const ActiveMembership = Schema.Struct({ membership: Schema.String });
 const decodeCreatedHousehold = Schema.decodeUnknownSync(CreatedHousehold);
 const decodeActiveMembership = Schema.decodeUnknownSync(ActiveMembership);
 
-interface SeededBramboraky {
-  readonly recipeId: string;
-  readonly recipePhotoId: string;
-  readonly potatoItemId: string;
-  readonly potatoPhotoId: string;
-}
-
 export interface HouseholdFixture {
-  readonly id: string;
-  readonly seedEmail: string;
-  readonly connect: (page: Page, email?: string) => Promise<void>;
-  readonly membership: (email?: string) => Promise<string>;
-  readonly push: (intents: ReadonlyArray<Intent>, email?: string) => Promise<void>;
-  readonly uploadPhoto: (photoId: string, bytes?: Uint8Array, email?: string) => Promise<void>;
+  readonly connect: (page: Page) => Promise<void>;
+  readonly push: (intents: ReadonlyArray<Intent>) => Promise<void>;
   readonly seedShoppingItem: (input: {
     readonly item: string;
     readonly name: string;
-    readonly unit?: string;
-    readonly amount?: number | null;
     readonly photoId?: string;
-    readonly commonPacks?: ReadonlyArray<{ readonly amount: number; readonly unit: string }>;
   }) => Promise<void>;
   readonly seedBramboraky: (options?: {
     readonly recipePhoto?: boolean;
     readonly potatoPhoto?: boolean;
-  }) => Promise<SeededBramboraky>;
+  }) => Promise<{ readonly potatoPhotoId: string }>;
 }
 
 interface E2EFixtures {
@@ -49,11 +36,7 @@ function requireOrigin(baseURL: string | undefined): string {
   if (origin === undefined || origin === "") {
     throw new Error("Set NAMKO_ORIGIN to the disposable loopback deployment URL.");
   }
-  const parsed = new URL(origin);
-  if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
-    throw new Error(`Expected disposable loopback deployment, got ${origin}`);
-  }
-  return parsed.origin;
+  return assertLoopbackOrigin(origin);
 }
 
 function requireHarnessOrigin(): string {
@@ -77,26 +60,25 @@ async function createHouseholdFixture(
     throw new Error(`Failed to start test household: ${created.status} ${await created.text()}`);
   }
   const { id } = decodeCreatedHousehold(await created.json());
-  const memberships = new Map<string, string>();
+  let cachedMembership: string | undefined;
   let sequence = 0;
 
-  const forwardUrl = (email: string, apiPath: string) =>
-    `${harnessOrigin}/__households/${id}/as/${encodeURIComponent(email)}${apiPath}`;
+  const forwardUrl = (apiPath: string) =>
+    `${harnessOrigin}/__households/${id}/as/${encodeURIComponent(defaultSeed)}${apiPath}`;
 
-  const membership = async (email = defaultSeed): Promise<string> => {
-    const cached = memberships.get(email);
-    if (cached !== undefined) return cached;
-    const response = await fetch(forwardUrl(email, "/api/household"));
+  const membership = async (): Promise<string> => {
+    if (cachedMembership !== undefined) return cachedMembership;
+    const response = await fetch(forwardUrl("/api/household"));
     if (!response.ok) {
       throw new Error(`Failed to resolve household membership: ${response.status}`);
     }
     const { membership: active } = decodeActiveMembership(await response.json());
-    memberships.set(email, active);
+    cachedMembership = active;
     return active;
   };
 
-  const push = async (intents: ReadonlyArray<Intent>, email = defaultSeed): Promise<void> => {
-    const member = await membership(email);
+  const push = async (intents: ReadonlyArray<Intent>): Promise<void> => {
+    const member = await membership();
     const operations: ReadonlyArray<Operation> = intents.map((intent) => {
       sequence += 1;
       return {
@@ -108,7 +90,7 @@ async function createHouseholdFixture(
         ...intent,
       };
     });
-    const response = await fetch(forwardUrl(email, "/api/sync/push"), {
+    const response = await fetch(forwardUrl("/api/sync/push"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ membership: member, operations }),
@@ -120,21 +102,16 @@ async function createHouseholdFixture(
     }
   };
 
-  const uploadPhoto = async (
-    photoId: string,
-    bytes: Uint8Array = tinyJpegBytes,
-    email = defaultSeed,
-  ): Promise<void> => {
-    const member = await membership(email);
+  const uploadPhoto = async (photoId: string): Promise<void> => {
+    const member = await membership();
     const response = await fetch(
       forwardUrl(
-        email,
         `/api/photos/${encodeURIComponent(photoId)}?membership=${encodeURIComponent(member)}`,
       ),
       {
         method: "PUT",
         headers: { "content-type": "image/jpeg" },
-        body: Buffer.from(bytes),
+        body: Buffer.from(tinyJpegBytes),
       },
     );
     if (!response.ok) {
@@ -144,7 +121,7 @@ async function createHouseholdFixture(
     }
   };
 
-  const connect = async (page: Page, email = defaultSeed): Promise<void> => {
+  const connect = async (page: Page): Promise<void> => {
     await page.route(`${origin}/api/**`, async (route) => {
       const request = route.request();
       const { pathname, search } = new URL(request.url());
@@ -162,7 +139,7 @@ async function createHouseholdFixture(
         headers.set("x-namko-has-body", "1");
         init.body = new Uint8Array(payload);
       }
-      const response = await fetch(forwardUrl(email, pathname + search), init);
+      const response = await fetch(forwardUrl(pathname + search), init);
       await route.fulfill({
         status: response.status,
         body: Buffer.from(await response.arrayBuffer()),
@@ -174,29 +151,20 @@ async function createHouseholdFixture(
   const seedShoppingItem: HouseholdFixture["seedShoppingItem"] = async ({
     item,
     name,
-    unit = "",
-    amount = null,
     photoId,
-    commonPacks,
   }) => {
     if (photoId !== undefined) {
       await uploadPhoto(photoId);
     }
-    const addIntent: Intent =
+    const intent: Intent =
       photoId === undefined
-        ? { kind: "add", item, name, unit, amount }
-        : { kind: "add", item, name, unit, amount, itemPhoto: photoId };
-    const intents: Intent[] = [addIntent];
-    if (commonPacks !== undefined) {
-      intents.push({ kind: "set", item, unit, amount, commonPacks });
-    }
-    await push(intents);
+        ? { kind: "add", item, name, unit: "", amount: null }
+        : { kind: "add", item, name, unit: "", amount: null, itemPhoto: photoId };
+    await push([intent]);
   };
 
   const seedBramboraky: HouseholdFixture["seedBramboraky"] = async (options) => {
-    const recipeId = "recipe-bramboraky";
     const recipePhotoId = "photo-bramboraky";
-    const potatoItemId = "item-brambory";
     const potatoPhotoId = "photo-brambory";
     const includeRecipePhoto = options?.recipePhoto ?? true;
     const includePotatoPhoto = options?.potatoPhoto ?? true;
@@ -204,7 +172,7 @@ async function createHouseholdFixture(
     if (includePotatoPhoto) await uploadPhoto(potatoPhotoId);
     const potatoLine = includePotatoPhoto
       ? {
-          item: potatoItemId,
+          item: "item-brambory",
           name: "Brambory",
           amount: 4,
           unit: "ks",
@@ -212,7 +180,7 @@ async function createHouseholdFixture(
           itemPhoto: potatoPhotoId,
         }
       : {
-          item: potatoItemId,
+          item: "item-brambory",
           name: "Brambory",
           amount: 4,
           unit: "ks",
@@ -229,15 +197,21 @@ async function createHouseholdFixture(
     const recipeIntent: Intent = includeRecipePhoto
       ? {
           kind: "recipe",
-          recipe: recipeId,
+          recipe: "recipe-bramboraky",
           base: "",
           name: "Bramboráky",
           photo: recipePhotoId,
           ingredients,
         }
-      : { kind: "recipe", recipe: recipeId, base: "", name: "Bramboráky", ingredients };
+      : {
+          kind: "recipe",
+          recipe: "recipe-bramboraky",
+          base: "",
+          name: "Bramboráky",
+          ingredients,
+        };
     await push([recipeIntent]);
-    return { recipeId, recipePhotoId, potatoItemId, potatoPhotoId };
+    return { potatoPhotoId };
   };
 
   const close = async () => {
@@ -246,12 +220,8 @@ async function createHouseholdFixture(
 
   return {
     fixture: {
-      id,
-      seedEmail: defaultSeed,
       connect,
-      membership,
       push,
-      uploadPhoto,
       seedShoppingItem,
       seedBramboraky,
     },

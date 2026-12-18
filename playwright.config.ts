@@ -1,12 +1,9 @@
 import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
+import { assertLoopbackOrigin } from "./e2e/origin";
 
-const origin = process.env["NAMKO_ORIGIN"];
-if (origin !== undefined && origin !== "") {
-  const parsed = new URL(origin);
-  if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
-    throw new Error(`Expected disposable loopback deployment in NAMKO_ORIGIN, got ${origin}`);
-  }
-}
+const rawOrigin = process.env["NAMKO_ORIGIN"];
+const origin =
+  rawOrigin !== undefined && rawOrigin !== "" ? assertLoopbackOrigin(rawOrigin) : undefined;
 
 const use: NonNullable<PlaywrightTestConfig["use"]> = {
   actionTimeout: 15_000,
@@ -14,7 +11,7 @@ const use: NonNullable<PlaywrightTestConfig["use"]> = {
   trace: "retain-on-failure",
   screenshot: "only-on-failure",
 };
-if (origin !== undefined && origin !== "") {
+if (origin !== undefined) {
   use.baseURL = origin;
 }
 

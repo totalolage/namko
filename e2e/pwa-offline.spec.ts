@@ -86,7 +86,7 @@ test.describe("installed PWA and offline shopping", () => {
     await expect(basketTitle).toBeVisible();
     await expectBasketBelowFold(page);
     expect(await readHaptics(page), "Expected just one purchase tick").toEqual([6]);
-    await expect(emptyCart).toBeHidden();
+    await expect(emptyCart).toHaveCount(0);
 
     await page.getByText("Chléb", { exact: true }).click();
     await expect(page.getByText("Vše je v košíku!", { exact: true })).toBeVisible();

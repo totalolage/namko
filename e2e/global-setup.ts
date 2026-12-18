@@ -5,9 +5,13 @@ const harnessEntry = resolve(import.meta.dirname, "harness-server.ts");
 
 function startHarnessServer(): Promise<{ origin: string; stop: () => Promise<void> }> {
   return new Promise((resolveStart, rejectStart) => {
+    // Parallel E2E households need isolated PGlite instances rather than a shared Postgres DB.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key !== "NAMKO_TEST_DATABASE_URL"),
+    );
     const child = spawn("bun", [harnessEntry], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: process.env,
+      env,
     });
     let stdout = "";
     let stderr = "";

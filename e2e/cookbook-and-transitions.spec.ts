@@ -23,7 +23,7 @@ async function expectAboveCounter(page: Page, dish: string, mark: Locator): Prom
 
 async function expectRecipeReturn(page: Page, card: RectJson): Promise<void> {
   const photo = page.getByTestId("recipe-flight-photo");
-  await expect(photo).toBeHidden();
+  await expect(photo).toHaveCount(0);
   await page.getByRole("link", { name: "Zpět" }).click();
   // Observe the moving photo itself, before the static card replaces it.
   await page.waitForFunction((target) => {
@@ -38,7 +38,7 @@ async function expectRecipeReturn(page: Page, card: RectJson): Promise<void> {
       Math.abs(box.height - target.height) < 3
     );
   }, card);
-  await expect(photo).toBeHidden();
+  await expect(photo).toHaveCount(0);
 }
 
 async function expectIngredientsSlide(page: Page, open: () => Promise<void>): Promise<void> {
@@ -121,7 +121,7 @@ async function expectTitleHandoff(page: Page, name: string): Promise<number> {
     });
     await control.click();
     await page.waitForFunction(() => (globalThis.namkoFramesOfTitle?.length ?? 0) > 0);
-    await expect(flight).toBeHidden();
+    await expect(flight).toHaveCount(0);
     return page.evaluate(() => globalThis.namkoFramesOfTitle ?? []);
   };
 
