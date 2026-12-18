@@ -1,0 +1,77 @@
+import * as Arr from "effect/Array";
+import { t } from "../locale";
+import { type Projection, parseAmount, unitText } from "../present";
+import { Combobox } from "../ui/kit.etsx";
+import { unitLookup } from "../units";
+import type { AppMessage, UnitLookup } from "./messages";
+
+type Units = Projection["units"];
+
+/** Household units for any unit combobox, plus the typed word as a new unit. */
+const unitChoices = (props: {
+  readonly text: string;
+  readonly units: Units;
+  readonly onPick: (unit: string) => AppMessage;
+}) => {
+  const { matches, create } = unitLookup(props.units)(props.text);
+  const known = Arr.map(matches, ({ unit, name, detail }) => ({
+    key: unit,
+    label: name,
+    detail,
+    onPick: props.onPick(unit),
+  }));
+  return create === null
+    ? known
+    : [
+        ...known,
+        {
+          key: "",
+          label: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
+          onPick: props.onPick(create),
+          kind: "create" as const,
+        },
+      ];
+};
+
+/** A searchable household unit combobox displaying the form matching `amount` when closed. */
+export const UnitCombobox = (props: {
+  readonly id: string;
+  readonly kind?: "select" | "select-up";
+  readonly label: string;
+  readonly placeholder?: string;
+  readonly amount: string;
+  readonly unit: string;
+  readonly lookup: UnitLookup | null;
+  readonly units: Units;
+  readonly onInput: (value: string) => AppMessage;
+  readonly onPick: (unit: string) => AppMessage;
+  readonly onOpen: (active: number) => AppMessage;
+  readonly onClose: AppMessage;
+  readonly hint?: string | undefined;
+  readonly class?: string;
+}) => {
+  const { lookup: shown, units } = props;
+  const open = shown !== null;
+  const typed = open ? shown.typed : null;
+  const amount = parseAmount(props.amount);
+  return (
+    <Combobox
+      id={props.id}
+      kind={props.kind ?? "select"}
+      label={props.label}
+      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
+      placeholder={props.placeholder}
+      value={
+        typed ?? unitText(units)({ amount: amount === "invalid" ? null : amount, unit: props.unit })
+      }
+      open={open}
+      active={open ? shown.active : -1}
+      options={() => unitChoices({ text: typed ?? "", units, onPick: props.onPick })}
+      onInput={props.onInput}
+      onOpen={props.onOpen}
+      onClose={props.onClose}
+      hint={props.hint}
+      class={props.class}
+    />
+  );
+};

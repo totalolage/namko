@@ -7,7 +7,7 @@ import type { MenuOption } from "../../ui/select";
 import type { List } from "../core";
 import { amountValue } from "../format";
 import { useHousehold } from "../session/hooks";
-import { unitChoices, unitFieldText } from "../units/units";
+import { resolveUnit, unitChoices, unitFieldText } from "./units";
 
 /** Household units matching a search, then the typed term to add. */
 const unitSuggestions =
@@ -23,7 +23,7 @@ const unitSuggestions =
 
 /**
  * A searchable unit dropdown. It shows the raw term while focused and its form for the amount
- * otherwise. New terms save with the recipe.
+ * otherwise. Unknown terms stay available to save with the form.
  */
 export function UnitField(props: {
   readonly label?: string;
@@ -33,14 +33,16 @@ export function UnitField(props: {
   /** Typing marks the edit "blur": a partial term waits for the field to finish. */
   readonly onChange: (unit: string, timing?: "blur") => void;
   readonly onBlur?: (() => void) | undefined;
+  readonly onSubmit?: (() => void) | undefined;
 }) {
   const { list } = useHousehold();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
+  const names = unitNames(list.units);
   const text = unitFieldText({
     editing,
     unit: props.unit,
-    label: (unit) => unitLabel(list.units, unit, amountValue(props.amount)),
+    label: (unit) => unitLabel(list.units, resolveUnit(names)(unit), amountValue(props.amount)),
   });
   return (
     <Field
@@ -59,8 +61,14 @@ export function UnitField(props: {
         setQuery("");
         setEditing(true);
       }}
+      onSubmit={props.onSubmit}
       placeholder={props.placeholder ?? t("Volitelná", "Необов’язково")}
-      suggestions={() => unitSuggestions(list.units)(query, (unit) => props.onChange(unit))}
+      suggestions={() =>
+        unitSuggestions(list.units)(query, (unit) => {
+          setQuery("");
+          props.onChange(unit);
+        })
+      }
       value={text}
     />
   );

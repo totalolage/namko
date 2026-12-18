@@ -457,4 +457,22 @@ describe("shopping item autosave", () => {
       activeEditRow({ found: Option.none(), pendingUnit: undefined, last: row }),
     ).toBeUndefined();
   });
+
+  test("picked units autosave without waiting for blur and typed aliases resolve canonically", async () => {
+    const before = { name: "Olej", amount: "2", unit: "l" };
+    const next = { name: "Olej", amount: "2", unit: "lžíce" };
+    expect(itemSaveTiming({ before, next })).toBe("blur");
+    expect(itemSaveTiming({ before, next, unitPicked: true })).toBeUndefined();
+
+    const home = household();
+    home.send("f", { kind: "add", item: "oil", name: "Olej", amount: 2, unit: "lžíce" });
+    const h = makeHarness(must(home.list().rows[0]), home);
+    h.setDraft({ ...h.draft, unit: "PL" });
+    expect(await h.save()).toEqual({ kind: "noop" });
+
+    h.setDraft({ ...h.draft, unit: "LZICKA" });
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(h.activeUnit()).toBe("lžička");
+    expect(h.row()).toMatchObject({ name: "Olej", amount: 2, unit: "lžička" });
+  });
 });
