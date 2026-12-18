@@ -1,5 +1,7 @@
 node_modules/
 .turbo/
+.env.local
+.env.*.local
 *.tsbuildinfo
 formal/.cache/
 coverage/

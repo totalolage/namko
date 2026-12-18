@@ -35,17 +35,30 @@ Use the versions in [CI](../.github/workflows/ci.yml). Install dependencies with
 
 ## Shared Turbo cache
 
-`bun run check` and `bun run check:changed` use the signed remote cache at
-`https://turbo.nas.kalny.net` for team `namko`. For individual tasks use
-`bash scripts/with-turbo-cache.sh bunx turbo run build:web` with the project dependencies installed.
-Keep the bearer token and signing key in separate owner-only files named
-`token` and `signature` under `${XDG_CONFIG_HOME:-$HOME/.config}/namko-turbo/`.
-Only provision trusted machines. Anyone with both secrets can publish trusted results.
-Keep the signing key off the cache server.
+`bun run check` and `bun run check:changed` use the signed remote cache configured in
+[turbo.json](../turbo.json) (`https://turbo.nas.kalny.net`, team `namko`) via `dotenvx run -f
+.env.local --ignore=MISSING_ENV_FILE`. On trusted development machines, store the bearer token and
+signing key in your OS secret store (for example FreeDesktop Secret Service via `secret-tool`) and
+reference them from a gitignored `.env.local` at the repository root:
+
+```dotenv
+TURBO_TOKEN=$(secret-tool lookup service namko-turbo key token || true)
+TURBO_REMOTE_CACHE_SIGNATURE_KEY=$(secret-tool lookup service namko-turbo key signature || true)
+```
+
+Keep `|| true` on each lookup so a locked keyring or missing secret resolves to an empty string
+and fails closed (otherwise `dotenvx` passes the literal command text as the key). Signing keys must
+be at least 32 bytes (`futureFlags.longerSignatureKey: true` in [turbo.json](../turbo.json)).
+
+For individual tasks run `bunx dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- turbo run
+build:web`. Anyone with both secrets can publish trusted results. Keep the signing key off the
+cache server.
 
 GitHub Actions passes repository secrets `TURBO_TOKEN` and
 `TURBO_REMOTE_CACHE_SIGNATURE_KEY` to the check step, including when called
-by the release workflow. Missing credentials select local caching only.
-GitHub still restores the local cache snapshot. Set `TURBO_CACHE=local:rw`
-to skip remote artifact reads and writes during maintenance. Tests, coverage, formal verification,
-packaging and smoke checks still run on every check.
+by the release workflow; existing environment variables take precedence and a missing `.env.local`
+is ignored. Without a token, Turbo disables remote caching and uses local caching only. If a
+`turbo login` token is present without `TURBO_REMOTE_CACHE_SIGNATURE_KEY`, Turbo still queries the
+remote cache and rejects unverifiable artifacts with a signature warning; set `TURBO_CACHE=local:rw`
+to skip remote reads and writes. GitHub still restores the local cache snapshot. Tests, coverage,
+formal verification, packaging and smoke checks still run on every check.
