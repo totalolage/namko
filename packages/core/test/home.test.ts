@@ -496,5 +496,13 @@ describe("homeDashboard", () => {
       }
     }
     expect(checked).toBe(256);
+    expect(
+      homeDashboard({
+        projection: projectAt(0)([]),
+        membership: "me",
+        pendingClosure: false,
+        pendingRequests: [],
+      }),
+    ).toEqual({ state: "empty", pendingClosure: false });
   });
 });

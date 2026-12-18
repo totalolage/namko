@@ -1,5 +1,13 @@
 import { router, usePathname } from "expo-router";
-import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
@@ -14,7 +22,9 @@ import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest, useSession } from "./hooks";
 import {
+  directoryOwner,
   HouseholdRequests,
+  retainDirectory,
   shouldFetchDirectory,
   smartLaunchRoute,
   summarizeDirectory,
@@ -24,24 +34,30 @@ import { SectionPane } from "./section-pane";
 import { TabNavigation, useTabMotion } from "./tab-navigation";
 
 function useDirectorySummary(path: string) {
-  const snapshot = useSession();
-  const { membership } = snapshot.client;
+  const { membership, offline } = useSession().client;
   const [state, run] = useRequest<Directory>();
-  const online = !snapshot.client.offline;
+  const online = !offline;
   const onHome = path === "/";
-  const fetchedFor = useRef("");
+  const directory = useRetainedDirectory(loaded(state), membership);
+  const loadedFor = useRef("");
+  loadedFor.current = directoryOwner(directory);
   const refresh = useCallback(() => {
-    if (!online || membership === "") return;
-    fetchedFor.current = membership;
-    run(members(api, membership));
+    if (online && membership !== "") run(members(api, membership));
   }, [membership, online, run]);
   useEffect(() => {
-    if (shouldFetchDirectory({ online, onHome, membership, fetchedFor: fetchedFor.current })) {
+    if (shouldFetchDirectory({ online, onHome, membership, loadedFor: loadedFor.current })) {
       refresh();
     }
   }, [membership, online, onHome, refresh]);
-  const summary = summarizeDirectory({ directory: loaded(state), membership });
-  return { ...summary, refresh };
+  return { ...summarizeDirectory({ directory, membership }), refresh };
+}
+
+function useRetainedDirectory(current: Directory | undefined, membership: string) {
+  const [cached, setCached] = useState<Directory | undefined>(undefined);
+  useEffect(() => {
+    setCached((previous) => retainDirectory({ previous, next: current, membership }));
+  }, [current, membership]);
+  return retainDirectory({ previous: cached, next: current, membership });
 }
 
 /** Smart launch once per membership: open Shopping List only if actively shopping, else Home. */

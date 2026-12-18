@@ -3,6 +3,8 @@ import * as Arr from "effect/Array";
 import { locale, setLocale } from "../../locale";
 import { project } from "../core";
 import {
+  directoryOwner,
+  retainDirectory,
   shouldFetchDirectory,
   smartLaunchRoute,
   summarizeDirectory,
@@ -176,44 +178,66 @@ describe("mobile home presentation", () => {
     }
   });
 
-  test("directory refresh tracks Home focus and smart launch skips deep links", () => {
+  test("directory refresh keeps loaded data while pending, retries after failure, and smart launch skips deep links", () => {
     expect(
-      shouldFetchDirectory({ online: false, onHome: true, membership: "m1", fetchedFor: "" }),
+      shouldFetchDirectory({ online: false, onHome: true, membership: "m1", loadedFor: "" }),
     ).toBe(false);
     expect(
-      shouldFetchDirectory({ online: true, onHome: false, membership: "m1", fetchedFor: "" }),
+      shouldFetchDirectory({ online: true, onHome: true, membership: "", loadedFor: "" }),
+    ).toBe(false);
+    expect(
+      shouldFetchDirectory({ online: true, onHome: false, membership: "m1", loadedFor: "" }),
     ).toBe(true);
     expect(
-      shouldFetchDirectory({ online: true, onHome: false, membership: "m1", fetchedFor: "m1" }),
+      shouldFetchDirectory({ online: true, onHome: false, membership: "m1", loadedFor: "m1" }),
     ).toBe(false);
     expect(
-      shouldFetchDirectory({ online: true, onHome: true, membership: "m1", fetchedFor: "m1" }),
+      shouldFetchDirectory({ online: true, onHome: true, membership: "m1", loadedFor: "m1" }),
     ).toBe(true);
 
+    const firstDirectory = {
+      me: "m1",
+      members: [
+        {
+          membership: "m1",
+          name: "Filip",
+          email: "f@x.cz",
+          parent: null,
+          root: true,
+          removable: false,
+        },
+      ],
+      requests: [{ id: "r1", name: " ", email: "marta@x.cz" }],
+      invitations: [],
+    };
+    const approvedDirectory = { ...firstDirectory, requests: [] };
+    const inFlight = retainDirectory({
+      previous: firstDirectory,
+      next: undefined,
+      membership: "m1",
+    });
+    expect(directoryOwner(undefined)).toBe("");
+    expect(directoryOwner(inFlight)).toBe("m1");
+    expect(summarizeDirectory({ directory: inFlight, membership: "m1" })).toEqual({
+      initials: ["F"],
+      requests: [{ id: "r1", name: "marta@x.cz" }],
+    });
+    const refreshed = retainDirectory({
+      previous: firstDirectory,
+      next: approvedDirectory,
+      membership: "m1",
+    });
+    expect(summarizeDirectory({ directory: refreshed, membership: "m1" })).toEqual({
+      initials: ["F"],
+      requests: [],
+    });
+    expect(
+      retainDirectory({ previous: firstDirectory, next: undefined, membership: "m2" }),
+    ).toBeUndefined();
     expect(summarizeDirectory({ directory: undefined, membership: "m1" })).toEqual({
       initials: [],
       requests: [],
     });
-    expect(
-      summarizeDirectory({
-        directory: {
-          me: "m1",
-          members: [
-            {
-              membership: "m1",
-              name: "Filip",
-              email: "f@x.cz",
-              parent: null,
-              root: true,
-              removable: false,
-            },
-          ],
-          requests: [{ id: "r1", name: " ", email: "marta@x.cz" }],
-          invitations: [],
-        },
-        membership: "m1",
-      }),
-    ).toEqual({ initials: ["F"], requests: [{ id: "r1", name: "marta@x.cz" }] });
     expect(
       summarizeDirectory({
         directory: {

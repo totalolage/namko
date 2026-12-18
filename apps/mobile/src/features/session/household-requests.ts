@@ -28,6 +28,22 @@ export const HouseholdRequests = createContext<HouseholdRequestsValue>({
 export const usePendingRequests = () => useContext(HouseholdRequests).requests;
 export const useRefreshRequests = () => useContext(HouseholdRequests).refresh;
 
+/** Keeps the last loaded directory for the active membership while a refresh is pending or fails. */
+export function retainDirectory(input: {
+  readonly previous: Directory | undefined;
+  readonly next: Directory | undefined;
+  readonly membership: string;
+}): Directory | undefined {
+  if (input.next !== undefined && input.next.me === input.membership) return input.next;
+  if (input.previous !== undefined && input.previous.me === input.membership) return input.previous;
+  return undefined;
+}
+
+/** Membership that owns the retained directory, or empty string when none is loaded. */
+export function directoryOwner(directory: Directory | undefined): string {
+  return directory === undefined ? "" : directory.me;
+}
+
 /** Extracts header initials and Home pending access requests for the active membership. */
 export function summarizeDirectory(input: {
   readonly directory: Directory | undefined;
@@ -48,14 +64,18 @@ export function summarizeDirectory(input: {
   };
 }
 
-/** Fetches the household directory on initial online load and whenever Home becomes active online. */
+/** Fetches the household directory on initial online load (retrying after failure) and whenever Home becomes active online. */
 export function shouldFetchDirectory(input: {
   readonly online: boolean;
   readonly onHome: boolean;
   readonly membership: string;
-  readonly fetchedFor: string;
+  readonly loadedFor: string;
 }): boolean {
-  return input.online && (input.onHome || input.fetchedFor !== input.membership);
+  return (
+    input.online &&
+    input.membership !== "" &&
+    (input.onHome || input.loadedFor !== input.membership)
+  );
 }
 
 /** Returns "/list" once per membership only when opening Home while actively shopping (never overriding deep links). */
