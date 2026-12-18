@@ -6,6 +6,8 @@ node_modules/
 formal/.cache/
 coverage/
 dist/
+playwright-report/
+test-results/
 
 .expo/
 apps/mobile/android/

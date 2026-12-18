@@ -37,5 +37,5 @@ for path in /app/metadata.json /app/missing.js /api/mobile/releases/latest; do
 done
 curl -fsS "$origin/namko.svg" | cmp - assets/namko.svg
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$origin/api/ready")" = 404
-bun scripts/household-journey.mjs "$origin"
+NAMKO_ORIGIN="$origin" bunx playwright test
 bun test ./scripts/pwa-upgrade.test.mjs
