@@ -3,11 +3,18 @@ set -euo pipefail
 unset TURBO_TOKEN TURBO_REMOTE_CACHE_SIGNATURE_KEY
 export TURBO_CACHE=local:rw
 
-jq -e '.remoteCache.signature == true' turbo.json >/dev/null
+jq -e '.remoteCache.signature == true and .futureFlags.longerSignatureKey == true' turbo.json >/dev/null
 
+dotenvx="$PWD/node_modules/.bin/dotenvx"
 turbo="$PWD/node_modules/.bin/turbo"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+cat >"$tmp/.env.fail" <<'EOF'
+TURBO_TOKEN=$(false || true)
+TURBO_REMOTE_CACHE_SIGNATURE_KEY=$(false || true)
+EOF
+"$dotenvx" run -f "$tmp/.env.fail" -- bash -c '[[ -z ${TURBO_TOKEN:-} && -z ${TURBO_REMOTE_CACHE_SIGNATURE_KEY:-} ]]'
 cp -R patches "$tmp"
 ln -s "$PWD/node_modules" "$tmp/node_modules"
 cp package.json bun.lock turbo.json .gitignore "$tmp"

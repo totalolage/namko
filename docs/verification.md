@@ -42,9 +42,13 @@ signing key in your OS secret store (for example FreeDesktop Secret Service via 
 reference them from a gitignored `.env.local` at the repository root:
 
 ```dotenv
-TURBO_TOKEN=$(secret-tool lookup service namko-turbo key token)
-TURBO_REMOTE_CACHE_SIGNATURE_KEY=$(secret-tool lookup service namko-turbo key signature)
+TURBO_TOKEN=$(secret-tool lookup service namko-turbo key token || true)
+TURBO_REMOTE_CACHE_SIGNATURE_KEY=$(secret-tool lookup service namko-turbo key signature || true)
 ```
+
+Keep `|| true` on each lookup so a locked keyring or missing secret resolves to an empty string
+and fails closed (otherwise `dotenvx` passes the literal command text as the key). Signing keys must
+be at least 32 bytes (`futureFlags.longerSignatureKey: true` in [turbo.json](../turbo.json)).
 
 For individual tasks run `bunx dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- turbo run
 build:web`. Anyone with both secrets can publish trusted results. Keep the signing key off the
