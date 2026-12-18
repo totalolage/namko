@@ -200,6 +200,33 @@ describe("web home dashboard", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("loads pending requests when a remembered session transitions offline to online on Home", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const ops = [op({ kind: "add", item: "bread", name: "Chléb", unit: "ks", amount: 1 })];
+          // Remembered sessions emit ready+offline first, then ready+online.
+          const s = yield* open({ ...ready(ops), offline: true });
+          s.expectNone();
+          s.expect(heading("Jdeme nakoupit")).toExist();
+
+          s.subscription("client", Msg.ChangedClient({ state: { ...ready(ops), offline: false } }));
+          settleLoadMembers(s, {
+            me: "me",
+            members: [],
+            requests: [{ id: "req-2", email: "petr@example.com", name: "Petr" }],
+            invitations: [],
+          });
+          s.expect(heading("Žádost o přístup")).toExist();
+          s.expect(Locator.text("Petr · 1 čeká")).toExist();
+
+          // Subsequent online updates while members are already loaded do not re-fetch.
+          s.subscription("client", Msg.ChangedClient({ state: { ...ready(ops), offline: false } }));
+          s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("shows caught-up state when meals are planned and checked with nothing left to buy", () =>
     expect(
       run(

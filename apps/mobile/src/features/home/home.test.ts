@@ -3,6 +3,11 @@ import * as Arr from "effect/Array";
 import { locale, setLocale } from "../../locale";
 import { project } from "../core";
 import {
+  shouldFetchDirectory,
+  smartLaunchRoute,
+  summarizeDirectory,
+} from "../session/household-requests";
+import {
   buildHomeDashboard,
   cookingTileMeta,
   heroPresentation,
@@ -169,5 +174,94 @@ describe("mobile home presentation", () => {
     } finally {
       setLocale(before);
     }
+  });
+
+  test("directory refresh tracks Home focus and smart launch skips deep links", () => {
+    expect(
+      shouldFetchDirectory({ online: false, onHome: true, membership: "m1", fetchedFor: "" }),
+    ).toBe(false);
+    expect(
+      shouldFetchDirectory({ online: true, onHome: false, membership: "m1", fetchedFor: "" }),
+    ).toBe(true);
+    expect(
+      shouldFetchDirectory({ online: true, onHome: false, membership: "m1", fetchedFor: "m1" }),
+    ).toBe(false);
+    expect(
+      shouldFetchDirectory({ online: true, onHome: true, membership: "m1", fetchedFor: "m1" }),
+    ).toBe(true);
+
+    expect(summarizeDirectory({ directory: undefined, membership: "m1" })).toEqual({
+      initials: [],
+      requests: [],
+    });
+    expect(
+      summarizeDirectory({
+        directory: {
+          me: "m1",
+          members: [
+            {
+              membership: "m1",
+              name: "Filip",
+              email: "f@x.cz",
+              parent: null,
+              root: true,
+              removable: false,
+            },
+          ],
+          requests: [{ id: "r1", name: " ", email: "marta@x.cz" }],
+          invitations: [],
+        },
+        membership: "m1",
+      }),
+    ).toEqual({ initials: ["F"], requests: [{ id: "r1", name: "marta@x.cz" }] });
+    expect(
+      summarizeDirectory({
+        directory: {
+          me: "other",
+          members: [],
+          requests: [{ id: "r1", name: "Marta", email: "m@x.cz" }],
+          invitations: [],
+        },
+        membership: "m1",
+      }),
+    ).toEqual({ initials: [], requests: [] });
+
+    const shopping = { participants: ["m1"], finished: [] };
+    expect(
+      smartLaunchRoute({
+        path: "/",
+        pending: "/restock",
+        membership: "m1",
+        launched: "",
+        projection: shopping,
+      }),
+    ).toBeNull();
+    expect(
+      smartLaunchRoute({
+        path: "/plan",
+        pending: "/",
+        membership: "m1",
+        launched: "",
+        projection: shopping,
+      }),
+    ).toBeNull();
+    expect(
+      smartLaunchRoute({
+        path: "/",
+        pending: "/",
+        membership: "m1",
+        launched: "",
+        projection: shopping,
+      }),
+    ).toBe("/list");
+    expect(
+      smartLaunchRoute({
+        path: "/",
+        pending: "/",
+        membership: "m1",
+        launched: "m1",
+        projection: shopping,
+      }),
+    ).toBeNull();
   });
 });

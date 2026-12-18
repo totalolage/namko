@@ -1,6 +1,6 @@
 import * as Str from "effect/String";
 import { smartLaunchTarget } from "../../../../packages/core/src/home";
-import type { Refusal } from "../household";
+import type { Members, Refusal } from "../household";
 import { t } from "../locale";
 import { projection } from "../present";
 import { chooseLanguage } from "../ui/language";
@@ -105,11 +105,30 @@ const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
     editor,
     members: (members) => (rejoined ? null : members),
   }).run(...commands);
-  const reload =
-    state.status === "ready" &&
-    ((rejoined && target === "household") || (landing && target === "home" && !state.offline));
+  const reload = shouldReloadMembers({
+    state,
+    previous: $.model.client,
+    target,
+    landing,
+    rejoined,
+    members: $.model.members,
+  });
   return reload ? next.run(loadMembers) : next;
 });
+
+function shouldReloadMembers(input: {
+  readonly state: { readonly status: string; readonly offline: boolean };
+  readonly previous: { readonly offline: boolean };
+  readonly target: string;
+  readonly landing: boolean;
+  readonly rejoined: boolean;
+  readonly members: Members | null;
+}): boolean {
+  if (input.state.status !== "ready") return false;
+  if (input.rejoined && input.target === "household") return true;
+  if (input.target !== "home" || input.state.offline) return false;
+  return input.landing || (input.previous.offline && input.members === null);
+}
 
 const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

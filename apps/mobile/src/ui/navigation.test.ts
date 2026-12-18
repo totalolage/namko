@@ -80,6 +80,28 @@ test("section roots use custom motion without a second stack animation", () => {
   ).toBeGreaterThan(0);
 });
 
+test("phone tab transitions follow phone bottom-bar order with Home centered", () => {
+  for (const [i, from] of phoneTabs.entries()) {
+    for (const [j, to] of phoneTabs.entries()) {
+      expect(entryDirection({ from: from.key, to: to.key, rail: false })).toBe(Math.sign(j - i));
+    }
+  }
+  expect(entryDirection({ from: "/plan", to: "/", rail: false })).toBe(1);
+  expect(entryDirection({ from: "/cooking", to: "/", rail: false })).toBe(1);
+  expect(entryDirection({ from: "/", to: "/plan", rail: false })).toBe(-1);
+  expect(entryDirection({ from: "/list", to: "/", rail: false })).toBe(-1);
+  expect(
+    sectionEntry({
+      from: "/plan",
+      to: "/",
+      focused: true,
+      enabled: true,
+      appeared: true,
+      rail: false,
+    }),
+  ).toEqual({ offset: 28, ready: true });
+});
+
 test("page metrics adapt spacing across phone, rail and desktop widths", () => {
   expect(pageMetrics(320).gap).toBe(13);
   expect(pageMetrics(390).gap).toBe(17);

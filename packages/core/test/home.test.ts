@@ -324,4 +324,177 @@ describe("homeDashboard", () => {
     expect(Arr.map(result.heroes, (h) => h.kind)).toEqual(["conflicts", "requests"]);
     expect(Arr.map(result.secondary, (s) => s.kind)).toEqual(["finish", "review"]);
   });
+
+  test("exhaustive finite policy oracle over all signal combinations", () => {
+    // Independent oracle for the finite priority & >=2-actions partition policy.
+    type ShopMode = "none" | "shop" | "join" | "finish";
+    type KitchenMode = "none" | "kitchen" | "review";
+    type OracleSummary =
+      | { readonly state: "caughtUp" | "empty" }
+      | {
+          readonly state: "active";
+          readonly heroes: readonly string[];
+          readonly strips: readonly string[];
+          readonly secondary: readonly string[];
+        };
+    const oracle = (flags: {
+      readonly conflicts: boolean;
+      readonly requests: boolean;
+      readonly shop: ShopMode;
+      readonly kitchen: KitchenMode;
+      readonly cooking: boolean;
+      readonly planned: boolean;
+      readonly pantry: boolean;
+    }): OracleSummary => {
+      const actions: string[] = [];
+      if (flags.conflicts) actions.push("conflicts");
+      if (flags.requests) actions.push("requests");
+      if (flags.shop === "finish") actions.push("finish");
+      if (flags.shop === "join") actions.push("join");
+      if (flags.kitchen === "review") actions.push("review");
+      if (flags.kitchen === "kitchen") actions.push("kitchen");
+      if (flags.shop === "shop") actions.push("shop");
+      if (!(flags.cooking || flags.planned)) actions.push("plan");
+      const strips: string[] = [];
+      if (flags.cooking) strips.push("cooking");
+      if (flags.pantry) strips.push("pantry");
+      if (actions.length === 0 && strips.length === 0) return { state: "caughtUp" };
+      if (actions.length >= 2) {
+        return {
+          state: "active",
+          heroes: actions.slice(0, 2),
+          strips: [],
+          secondary: [...actions.slice(2), ...strips],
+        };
+      }
+      return {
+        state: "active",
+        heroes: actions,
+        strips,
+        secondary: [],
+      };
+    };
+
+    const baseProjection = projectAt(12 * DAY)([recipe("r1", "Boršč", "beet", "Řepa")]);
+    const shopModes: readonly ShopMode[] = ["none", "shop", "join", "finish"];
+    const kitchenModes: readonly KitchenMode[] = ["none", "kitchen", "review"];
+    const bools = [false, true] as const;
+
+    let checked = 0;
+    for (const conflicts of bools) {
+      for (const requests of bools) {
+        for (const shop of shopModes) {
+          for (const kitchen of kitchenModes) {
+            for (const cooking of bools) {
+              for (const planned of bools) {
+                if (kitchen !== "none" && !planned) continue;
+                for (const pantry of bools) {
+                  checked += 1;
+                  const rows =
+                    shop === "none"
+                      ? []
+                      : [
+                          {
+                            item: "bread",
+                            name: "Chléb",
+                            unit: "ks",
+                            amount: 1,
+                            due: shop === "finish" ? 0 : 1,
+                            done: shop === "finish",
+                            bought: shop === "finish" ? 1 : 0,
+                            boughtAmounts: [],
+                            purchases: [],
+                            usual: [],
+                            sizes: [],
+                            order: 0,
+                          },
+                        ];
+                  const kitchenList =
+                    kitchen === "none"
+                      ? []
+                      : [
+                          {
+                            item: "beet",
+                            name: "Řepa",
+                            unit: "g",
+                            amount: 500,
+                            current: null,
+                            share: 500,
+                            proposed: null,
+                            reviewed: kitchen === "review",
+                            changed: kitchen === "review",
+                            toTaste: false,
+                          },
+                        ];
+                  const projection = {
+                    ...baseProjection,
+                    rows,
+                    participants: shop === "join" ? ["partner"] : [],
+                    finished: [],
+                    conflicts: conflicts
+                      ? [
+                          {
+                            id: "c1",
+                            description: "Koupili jste totéž?",
+                            choices: ["Jeden nákup", "Oba nákupy"],
+                          },
+                        ]
+                      : [],
+                    plan: planned
+                      ? [{ batch: "p1", recipe: "r1", name: "Boršč", multiplier: 1, missing: [] }]
+                      : [],
+                    kitchen: kitchenList,
+                    cooking: cooking
+                      ? [{ batch: "c1", recipe: "r1", name: "Boršč", multiplier: 1, missing: [] }]
+                      : [],
+                    restock: pantry
+                      ? [
+                          {
+                            item: "milk",
+                            name: "Mléko",
+                            unit: "l",
+                            amount: 1,
+                            due: 1,
+                            done: false,
+                            bought: 0,
+                            usual: [],
+                            sizes: [],
+                          },
+                        ]
+                      : [],
+                  };
+                  const got = homeDashboard({
+                    projection,
+                    membership: "me",
+                    pendingClosure: false,
+                    pendingRequests: requests ? [{ id: "req", name: "Marta" }] : [],
+                  });
+                  const want = oracle({
+                    conflicts,
+                    requests,
+                    shop,
+                    kitchen,
+                    cooking,
+                    planned,
+                    pantry,
+                  });
+                  const summary: OracleSummary =
+                    got.state === "active"
+                      ? {
+                          state: "active",
+                          heroes: Arr.map(got.heroes, (h) => h.kind),
+                          strips: Arr.map(got.strips, (s) => s.kind),
+                          secondary: Arr.map(got.secondary, (s) => s.kind),
+                        }
+                      : { state: got.state };
+                  expect(summary).toEqual(want);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(checked).toBe(256);
+  });
 });

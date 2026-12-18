@@ -16,6 +16,7 @@ import { LanguageChoice } from "../language/language-choice";
 import { param } from "../params";
 import { api } from "../session/app-session";
 import { loaded, retrySession, useHousehold, useRequest } from "../session/hooks";
+import { useRefreshRequests } from "../session/household-requests";
 import { signOut } from "../session/provider";
 import {
   type AccessRequest,
@@ -245,9 +246,13 @@ export function InviteScreen() {
 export function RequestScreen() {
   const params = useLocalSearchParams<{ request?: string }>();
   const { state: directory, membership } = useDirectory();
+  const refreshRequests = useRefreshRequests();
   const [state, run] = useRequest<DecisionOutcome>();
   const id = param(params.request);
   const people = loaded(directory);
+  useEffect(() => {
+    if (state._tag === "done") refreshRequests();
+  }, [state._tag, refreshRequests]);
   if (state._tag === "done") return <Decided outcome={state.value} people={people} />;
   return (
     <Deciding

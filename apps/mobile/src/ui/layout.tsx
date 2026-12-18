@@ -252,7 +252,7 @@ function PhoneNav({
   return (
     <View
       accessibilityRole="tablist"
-      className="flex-row items-center border-t border-line bg-white px-1 pb-1.5 pt-1"
+      className="flex-row items-end overflow-visible border-t border-line bg-white px-1 pb-1.5 pt-1"
     >
       {Arr.map(phoneTabs, (item) => (
         <PhoneTab
@@ -352,7 +352,12 @@ function HomeTabButton({
   readonly onPress: () => void;
 }) {
   return (
-    <View className={cn("-mt-4 items-center justify-center", compact ? "w-12.5" : "w-13.5")}>
+    <View
+      className={cn(
+        "self-start items-center justify-center overflow-visible",
+        compact ? "-mt-4 w-12.5" : "-mt-4.5 w-13.5",
+      )}
+    >
       <Pressable
         accessibilityRole="tab"
         accessibilityLabel={label}
@@ -361,7 +366,7 @@ function HomeTabButton({
         onPress={onPress}
         className={cn(
           "items-center justify-center rounded-full border-2 shadow-sm",
-          compact ? "size-11.5" : "size-12.5",
+          compact ? "size-12" : "size-13",
           selected ? "border-white bg-action" : "border-outline bg-cream",
         )}
       >

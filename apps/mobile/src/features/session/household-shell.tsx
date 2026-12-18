@@ -1,10 +1,6 @@
-import * as Arr from "effect/Array";
-import * as Str from "effect/String";
 import { router, usePathname } from "expo-router";
-import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import type { PendingRequest } from "../../../../../packages/core/src/home";
-import { smartLaunchTarget } from "../../../../../packages/core/src/home";
 import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
 import { hasRail, sectionFor } from "../../ui/navigation";
@@ -17,35 +13,35 @@ import { listView, progress } from "../shopping/list-view";
 import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest, useSession } from "./hooks";
-import { HouseholdRequests } from "./household-requests";
+import {
+  HouseholdRequests,
+  shouldFetchDirectory,
+  smartLaunchRoute,
+  summarizeDirectory,
+} from "./household-requests";
 import { PendingSection } from "./pending-section";
 import { SectionPane } from "./section-pane";
 import { TabNavigation, useTabMotion } from "./tab-navigation";
 
-function useDirectorySummary(): {
-  readonly initials: readonly string[];
-  readonly requests: readonly PendingRequest[];
-} {
+function useDirectorySummary(path: string) {
   const snapshot = useSession();
   const { membership } = snapshot.client;
   const [state, run] = useRequest<Directory>();
   const online = !snapshot.client.offline;
-  useEffect(() => {
-    if (online) run(members(api, membership));
+  const onHome = path === "/";
+  const fetchedFor = useRef("");
+  const refresh = useCallback(() => {
+    if (!online || membership === "") return;
+    fetchedFor.current = membership;
+    run(members(api, membership));
   }, [membership, online, run]);
-  const directory = loaded(state);
-  if (directory === undefined || directory.me !== membership) {
-    return { initials: [], requests: [] };
-  }
-  return {
-    initials: Arr.map(Arr.take(directory.members, 2), (member) =>
-      Str.toUpperCase(Str.slice(0, 1)(Str.trim(member.name || member.email))),
-    ),
-    requests: Arr.map(directory.requests, (request) => ({
-      id: request.id,
-      name: Str.trim(request.name) || request.email,
-    })),
-  };
+  useEffect(() => {
+    if (shouldFetchDirectory({ online, onHome, membership, fetchedFor: fetchedFor.current })) {
+      refresh();
+    }
+  }, [membership, online, onHome, refresh]);
+  const summary = summarizeDirectory({ directory: loaded(state), membership });
+  return { ...summary, refresh };
 }
 
 /** Smart launch once per membership: open Shopping List only if actively shopping, else Home. */
@@ -55,11 +51,15 @@ function useSmartLaunch(path: string) {
   const launched = useRef("");
   useEffect(() => {
     if (membership === "" || launched.current === membership) return;
+    const next = smartLaunchRoute({
+      path,
+      pending,
+      membership,
+      launched: launched.current,
+      projection: list,
+    });
     launched.current = membership;
-    if (pending !== "/") return;
-    if (path === "/" && smartLaunchTarget({ projection: list, membership }) === "list") {
-      router.replace("/list");
-    }
+    if (next !== null) router.replace(next);
   }, [list, membership, path, pending]);
 }
 
@@ -139,7 +139,8 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
   const current = sectionFor(path);
   const { width } = useWindowDimensions();
   const rail = hasRail(width);
-  const { initials, requests } = useDirectorySummary();
+  const { initials, requests, refresh } = useDirectorySummary(path);
+  const requestsValue = useMemo(() => ({ requests, refresh }), [requests, refresh]);
   const motion = useTabMotion({ path, rail });
   const nav = <Nav current={current} rail={rail} onNavigate={motion.select} />;
   return (
@@ -152,7 +153,7 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
         <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
-          <HouseholdRequests.Provider value={requests}>
+          <HouseholdRequests.Provider value={requestsValue}>
             <TabNavigation.Provider value={motion.select}>
               <ListRemovals key={membership}>{children}</ListRemovals>
             </TabNavigation.Provider>

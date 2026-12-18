@@ -41,9 +41,23 @@ const sections = new Map([
 
 export const sectionFor = (path: string) => sections.get(path) ?? path;
 
-const positions = new Map<string, number>(Arr.map(tabs, (tab, index) => [tab.key, index] as const));
+const railPositions = new Map<string, number>(
+  Arr.map(tabs, (tab, index) => [tab.key, index] as const),
+);
+const phonePositions = new Map<string, number>(
+  Arr.map(phoneTabs, (tab, index) => [tab.key, index] as const),
+);
 
-export const entryDirection = ({ from, to }: { readonly from: string; readonly to: string }) => {
+export const entryDirection = ({
+  from,
+  to,
+  rail = true,
+}: {
+  readonly from: string;
+  readonly to: string;
+  readonly rail?: boolean;
+}) => {
+  const positions = rail ? railPositions : phonePositions;
   const start = positions.get(sectionFor(from));
   const end = positions.get(sectionFor(to));
   return start === undefined || end === undefined ? 0 : Math.sign(end - start);
@@ -60,6 +74,7 @@ export function sectionEntry(input: {
   readonly focused: boolean;
   readonly enabled: boolean;
   readonly appeared: boolean;
+  readonly rail?: boolean;
 }) {
   const offset = input.focused && input.enabled ? entryDirection(input) * sectionDistance : 0;
   return { offset, ready: input.focused && input.appeared };

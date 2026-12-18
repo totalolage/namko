@@ -883,12 +883,15 @@ async function emptyShopping() {
           tabs.length !== 5
         )
           return false;
+        const tablist = document.querySelector('[role="tablist"]')?.getBoundingClientRect();
         const boxes = tabs.map((tab) => tab.getBoundingClientRect());
         const center = boxes[2];
         const edge = boxes[0];
-        if (!(center && edge)) return false;
+        if (!(tablist && center && edge)) return false;
         const centeredHome =
-          Math.abs(center.left + center.width / 2 - w / 2) < 8 && center.top < edge.top;
+          Math.abs(center.left + center.width / 2 - w / 2) < 8 &&
+          center.top <= tablist.top - 8 &&
+          center.top < edge.top;
         return (
           centeredHome &&
           tabs.every((tab, i) => {
@@ -900,7 +903,7 @@ async function emptyShopping() {
               box.right <= w + 1 &&
               (prev === undefined || prev.left < box.left) &&
               box.bottom <= h &&
-              box.bottom > (i === 2 ? h - 32 : h - 18) &&
+              box.bottom > (i === 2 ? h - 36 : h - 18) &&
               box.height >= 44 &&
               (i === 2 || box.top >= button.bottom)
             );
