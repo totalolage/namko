@@ -5,6 +5,7 @@ import Svg, { Path } from "react-native-svg";
 import { CameraMark, Icon } from "../../ui/art";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { Photo } from "./photo";
+import { usePhotoCounter } from "./photo-counter";
 import {
   type LoadingDot,
   loadingMetrics,
@@ -19,6 +20,9 @@ import {
 } from "./photo-placeholder";
 import { DraftPicture, PhotoProgress } from "./photo-progress";
 import { useStoredPhoto } from "./use-stored-photo";
+
+/** Keep status marks above the 44px counter and its 8px bottom inset. */
+const counterSpace = { paddingBottom: 52 };
 
 const nativeDriver = Platform.OS !== "web";
 
@@ -120,6 +124,7 @@ function Placeholder({ state }: { readonly state: PlaceholderPresentation }) {
   return (
     <View
       accessible
+      style={usePhotoCounter() ? counterSpace : undefined}
       accessibilityLabel={state.label}
       accessibilityState={{ busy: state.busy }}
       className="size-full items-center justify-center gap-1 bg-soft px-1"
@@ -153,7 +158,7 @@ function Picture(props: {
   );
 }
 
-function StaticSurface({
+export function StaticSurface({
   view,
   label,
   dish,
@@ -162,6 +167,7 @@ function StaticSurface({
   readonly view: Exclude<PhotoSurfaceView, { readonly kind: "progress" | "draft" }>;
   readonly label: string | undefined;
 }) {
+  const counter = usePhotoCounter();
   if (view.kind === "ready")
     return <Picture key={view.uri} uri={view.uri} label={label} compact={view.compact} />;
   if (view.kind === "slot") return <View className="size-full bg-placeholder" />;
@@ -169,10 +175,11 @@ function StaticSurface({
     return (
       <View
         accessible
+        style={counter ? counterSpace : undefined}
         accessibilityLabel={view.state.label}
         className="size-full items-center justify-center bg-dish"
       >
-        <BowlMark size={60} />
+        <BowlMark size={counter ? 34 : 60} />
       </View>
     );
   return <Placeholder state={view.state} />;
@@ -190,9 +197,14 @@ export function PhotoSurface(props: {
   readonly progress?: PhotoProgressState;
 }) {
   const source = useStoredPhoto(storedPhotoId(props));
-  const view = photoSurfaceView({ ...props, source });
+  const counter = usePhotoCounter();
+  const view = photoSurfaceView({ ...props, source, compact: counter || props.compact });
   if (view.kind === "progress")
-    return <PhotoProgress compact={view.compact} label={view.label} generating={view.generating} />;
+    return (
+      <View className="size-full bg-soft" style={counter ? counterSpace : undefined}>
+        <PhotoProgress compact={view.compact} label={view.label} generating={view.generating} />
+      </View>
+    );
   if (view.kind === "draft") return <DraftPicture photo={view.photo} />;
   return <StaticSurface view={view} label={props.label} dish={props.dish ?? false} />;
 }

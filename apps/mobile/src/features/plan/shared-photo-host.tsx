@@ -7,7 +7,9 @@ import { fork } from "../../runtime/request-intent";
 import { cn } from "../../ui/cn";
 import { pageTitleClass, pageTitleType } from "../../ui/page-title";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
-import { PhotoSurface } from "./photo-surface";
+import { PhotoCounter } from "./photo-counter";
+import { photoSurfaceView } from "./photo-placeholder";
+import { StaticSurface } from "./photo-surface";
 import {
   abandon,
   awaitLanding,
@@ -21,6 +23,7 @@ import {
   titleFrame,
 } from "./shared-photo";
 import { flights, progress } from "./shared-photo-flight";
+import { useStoredPhoto } from "./use-stored-photo";
 
 const current = () => flights.flight();
 
@@ -64,6 +67,26 @@ function useFlightMotion(flight: Flight) {
   }, [ready, flight.direction]);
 }
 
+/** Blend the two placeholder layouts without loading the same photo twice. */
+function FlightPhoto({ id, counter }: { readonly id: string; readonly counter: boolean }) {
+  const source = useStoredPhoto(id);
+  const hero = photoSurfaceView({ source, hold: true });
+  const fade = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  if (hero.kind === "draft" || hero.kind === "progress") return null;
+  const full = <StaticSurface view={hero} label={undefined} dish />;
+  if (!counter || hero.kind !== "placeholder") return full;
+  const card = photoSurfaceView({ source, hold: true, compact: true });
+  if (card.kind !== "placeholder") return full;
+  return (
+    <>
+      <PhotoCounter value={true}>
+        <StaticSurface view={card} label={undefined} dish />
+      </PhotoCounter>
+      <Animated.View style={[StyleSheet.absoluteFill, fade]}>{full}</Animated.View>
+    </>
+  );
+}
+
 function Overlay({
   flight,
   card,
@@ -82,7 +105,7 @@ function Overlay({
   return (
     <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Animated.View testID="recipe-flight-photo" style={[styles.photo, photo]}>
-        <PhotoSurface id={flight.photo} dish hold />
+        <FlightPhoto id={flight.photo} counter={card.counter === true} />
       </Animated.View>
       <Animated.View style={[styles.title, label]}>
         <Text className="text-base font-semibold text-ink" numberOfLines={2}>
