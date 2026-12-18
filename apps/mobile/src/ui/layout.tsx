@@ -15,7 +15,7 @@ import { ReorderScrollView } from "./anchored-list";
 import { Icon, PlaceholderIcon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { useFloatingFollow } from "./floating-context";
-import { pageMetrics, phoneTabs, tabs } from "./navigation";
+import { pageMetrics, phoneNavLayout, phoneTabs, tabs } from "./navigation";
 import { pageTitleClass, pageTitleType } from "./page-title";
 import { Brand } from "./text";
 
@@ -211,7 +211,7 @@ type NavEntry = (typeof tabs)[number];
 export function Nav({ current, onNavigate, rail }: NavProps) {
   const { width } = useWindowDimensions();
   if (rail) return <RailNav current={current} desktop={width >= 1050} onNavigate={onNavigate} />;
-  return <PhoneNav current={current} compact={width <= 365} onNavigate={onNavigate} />;
+  return <PhoneNav current={current} width={width} onNavigate={onNavigate} />;
 }
 
 function RailNav({
@@ -242,27 +242,28 @@ function RailNav({
 
 function PhoneNav({
   current,
-  compact,
+  width,
   onNavigate,
 }: {
   readonly current: string;
-  readonly compact: boolean;
+  readonly width: number;
   readonly onNavigate: NavProps["onNavigate"];
 }) {
+  const layout = phoneNavLayout(width);
   return (
-    <View
-      accessibilityRole="tablist"
-      className="flex-row items-end overflow-visible border-t border-line bg-white px-1 pb-1.5 pt-1"
-    >
-      {Arr.map(phoneTabs, (item) => (
-        <PhoneTab
-          key={item.key}
-          item={item}
-          selected={current === item.key}
-          compact={compact}
-          onPress={() => onNavigate(item.key)}
-        />
-      ))}
+    <View className="overflow-visible border-t border-line bg-white">
+      <View accessibilityRole="tablist" className={layout.row}>
+        {Arr.map(phoneTabs, (item) => (
+          <PhoneTab
+            key={item.key}
+            item={item}
+            selected={current === item.key}
+            compact={layout.compact}
+            homeSlot={layout.homeSlot}
+            onPress={() => onNavigate(item.key)}
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -304,16 +305,24 @@ function PhoneTab({
   item,
   selected,
   compact,
+  homeSlot,
   onPress,
 }: {
   readonly item: NavEntry;
   readonly selected: boolean;
   readonly compact: boolean;
+  readonly homeSlot: string;
   readonly onPress: () => void;
 }) {
   if (item.key === "/") {
     return (
-      <HomeTabButton label={item.label()} selected={selected} compact={compact} onPress={onPress} />
+      <HomeTabButton
+        label={item.label()}
+        selected={selected}
+        compact={compact}
+        slotClass={homeSlot}
+        onPress={onPress}
+      />
     );
   }
   return (
@@ -344,20 +353,17 @@ function HomeTabButton({
   label,
   selected,
   compact,
+  slotClass,
   onPress,
 }: {
   readonly label: string;
   readonly selected: boolean;
   readonly compact: boolean;
+  readonly slotClass: string;
   readonly onPress: () => void;
 }) {
   return (
-    <View
-      className={cn(
-        "self-start items-center justify-center overflow-visible",
-        compact ? "-mt-4 w-12.5" : "-mt-4.5 w-13.5",
-      )}
-    >
+    <View className={slotClass}>
       <Pressable
         accessibilityRole="tab"
         accessibilityLabel={label}

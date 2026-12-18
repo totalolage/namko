@@ -10,6 +10,20 @@ export function pageMetrics(width: number) {
   return { padding: 20, gap: 17, footer: "px-5 py-3" };
 }
 
+/** Keeps the five phone tabs evenly spaced and pulled inward from wide screen edges. */
+export function phoneNavLayout(width: number) {
+  const compact = width <= 365;
+  return {
+    compact,
+    row: compact
+      ? "w-full max-w-112 self-center flex-row items-end overflow-visible px-2 pb-1.5 pt-1"
+      : "w-full max-w-112 self-center flex-row items-end overflow-visible px-5 pb-1.5 pt-1",
+    homeSlot: compact
+      ? "-mt-4 min-w-12.5 flex-1 self-start items-center justify-center overflow-visible"
+      : "-mt-4.5 min-w-13.5 flex-1 self-start items-center justify-center overflow-visible",
+  };
+}
+
 export const tabs = [
   { key: "/", label: () => t("Domů", "Головна"), symbol: "home" },
   { key: "/plan", label: () => t("Kuchařka", "Рецепти"), symbol: "book" },
