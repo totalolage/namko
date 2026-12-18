@@ -260,13 +260,6 @@ const IngredientLookup = (props: {
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "name", active })}
       onFocus={Msg.FocusedIngredientLookup({ index })}
       onClose={Msg.ClosedIngredientLookup()}
-      aside={
-        <SwitchBox
-          label={tasteText()}
-          checked={line.toTaste}
-          onToggle={Msg.ToggledToTaste({ index })}
-        />
-      }
       class="grow"
     />
   );
@@ -381,7 +374,7 @@ const IngredientEditor = (
           fresh={props.fresh}
         />
         {photoSrc !== "" && (
-          <div class="mt-6 shrink-0">
+          <div class="mt-2 shrink-0">
             <Photo src={photoSrc} alt="" size="icon" />
           </div>
         )}
@@ -390,24 +383,32 @@ const IngredientEditor = (
           variant="quiet"
           label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
           onClick={Msg.ClickedRemoveIngredient({ index })}
-          class="mt-6"
+          class="mt-2"
         >
           <span aria-hidden="true">×</span>
         </Button>
       </div>
-      {!line.toTaste && (
-        <div class="flex items-start gap-2">
-          <Field
-            label={t("Množství", "Кількість")}
-            mode="decimal"
-            placeholder={optional()}
-            value={line.amount}
-            onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
-            class="grow basis-0"
-          />
-          <UnitLookup line={line} index={index} lookup={props.lookup} units={props.shop.units} />
-        </div>
-      )}
+      <div class="flex flex-wrap items-start gap-2">
+        {!line.toTaste && (
+          <div class="flex min-w-0 grow basis-52 items-start gap-2">
+            <Field
+              label={t("Množství", "Кількість")}
+              mode="decimal"
+              placeholder={optional()}
+              value={line.amount}
+              onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
+              class="grow basis-0"
+            />
+            <UnitLookup line={line} index={index} lookup={props.lookup} units={props.shop.units} />
+          </div>
+        )}
+        <SwitchBox
+          label={tasteText()}
+          checked={line.toTaste}
+          onToggle={Msg.ToggledToTaste({ index })}
+          class="mt-2"
+        />
+      </div>
     </div>
   );
 };
@@ -503,7 +504,7 @@ const NewIngredientForm = (
           onInput={(name) => Msg.UpdatedNewIngredientName({ name })}
           class="grow"
         />
-        <ItemPhoto model={model} target={{ _tag: "NewIngredient" }} saved="" class="mt-6" />
+        <ItemPhoto model={model} target={{ _tag: "NewIngredient" }} saved="" class="mt-2" />
       </div>
       <PhotoNote
         picture={model.picture}

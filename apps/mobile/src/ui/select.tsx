@@ -13,6 +13,7 @@ import { type KeyDownEvent, Platform, Pressable, ScrollView, Text, View } from "
 import { Icon } from "./art";
 import { cn } from "./cn";
 import { closedSelect, type SelectState, selectKey, toggleSelect } from "./combobox-state";
+import { FieldFrame } from "./field-frame";
 import { Floating, type FloatingLayout } from "./floating";
 import { optionId } from "./listbox-keys";
 
@@ -146,15 +147,19 @@ type Trigger = ComponentRef<typeof View>;
 function useSelect(props: SelectProps) {
   const trigger = useRef<Trigger>(null);
   const [state, setState] = useState<SelectState>(closedSelect);
+  const [focused, setFocused] = useState(false);
   const swallowed = useSwallowedPress();
   const current = chosenIndex(props);
   const pick = selectPicker({ props, setState, trigger });
   return {
     trigger,
     state,
+    focused,
     current,
     close: () => setState(closedSelect),
     pick,
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
     onKeyDown: selectKeyHandler({
       state,
       current,
@@ -235,8 +240,11 @@ export function Select(props: SelectProps) {
   const { state, current } = select;
   const shown = props.options[current]?.label ?? placeholder;
   return (
-    <View className="flex-1 gap-1.5">
-      <Text className="text-sm font-semibold text-ink">{props.label}</Text>
+    <FieldFrame
+      active={state.open || select.focused}
+      className="min-w-0 flex-1"
+      label={props.label}
+    >
       <Pressable
         accessibilityLabel={props.accessibilityLabel}
         aria-activedescendant={
@@ -246,10 +254,9 @@ export function Select(props: SelectProps) {
         aria-expanded={state.open}
         aria-haspopup="listbox"
         accessibilityValue={{ text: shown }}
-        className={cn(
-          state.open ? "border-leaf" : "border-muted",
-          "min-h-12 justify-center rounded-xl border bg-white pr-10 pl-3",
-        )}
+        className="min-h-12 justify-center rounded-xl pr-10 pl-3 outline-none"
+        onBlur={select.onBlur}
+        onFocus={select.onFocus}
         onKeyDown={select.onKeyDown}
         onPress={select.onPress}
         ref={select.trigger}
@@ -280,6 +287,6 @@ export function Select(props: SelectProps) {
           />
         )}
       </Floating>
-    </View>
+    </FieldFrame>
   );
 }

@@ -113,6 +113,32 @@ export async function requireBox(locator: Locator, description: string): Promise
   return box;
 }
 
+/** Verifies that an input label straddles its control's top border instead of floating above it. */
+export async function expectBorderLabel(
+  scope: Page | Locator,
+  labelText: string,
+  control: Locator,
+): Promise<void> {
+  const label = scope.getByText(labelText, { exact: true }).first();
+  const labelBox = await requireBox(label, `label "${labelText}"`);
+  const controlBox = await requireBox(control, `control "${labelText}"`);
+  expect(labelBox.y, `Label "${labelText}" must start above the control top edge`).toBeLessThan(
+    controlBox.y,
+  );
+  expect(
+    labelBox.y + labelBox.height,
+    `Label "${labelText}" must cross the control top border`,
+  ).toBeGreaterThan(controlBox.y);
+  expect(
+    labelBox.x,
+    `Label "${labelText}" must sit inside the control left edge`,
+  ).toBeGreaterThanOrEqual(controlBox.x - 2);
+  expect(
+    labelBox.x + labelBox.width,
+    `Label "${labelText}" must fit inside the control right edge`,
+  ).toBeLessThanOrEqual(controlBox.x + controlBox.width + 2);
+}
+
 export async function dragRow(
   page: Page,
   box: { readonly x: number; readonly y: number; readonly height: number },

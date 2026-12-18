@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  expectBorderLabel,
   expectDialogEntrance,
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
@@ -112,8 +113,12 @@ async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator)
   }
 
   await name.fill("Sůl");
-  await dialog.getByLabel("Velikost balení", { exact: true }).fill("500");
+  const packSize = dialog.getByLabel("Velikost balení", { exact: true });
+  await packSize.fill("500");
   const unit = dialog.getByRole("combobox", { name: "Jednotka balení" });
+  await expectBorderLabel(dialog, "Název", name);
+  await expectBorderLabel(dialog, "Velikost balení", packSize);
+  await expectBorderLabel(dialog, "Jednotka balení", unit);
   await unit.fill("g");
   await dialog.getByRole("option", { name: gramOption }).click();
   await dialog.getByRole("button", { name: "+ Přidat balení" }).click();
@@ -262,6 +267,8 @@ test.describe("desktop web app", () => {
     await units.last().selectOption({ label: "gram" });
     await page.getByRole("textbox", { name: "Množství" }).last().fill("500");
     const ingredient = page.getByRole("combobox", { name: "Platí jen pro surovinu" });
+    await expectBorderLabel(page, "Platí jen pro surovinu", ingredient);
+    await expectBorderLabel(page, "Jednotka", units.first());
     const hasArrowInset = await ingredient.evaluate((field) => {
       const css = getComputedStyle(field);
       return css.paddingInlineEnd === "40px" && css.backgroundPositionX.includes("14px");

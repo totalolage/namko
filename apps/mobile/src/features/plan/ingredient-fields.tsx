@@ -85,7 +85,6 @@ function IngredientFields(
       <IngredientPreview draft={draft} fresh={props.fresh} />
       <View className="min-w-0 flex-1 gap-1.5">
         <Field
-          labelPosition={props.embedded === true ? "hidden" : "border"}
           dropdown
           label={t("Surovina", "Інгредієнт")}
           onBlur={props.onFinish}
@@ -108,14 +107,12 @@ function IngredientFields(
           {!draft.toTaste && (
             <View className="min-w-0 grow shrink basis-52 flex-row gap-2">
               <Field
-                labelPosition="border"
                 keyboard="decimal"
                 label={t("Množství", "Кількість")}
                 onChangeText={(amount) => onChange((line) => ({ ...line, amount }))}
                 value={draft.amount}
               />
               <UnitField
-                border
                 placeholder=""
                 amount={draft.amount}
                 onBlur={props.onFinish}
