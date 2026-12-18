@@ -1,3 +1,4 @@
+import { type Curve, curves, type Timing, timing } from "./motion";
 import { hasRail } from "./navigation";
 
 /** Phones get a draggable bottom drawer; unfolded screens, which show the rail, a dialog. */
@@ -11,17 +12,9 @@ export const drawerHeightLimit = ({ height, top }: { height: number; top: number
 
 export type SheetPhase = "enter" | "exit";
 
-/** Cubic-bezier control points, so the timing stays independent of the animation library. */
-type Curve = readonly [x1: number, y1: number, x2: number, y2: number];
-
-export interface Timing {
-  readonly duration: number;
-  readonly curve: Curve;
-}
-
-const curves: Readonly<Record<SheetPhase, Curve>> = {
-  enter: [0, 0, 0.2, 1],
-  exit: [0.2, 0, 1, 0.9],
+const phaseCurves: Readonly<Record<SheetPhase, Curve>> = {
+  enter: curves.out,
+  exit: curves.exit,
 };
 
 const panel: Readonly<Record<SheetLayout, Readonly<Record<SheetPhase, number>>>> = {
@@ -33,16 +26,19 @@ const scrim: Readonly<Record<SheetPhase, number>> = { enter: 110, exit: 90 };
 
 /**
  * The panel and its stationary scrim animate concurrently with their own durations. Only the
- * drawer slides; the dialog and every scrim fade. Reduced motion makes both instant.
+ * drawer slides; the dialog subtly scales and fades while every scrim fades. Reduced motion makes
+ * both instant.
  */
 export const sheetMotion = (input: {
   readonly layout: SheetLayout;
   readonly phase: SheetPhase;
   readonly reduced: boolean;
 }): { readonly panel: Timing; readonly scrim: Timing } => {
-  const curve = curves[input.phase];
-  const time = (duration: number): Timing => ({ duration: input.reduced ? 0 : duration, curve });
-  return { panel: time(panel[input.layout][input.phase]), scrim: time(scrim[input.phase]) };
+  const curve = phaseCurves[input.phase];
+  return {
+    panel: timing({ duration: panel[input.layout][input.phase], curve, reduced: input.reduced }),
+    scrim: timing({ duration: scrim[input.phase], curve, reduced: input.reduced }),
+  };
 };
 
 /**

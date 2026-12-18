@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { durations } from "../../ui/motion";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import generate from "./motion/generate.json" with { type: "json" };
 import upload from "./motion/upload.json" with { type: "json" };
@@ -48,7 +49,7 @@ export function DraftPicture({ photo }: { readonly photo: Photo }) {
       style={StyleSheet.absoluteFill}
       cachePolicy="none"
       contentFit="cover"
-      transition={reduced ? 0 : 280}
+      transition={reduced ? 0 : durations.short}
     />
   );
 }

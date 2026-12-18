@@ -3,6 +3,7 @@ import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { t } from "../../locale";
 import { Icon } from "../../ui/art";
+import { curves, durations } from "../../ui/motion";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 
 const gold = "#e9a324";
@@ -14,8 +15,8 @@ function Confetti() {
   useEffect(() => {
     const burst = Animated.timing(progress, {
       toValue: 1,
-      duration: 650,
-      easing: Easing.out(Easing.quad),
+      duration: durations.celebrate,
+      easing: Easing.bezier(...curves.out),
       useNativeDriver: Platform.OS !== "web",
     });
     burst.start();

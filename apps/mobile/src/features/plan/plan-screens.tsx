@@ -2,13 +2,14 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import { Redirect, router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useState } from "react";
-import { Platform, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { EmptyState, Page, Pair } from "../../ui/layout";
+import { pageMetrics } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Text } from "../../ui/text";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
@@ -42,6 +43,7 @@ import {
   useFlightEndpoint,
   useFlightFade,
   useFlightHidden,
+  useIngredientsEntrance,
 } from "./shared-photo-flight";
 import { useExistingRecipePhoto, useRecipeAutosave, useRecipeCreate } from "./use-recipe-editor";
 
@@ -303,14 +305,20 @@ export function RecipeScreen() {
   const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
   if (Option.isNone(recipe))
     return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
-  return <RecipeDetail dish={recipe.value} plan={list.plan} />;
+  return <RecipeDetail key={recipe.value.recipe} dish={recipe.value} plan={list.plan} />;
 }
 
 const hiddenStyle = { opacity: 0 };
+const styles = StyleSheet.create({
+  ingredientsClip: { overflow: "hidden" },
+});
 
 function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: List["plan"] }) {
+  const { width } = useWindowDimensions();
+  const reduced = useReducedMotion();
   const { endpoint, hidden, back } = useHeroFlight(dish);
   const fade = useFlightFade("hero");
+  const ingredients = useIngredientsEntrance({ key: dish.recipe, reduced });
   return (
     <Animated.View style={[{ flex: 1 }, fade]}>
       <Page
@@ -324,21 +332,30 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
         titleRef={endpoint.title}
         titleStyle={hidden ? hiddenStyle : undefined}
       >
-        <View
-          testID="recipe-hero"
-          ref={endpoint.photo}
-          collapsable={false}
-          className="w-full"
-          onLayout={endpoint.onLayout}
-          style={{ opacity: hidden ? 0 : 1 }}
-        >
-          <QuickPhoto
-            className="h-48 w-full rounded-2xl overflow-hidden"
-            id={dish.photo}
-            target={{ recipe: dish }}
-          />
+        <View>
+          <View
+            testID="recipe-hero"
+            ref={endpoint.photo}
+            collapsable={false}
+            className="w-full"
+            onLayout={endpoint.onLayout}
+            style={{ opacity: hidden ? 0 : 1 }}
+          >
+            <QuickPhoto
+              className="h-48 w-full rounded-2xl overflow-hidden"
+              id={dish.photo}
+              target={{ recipe: dish }}
+            />
+          </View>
+          <View style={ingredients.clipping ? styles.ingredientsClip : undefined}>
+            <Animated.View
+              testID="recipe-ingredients"
+              style={[{ paddingTop: pageMetrics(width).gap }, ingredients.style]}
+            >
+              <Ingredients recipe={dish} />
+            </Animated.View>
+          </View>
         </View>
-        <Ingredients recipe={dish} />
       </Page>
     </Animated.View>
   );

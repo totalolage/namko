@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { curves } from "./motion";
 import {
   closeDeadline,
   dialogEntrance,
@@ -52,7 +53,7 @@ describe("shared sheet", () => {
       const motion = sheetMotion({ layout, phase, reduced: false });
       expect(motion.panel.duration).toBe(panel);
       expect(motion.scrim.duration).toBe(scrim);
-      expect(motion.panel.curve).toEqual(phase === "enter" ? [0, 0, 0.2, 1] : [0.2, 0, 1, 0.9]);
+      expect(motion.panel.curve).toEqual(phase === "enter" ? curves.out : curves.exit);
       expect(motion.scrim.curve).toEqual(motion.panel.curve);
       const reduced = sheetMotion({ layout, phase, reduced: true });
       expect([reduced.panel.duration, reduced.scrim.duration]).toEqual([0, 0]);

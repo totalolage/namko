@@ -3,6 +3,13 @@ import { t } from "../locale";
 
 export const hasRail = (width: number) => width >= 700;
 
+export function pageMetrics(width: number) {
+  if (width >= 1050) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
+  if (hasRail(width)) return { padding: 28, gap: 22, footer: "px-7 py-3" };
+  if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 py-2" };
+  return { padding: 20, gap: 17, footer: "px-5 py-3" };
+}
+
 export const tabs = [
   { key: "/plan", label: () => t("Kuchařka", "Рецепти"), symbol: "book" },
   { key: "/cooking", label: () => t("Plán", "План"), symbol: "calendar" },
@@ -38,8 +45,8 @@ export const entryDirection = ({ from, to }: { readonly from: string; readonly t
   return start === undefined || end === undefined ? 0 : Math.sign(end - start);
 };
 
-export const sectionDistance = 56;
-export const phoneDistance = 20;
+export const sectionDistance = 28;
+export const phoneDistance = 16;
 
 // A new Android fragment can spend the entire animation mounting. Hold its
 // starting position until appearance, without consuming the section change.

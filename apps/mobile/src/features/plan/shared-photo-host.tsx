@@ -1,10 +1,11 @@
 import * as Effect from "effect/Effect";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { fork } from "../../runtime/request-intent";
 import { cn } from "../../ui/cn";
+import { curves } from "../../ui/motion";
 import { pageTitleClass, pageTitleType } from "../../ui/page-title";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { PhotoCounter } from "./photo-counter";
@@ -16,7 +17,7 @@ import {
   endProgress,
   type Flight,
   type Frames,
-  flightMillis,
+  flightDuration,
   landingMillis,
   photoFrame,
   rolesOf,
@@ -53,16 +54,20 @@ export function SharedPhotoHost() {
   return <Overlay flight={flight} card={roles.card} hero={roles.hero} />;
 }
 
-const easing = Easing.bezier(0.45, 0, 0.55, 1);
+const easing = Easing.bezier(...curves.out);
 
 function useFlightMotion(flight: Flight) {
   const ready = flight.to !== undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return;
     progress.set(
-      withTiming(endProgress(flight.direction), { duration: flightMillis, easing }, (done) => {
-        if (done === true) scheduleOnRN(flights.finish);
-      }),
+      withTiming(
+        endProgress(flight.direction),
+        { duration: flightDuration(flight.direction), easing },
+        (done) => {
+          if (done === true) scheduleOnRN(flights.finish);
+        },
+      ),
     );
   }, [ready, flight.direction]);
 }

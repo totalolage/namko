@@ -13,6 +13,8 @@
   --color-focus: #3176bd;
   /* Responsive modals switch from a phone drawer to a centered dialog at 700px. */
   --breakpoint-tablet: 700px;
+  /* Shared strong ease-out curve for crisp, zero-lag entrances. */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   /* Text in fields and selects, and the arrow of controls that open a list. */
   --spacing-control: 14px;
   --spacing-control-arrow: 40px;

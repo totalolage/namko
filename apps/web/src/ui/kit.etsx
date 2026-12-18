@@ -629,21 +629,22 @@ export interface DialogProps<M> {
 
 const dialogVariants = {
   centered: {
-    dialog: "m-auto w-full max-w-lg rounded-3xl bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40",
+    dialog:
+      "m-auto w-full max-w-lg rounded-3xl bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-[translate,scale,opacity] motion-safe:duration-[140ms] motion-safe:ease-(--ease-enter) motion-safe:starting:scale-[0.97] motion-safe:starting:opacity-0 motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-[110ms] motion-safe:starting:backdrop:opacity-0",
     body: "flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-5",
     handle: null,
     lightDismiss: false,
   },
   drawer: {
     dialog:
-      "fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-lg overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-200 motion-safe:starting:backdrop:opacity-0",
+      "fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-lg overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-[180ms] motion-safe:ease-(--ease-enter) motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-[110ms] motion-safe:starting:backdrop:opacity-0",
     body: "flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))]",
     handle: "mx-auto h-1 w-10 shrink-0 rounded-full bg-line",
     lightDismiss: true,
   },
   responsive: {
     dialog:
-      "fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-none overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-200 motion-safe:starting:backdrop:opacity-0 tablet:inset-0 tablet:m-auto tablet:max-w-xl tablet:rounded-3xl tablet:motion-safe:starting:translate-y-0",
+      "fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[85dvh] w-full max-w-none overflow-hidden rounded-t-3xl rounded-b-none border-0 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40 motion-safe:transition-[translate,scale,opacity] motion-safe:duration-[180ms] motion-safe:ease-(--ease-enter) motion-safe:starting:translate-y-full motion-safe:backdrop:transition-opacity motion-safe:backdrop:duration-[110ms] motion-safe:starting:backdrop:opacity-0 tablet:inset-0 tablet:m-auto tablet:max-w-xl tablet:rounded-3xl tablet:motion-safe:duration-[140ms] tablet:motion-safe:starting:translate-y-0 tablet:motion-safe:starting:scale-[0.97] tablet:motion-safe:starting:opacity-0",
     body: "flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))] tablet:p-5",
     handle: "mx-auto h-1 w-10 shrink-0 rounded-full bg-line tablet:hidden",
     lightDismiss: true,
