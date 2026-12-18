@@ -90,7 +90,7 @@ export interface FieldProps<M> {
 }
 
 const outlinedLabelClass =
-  "pointer-events-none absolute top-0 inset-x-2 z-10 w-fit max-w-full truncate px-1 text-xs font-semibold leading-4 group-has-focus-visible:text-focus";
+  "pointer-events-none absolute top-0 inset-x-2 truncate px-1 text-xs font-semibold leading-4";
 
 /** Decorative fieldset whose legend natively drops out the top border under the label on any surface. */
 const NotchedBorder = (props: {
@@ -122,7 +122,12 @@ export const Field = <M = never>(props: FieldProps<M>) => {
     <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
       <div class={Html.classNames("group relative pt-2", props.disabled === true && "opacity-50")}>
         <label class="block">
-          <span class={Html.classNames(outlinedLabelClass, invalid ? "text-tomato" : "text-muted")}>
+          <span
+            class={Html.classNames(
+              outlinedLabelClass,
+              invalid ? "text-tomato" : "text-muted group-has-focus-visible:text-leaf",
+            )}
+          >
             {props.label}
           </span>
           <input
@@ -265,7 +270,10 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
       <div class="group relative flex flex-col pt-2">
         <label
           for={input}
-          class={Html.classNames(outlinedLabelClass, shown ? "text-leaf" : "text-muted")}
+          class={Html.classNames(
+            outlinedLabelClass,
+            shown ? "text-leaf" : "text-muted group-has-focus-visible:text-leaf",
+          )}
         >
           {props.label}
         </label>
@@ -362,7 +370,14 @@ export const Select = <M = never>(props: SelectProps<M>) => {
     <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
       <div class="group relative pt-2">
         <label class="block">
-          <span class={Html.classNames(outlinedLabelClass, "text-muted")}>{props.label}</span>
+          <span
+            class={Html.classNames(
+              outlinedLabelClass,
+              "text-muted group-has-focus-visible:text-leaf",
+            )}
+          >
+            {props.label}
+          </span>
           <select
             value={Option.match(chosen, {
               onNone: () => props.placeholder,

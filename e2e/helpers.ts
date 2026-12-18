@@ -120,8 +120,34 @@ export async function expectBorderLabel(
   control: Locator,
 ): Promise<void> {
   const label = scope.getByText(labelText, { exact: true }).first();
-  const labelBox = await requireBox(label, `label "${labelText}"`);
-  const controlBox = await requireBox(control, `control "${labelText}"`);
+  await expect(label).toBeVisible();
+  await expect(control).toBeVisible();
+  const controlHandle = await control.elementHandle();
+  if (controlHandle === null) {
+    throw new Error(`Missing element for control "${labelText}"`);
+  }
+  const metrics = await label
+    .evaluate((labelNode, controlNode) => {
+      const labelBox = labelNode.getBoundingClientRect();
+      const controlBox = controlNode.getBoundingClientRect();
+      return {
+        labelBox: {
+          x: labelBox.x,
+          y: labelBox.y,
+          width: labelBox.width,
+          height: labelBox.height,
+        },
+        controlBox: {
+          x: controlBox.x,
+          y: controlBox.y,
+          width: controlBox.width,
+          height: controlBox.height,
+        },
+        clipped: labelNode.scrollWidth > labelNode.clientWidth + 1,
+      };
+    }, controlHandle)
+    .finally(() => controlHandle.dispose());
+  const { labelBox, controlBox, clipped } = metrics;
   expect(labelBox.y, `Label "${labelText}" must start above the control top edge`).toBeLessThan(
     controlBox.y,
   );
@@ -137,6 +163,7 @@ export async function expectBorderLabel(
     labelBox.x + labelBox.width,
     `Label "${labelText}" must fit inside the control right edge`,
   ).toBeLessThanOrEqual(controlBox.x + controlBox.width + 2);
+  expect(clipped, `Label "${labelText}" must not be truncated`).toBe(false);
 }
 
 export async function dragRow(
