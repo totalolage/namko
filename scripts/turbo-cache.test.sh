@@ -3,6 +3,8 @@ set -euo pipefail
 unset TURBO_TOKEN TURBO_REMOTE_CACHE_SIGNATURE_KEY
 export TURBO_CACHE=local:rw
 
+jq -e '.remoteCache.signature == true' turbo.json >/dev/null
+
 turbo="$PWD/node_modules/.bin/turbo"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
