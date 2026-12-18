@@ -92,6 +92,18 @@ describe("new-ingredient helpers", () => {
     expect(ingredientSuggestions({ text: "  Kmín ", catalog, fresh }).create).toBe("Kmín");
   });
 
+  test("suggestions match translated aliases across locales without offering a duplicate", () => {
+    const aliases = new Map<string, ReadonlyArray<string>>([
+      ["1", ["Mléko", "Молоко"]],
+      ["bread", ["Chléb", "Хліб"]],
+    ]);
+    const found = ingredientSuggestions({ text: "Молоко", catalog, fresh, aliases });
+    expect(found.create).toBeNull();
+    expect(found.matches).toEqual([{ item: "1", name: "Mléko", fresh: false }]);
+    const partial = ingredientSuggestions({ text: "Мол", catalog, fresh, aliases });
+    expect(partial.matches).toEqual([{ item: "1", name: "Mléko", fresh: false }]);
+  });
+
   test("fresh names refuse blanks, overlong text and duplicates in catalog or draft", () => {
     const check = checkFreshName({ catalog, fresh });
     expect(check("  ")).toEqual({ kind: "empty" });

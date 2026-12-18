@@ -47,7 +47,7 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
     Household,
     Household.of({
       states: Stream.make(ready(operations)),
-      enrichments: Stream.make(emptyEnrichmentManifest),
+      enrichments: Stream.make({ manifest: emptyEnrichmentManifest, blobs: {} }),
       send: (intent) =>
         Effect.sync(() => {
           sent.push(intent);

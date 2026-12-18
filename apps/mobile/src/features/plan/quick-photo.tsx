@@ -8,7 +8,6 @@ import {
 } from "../../../../../packages/core/src/enrichment";
 import { dishLimits } from "../../../../../packages/core/src/recipe-image";
 import { t } from "../../locale";
-import { fork } from "../../runtime/request-intent";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { useHoldFeedback } from "../../ui/haptics";
@@ -16,7 +15,7 @@ import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
 import { useEnrichment } from "../enrichment/hooks";
 import { triggerRegenerate } from "../enrichment/store";
-import { useSession } from "../session/hooks";
+import { useRequest, useSession } from "../session/hooks";
 import { holdHint } from "./photo-labels";
 import { PhotoSurface } from "./photo-surface";
 import type { Target } from "./photo-target";
@@ -52,7 +51,7 @@ function RegenerateSheet(props: {
 }) {
   const { client } = useSession();
   const [instructions, setInstructions] = useState("");
-  const [queued, setQueued] = useState<boolean>(false);
+  const [request, run] = useRequest<boolean>();
 
   const submit = (detach: boolean) => {
     const trimmed = Str.trim(instructions);
@@ -71,8 +70,7 @@ function RegenerateSheet(props: {
             instructions: trimmed,
             detach,
           };
-    fork(triggerRegenerate(body));
-    setQueued(true);
+    run(triggerRegenerate(body));
   };
 
   return (
@@ -86,20 +84,28 @@ function RegenerateSheet(props: {
           value={instructions}
         />
         <Button
+          disabled={request._tag === "pending"}
           label={t("Přegenerovat ilustraci", "Перегенерувати ілюстрацію")}
           onPress={() => submit(false)}
         />
         {props.shared && (
           <Button
+            disabled={request._tag === "pending"}
             label={t("Vlastní obrázek (oddělit od skupiny)", "Власне зображення (відокремити)")}
             onPress={() => submit(true)}
             variant="plain"
           />
         )}
-        {queued && (
+        {request._tag === "done" && request.value && (
           <Note
             title={t("Zařazeno do fronty na serveru.", "Додано в чергу на сервері.")}
             tone="good"
+          />
+        )}
+        {request._tag === "done" && !request.value && (
+          <Note
+            title={t("Nepodařilo se zařadit požadavek.", "Не вдалося поставити запит у чергу.")}
+            tone="warn"
           />
         )}
       </View>

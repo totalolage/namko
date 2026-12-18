@@ -30,12 +30,27 @@ import {
 } from "./prompts";
 import { centerCrossMask, pngDimensions, toroidalHalfShift } from "./tiling";
 
+const ProviderUsageSchema = Schema.Struct({
+  provider: Schema.Literals(["openai", "gemini"]),
+  model: Schema.String,
+  operation: Schema.Literals([
+    "analyze",
+    "profile",
+    "hero",
+    "icon",
+    "texture_base",
+    "texture_seam",
+  ]),
+  costMicrousd: Schema.Int,
+});
+
 export class EnrichmentProviderError extends Schema.TaggedError<
   EnrichmentProviderError,
   { readonly brand: unique symbol }
 >()("EnrichmentProviderError", {
   reason: Schema.Literals(["disabled", "quota", "busy", "failed"]),
   detail: Schema.String,
+  spent: ProviderUsageSchema.pipe(Schema.Array, Schema.optional),
 }) {}
 
 class ProviderRefused extends Schema.TaggedError<
@@ -45,8 +60,14 @@ class ProviderRefused extends Schema.TaggedError<
   error: EnrichmentProviderError,
 }) {}
 
-const providerError = (reason: EnrichmentProviderError["reason"], detail: string) =>
-  EnrichmentProviderError.make({ reason, detail });
+const providerError = (
+  reason: EnrichmentProviderError["reason"],
+  detail: string,
+  spent?: readonly ProviderUsage[],
+) =>
+  spent === undefined
+    ? EnrichmentProviderError.make({ reason, detail })
+    : EnrichmentProviderError.make({ reason, detail, spent });
 
 const providerTimeoutMs = 90_000;
 
@@ -136,6 +157,11 @@ export interface GeminiEnrichmentClient {
     },
     signal: AbortSignal,
   ) => Promise<Uint8Array>;
+}
+
+interface ProviderClients {
+  readonly openai: OpenAIEnrichmentClient;
+  readonly gemini?: GeminiEnrichmentClient | undefined;
 }
 
 const decodeAnalysisJson = Schema.decodeUnknownEffect(Schema.fromJsonString(AnalysisResult));
@@ -262,9 +288,17 @@ const usageOf = (
   costMicrousd: estimatedCostMicrousd(provider, operation),
 });
 
+function hasRequestedLocales(result: AnalysisResult, locales: readonly string[]): boolean {
+  return Arr.every(locales, (locale) => {
+    const value = result.translations[locale];
+    return value !== undefined && Str.trim(value) !== "";
+  });
+}
+
 function analyzeSingle<E extends EnrichmentProviderError | ProviderRefused>(input: {
   readonly provider: ProviderName;
   readonly model: string;
+  readonly locales: readonly string[];
   readonly run: (signal: AbortSignal) => Promise<string>;
   readonly classify: (error: Error) => E;
 }) {
@@ -280,6 +314,10 @@ function analyzeSingle<E extends EnrichmentProviderError | ProviderRefused>(inpu
         Effect.mapError(() => providerError("failed", "Invalid analysis JSON")),
       ),
     ),
+    Effect.filterOrFail(
+      (result) => hasRequestedLocales(result, input.locales),
+      () => providerError("failed", "Analysis omitted requested locale"),
+    ),
     Effect.map((result) => ({
       result,
       usage: usageOf(input.provider, input.model, "analyze"),
@@ -287,18 +325,12 @@ function analyzeSingle<E extends EnrichmentProviderError | ProviderRefused>(inpu
   );
 }
 
-function callAnalyze(
-  clients: {
-    readonly openai: OpenAIEnrichmentClient;
-    readonly gemini?: GeminiEnrichmentClient | undefined;
-  },
-  input: AnalyzeInput,
-  geminiFallback: boolean,
-) {
+function callAnalyze(clients: ProviderClients, input: AnalyzeInput, geminiFallback: boolean) {
   const prompt = analysisPrompt(input);
   const runOpenAI = analyzeSingle({
     provider: "openai",
     model: clients.openai.textModel,
+    locales: input.locales,
     run: (signal) => clients.openai.analyzeJson(prompt, signal),
     classify: classifyOpenAI,
   });
@@ -309,6 +341,7 @@ function callAnalyze(
       : analyzeSingle({
           provider: "gemini",
           model: gemini.textModel,
+          locales: input.locales,
           run: (signal) => gemini.analyzeJson(prompt, signal),
           classify: classifyGemini,
         });
@@ -336,14 +369,7 @@ const makeDrawResult = (
   usage: ProviderUsage,
 ): DrawResult => ({ bytes, provider, usage });
 
-function callDraw(
-  clients: {
-    readonly openai: OpenAIEnrichmentClient;
-    readonly gemini?: GeminiEnrichmentClient | undefined;
-  },
-  call: DrawCall,
-  geminiFallback: boolean,
-) {
+function callDraw(clients: ProviderClients, call: DrawCall, geminiFallback: boolean) {
   const runOpenAI = withDeadline((signal) =>
     Effect.tryPromise({
       try: () =>
@@ -405,10 +431,7 @@ function variantPrompt(input: GenerateVariantInput): string {
 }
 
 const runTextureTwoPass = Effect.fn("Enrichment.runTextureTwoPass")(function* (
-  clients: {
-    readonly openai: OpenAIEnrichmentClient;
-    readonly gemini?: GeminiEnrichmentClient | undefined;
-  },
+  clients: ProviderClients,
   input: GenerateVariantInput,
   geminiFallback: boolean,
 ) {
@@ -424,15 +447,17 @@ const runTextureTwoPass = Effect.fn("Enrichment.runTextureTwoPass")(function* (
     },
     geminiFallback,
   );
-  const basePng = yield* toPng(pass1.bytes);
+  const withPass1Spent = (error: EnrichmentProviderError) =>
+    providerError(error.reason, error.detail, [pass1.usage, ...(error.spent ?? [])]);
+  const basePng = yield* toPng(pass1.bytes).pipe(Effect.mapError(withPass1Spent));
   const { width, height } = yield* pngDimensions(basePng).pipe(
-    Effect.mapError((e) => providerError("failed", e.reason)),
+    Effect.mapError((e) => providerError("failed", e.reason, [pass1.usage])),
   );
   const shifted = yield* toroidalHalfShift(basePng).pipe(
-    Effect.mapError((e) => providerError("failed", e.reason)),
+    Effect.mapError((e) => providerError("failed", e.reason, [pass1.usage])),
   );
   const mask = yield* centerCrossMask(width, height).pipe(
-    Effect.mapError((e) => providerError("failed", e.reason)),
+    Effect.mapError((e) => providerError("failed", e.reason, [pass1.usage])),
   );
   const pass2 = yield* callDraw(
     clients,
@@ -445,8 +470,12 @@ const runTextureTwoPass = Effect.fn("Enrichment.runTextureTwoPass")(function* (
       mask,
     },
     geminiFallback,
+  ).pipe(Effect.mapError(withPass1Spent));
+  const webp = yield* toWebp(pass2.bytes, spec.width, spec.height).pipe(
+    Effect.mapError((error) =>
+      providerError(error.reason, error.detail, [pass1.usage, pass2.usage]),
+    ),
   );
-  const webp = yield* toWebp(pass2.bytes, spec.width, spec.height);
   return {
     bytes: webp,
     contentType: spec.contentType,
@@ -463,10 +492,7 @@ function variantOperation(variant: Exclude<AssetVariantName, "texture">): UsageO
 }
 
 const runSingleVariant = Effect.fn("Enrichment.runSingleVariant")(function* (
-  clients: {
-    readonly openai: OpenAIEnrichmentClient;
-    readonly gemini?: GeminiEnrichmentClient | undefined;
-  },
+  clients: ProviderClients,
   input: GenerateVariantInput & { readonly variant: Exclude<AssetVariantName, "texture"> },
   geminiFallback: boolean,
 ) {
@@ -482,7 +508,9 @@ const runSingleVariant = Effect.fn("Enrichment.runSingleVariant")(function* (
     },
     geminiFallback,
   );
-  const webp = yield* toWebp(drawn.bytes, spec.width, spec.height);
+  const webp = yield* toWebp(drawn.bytes, spec.width, spec.height).pipe(
+    Effect.mapError((error) => providerError(error.reason, error.detail, [drawn.usage])),
+  );
   return {
     bytes: webp,
     contentType: spec.contentType,
@@ -494,10 +522,7 @@ const runSingleVariant = Effect.fn("Enrichment.runSingleVariant")(function* (
 });
 
 const runGenerateVariant = Effect.fn("EnrichmentProviders.generateVariant")(function* (
-  clients: {
-    readonly openai: OpenAIEnrichmentClient;
-    readonly gemini?: GeminiEnrichmentClient | undefined;
-  },
+  clients: ProviderClients,
   input: GenerateVariantInput,
   geminiFallback: boolean,
 ) {
@@ -516,10 +541,7 @@ const runGenerateVariant = Effect.fn("EnrichmentProviders.generateVariant")(func
   );
 });
 
-export function makeEnrichmentProviders(clients: {
-  readonly openai: OpenAIEnrichmentClient;
-  readonly gemini?: GeminiEnrichmentClient | undefined;
-}) {
+export function makeEnrichmentProviders(clients: ProviderClients) {
   return {
     configured: true,
     analyze: (input: AnalyzeInput, options: { readonly geminiFallback: boolean }) =>

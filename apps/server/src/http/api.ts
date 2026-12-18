@@ -187,7 +187,7 @@ const enrichmentBlob = Effect.fn("enrichmentBlob")(function* (me: Viewer) {
   const file = yield* enrichment.blob(me, sha256);
   return Response.uint8Array(file.bytes, {
     contentType: file.contentType,
-    headers: { "cache-control": "private, max-age=31536000, immutable" },
+    headers: { "cache-control": "private, no-store" },
   });
 });
 

@@ -126,12 +126,17 @@ export interface RegenerateTarget {
   readonly detach?: boolean | undefined;
 }
 
+export interface EnrichmentSnapshot {
+  readonly manifest: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
+}
+
 /** The single boundary between the web UI and the sync engine and household API. */
 export class Household extends Context.Service<
   Household,
   {
     readonly states: Stream.Stream<ClientState>;
-    readonly enrichments: Stream.Stream<EnrichmentManifest>;
+    readonly enrichments: Stream.Stream<EnrichmentSnapshot>;
     send: (intent: Intent) => Effect.Effect<void, HouseholdError>;
     readonly sync: Effect.Effect<void>;
     photo: (file: File) => Effect.Effect<string, HouseholdError>;

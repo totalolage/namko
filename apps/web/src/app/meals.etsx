@@ -3,7 +3,9 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import {
+  allEntityNames,
   type EnrichmentManifest,
+  itemTranslationAliases,
   localizedEntityName,
 } from "../../../../packages/core/src/enrichment";
 import { itemUnitGroups } from "../../../../packages/core/src/item-units";
@@ -85,6 +87,7 @@ const IngredientLine = (props: {
   readonly ingredient: Recipe["ingredients"][number];
   readonly shop: Projection;
   readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
 }) => {
   const { ingredient } = props;
   const localized = localizedEntityName(
@@ -96,6 +99,7 @@ const IngredientLine = (props: {
   );
   const src = entityAssetUrl({
     manifest: props.enrichment,
+    blobs: props.blobs,
     kind: "ingredient",
     id: ingredient.item,
     variant: "icon",
@@ -152,6 +156,7 @@ const PlanBatch = (props: { readonly batch: Batch }) => (
 const RecipeCard = (props: {
   readonly recipe: Recipe;
   readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
   readonly planned: number;
 }) => {
   const title = localizedEntityName(
@@ -163,6 +168,7 @@ const RecipeCard = (props: {
   );
   const src = entityAssetUrl({
     manifest: props.enrichment,
+    blobs: props.blobs,
     kind: "recipe",
     id: props.recipe.recipe,
     variant: "hero",
@@ -214,6 +220,7 @@ const RecipeDetail = (props: ScreenProps) => {
       ? ""
       : entityAssetUrl({
           manifest: props.model.enrichment,
+          blobs: props.model.enrichmentBlobs,
           kind: "recipe",
           id: recipe.recipe,
           variant: "hero",
@@ -232,6 +239,7 @@ const RecipeDetail = (props: ScreenProps) => {
             ingredient={ingredient}
             shop={props.shop}
             enrichment={props.model.enrichment}
+            blobs={props.model.enrichmentBlobs}
           />
         ))}
       </ul>
@@ -266,12 +274,14 @@ const lookupOptions = (props: {
   readonly text: string;
   readonly catalog: Projection["catalog"];
   readonly fresh: readonly FreshIngredient[];
+  readonly enrichment: EnrichmentManifest;
 }) => {
   const { index } = props;
   const found = ingredientSuggestions({
     text: props.text,
     catalog: props.catalog,
     fresh: props.fresh,
+    aliases: itemTranslationAliases({ manifest: props.enrichment, catalog: props.catalog }),
   });
   const matches = Arr.map(found.matches, (match) => ({
     key: match.fresh ? `fresh:${match.item}` : match.item,
@@ -304,6 +314,7 @@ const IngredientLookup = (props: {
   readonly lookup: IngredientLookupState | null;
   readonly catalog: Projection["catalog"];
   readonly fresh: readonly FreshIngredient[];
+  readonly enrichment: EnrichmentManifest;
 }) => {
   const { line, index } = props;
   const open = props.lookup?.line === index && props.lookup.field === "name";
@@ -437,6 +448,7 @@ const IngredientEditor = (
           lookup={props.lookup}
           catalog={props.shop.catalog}
           fresh={props.fresh}
+          enrichment={props.model.enrichment}
         />
         {photoSrc !== "" && (
           <div class="mt-2 shrink-0">
@@ -1048,7 +1060,11 @@ const Recipes = (props: ScreenProps) => {
   const query = fold(props.model.recipeQuery);
   const recipes = Arr.filter(
     props.shop.recipes,
-    (r) => query === "" || Str.includes(query)(fold(r.name)),
+    (r) =>
+      query === "" ||
+      Arr.some(allEntityNames(props.model.enrichment, "recipe", r.recipe, r.name), (candidate) =>
+        Str.includes(query)(fold(candidate)),
+      ),
   );
   const planned = (recipe: string) =>
     Arr.filter(props.shop.plan, (b) => b.recipe === recipe).length;
@@ -1066,6 +1082,7 @@ const Recipes = (props: ScreenProps) => {
           <RecipeCard
             recipe={recipe}
             enrichment={props.model.enrichment}
+            blobs={props.model.enrichmentBlobs}
             planned={planned(recipe.recipe)}
           />
         ))}

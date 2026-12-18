@@ -70,6 +70,7 @@ CREATE TABLE "entity_translation" (
 	"entity_id" text,
 	"locale" text,
 	"source_hash" text NOT NULL,
+	"source_text" text DEFAULT '' NOT NULL,
 	"text" text NOT NULL,
 	"source" text DEFAULT 'auto' NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,

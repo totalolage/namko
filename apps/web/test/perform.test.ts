@@ -22,7 +22,7 @@ const fake = Layer.succeed(
   Household,
   Household.of({
     states: Stream.make(ready([currentRecipe])),
-    enrichments: Stream.make(emptyEnrichmentManifest),
+    enrichments: Stream.make({ manifest: emptyEnrichmentManifest, blobs: {} }),
     send: (intent) =>
       intent.kind === "join"
         ? Effect.fail(HouseholdError.make({ reason: "stale", detail: "no household" }))

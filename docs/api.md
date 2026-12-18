@@ -178,7 +178,7 @@ Returns the current enrichment manifest (`revision`, `locales`, `entities`, `con
 
 ### `GET /api/enrichment/blobs/:sha256`
 
-Requires an active membership. Returns immutable generated WebP bytes (`cache-control: private, max-age=31536000, immutable`). 404 when unknown.
+Requires an active membership. Returns generated WebP bytes with `cache-control: private, no-store` so clients own per-membership offline storage and wipe blobs on revocation. 404 when unknown.
 
 ### `POST /api/enrichment/regenerate` `{ membership, entityKind, entityId, instructions?, detach? }`
 

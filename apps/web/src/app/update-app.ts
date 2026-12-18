@@ -190,8 +190,8 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
 export const appUpdates = {
   EditPaused: editPaused,
   ChangedClient: changedClient,
-  ChangedEnrichment: AppDef.update("ChangedEnrichment", ($, { manifest }) =>
-    $.evolve({ enrichment: manifest }),
+  ChangedEnrichment: AppDef.update("ChangedEnrichment", ($, { manifest, blobs }) =>
+    $.evolve({ enrichment: manifest, enrichmentBlobs: blobs ?? {} }),
   ),
   LoadedAiSettings: AppDef.update("LoadedAiSettings", ($, { settings }) =>
     $.evolve({

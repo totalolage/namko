@@ -25,9 +25,11 @@ export function useLocalizedName(input: {
   return localizedEntityName(manifest, input.kind, input.id, input.fallbackName, locale);
 }
 
-export function useItemAliases(): ReadonlyMap<string, readonly string[]> {
+export function useItemAliases(
+  catalog?: ReadonlyMap<string, string>,
+): ReadonlyMap<string, readonly string[]> {
   const { manifest } = useEnrichment();
-  return useMemo(() => itemTranslationAliases(manifest), [manifest]);
+  return useMemo(() => itemTranslationAliases({ manifest, catalog }), [manifest, catalog]);
 }
 
 function blobKey(membership: string, sha256: string | undefined): string {

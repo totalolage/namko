@@ -49,6 +49,7 @@ export const AppModel = Schema.Struct({
   removal: Schema.NullOr(Removal),
   units: Schema.NullOr(UnitsDraft),
   enrichment: EnrichmentManifest,
+  enrichmentBlobs: Schema.Record(Schema.String, Schema.String),
   aiSettings: Schema.NullOr(EnrichmentSettingsResponse),
   aiCapInput: Schema.String,
 });
@@ -104,6 +105,7 @@ export const initial: AppModel = {
   removal: null,
   units: null,
   enrichment: emptyEnrichmentManifest,
+  enrichmentBlobs: {},
   aiSettings: null,
   aiCapInput: "",
 };

@@ -1065,7 +1065,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("enrichment manifest supplies localized names and generated variant URLs", () =>
+  test("enrichment manifest supplies localized names and cached variant URLs, while renames show immediately", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -1098,12 +1098,34 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
                 translations: {
                   "recipe:r1": { cs: "Domácí bramboráky", uk: "Деруни" },
                 },
+                translationMeta: {
+                  "recipe:r1": { sourceText: "Bramboráky", sourceLocale: "uk" },
+                },
               },
+              blobs: { [sha]: "blob:hero-1" },
             }),
           );
           s.click(button("Plán"));
           s.expect(button("Domácí bramboráky")).toExist();
-          s.expect(Locator.tag("img")).toHaveAttribute("src", `/api/enrichment/blobs/${sha}`);
+          s.expect(Locator.tag("img")).toHaveAttribute("src", "blob:hero-1");
+
+          // Renaming the recipe immediately overrides the stale translation before re-analysis runs.
+          s.subscription(
+            "client",
+            Msg.ChangedClient({
+              state: ready([
+                withPhoto,
+                op({
+                  kind: "recipe",
+                  recipe: "r1",
+                  base: withPhoto.id,
+                  name: "Křupavé bramboráky",
+                  ingredients: [],
+                }),
+              ]),
+            }),
+          );
+          s.expect(button("Křupavé bramboráky")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

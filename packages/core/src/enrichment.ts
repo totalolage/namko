@@ -53,12 +53,19 @@ export const EntityBinding = Schema.Struct({
 });
 export type EntityBinding = typeof EntityBinding.Type;
 
+export const TranslationMeta = Schema.Struct({
+  sourceText: Schema.String,
+  sourceLocale: Schema.String,
+});
+export type TranslationMeta = typeof TranslationMeta.Type;
+
 export const EnrichmentManifest = Schema.Struct({
   revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   locales: Schema.Array(LocaleCode),
   entities: Schema.Record(Schema.String, EntityBinding),
   concepts: Schema.Record(Schema.String, ConceptAssets),
   translations: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+  translationMeta: Schema.optional(Schema.Record(Schema.String, TranslationMeta)),
 });
 export type EnrichmentManifest = typeof EnrichmentManifest.Type;
 
@@ -68,6 +75,7 @@ export const emptyEnrichmentManifest: EnrichmentManifest = {
   entities: {},
   concepts: {},
   translations: {},
+  translationMeta: {},
 };
 
 export const EnrichmentSettings = Schema.Struct({
@@ -155,7 +163,7 @@ export const resolveEntityAsset: {
   },
 );
 
-/** Returns the translated entity name for the requested locale, or the canonical fallback. */
+/** Returns the translated entity name when fresh for `fallbackName`, never overriding the typed locale. */
 export const localizedEntityName: {
   (
     kind: EntityKind,
@@ -179,13 +187,19 @@ export const localizedEntityName: {
     fallbackName: string,
     locale: string,
   ): string => {
-    const row = manifest.translations[entityKey(kind, id)];
+    const key = entityKey(kind, id);
+    const meta = manifest.translationMeta?.[key];
+    if (meta !== undefined) {
+      if (Str.trim(meta.sourceText) !== Str.trim(fallbackName)) return fallbackName;
+      if (meta.sourceLocale === locale) return fallbackName;
+    }
+    const row = manifest.translations[key];
     const translated = row?.[locale];
     return translated !== undefined && Str.trim(translated) !== "" ? translated : fallbackName;
   },
 );
 
-/** Collects all known localized names for an entity so autocomplete works across languages. */
+/** Collects all known fresh localized names for an entity so autocomplete works across languages. */
 export const allEntityNames: {
   (
     kind: EntityKind,
@@ -206,23 +220,39 @@ export const allEntityNames: {
     id: string,
     fallbackName: string,
   ): readonly string[] => {
-    const row = manifest.translations[entityKey(kind, id)];
+    const key = entityKey(kind, id);
+    const meta = manifest.translationMeta?.[key];
+    if (meta !== undefined && Str.trim(meta.sourceText) !== Str.trim(fallbackName)) {
+      return [fallbackName];
+    }
+    const row = manifest.translations[key];
     if (row === undefined) return [fallbackName];
     const values = Arr.filter(Rec.values(row), (value) => Str.trim(value) !== "");
     return Arr.dedupe([fallbackName, ...values]);
   },
 );
 
-/** Builds a lookup map of item ID -> extra localized names for cross-locale search. */
-export function itemTranslationAliases(
-  manifest: EnrichmentManifest,
-): ReadonlyMap<string, readonly string[]> {
+/** Builds a lookup map of item ID -> extra fresh localized names for cross-locale search. */
+export function itemTranslationAliases(input: {
+  readonly manifest: EnrichmentManifest;
+  readonly catalog?: ReadonlyMap<string, string> | undefined;
+}): ReadonlyMap<string, readonly string[]> {
   const prefix = "ingredient:";
   const entries: Array<readonly [string, readonly string[]]> = [];
-  for (const [key, row] of Rec.toEntries(manifest.translations)) {
+  for (const [key, row] of Rec.toEntries(input.manifest.translations)) {
     if (!Str.startsWith(prefix)(key)) continue;
+    const itemId = Str.slice(prefix.length)(key);
+    const meta = input.manifest.translationMeta?.[key];
+    const current = input.catalog?.get(itemId);
+    if (
+      meta !== undefined &&
+      current !== undefined &&
+      Str.trim(meta.sourceText) !== Str.trim(current)
+    ) {
+      continue;
+    }
     const values = Arr.filter(Rec.values(row), (value) => Str.trim(value) !== "");
-    if (values.length > 0) entries.push([Str.slice(prefix.length)(key), values]);
+    if (values.length > 0) entries.push([itemId, values]);
   }
   return new Map(entries);
 }

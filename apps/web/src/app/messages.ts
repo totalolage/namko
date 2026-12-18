@@ -261,7 +261,10 @@ export type EditOrigin = typeof EditOrigin.Type;
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedClient: { state: ClientState },
-  ChangedEnrichment: { manifest: EnrichmentManifest },
+  ChangedEnrichment: {
+    manifest: EnrichmentManifest,
+    blobs: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  },
   LoadedAiSettings: { settings: EnrichmentSettingsResponse },
   UpdatedAiCapInput: { value: Schema.String },
   ClickedToggleAi: {},

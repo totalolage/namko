@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "a61ce4b8-dae0-477a-8380-be30bcea0764",
+  "id": "a9b2b19a-a7be-4e2d-8fe1-aa4fd5ba5cba",
   "prevIds": [
     "516b8986-d70e-460d-810c-a915e0af47b8"
   ],
@@ -941,6 +941,19 @@
       "generated": null,
       "identity": null,
       "name": "source_hash",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "entity_translation"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "''",
+      "generated": null,
+      "identity": null,
+      "name": "source_text",
       "entityType": "columns",
       "schema": "public",
       "table": "entity_translation"

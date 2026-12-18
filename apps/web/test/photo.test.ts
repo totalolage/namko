@@ -71,7 +71,7 @@ const work = (
     Household,
     Household.of({
       states: Stream.make(ready([])),
-      enrichments: Stream.make(emptyEnrichmentManifest),
+      enrichments: Stream.make({ manifest: emptyEnrichmentManifest, blobs: {} }),
       send: (intent) =>
         Effect.sync(() => calls.sent.push(intent)).pipe(
           Effect.andThen(options.send ?? Effect.void),

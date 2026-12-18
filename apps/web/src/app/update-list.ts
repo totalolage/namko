@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
 import { sameName } from "../../../../packages/core/src/ingredient-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
@@ -54,7 +55,9 @@ const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
   const amount = parseAmount(draft.amount);
   if (amount === "invalid") return $.evolve({ draftError: invalidAmount() });
   if (busyFor(isDraft)($.model.picture)) return $.evolve({ draftError: waitForPhoto() });
-  const item = draft.item ?? itemNamed({ catalog: projection(client.operations).catalog, name });
+  const catalog = projection(client.operations).catalog;
+  const aliases = itemTranslationAliases({ manifest: $.model.enrichment, catalog });
+  const item = draft.item ?? itemNamed({ catalog, name, aliases });
   return $.evolve({ draft: emptyDraft, draftError: null }).run(
     ...releasingDraft(draft),
     perform({
@@ -169,7 +172,9 @@ const keepsPhoto = (model: AppModel, named: DraftName) => {
   if (!sameName({ before: draft.name, after: named.name })) return false;
   if (draft.photo !== "") return true;
   const catalog = projection(model.client.operations).catalog;
-  const owner = (entry: DraftName) => entry.item ?? itemNamed({ catalog, name: entry.name });
+  const aliases = itemTranslationAliases({ manifest: model.enrichment, catalog });
+  const owner = (entry: DraftName) =>
+    entry.item ?? itemNamed({ catalog, name: entry.name, aliases });
   return owner(draft) === owner(named);
 };
 

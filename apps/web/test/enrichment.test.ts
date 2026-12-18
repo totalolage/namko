@@ -2,11 +2,13 @@ import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import type { ClientState } from "../../../packages/core/src/client";
 import { type EnrichmentManifest, entityKey } from "../../../packages/core/src/enrichment";
+import { createMemoryEnrichmentCache } from "../../../packages/core/src/enrichment-cache";
 import { HouseholdError } from "../src/household";
 import { makeEnrichmentClient } from "../src/local/enrichment";
 
@@ -53,14 +55,28 @@ const signedOutState: ClientState = {
   offline: false,
 };
 
-test("web local enrichment client fetches manifest, settings, updates, regenerates and maps errors", async () => {
+test("web local enrichment client caches manifest and blobs per membership, wipes on revocation and maps errors", async () => {
   let settingsStatus = 200;
+  let blobFetches = 0;
   const regenerateBodies: string[] = [];
+  const sampleBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01, 0x02]);
 
   const http = HttpClient.make((request, url) => {
     if (url.pathname === "/api/enrichment") {
       return Effect.succeed(
         HttpClientResponse.fromWeb(request, Response.json(sample, { status: 200 })),
+      );
+    }
+    if (url.pathname === `/api/enrichment/blobs/${sha}`) {
+      blobFetches += 1;
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(sampleBytes, {
+            status: 200,
+            headers: { "content-type": "image/webp" },
+          }),
+        ),
       );
     }
     if (url.pathname === "/api/enrichment/settings") {
@@ -98,6 +114,7 @@ test("web local enrichment client fetches manifest, settings, updates, regenerat
   });
 
   await Effect.gen(function* () {
+    const cache = createMemoryEnrichmentCache();
     const states = yield* Queue.unbounded<ClientState>();
     const reconnects = yield* Queue.unbounded<void>();
     let currentMembership = "m1";
@@ -114,10 +131,24 @@ test("web local enrichment client fetches manifest, settings, updates, regenerat
       ),
       states: Stream.fromQueue(states),
       latestMembership: () => currentMembership,
+      cache,
     });
 
     yield* Queue.offer(states, readyState("m1"));
+    yield* Effect.sleep("30 millis");
+
+    // Manifest and variant blob are stored in the per-membership cache and exposed as local URLs.
+    expect(blobFetches).toBe(1);
+    // Subsequent reconnect reuses the cached blob without re-downloading.
     yield* Queue.offer(reconnects, undefined);
+    yield* Effect.sleep("30 millis");
+    expect(blobFetches).toBe(1);
+    const cachedManifest = yield* cache.readManifest("m1");
+    expect(cachedManifest.revision).toBe(sample.revision);
+    const cachedBlob = yield* cache.readBlob("m1", sha);
+    expect(Option.isSome(cachedBlob)).toBe(true);
+    const latest = yield* service.enrichments.pipe(Stream.take(1), Stream.runHead);
+    expect(Option.getOrUndefined(latest)?.blobs[sha]).toBeDefined();
 
     const settings = yield* service.enrichmentSettings;
     expect(settings.spentMicrousd).toBe(4200);
@@ -149,10 +180,14 @@ test("web local enrichment client fetches manifest, settings, updates, regenerat
     const rejectedErr = yield* service.enrichmentSettings.pipe(Effect.flip);
     expect(rejectedErr.reason).toBe("rejected");
 
-    // Scope transitions wipe old membership cleanly.
+    // Scope transitions wipe BOTH manifest and blobs for the revoked/signed-out membership.
     currentMembership = "";
     yield* Queue.offer(states, signedOutState);
-    yield* Effect.sleep("20 millis");
+    yield* Effect.sleep("30 millis");
+    const afterWipeManifest = yield* cache.readManifest("m1");
+    expect(afterWipeManifest.revision).toBe(0);
+    const afterWipeBlob = yield* cache.readBlob("m1", sha);
+    expect(Option.isNone(afterWipeBlob)).toBe(true);
   }).pipe(Effect.scoped, Effect.runPromise);
 });
 

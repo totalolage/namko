@@ -289,7 +289,7 @@ function IngredientFields(
 ) {
   const { draft, onChange } = props;
   const { list } = useHousehold();
-  const aliases = useItemAliases();
+  const aliases = useItemAliases(list.catalog);
   return (
     <View className="flex-row gap-3">
       <IngredientPreview draft={draft} fresh={props.fresh} />

@@ -12,7 +12,9 @@ import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import * as SqlClient from "effect/sql/SqlClient";
-import { allVariants, entityKey } from "../../../packages/core/src/enrichment";
+import * as TestClock from "effect/testing/TestClock";
+import OpenAI from "openai";
+import { allVariants, entityKey, localizedEntityName } from "../../../packages/core/src/enrichment";
 import type { Viewer } from "../src/auth/identity";
 import {
   EnrichmentProviders,
@@ -414,4 +416,390 @@ test("enrichment HTTP endpoints require membership and serve settings and manife
   } finally {
     await harness.close();
   }
+}, 30000);
+
+test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, month rollover, backfill stability, I/O faults, mid-run requeue and outage backoff", async () => {
+  const png = await tinyPng();
+  let analyzeCalls = 0;
+  let imageCalls = 0;
+  let failImages = 0;
+  let onRunningAnalyze: (() => Promise<void>) | undefined;
+
+  const openai: OpenAIEnrichmentClient = {
+    textModel: "gpt-6-luna",
+    imageModel: "gpt-image-2",
+    analyzeJson: async (prompt) => {
+      analyzeCalls += 1;
+      if (onRunningAnalyze !== undefined) {
+        const hook = onRunningAnalyze;
+        onRunningAnalyze = undefined;
+        await hook();
+      }
+      const wantsEn = Str.includes('"en"')(prompt);
+      const isRecipe = Str.includes("Entity kind: recipe")(prompt);
+      const nameMatch = entityNamePattern.exec(prompt);
+      const name = nameMatch?.[1] ?? "Item";
+      if (isRecipe) {
+        return encodeJson({
+          detectedLocale: "cs",
+          translations: wantsEn
+            ? { cs: name, uk: "Гуляш", en: "Goulash" }
+            : { cs: name, uk: "Гуляш" },
+          concept: {
+            action: "create",
+            slug: "goulash",
+            canonicalSubject: "beef goulash",
+            visualBrief: "Bowl of beef goulash",
+          },
+        });
+      }
+      return encodeJson({
+        detectedLocale: "cs",
+        translations: wantsEn
+          ? { cs: name, uk: `${name} UK`, en: `${name} EN` }
+          : { cs: name, uk: `${name} UK` },
+        concept: {
+          action: "create",
+          slug: `item-${analyzeCalls}`,
+          canonicalSubject: name,
+          visualBrief: `Studio shot of ${name}`,
+        },
+      });
+    },
+    generateImage: () => {
+      imageCalls += 1;
+      if (failImages > 0) {
+        failImages -= 1;
+        return Promise.reject(new OpenAI.APIError(503, {}, "provider-down", new Headers()));
+      }
+      return Promise.resolve(png);
+    },
+    editImage: () => {
+      imageCalls += 1;
+      if (failImages > 0) {
+        failImages -= 1;
+        return Promise.reject(new OpenAI.APIError(503, {}, "provider-down", new Headers()));
+      }
+      return Promise.resolve(png);
+    },
+  };
+
+  const program = Effect.gen(function* () {
+    // Anchor TestClock at 2026-12-18T12:00:00Z.
+    yield* TestClock.setTime(Date.UTC(2026, 11, 18, 12, 0, 0));
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectory({ prefix: "namko-enrich-reg-" });
+    const baseLayer = Layer.mergeAll(
+      pgliteLayer,
+      PhotoFiles.directory(dir),
+      Layer.succeed(EnrichmentProviders, makeEnrichmentProviders({ openai })),
+      SecureRandom.layerWebCrypto,
+      Digest.layerWebCrypto,
+    );
+    const householdLayer = Household.layer.pipe(Layer.provideMerge(baseLayer));
+    const runtimeLayer = Layer.mergeAll(
+      Sync.layer,
+      Enrichment.customLayer({
+        debounceMs: 0,
+        retryBackoffMs: 15_000,
+        leaseMs: 60_000,
+        failedRetryCooldownMs: 300_000,
+        runBackground: false,
+      }),
+    ).pipe(Layer.provideMerge(householdLayer));
+
+    return yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const household = yield* Household;
+      const sync = yield* Sync;
+      const enrichment = yield* Enrichment;
+
+      yield* sql`INSERT INTO "user" (id, name, email, email_verified) VALUES ('u-root', 'Root', ${rootEmail}, true)`;
+      yield* sql`INSERT INTO household_seed (email) VALUES (${rootEmail})`;
+      const status = yield* household.status(rootViewer);
+      if (status.status !== "active") return yield* Effect.die("expected active root");
+      const membership = status.membership;
+
+      // Seed one ingredient and one recipe.
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-1",
+            membership,
+            trip: 0,
+            at: 1000,
+            kind: "add",
+            item: "i-milk",
+            name: "Mléko",
+            unit: "l",
+            amount: 1,
+          },
+          {
+            v: 1,
+            id: "r-op-2",
+            membership,
+            trip: 0,
+            at: 1001,
+            kind: "recipe",
+            recipe: "r-goulash",
+            base: "",
+            name: "Guláš",
+            ingredients: [{ item: "i-milk", name: "Mléko", amount: 1, unit: "l" }],
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      yield* drainWorker;
+
+      // R1: Renaming immediately hides stale translation even when AI is paused.
+      yield* enrichment.updateSettings(rootViewer, { membership, enabled: false });
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-3",
+            membership,
+            trip: 0,
+            at: 2000,
+            kind: "set",
+            item: "i-milk",
+            name: "Mléko polotučné",
+            unit: "",
+            amount: null,
+            photoOnly: true,
+          },
+        ],
+      });
+      const renamedManifest = yield* enrichment.manifest(rootViewer, membership);
+      if (renamedManifest === "unchanged") return yield* Effect.die("expected manifest");
+      expect(renamedManifest.translations[entityKey("ingredient", "i-milk")]).toBeUndefined();
+      expect(
+        localizedEntityName(renamedManifest, "ingredient", "i-milk", "Mléko polotučné", "cs"),
+      ).toBe("Mléko polotučné");
+      yield* enrichment.updateSettings(rootViewer, { membership, enabled: true });
+      yield* enrichment.syncFromLog();
+      yield* drainWorker;
+
+      // R4b: Adding a new locale + concurrent unrelated push routes to backfill without re-imaging recipes.
+      const imagesBeforeLocaleAdd = imageCalls;
+      const [beforeConcepts] = yield* sql<{ count: string }>`
+        SELECT count(*)::text AS count FROM visual_concept WHERE kind = 'recipe'`;
+      yield* enrichment.updateSettings(rootViewer, {
+        membership,
+        locales: ["cs", "uk", "en"],
+      });
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-4",
+            membership,
+            trip: 0,
+            at: 3000,
+            kind: "add",
+            item: "i-salt",
+            name: "Sůl",
+            unit: "g",
+            amount: 5,
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      yield* drainWorker;
+      const [afterConcepts] = yield* sql<{ count: string }>`
+        SELECT count(*)::text AS count FROM visual_concept WHERE kind = 'recipe'`;
+      expect(afterConcepts?.count).toBe(beforeConcepts?.count);
+      // Only i-salt generated images (profile + icon + 2 texture passes = 4 calls); recipe did NOT re-image.
+      expect(imageCalls - imagesBeforeLocaleAdd).toBe(4);
+
+      // R2: A job left `running` is reclaimed once its lease expires.
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-5",
+            membership,
+            trip: 0,
+            at: 4000,
+            kind: "add",
+            item: "i-stale",
+            name: "Máslo",
+            unit: "g",
+            amount: 250,
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      yield* sql`UPDATE enrichment_job SET status = 'running' WHERE entity_id = 'i-stale'`;
+      // Before lease expiry, worker does not steal the job.
+      const beforeLease = yield* enrichment.processNext();
+      expect(beforeLease).toBe(false);
+      // Advance past leaseMs (60s) -> worker reclaims and completes the job.
+      yield* TestClock.adjust("65 seconds");
+      yield* drainWorker;
+      const [reclaimed] = yield* sql<{ status: string }>`
+        SELECT status FROM enrichment_job WHERE entity_id = 'i-stale' AND kind = 'analyze'`;
+      expect(reclaimed?.status).toBe("done");
+
+      // R6: An edit pushed while `analyze` is running triggers automatic requeue with the new name.
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-6",
+            membership,
+            trip: 0,
+            at: 5000,
+            kind: "add",
+            item: "i-race",
+            name: "Sýr",
+            unit: "g",
+            amount: 100,
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      const pushMidRun = Effect.gen(function* () {
+        yield* sync.push(rootViewer, {
+          membership,
+          operations: [
+            {
+              v: 1,
+              id: "r-op-7",
+              membership,
+              trip: 0,
+              at: 5001,
+              kind: "set",
+              item: "i-race",
+              name: "Sýr eidam",
+              unit: "",
+              amount: null,
+              photoOnly: true,
+            },
+          ],
+        });
+        yield* enrichment.syncFromLog();
+      });
+      const services = yield* Effect.context<SqlClient.SqlClient | Sync | Enrichment>();
+      onRunningAnalyze = () => Effect.runPromiseWith(services)(pushMidRun);
+      yield* drainWorker;
+      const afterRace = yield* enrichment.manifest(rootViewer, membership);
+      if (afterRace === "unchanged") return yield* Effect.die("expected manifest after race");
+      expect(afterRace.translations[entityKey("ingredient", "i-race")]?.["uk"]).toBe(
+        "Sýr eidam UK",
+      );
+
+      // R5: Missing profile file on disk does NOT crash with a defect; worker recovers and regenerates cleanly.
+      const saltBinding = afterRace.entities[entityKey("ingredient", "i-salt")];
+      const saltConceptId = saltBinding?.conceptId ?? "";
+      const saltConcept = afterRace.concepts[saltConceptId];
+      const saltSha = saltConcept?.variants.profile?.sha256 ?? "";
+      yield* fs.remove(`${dir}/${saltSha}`);
+      // Force a non-forced concept_assets run so ensureProfileBytes hits files.read(saltSha) and recovers cleanly.
+      yield* sql`UPDATE asset_variant SET status = 'failed' WHERE concept_id = ${saltConceptId} AND variant = 'icon'`;
+      yield* sql`INSERT INTO enrichment_job (id, kind, dedupe_key, entity_kind, entity_id, concept_id, payload, priority, status, not_before)
+        VALUES ('j-r5-missing-profile', 'concept_assets', ${`assets:${saltConceptId}`}, 'ingredient', 'i-salt', ${saltConceptId}, '{}'::jsonb, 90, 'pending', '2020-01-01T00:00:00Z'::timestamp)`;
+      yield* drainWorker;
+      const afterRegen = yield* enrichment.manifest(rootViewer, membership);
+      if (afterRegen === "unchanged") return yield* Effect.die("expected manifest after regen");
+      expect(afterRegen.entities[entityKey("ingredient", "i-salt")]?.status).toBe("ready");
+
+      // R8: Provider outage backs off via not_before, marks variants failed after 3 attempts, and auto-recovers after cooldown.
+      failImages = 10;
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-8",
+            membership,
+            trip: 0,
+            at: 6000,
+            kind: "add",
+            item: "i-outage",
+            name: "Pepř",
+            unit: "g",
+            amount: 50,
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      // 1) analyze succeeds and queues concept_assets.
+      const s1 = yield* enrichment.processNext();
+      expect(s1).toBe(true);
+      // 2) concept_assets attempt 1 fails -> backed off by 15s (immediate next poll returns false).
+      const s2 = yield* enrichment.processNext();
+      expect(s2).toBe(true);
+      const s2Wait = yield* enrichment.processNext();
+      expect(s2Wait).toBe(false);
+      // 3) Advance 16s -> attempt 2 fails -> backed off by 30s.
+      yield* TestClock.adjust("16 seconds");
+      const s3 = yield* enrichment.processNext();
+      expect(s3).toBe(true);
+      const s3Wait = yield* enrichment.processNext();
+      expect(s3Wait).toBe(false);
+      // 4) Advance 31s -> attempt 3 fails terminally -> ALL eager variants marked failed (never stuck pending).
+      yield* TestClock.adjust("31 seconds");
+      const s4 = yield* enrichment.processNext();
+      expect(s4).toBe(true);
+      const afterOutage = yield* enrichment.manifest(rootViewer, membership);
+      if (afterOutage === "unchanged") return yield* Effect.die("expected outage manifest");
+      expect(afterOutage.entities[entityKey("ingredient", "i-outage")]?.status).toBe("failed");
+      // 5) Provider recovers; after failedRetryCooldownMs (5m), worker automatically retries and finishes!
+      failImages = 0;
+      yield* TestClock.adjust("305 seconds");
+      yield* drainWorker;
+      const afterRecovery = yield* enrichment.manifest(rootViewer, membership);
+      if (afterRecovery === "unchanged") return yield* Effect.die("expected recovered manifest");
+      expect(afterRecovery.entities[entityKey("ingredient", "i-outage")]?.status).toBe("ready");
+
+      // R3: Budget-paused job automatically resumes when the calendar month rolls over.
+      const spendNow = yield* enrichment.getSettings(rootViewer, membership);
+      yield* enrichment.updateSettings(rootViewer, {
+        membership,
+        monthlyCapMicrousd: spendNow.spentMicrousd,
+      });
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-9",
+            membership,
+            trip: 0,
+            at: 7000,
+            kind: "add",
+            item: "i-rollover",
+            name: "Cukr",
+            unit: "kg",
+            amount: 1,
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      yield* drainWorker;
+      const [pausedRow] = yield* sql<{ status: string }>`
+        SELECT status FROM enrichment_job WHERE entity_id = 'i-rollover'`;
+      expect(pausedRow?.status).toBe("paused_budget");
+
+      // Roll TestClock into January 2027 (next UTC month) -> spend resets to 0 and paused job resumes automatically!
+      yield* TestClock.setTime(Date.UTC(2027, 0, 2, 12, 0, 0));
+      yield* drainWorker;
+      const afterRollover = yield* enrichment.manifest(rootViewer, membership);
+      if (afterRollover === "unchanged") return yield* Effect.die("expected rollover manifest");
+      expect(afterRollover.entities[entityKey("ingredient", "i-rollover")]?.status).toBe("ready");
+      expect(analyzeCalls).toBeGreaterThan(0);
+    }).pipe(
+      Effect.provide(runtimeLayer),
+      Effect.ensuring(fs.remove(dir, { recursive: true }).pipe(Effect.ignore)),
+    );
+  }).pipe(Effect.scoped, Effect.provide([BunServices.layer, TestClock.layer()]));
+
+  await Effect.runPromise(program);
 }, 30000);

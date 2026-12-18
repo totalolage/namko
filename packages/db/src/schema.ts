@@ -300,6 +300,7 @@ export const entityTranslation = pgTable(
     entityId: text("entity_id").notNull(),
     locale: text().notNull(),
     sourceHash: text("source_hash").notNull(),
+    sourceText: text("source_text").notNull().default(""),
     text: text().notNull(),
     source: text().notNull().default("auto"),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

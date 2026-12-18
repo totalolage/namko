@@ -37,7 +37,7 @@ import {
   promptVersion,
   styleVersion,
 } from "./prompts";
-import { EnrichmentProviders, type ProviderUsage } from "./providers";
+import { type EnrichmentProviderError, EnrichmentProviders, type ProviderUsage } from "./providers";
 import {
   bumpRevision,
   type ClaimedJob,
@@ -46,11 +46,14 @@ import {
   ensureSettings,
   finishJob,
   loadManifest,
+  markPendingVariantsFailed,
   markVariantFailed,
   monthKey,
   readMonthSpend,
   readSettings,
+  reclaimStaleRunningJobs,
   recordUsages,
+  requeueCooledDownFailedJobs,
   resumeBudgetPausedJobs,
   saveReadyVariant,
   upsertPendingVariants,
@@ -65,10 +68,30 @@ const decodeOperation = Schema.decodeUnknownOption(Operation);
 const shaPattern = /^[0-9a-f]{64}$/u;
 const maxAttempts = 3;
 const defaultDebounceMs = 45_000;
+const defaultRetryBackoffMs = 15_000;
+const defaultLeaseMs = 300_000;
+const defaultFailedRetryCooldownMs = 900_000;
 const priorityManual = 100;
 const priorityRecipe = 70;
 const priorityIngredient = 50;
 const priorityBackfill = 20;
+
+type ConceptDecision =
+  | { readonly action: "reuse"; readonly conceptId: string }
+  | {
+      readonly action: "create";
+      readonly slug: string;
+      readonly canonicalSubject: string;
+      readonly visualBrief: string;
+    };
+
+export interface EnrichmentRuntimeOptions {
+  readonly debounceMs: number;
+  readonly retryBackoffMs: number;
+  readonly leaseMs: number;
+  readonly failedRetryCooldownMs: number;
+  readonly runBackground: boolean;
+}
 
 const encodeFingerprintJson = Schema.encodeEffect(
   Schema.fromJsonString(
@@ -133,23 +156,40 @@ const projectCurrentEntities = Effect.fn("Enrichment.projectCurrentEntities")(fu
   return { maxSeq, entities: [...items, ...recipes] } as const;
 });
 
-const needsEntitySync = Effect.fn("Enrichment.needsEntitySync")(function* (input: {
+type SyncPlan =
+  | { readonly kind: "up_to_date" }
+  | { readonly kind: "analyze" }
+  | { readonly kind: "backfill"; readonly missing: readonly string[] };
+
+const entitySyncPlan = Effect.fn("Enrichment.entitySyncPlan")(function* (input: {
   readonly entity: ProjectedEntity;
   readonly fp: string;
   readonly locales: readonly string[];
 }) {
   const sql = yield* SqlClient.SqlClient;
-  const [binding] = yield* sql<{ input_fingerprint: string }>`
-    SELECT input_fingerprint FROM entity_visual
+  const [binding] = yield* sql<{ concept_id: string; input_fingerprint: string }>`
+    SELECT concept_id, input_fingerprint FROM entity_visual
     WHERE entity_kind = ${input.entity.kind} AND entity_id = ${input.entity.id}`;
-  if (binding === undefined || binding.input_fingerprint !== input.fp) return true;
-  const translations = yield* sql<{ locale: string; source_hash: string }>`
-    SELECT locale, source_hash FROM entity_translation
+  if (binding === undefined || binding.input_fingerprint !== input.fp) {
+    const plan: SyncPlan = { kind: "analyze" };
+    return plan;
+  }
+  const cleanName = Str.trim(input.entity.name);
+  const translations = yield* sql<{ locale: string; source_hash: string; source_text: string }>`
+    SELECT locale, source_hash, source_text FROM entity_translation
     WHERE entity_kind = ${input.entity.kind} AND entity_id = ${input.entity.id}`;
   const validLocales = new Set(
-    Arr.flatMap(translations, (row) => (row.source_hash === input.fp ? [row.locale] : [])),
+    Arr.flatMap(translations, (row) =>
+      row.source_hash === input.fp &&
+      (row.source_text === "" || Str.trim(row.source_text) === cleanName)
+        ? [row.locale]
+        : [],
+    ),
   );
-  return !Arr.every(input.locales, (locale) => validLocales.has(locale));
+  const missing = Arr.filter(input.locales, (locale) => !validLocales.has(locale));
+  const plan: SyncPlan =
+    missing.length === 0 ? { kind: "up_to_date" } : { kind: "backfill", missing };
+  return plan;
 });
 
 const enqueueLocaleBackfills = Effect.fn("Enrichment.enqueueLocaleBackfills")(function* (
@@ -180,10 +220,54 @@ const enqueueLocaleBackfills = Effect.fn("Enrichment.enqueueLocaleBackfills")(fu
   }
 });
 
-const syncFromLog = (debounceMs: number) =>
+const queueEntityFromPlan = Effect.fn("Enrichment.queueEntityFromPlan")(function* (input: {
+  readonly entity: ProjectedEntity;
+  readonly fp: string;
+  readonly plan: SyncPlan;
+  readonly nowMs: number;
+  readonly debounceMs: number;
+}) {
+  if (input.plan.kind === "up_to_date") return false;
+  const random = yield* SecureRandom.SecureRandom;
+  const id = yield* random.uuidV4();
+  if (input.plan.kind === "backfill") {
+    yield* enqueueJob({
+      id,
+      kind: "backfill_locale",
+      dedupeKey: `backfill:${entityKey(input.entity.kind, input.entity.id)}`,
+      entityKind: input.entity.kind,
+      entityId: input.entity.id,
+      payload: {
+        name: input.entity.name,
+        ingredients: input.entity.ingredients,
+        inputFingerprint: input.fp,
+        missingLocales: input.plan.missing,
+      },
+      priority: priorityBackfill,
+      notBeforeMs: input.nowMs,
+    });
+    return true;
+  }
+  yield* enqueueJob({
+    id,
+    kind: "analyze",
+    dedupeKey: `analyze:${entityKey(input.entity.kind, input.entity.id)}`,
+    entityKind: input.entity.kind,
+    entityId: input.entity.id,
+    payload: {
+      name: input.entity.name,
+      ingredients: input.entity.ingredients,
+      inputFingerprint: input.fp,
+    },
+    priority: input.entity.kind === "recipe" ? priorityRecipe : priorityIngredient,
+    notBeforeMs: input.nowMs + input.debounceMs,
+  });
+  return true;
+});
+
+const syncFromLog = (options: Pick<EnrichmentRuntimeOptions, "debounceMs">) =>
   Effect.fn("Enrichment.syncFromLog")(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const random = yield* SecureRandom.SecureRandom;
     yield* ensureSettings();
     const { settings } = yield* readSettings();
     const [cursor] = yield* sql<{ last_seq: string | number }>`
@@ -200,20 +284,19 @@ const syncFromLog = (debounceMs: number) =>
     for (const entity of entities) {
       if (Str.trim(entity.name) === "") continue;
       const fp = yield* fingerprint(entity.kind, entity.name, entity.ingredients);
-      const changed = yield* needsEntitySync({ entity, fp, locales: settings.locales });
-      if (!changed) continue;
-      const id = yield* random.uuidV4();
-      yield* enqueueJob({
-        id,
-        kind: "analyze",
-        dedupeKey: `analyze:${entityKey(entity.kind, entity.id)}`,
-        entityKind: entity.kind,
-        entityId: entity.id,
-        payload: { name: entity.name, ingredients: entity.ingredients, inputFingerprint: fp },
-        priority: entity.kind === "recipe" ? priorityRecipe : priorityIngredient,
-        notBeforeMs: now + debounceMs,
+      const plan = yield* entitySyncPlan({
+        entity,
+        fp,
+        locales: settings.locales,
       });
-      queued += 1;
+      const added = yield* queueEntityFromPlan({
+        entity,
+        fp,
+        plan,
+        nowMs: now,
+        debounceMs: options.debounceMs,
+      });
+      if (added) queued += 1;
     }
     yield* sql`UPDATE enrichment_cursor SET last_seq = ${maxSeq}, updated_at = now() WHERE singleton = true`;
     return queued;
@@ -279,28 +362,37 @@ const hasMissingVariants = Effect.fn("Enrichment.hasMissingVariants")(function* 
   return Arr.some(variants, (v) => !ready.has(v));
 });
 
+const updateConceptPrompt = Effect.fn("Enrichment.updateConceptPrompt")(function* (
+  conceptId: string,
+  decision: ConceptDecision,
+) {
+  if (decision.action !== "create") return;
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`UPDATE visual_concept
+    SET canonical_subject = ${decision.canonicalSubject}, visual_brief = ${decision.visualBrief}, updated_at = now()
+    WHERE id = ${conceptId}`;
+});
+
 const resolveConceptForEntity = Effect.fn("Enrichment.resolveConceptForEntity")(function* (input: {
   readonly kind: EntityKind;
   readonly entityId: string;
   readonly name: string;
   readonly detach: boolean;
-  readonly decision:
-    | { readonly action: "reuse"; readonly conceptId: string }
-    | {
-        readonly action: "create";
-        readonly slug: string;
-        readonly canonicalSubject: string;
-        readonly visualBrief: string;
-      };
+  readonly decision: ConceptDecision;
+  readonly current:
+    | { readonly concept_id: string; readonly source: string; readonly input_fingerprint: string }
+    | undefined;
 }) {
   const sql = yield* SqlClient.SqlClient;
   const normalized = normalizeConceptKey(input.name);
-  const [current] = yield* sql<{ concept_id: string; source: string }>`
-    SELECT concept_id, source FROM entity_visual
-    WHERE entity_kind = ${input.kind} AND entity_id = ${input.entityId}`;
 
-  if (current !== undefined && current.source === "manual" && !input.detach) {
-    return current.concept_id;
+  if (
+    input.current !== undefined &&
+    !input.detach &&
+    (input.current.source === "manual" || input.kind === "recipe")
+  ) {
+    yield* updateConceptPrompt(input.current.concept_id, input.decision);
+    return input.current.concept_id;
   }
 
   // Layer 1 fast alias lookup for ingredients unless user explicitly detached.
@@ -351,24 +443,24 @@ const bindAndQueueConceptAssets = Effect.fn("Enrichment.bindAndQueueConceptAsset
     readonly entityId: string;
     readonly name: string;
     readonly fp: string;
-    readonly decision:
-      | { readonly action: "reuse"; readonly conceptId: string }
-      | {
-          readonly action: "create";
-          readonly slug: string;
-          readonly canonicalSubject: string;
-          readonly visualBrief: string;
-        };
+    readonly decision: ConceptDecision;
   }) {
     const sql = yield* SqlClient.SqlClient;
     const random = yield* SecureRandom.SecureRandom;
     const detach = input.job.payload.detach === true;
+    const [current] = yield* sql<{
+      concept_id: string;
+      source: string;
+      input_fingerprint: string;
+    }>`SELECT concept_id, source, input_fingerprint FROM entity_visual
+      WHERE entity_kind = ${input.kind} AND entity_id = ${input.entityId}`;
     const conceptId = yield* resolveConceptForEntity({
       kind: input.kind,
       entityId: input.entityId,
       name: input.name,
       detach,
       decision: input.decision,
+      current,
     });
     const source = detach ? "manual" : "auto";
     yield* sql`INSERT INTO entity_visual (entity_kind, entity_id, concept_id, source, input_fingerprint, instructions)
@@ -382,7 +474,9 @@ const bindAndQueueConceptAssets = Effect.fn("Enrichment.bindAndQueueConceptAsset
       updated_at = now()`;
 
     const eager = eagerVariantsFor(input.kind);
-    const force = input.job.payload.forceRegenerate === true || detach;
+    const recipeInputChanged =
+      input.kind === "recipe" && current !== undefined && current.input_fingerprint !== input.fp;
+    const force = input.job.payload.forceRegenerate === true || detach || recipeInputChanged;
     const needAssets = force || (yield* hasMissingVariants(conceptId, eager));
     if (!needAssets) return;
     yield* upsertPendingVariants(conceptId, eager, force);
@@ -406,9 +500,41 @@ const bindAndQueueConceptAssets = Effect.fn("Enrichment.bindAndQueueConceptAsset
   },
 );
 
+const settleJobFailure = Effect.fn("Enrichment.settleJobFailure")(function* (input: {
+  readonly job: ClaimedJob;
+  readonly month: string;
+  readonly reason: string;
+  readonly retryBackoffMs: number;
+  readonly conceptId?: string | undefined;
+  readonly spent?: readonly ProviderUsage[] | undefined;
+}) {
+  const random = yield* SecureRandom.SecureRandom;
+  if (input.spent !== undefined && input.spent.length > 0) {
+    yield* recordUsages({
+      month: input.month,
+      jobId: input.job.id,
+      usages: input.spent,
+      nextId: () => random.uuidV4(),
+    });
+  }
+  const terminal = input.reason === "quota" || input.job.attempts >= maxAttempts;
+  if (!terminal) {
+    const now = yield* Clock.currentTimeMillis;
+    const delay = input.retryBackoffMs * 2 ** Math.max(0, input.job.attempts - 1);
+    yield* finishJob(input.job.id, "pending", input.reason, now + delay);
+    return;
+  }
+  yield* finishJob(input.job.id, "failed", input.reason);
+  if (input.conceptId !== undefined) {
+    yield* markPendingVariantsFailed(input.conceptId);
+    yield* bumpRevision();
+  }
+});
+
 const runAnalyzeJob = Effect.fn("Enrichment.runAnalyzeJob")(function* (
   job: ClaimedJob,
   month: string,
+  retryBackoffMs: number,
 ) {
   const random = yield* SecureRandom.SecureRandom;
   const providers = yield* EnrichmentProviders;
@@ -437,9 +563,13 @@ const runAnalyzeJob = Effect.fn("Enrichment.runAnalyzeJob")(function* (
     )
     .pipe(Effect.result);
   if (analyzed._tag === "Failure") {
-    const nextStatus =
-      analyzed.failure.reason === "quota" || job.attempts >= maxAttempts ? "failed" : "pending";
-    return yield* finishJob(job.id, nextStatus, analyzed.failure.reason);
+    return yield* settleJobFailure({
+      job,
+      month,
+      reason: analyzed.failure.reason,
+      retryBackoffMs,
+      spent: analyzed.failure.spent,
+    });
   }
   const { result, usage } = analyzed.success;
   yield* recordUsages({ month, jobId: job.id, usages: [usage], nextId: () => random.uuidV4() });
@@ -449,6 +579,7 @@ const runAnalyzeJob = Effect.fn("Enrichment.runAnalyzeJob")(function* (
     entityKind: kind,
     entityId,
     sourceHash: fp,
+    sourceText: name,
     detectedLocale: result.detectedLocale,
     translations: result.translations,
   });
@@ -478,7 +609,8 @@ const storeGeneratedVariant = Effect.fn("Enrichment.storeGeneratedVariant")(func
   const files = yield* PhotoFiles;
   const digest = yield* Digest.Digest;
   const sha256 = yield* digest.digestHex(Digest.sha256, input.bytes).pipe(Effect.orDie);
-  yield* files.write(sha256, input.bytes).pipe(Effect.orDie);
+  const written = yield* files.write(sha256, input.bytes).pipe(Effect.result);
+  if (written._tag === "Failure") return Option.none<string>();
   yield* saveReadyVariant({
     conceptId: input.conceptId,
     variant: input.variant,
@@ -490,7 +622,7 @@ const storeGeneratedVariant = Effect.fn("Enrichment.storeGeneratedVariant")(func
     provider: input.provider,
     promptVersion,
   });
-  return sha256;
+  return Option.some(sha256);
 });
 
 const persistDerivative = Effect.fn("Enrichment.persistDerivative")(function* (input: {
@@ -514,11 +646,15 @@ const persistDerivative = Effect.fn("Enrichment.persistDerivative")(function* (i
     usages: input.generated.usages,
     nextId: () => random.uuidV4(),
   });
-  yield* storeGeneratedVariant({
+  const stored = yield* storeGeneratedVariant({
     conceptId: input.conceptId,
     variant: input.variant,
     ...input.generated,
   });
+  if (Option.isNone(stored)) {
+    yield* markVariantFailed(input.conceptId, input.variant);
+    return "failed" as const;
+  }
   return "ok" as const;
 });
 
@@ -535,6 +671,7 @@ const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* 
   readonly concept: ConceptRecord;
   readonly force: boolean;
   readonly geminiFallback: boolean;
+  readonly retryBackoffMs: number;
 }) {
   const sql = yield* SqlClient.SqlClient;
   const files = yield* PhotoFiles;
@@ -543,8 +680,8 @@ const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* 
   const [existing] = yield* sql<{ sha256: string | null; status: string }>`
     SELECT sha256, status FROM asset_variant WHERE concept_id = ${input.concept.id} AND variant = 'profile'`;
   if (!input.force && existing?.status === "ready" && existing.sha256 !== null) {
-    const bytes = yield* files.read(existing.sha256).pipe(Effect.orDie);
-    return Option.some(bytes);
+    const bytesOpt = yield* files.read(existing.sha256).pipe(Effect.option);
+    if (Option.isSome(bytesOpt)) return bytesOpt;
   }
   const drawn = yield* providers
     .generateVariant(
@@ -561,9 +698,14 @@ const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* 
     .pipe(Effect.result);
   if (drawn._tag === "Failure") {
     yield* markVariantFailed(input.concept.id, "profile");
-    const status =
-      drawn.failure.reason === "quota" || input.job.attempts >= maxAttempts ? "failed" : "pending";
-    yield* finishJob(input.job.id, status, drawn.failure.reason);
+    yield* settleJobFailure({
+      job: input.job,
+      month: input.month,
+      reason: drawn.failure.reason,
+      retryBackoffMs: input.retryBackoffMs,
+      conceptId: input.concept.id,
+      spent: drawn.failure.spent,
+    });
     return Option.none<Uint8Array>();
   }
   yield* recordUsages({
@@ -572,11 +714,22 @@ const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* 
     usages: drawn.success.usages,
     nextId: () => random.uuidV4(),
   });
-  yield* storeGeneratedVariant({
+  const stored = yield* storeGeneratedVariant({
     conceptId: input.concept.id,
     variant: "profile",
     ...drawn.success,
   });
+  if (Option.isNone(stored)) {
+    yield* markVariantFailed(input.concept.id, "profile");
+    yield* settleJobFailure({
+      job: input.job,
+      month: input.month,
+      reason: "storage-write-failed",
+      retryBackoffMs: input.retryBackoffMs,
+      conceptId: input.concept.id,
+    });
+    return Option.none<Uint8Array>();
+  }
   yield* bumpRevision();
   return Option.some(drawn.success.bytes);
 });
@@ -584,9 +737,9 @@ const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* 
 const runConceptAssetsJob = Effect.fn("Enrichment.runConceptAssetsJob")(function* (
   job: ClaimedJob,
   month: string,
+  retryBackoffMs: number,
 ) {
   const sql = yield* SqlClient.SqlClient;
-  const providers = yield* EnrichmentProviders;
   const { settings } = yield* readSettings();
   const conceptId = job.conceptId;
   if (conceptId === null) return yield* finishJob(job.id, "failed", "missing-concept");
@@ -610,68 +763,151 @@ const runConceptAssetsJob = Effect.fn("Enrichment.runConceptAssetsJob")(function
   if (spent + estimatedConceptCostMicrousd(concept.kind) > settings.monthlyCapMicrousd) {
     return yield* finishJob(job.id, "paused_budget", "monthly-cap-reached");
   }
+  const forceProfile = job.payload.forceRegenerate === true && job.attempts === 1;
   const profileOpt = yield* ensureProfileBytes({
     job,
     month,
     concept,
-    force: job.payload.forceRegenerate === true,
+    force: forceProfile,
     geminiFallback: settings.geminiFallback,
+    retryBackoffMs,
   });
   if (Option.isNone(profileOpt)) return;
 
-  const derivatives = Arr.filter(eagerVariantsFor(concept.kind), (v) => v !== "profile");
-  const results = yield* Effect.forEach(
-    derivatives,
-    (variant) =>
-      providers
-        .generateVariant(
-          {
-            kind: concept.kind,
-            variant,
-            canonicalSubject: concept.canonicalSubject,
-            visualBrief: concept.visualBrief,
-            ingredients: job.payload.ingredients,
-            instructions: job.payload.instructions,
-            profileBytes: profileOpt.value,
-          },
-          { geminiFallback: settings.geminiFallback },
-        )
-        .pipe(
-          Effect.flatMap((generated) =>
-            persistDerivative({ month, jobId: job.id, conceptId, variant, generated }),
-          ),
-          Effect.catch(() =>
-            markVariantFailed(conceptId, variant).pipe(Effect.as("failed" as const)),
-          ),
-        ),
-    { concurrency: 3 },
-  );
-  const anyFailed = Arr.some(results, (r) => r === "failed");
-  yield* finishJob(
-    job.id,
-    anyFailed ? "failed" : "done",
-    anyFailed ? "partial-failure" : undefined,
-  );
+  const outcome = yield* generateConceptDerivatives({
+    job,
+    month,
+    concept,
+    forceProfile,
+    profileBytes: profileOpt.value,
+    geminiFallback: settings.geminiFallback,
+  });
+  if (outcome !== "ok") {
+    yield* settleJobFailure({
+      job,
+      month,
+      reason: outcome === "quota" ? "quota" : "partial-failure",
+      retryBackoffMs,
+      conceptId,
+    });
+    return;
+  }
+  yield* finishJob(job.id, "done");
   yield* bumpRevision();
 });
 
-const processNext = Effect.fn("Enrichment.processNext")(function* () {
-  const providers = yield* EnrichmentProviders;
-  if (!providers.configured) return false;
-  const { settings } = yield* readSettings();
-  if (!settings.enabled) return false;
-  const now = yield* Clock.currentTimeMillis;
-  const claimed = yield* claimNextJob(now);
-  if (Option.isNone(claimed)) return false;
-  const job = claimed.value;
-  const month = monthKey(now);
-  if (job.kind === "concept_assets") {
-    yield* runConceptAssetsJob(job, month);
-  } else {
-    yield* runAnalyzeJob(job, month);
-  }
-  return true;
+const generateConceptDerivatives = Effect.fn("Enrichment.generateConceptDerivatives")(
+  function* (input: {
+    readonly job: ClaimedJob;
+    readonly month: string;
+    readonly concept: ConceptRecord;
+    readonly forceProfile: boolean;
+    readonly profileBytes: Uint8Array;
+    readonly geminiFallback: boolean;
+  }) {
+    const providers = yield* EnrichmentProviders;
+    const alreadyReady = input.forceProfile
+      ? new Set<string>()
+      : yield* readyDerivatives(input.concept.id);
+    const derivatives = Arr.filter(
+      eagerVariantsFor(input.concept.kind),
+      (variant) => variant !== "profile" && !alreadyReady.has(variant),
+    );
+    const results = yield* Effect.forEach(
+      derivatives,
+      (variant) =>
+        providers
+          .generateVariant(
+            {
+              kind: input.concept.kind,
+              variant,
+              canonicalSubject: input.concept.canonicalSubject,
+              visualBrief: input.concept.visualBrief,
+              ingredients: input.job.payload.ingredients,
+              instructions: input.job.payload.instructions,
+              profileBytes: input.profileBytes,
+            },
+            { geminiFallback: input.geminiFallback },
+          )
+          .pipe(
+            Effect.flatMap((generated) =>
+              persistDerivative({
+                month: input.month,
+                jobId: input.job.id,
+                conceptId: input.concept.id,
+                variant,
+                generated,
+              }),
+            ),
+            Effect.catchTag("EnrichmentProviderError", (error) =>
+              handleDerivativeFailure({
+                month: input.month,
+                jobId: input.job.id,
+                conceptId: input.concept.id,
+                variant,
+                error,
+              }),
+            ),
+          ),
+      { concurrency: 3 },
+    );
+    if (Arr.some(results, (r) => r === "quota")) return "quota" as const;
+    return Arr.some(results, (r) => r === "failed") ? ("failed" as const) : ("ok" as const);
+  },
+);
+
+const readyDerivatives = Effect.fn("Enrichment.readyDerivatives")(function* (conceptId: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ variant: string }>`
+    SELECT variant FROM asset_variant WHERE concept_id = ${conceptId} AND status = 'ready'`;
+  return new Set(Arr.map(rows, (r) => r.variant));
 });
+
+const handleDerivativeFailure = Effect.fn("Enrichment.handleDerivativeFailure")(function* (input: {
+  readonly month: string;
+  readonly jobId: string;
+  readonly conceptId: string;
+  readonly variant: AssetVariantName;
+  readonly error: EnrichmentProviderError;
+}) {
+  const random = yield* SecureRandom.SecureRandom;
+  const partialSpent = input.error.spent;
+  if (partialSpent !== undefined && partialSpent.length > 0) {
+    yield* recordUsages({
+      month: input.month,
+      jobId: input.jobId,
+      usages: partialSpent,
+      nextId: () => random.uuidV4(),
+    });
+  }
+  yield* markVariantFailed(input.conceptId, input.variant);
+  return input.error.reason === "quota" ? ("quota" as const) : ("failed" as const);
+});
+
+const processNext = (
+  options: Pick<EnrichmentRuntimeOptions, "retryBackoffMs" | "leaseMs" | "failedRetryCooldownMs">,
+) =>
+  Effect.fn("Enrichment.processNext")(function* () {
+    const providers = yield* EnrichmentProviders;
+    if (!providers.configured) return false;
+    const { settings } = yield* readSettings();
+    if (!settings.enabled) return false;
+    const now = yield* Clock.currentTimeMillis;
+    const month = monthKey(now);
+    const spent = yield* readMonthSpend(month);
+    const remaining = Math.max(0, settings.monthlyCapMicrousd - spent);
+    yield* resumeBudgetPausedJobs(remaining);
+    yield* requeueCooledDownFailedJobs(now - options.failedRetryCooldownMs, now);
+    const claimed = yield* claimNextJob(now, options.leaseMs);
+    if (Option.isNone(claimed)) return false;
+    const job = claimed.value;
+    if (job.kind === "concept_assets") {
+      yield* runConceptAssetsJob(job, month, options.retryBackoffMs);
+    } else {
+      yield* runAnalyzeJob(job, month, options.retryBackoffMs);
+    }
+    return true;
+  });
 
 const readManifestFor = Effect.fn("Enrichment.manifest")(function* (
   viewer: Viewer,
@@ -680,7 +916,11 @@ const readManifestFor = Effect.fn("Enrichment.manifest")(function* (
 ) {
   const household = yield* Household;
   yield* household.requireMember(viewer, membership);
-  const current = yield* loadManifest();
+  const { entities } = yield* projectCurrentEntities();
+  const currentNames = new Map(
+    Arr.map(entities, (entity) => [entityKey(entity.kind, entity.id), entity.name] as const),
+  );
+  const current = yield* loadManifest(currentNames);
   if (since !== undefined && since >= current.revision) return "unchanged" as const;
   return current;
 });
@@ -787,33 +1027,35 @@ const saveSettingsFor = Effect.fn("Enrichment.updateSettings")(function* (
 
 const forkBackgroundLoops = Effect.fn("Enrichment.forkBackgroundLoops")(function* (
   hub: PubSub.PubSub<EnrichmentSignal>,
-  debounceMs: number,
+  options: EnrichmentRuntimeOptions,
 ) {
   const notifications = yield* Notifications;
+  yield* reclaimStaleRunningJobs().pipe(Effect.ignoreCause);
+  const syncOnce = syncFromLog(options);
+  const stepOnce = processNext(options);
   yield* notifications.listen(enrichmentChannel).pipe(
     Stream.flatMap((raw) => decodeSignal(raw).pipe(Option.toArray, Stream.fromIterable)),
     Stream.runForEach((sig) => PubSub.publish(hub, sig)),
+    Effect.ignoreCause,
     Effect.andThen(Effect.sleep("5 seconds")),
     Effect.forever,
     Effect.forkScoped,
   );
   yield* notifications.listen(syncChannel).pipe(
-    Stream.runForEach(() => Effect.ignore(syncFromLog(debounceMs)())),
+    Stream.runForEach(() => syncOnce().pipe(Effect.ignoreCause)),
+    Effect.ignoreCause,
     Effect.andThen(Effect.sleep("5 seconds")),
     Effect.forever,
     Effect.forkScoped,
   );
   yield* Effect.gen(function* () {
-    yield* Effect.ignore(syncFromLog(debounceMs)());
-    const ran = yield* processNext().pipe(Effect.orElseSucceed(() => false));
+    yield* syncOnce().pipe(Effect.ignoreCause);
+    const ran = yield* stepOnce().pipe(Effect.catchCause(() => Effect.succeed(false)));
     if (!ran) yield* Effect.sleep("5 seconds");
   }).pipe(Effect.forever, Effect.forkScoped);
 });
 
-const makeEnrichment = Effect.fn("makeEnrichment")(function* (options: {
-  readonly debounceMs: number;
-  readonly runBackground: boolean;
-}) {
+const makeEnrichment = Effect.fn("makeEnrichment")(function* (options: EnrichmentRuntimeOptions) {
   const context = yield* Effect.context<
     | SqlClient.SqlClient
     | Household
@@ -825,29 +1067,41 @@ const makeEnrichment = Effect.fn("makeEnrichment")(function* (options: {
   >();
   const bind = bindTo(context);
   const hub = yield* PubSub.sliding<EnrichmentSignal>(64);
-  if (options.runBackground) yield* forkBackgroundLoops(hub, options.debounceMs);
+  if (options.runBackground) yield* forkBackgroundLoops(hub, options);
   return {
     manifest: bind(readManifestFor),
     blob: bind(readBlobFor),
     regenerate: bind(queueRegenerateFor),
     getSettings: bind(readSettingsFor),
     updateSettings: bind(saveSettingsFor),
-    syncFromLog: bind(syncFromLog(options.debounceMs)),
-    processNext: bind(processNext),
+    syncFromLog: bind(syncFromLog(options)),
+    processNext: bind(processNext(options)),
     signals: Stream.fromPubSub(hub),
   } as const;
 });
+
+const liveOptions: EnrichmentRuntimeOptions = {
+  debounceMs: defaultDebounceMs,
+  retryBackoffMs: defaultRetryBackoffMs,
+  leaseMs: defaultLeaseMs,
+  failedRetryCooldownMs: defaultFailedRetryCooldownMs,
+  runBackground: true,
+};
+
+const manualOptions: EnrichmentRuntimeOptions = {
+  debounceMs: 0,
+  retryBackoffMs: 0,
+  leaseMs: defaultLeaseMs,
+  failedRetryCooldownMs: defaultFailedRetryCooldownMs,
+  runBackground: false,
+};
 
 export class Enrichment extends Context.Service<
   Enrichment,
   Effect.Success<ReturnType<typeof makeEnrichment>>
 >()("@namko/server/enrichment/service/Enrichment") {
-  static readonly layer = Layer.effect(
-    Enrichment,
-    makeEnrichment({ debounceMs: defaultDebounceMs, runBackground: true }),
-  );
-  static readonly manualLayer = Layer.effect(
-    Enrichment,
-    makeEnrichment({ debounceMs: 0, runBackground: false }),
-  );
+  static readonly layer = Layer.effect(Enrichment, makeEnrichment(liveOptions));
+  static readonly manualLayer = Layer.effect(Enrichment, makeEnrichment(manualOptions));
+  static readonly customLayer = (overrides: Partial<EnrichmentRuntimeOptions>) =>
+    Layer.effect(Enrichment, makeEnrichment({ ...manualOptions, ...overrides }));
 }

@@ -231,8 +231,8 @@ export const enrichmentManifests = Subscription.make(
   Stream.unwrap(
     Effect.gen(function* () {
       const household = yield* Household;
-      return Stream.map(household.enrichments, (manifest) =>
-        AppMessage.ChangedEnrichment({ manifest }),
+      return Stream.map(household.enrichments, ({ manifest, blobs }) =>
+        AppMessage.ChangedEnrichment({ manifest, blobs }),
       );
     }),
   ),

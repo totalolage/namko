@@ -209,3 +209,65 @@ test("Gemini quota errors are sanitized cleanly", async () => {
     .pipe(Effect.flip, Effect.runPromise);
   expect(err.reason).toBe("quota");
 });
+
+test("analyze rejects missing or mis-keyed locales and texture pass-2 failure preserves pass-1 spend", async () => {
+  const samplePng = await makePng(32, 32, 210);
+  let editAttempt = 0;
+  const miskeyed = Option.getOrElse(
+    encodeAnalysis({
+      detectedLocale: "cs",
+      translations: { cs: "Guláš", ua: "Гуляш" },
+      concept: {
+        action: "create",
+        slug: "goulash",
+        canonicalSubject: "goulash",
+        visualBrief: "bowl",
+      },
+    }),
+    () => "{}",
+  );
+  const openai: OpenAIEnrichmentClient = {
+    textModel: "gpt-6-luna",
+    imageModel: "gpt-image-2",
+    analyzeJson: () => Promise.resolve(miskeyed),
+    generateImage: unused,
+    editImage: () => {
+      editAttempt += 1;
+      if (editAttempt === 1) return Promise.resolve(samplePng);
+      return Promise.reject(new OpenAI.APIError(503, {}, "down", new Headers()));
+    },
+  };
+  const providers = makeEnrichmentProviders({ openai });
+
+  // R4a: requesting ["cs", "uk"] rejects response keyed with "ua" instead of "uk".
+  const badLocale = await providers
+    .analyze(
+      {
+        kind: "recipe",
+        name: "Guláš",
+        ingredients: [],
+        locales: ["cs", "uk"],
+        existingConcepts: [],
+      },
+      { geminiFallback: false },
+    )
+    .pipe(Effect.flip, Effect.runPromise);
+  expect(badLocale.reason).toBe("failed");
+
+  // Pass 1 succeeds and Pass 2 fails -> error attaches pass-1 usage so ledger accounts for it.
+  const partial = await providers
+    .generateVariant(
+      {
+        kind: "recipe",
+        variant: "texture",
+        canonicalSubject: "beef goulash",
+        visualBrief: "bowl",
+        profileBytes: samplePng,
+      },
+      { geminiFallback: false },
+    )
+    .pipe(Effect.flip, Effect.runPromise);
+  expect(partial.reason).toBe("failed");
+  expect(partial.spent).toHaveLength(1);
+  expect(partial.spent?.[0]?.operation).toBe("texture_base");
+});

@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import {
   type EnrichmentManifest,
+  itemTranslationAliases,
   localizedEntityName,
 } from "../../../../packages/core/src/enrichment";
 import { choiceLabel, conflictTitle } from "../../../../packages/core/src/locale";
@@ -66,6 +67,7 @@ const RowLine = (props: {
   readonly row: Row;
   readonly shop: Projection;
   readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
   readonly reveal: string | null;
 }) => {
   const { row } = props;
@@ -73,6 +75,7 @@ const RowLine = (props: {
   const bought = boughtNow({ shop: props.shop, row });
   const src = entityAssetUrl({
     manifest: props.enrichment,
+    blobs: props.blobs,
     kind: "ingredient",
     id: row.item,
     variant: "icon",
@@ -148,8 +151,12 @@ const BoughtLine = (props: { readonly buy: Buy; readonly name: string; readonly 
 
 const AddItem = (props: ScreenProps) => {
   const { draft, draftError } = props.model;
+  const aliases = itemTranslationAliases({
+    manifest: props.model.enrichment,
+    catalog: props.shop.catalog,
+  });
   const matches =
-    draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name }) : [];
+    draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name, aliases }) : [];
   return (
     <Form label={addItem()} onSubmit={Msg.SubmittedDraft()} class="flex flex-col gap-2">
       <div class="relative flex flex-wrap items-end gap-2 sm:flex-nowrap">
@@ -678,6 +685,7 @@ const Outstanding = (props: ScreenProps) => {
               row={row}
               shop={props.shop}
               enrichment={props.model.enrichment}
+              blobs={props.model.enrichmentBlobs}
               reveal={row === last ? reveal : null}
             />
           ))}

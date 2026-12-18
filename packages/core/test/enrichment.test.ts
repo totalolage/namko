@@ -65,6 +65,16 @@ const sampleManifest: EnrichmentManifest = {
       uk: "Гуляш",
     },
   },
+  translationMeta: {
+    [entityKey("ingredient", "i-cream")]: {
+      sourceText: "Smetana na vaření 12%",
+      sourceLocale: "cs",
+    },
+    [entityKey("recipe", "r-pending")]: {
+      sourceText: "Guláš",
+      sourceLocale: "cs",
+    },
+  },
 };
 
 test("normalizeConceptKey strips diacritics, fat percentages, weights and noise qualifiers", () => {
@@ -93,35 +103,53 @@ test("resolveEntityAsset returns requested variant, falls back to profile, never
   ).toBeUndefined();
 });
 
-test("localizedEntityName and allEntityNames resolve translations with clean fallback", () => {
-  expect(localizedEntityName(sampleManifest, "ingredient", "i-cream", "Smetana", "uk")).toBe(
-    "Вершки для приготування",
-  );
-  expect(localizedEntityName(sampleManifest, "ingredient", "i-cream", "Smetana", "en")).toBe(
-    "Smetana",
-  );
-  expect(allEntityNames(sampleManifest, "ingredient", "i-cream", "Smetana na vaření")).toEqual([
+test("localizedEntityName and allEntityNames resolve fresh translations and never mask renames or typed locale", () => {
+  expect(
+    localizedEntityName(sampleManifest, "ingredient", "i-cream", "Smetana na vaření 12%", "uk"),
+  ).toBe("Вершки для приготування");
+  // Never replace the name in the locale it was typed in.
+  expect(
+    localizedEntityName(sampleManifest, "ingredient", "i-cream", "Smetana na vaření 12%", "cs"),
+  ).toBe("Smetana na vaření 12%");
+  // Immediately reflect a rename even before re-translation runs (R1).
+  expect(
+    localizedEntityName(sampleManifest, "ingredient", "i-cream", "Smetana ke šlehání 33%", "uk"),
+  ).toBe("Smetana ke šlehání 33%");
+  expect(
+    localizedEntityName(sampleManifest, "ingredient", "i-cream", "Smetana na vaření 12%", "en"),
+  ).toBe("Smetana na vaření 12%");
+  expect(allEntityNames(sampleManifest, "ingredient", "i-cream", "Smetana na vaření 12%")).toEqual([
+    "Smetana na vaření 12%",
     "Smetana na vaření",
     "Вершки для приготування",
   ]);
+  expect(allEntityNames(sampleManifest, "ingredient", "i-cream", "Smetana ke šlehání 33%")).toEqual(
+    ["Smetana ke šlehání 33%"],
+  );
   expect(allEntityNames(sampleManifest, "ingredient", "missing", "Mléko")).toEqual(["Mléko"]);
   expect(isEntityPending(sampleManifest, "recipe", "r-pending")).toBe(true);
   expect(isEntityPending(sampleManifest, "ingredient", "i-cream")).toBe(false);
   expect(formatMicrousd(2_450_000)).toBe("$2.45");
 });
 
-test("ingredientLookup and ingredientNamed match across localized aliases", () => {
-  const catalog = new Map([["i-cream", "Smetana na vaření"]]);
-  const aliases = itemTranslationAliases(sampleManifest);
+test("ingredientLookup and ingredientNamed match across fresh localized aliases and skip stale ones", () => {
+  const catalog = new Map([["i-cream", "Smetana na vaření 12%"]]);
+  const aliases = itemTranslationAliases({ manifest: sampleManifest, catalog });
   expect(ingredientNamed({ text: "Вершки для приготування", aliases })(catalog)).toBe("i-cream");
   expect(ingredientLookup({ text: "верш", locale: "uk", aliases })(catalog)).toEqual({
-    matches: [{ item: "i-cream", name: "Smetana na vaření" }],
+    matches: [{ item: "i-cream", name: "Smetana na vaření 12%" }],
     create: "верш",
   });
   expect(
     ingredientLookup({ text: "Вершки для приготування", locale: "uk", aliases })(catalog),
   ).toEqual({
-    matches: [{ item: "i-cream", name: "Smetana na vaření" }],
+    matches: [{ item: "i-cream", name: "Smetana na vaření 12%" }],
     create: null,
   });
+  const renamedCatalog = new Map([["i-cream", "Mléko polotučné"]]);
+  const staleAliases = itemTranslationAliases({
+    manifest: sampleManifest,
+    catalog: renamedCatalog,
+  });
+  expect(staleAliases.size).toBe(0);
 });

@@ -153,6 +153,16 @@ export const subscribeEnrichment = (listener: () => void) => {
 
 export const getEnrichmentSnapshot = (): EnrichmentSnapshot => state;
 
+const maxMemoryBlobs = 200;
+
+function rememberBlob(key: string, uri: string) {
+  if (blobMemory.size >= maxMemoryBlobs) {
+    const oldest = blobMemory.keys().next().value;
+    if (oldest !== undefined) blobMemory.delete(oldest);
+  }
+  blobMemory.set(key, uri);
+}
+
 /** Loads an immutable generated WebP blob: RAM LRU -> SQLite/IDB cache -> network. */
 export const loadEnrichmentBlob = Effect.fn("EnrichmentClient.loadBlob")(function* (
   membership: string,
@@ -167,7 +177,7 @@ export const loadEnrichmentBlob = Effect.fn("EnrichmentClient.loadBlob")(functio
     .pipe(Effect.orElseSucceed(() => Option.none()));
   if (Option.isSome(stored)) {
     const uri = `data:${stored.value.contentType};base64,${Base64.encode(stored.value.bytes)}`;
-    blobMemory.set(key, uri);
+    rememberBlob(key, uri);
     return Option.some(uri);
   }
   if (api.origin === "") return Option.none<string>();
@@ -175,7 +185,7 @@ export const loadEnrichmentBlob = Effect.fn("EnrichmentClient.loadBlob")(functio
   if (Option.isNone(fetched)) return Option.none<string>();
   yield* Effect.ignore(cache.writeBlob(membership, fetched.value));
   const uri = `data:${fetched.value.contentType};base64,${Base64.encode(fetched.value.bytes)}`;
-  blobMemory.set(key, uri);
+  rememberBlob(key, uri);
   return Option.some(uri);
 });
 
