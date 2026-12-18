@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
-repo=totalolage/recipe-shopper
+repo=totalolage/namko
 origin=https://namko.f8y.dev
 state=${XDG_STATE_HOME:-$HOME/.local/state}/namko-deploy
 mkdir -p "$state"
