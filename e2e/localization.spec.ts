@@ -12,6 +12,9 @@ test.describe("Ukrainian first visit", () => {
     origin,
   }) => {
     await page.goto(`${origin}/app/`);
+    await expect(page.getByText("З чого почати?", { exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole("tab", { name: "Покупки", exact: true }).click();
     await expect(page.getByText("Перша покупка", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Додати товар", exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -40,6 +43,7 @@ test.describe("language negotiation and persistence", () => {
     origin,
   }) => {
     await household.seedShoppingItem({ item: "item-milk", name: "Молоко" });
+    await household.push([{ kind: "join" }]);
 
     const response = await page.goto(origin);
     expect(response).not.toBeNull();
@@ -79,6 +83,7 @@ test.describe("language negotiation and persistence", () => {
     await page.setExtraHTTPHeaders({ "Accept-Language": "cs" });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${origin}/?desktop=1`);
+    await expect(page.getByRole("button", { name: "Головна", exact: true })).toBeVisible();
     await expect(page.getByPlaceholder("Що потрібно?")).toBeVisible();
     await expect(page.getByLabel("Купити Молоко", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);

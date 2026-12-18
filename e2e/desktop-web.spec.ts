@@ -206,6 +206,7 @@ test.describe("desktop web app", () => {
     await household.seedBramboraky({ recipePhoto: false, potatoPhoto: false });
 
     await page.goto(`${origin}/?desktop=1`);
+    await page.getByRole("button", { name: "Seznam", exact: true }).click();
     const input = page.getByPlaceholder("Co je potřeba?");
     await input.fill("Молоко");
     await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
@@ -214,6 +215,7 @@ test.describe("desktop web app", () => {
     await expectNoHorizontalOverflow(page);
 
     await page.reload();
+    await page.getByRole("button", { name: "Otevřít nákup", exact: true }).click();
     await buy.click();
     await page.waitForFunction(() => {
       const basket = document.querySelector('section[aria-label="V košíku"]');
@@ -283,6 +285,7 @@ test.describe("desktop web app", () => {
     const { potatoPhotoId } = await household.seedBramboraky({ recipePhoto: false });
 
     await page.goto(`${origin}/?desktop=1`);
+    await page.getByRole("button", { name: "Seznam", exact: true }).click();
     const input = page.getByPlaceholder("Co je potřeba?");
     await input.fill("bram");
     await page.getByRole("option", { name: "Brambory", exact: true }).click();

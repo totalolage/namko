@@ -13,6 +13,7 @@ const decodeActiveMembership = Schema.decodeUnknownSync(ActiveMembership);
 
 export interface HouseholdFixture {
   readonly connect: (page: Page) => Promise<void>;
+  readonly requestAs: (email: string, method: string, apiPath: string) => Promise<void>;
   readonly push: (intents: ReadonlyArray<Intent>) => Promise<void>;
   readonly seedShoppingItem: (input: {
     readonly item: string;
@@ -63,8 +64,17 @@ async function createHouseholdFixture(
   let cachedMembership: string | undefined;
   let sequence = 0;
 
-  const forwardUrl = (apiPath: string) =>
-    `${harnessOrigin}/__households/${id}/as/${encodeURIComponent(defaultSeed)}${apiPath}`;
+  const forwardUrlFor = (email: string, apiPath: string) =>
+    `${harnessOrigin}/__households/${id}/as/${encodeURIComponent(email)}${apiPath}`;
+
+  const forwardUrl = (apiPath: string) => forwardUrlFor(defaultSeed, apiPath);
+
+  const requestAs: HouseholdFixture["requestAs"] = async (email, method, apiPath) => {
+    const response = await fetch(forwardUrlFor(email, apiPath), { method });
+    if (!response.ok) {
+      throw new Error(`Failed request ${method} ${apiPath} as ${email}: ${response.status}`);
+    }
+  };
 
   const membership = async (): Promise<string> => {
     if (cachedMembership !== undefined) return cachedMembership;
@@ -164,28 +174,24 @@ async function createHouseholdFixture(
   };
 
   const seedBramboraky: HouseholdFixture["seedBramboraky"] = async (options) => {
+    const recipeId = "recipe-bramboraky";
     const recipePhotoId = "photo-bramboraky";
+    const potatoItemId = "item-brambory";
     const potatoPhotoId = "photo-brambory";
     const includeRecipePhoto = options?.recipePhoto ?? true;
     const includePotatoPhoto = options?.potatoPhoto ?? true;
     if (includeRecipePhoto) await uploadPhoto(recipePhotoId);
     if (includePotatoPhoto) await uploadPhoto(potatoPhotoId);
+    const potatoBase = {
+      item: potatoItemId,
+      name: "Brambory",
+      amount: 4,
+      unit: "ks",
+      commonPacks: [{ amount: 2, unit: "ks" }],
+    };
     const potatoLine = includePotatoPhoto
-      ? {
-          item: "item-brambory",
-          name: "Brambory",
-          amount: 4,
-          unit: "ks",
-          commonPacks: [{ amount: 2, unit: "ks" }],
-          itemPhoto: potatoPhotoId,
-        }
-      : {
-          item: "item-brambory",
-          name: "Brambory",
-          amount: 4,
-          unit: "ks",
-          commonPacks: [{ amount: 2, unit: "ks" }],
-        };
+      ? { ...potatoBase, itemPhoto: potatoPhotoId }
+      : potatoBase;
     const ingredients = [
       potatoLine,
       { item: "item-mouka", name: "Mouka", amount: null, unit: "" },
@@ -194,22 +200,16 @@ async function createHouseholdFixture(
       { item: "item-cesnek", name: "Česnek", amount: null, unit: "" },
       { item: "item-majoranka", name: "Majoránka", amount: null, unit: "", toTaste: true },
     ];
+    const recipeBase = {
+      kind: "recipe" as const,
+      recipe: recipeId,
+      base: "",
+      name: "Bramboráky",
+      ingredients,
+    };
     const recipeIntent: Intent = includeRecipePhoto
-      ? {
-          kind: "recipe",
-          recipe: "recipe-bramboraky",
-          base: "",
-          name: "Bramboráky",
-          photo: recipePhotoId,
-          ingredients,
-        }
-      : {
-          kind: "recipe",
-          recipe: "recipe-bramboraky",
-          base: "",
-          name: "Bramboráky",
-          ingredients,
-        };
+      ? { ...recipeBase, photo: recipePhotoId }
+      : recipeBase;
     await push([recipeIntent]);
     return { potatoPhotoId };
   };
@@ -221,6 +221,7 @@ async function createHouseholdFixture(
   return {
     fixture: {
       connect,
+      requestAs,
       push,
       seedShoppingItem,
       seedBramboraky,

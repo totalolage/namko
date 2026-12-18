@@ -94,6 +94,10 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
     origin,
   }) => {
     await page.goto(`${origin}/app/`);
+    await expect(page.getByText("Kde začít?", { exact: true })).toBeVisible();
+    await expect(page.getByText("Přidat první recept", { exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole("tab", { name: "Nákup", exact: true }).click();
     await expect(page.getByText("První nákup", { exact: true })).toBeVisible();
     await expectAlignedEmptyTabs(page);
     await expect(page.getByText("Přidat první recept", { exact: true })).toBeVisible();
@@ -120,21 +124,37 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
             heading.bottom > button.top ||
             button.height < 44 ||
             button.bottom < h - 95 ||
-            tabs.length !== 4
+            tabs.length !== 5
           ) {
             return false;
           }
-          return tabs.every((tab, i) => {
-            const box = tab.getBoundingClientRect();
-            return (
-              tab.querySelector("svg") !== null &&
-              box.top >= button.bottom &&
-              box.bottom <= h &&
-              box.bottom > h - 15 &&
-              box.height >= 44 &&
-              Math.abs(box.left + box.width / 2 - (w * (i + 0.5)) / 4) < 8
-            );
-          });
+          const tablist = document.querySelector('[role="tablist"]')?.getBoundingClientRect();
+          const boxes = tabs.map((tab) => tab.getBoundingClientRect());
+          const center = boxes[2];
+          const edge = boxes[0];
+          if (tablist === undefined || center === undefined || edge === undefined) return false;
+          const centeredHome =
+            Math.abs(center.left + center.width / 2 - w / 2) < 8 &&
+            center.top <= tablist.top - 8 &&
+            center.top < edge.top;
+          return (
+            centeredHome &&
+            tabs.every((tab, i) => {
+              const box = boxes[i];
+              const prev = boxes[i - 1];
+              if (box === undefined) return false;
+              return (
+                tab.querySelector("svg") !== null &&
+                box.left >= -1 &&
+                box.right <= w + 1 &&
+                (prev === undefined || prev.left < box.left) &&
+                box.bottom <= h &&
+                box.bottom > (i === 2 ? h - 36 : h - 18) &&
+                box.height >= 44 &&
+                (i === 2 || box.top >= button.bottom)
+              );
+            })
+          );
         },
         { w: width, h: height },
       );

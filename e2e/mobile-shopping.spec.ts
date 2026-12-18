@@ -83,6 +83,7 @@ test.describe("mobile shopping interactions", () => {
       name: "Brambory",
       photoId: "photo-brambory",
     });
+    await household.push([{ kind: "join" }]);
 
     await page.goto(`${origin}/app/`);
     await expect(page.getByLabel("Fotka: Brambory", { exact: true })).toBeVisible();
@@ -195,15 +196,16 @@ test.describe("mobile shopping interactions", () => {
   }) => {
     const wrappedName = "Rajčata cherry loupaná v plechovce 400 g";
     const items = ["Brambory", wrappedName, ...Array.from({ length: 9 }, (_, i) => `Jablko ${i}`)];
-    await household.push(
-      items.map((name, index) => ({
-        kind: "add",
+    await household.push([
+      ...items.map((name, index) => ({
+        kind: "add" as const,
         item: `item-${index}`,
         name,
         unit: "",
         amount: null,
       })),
-    );
+      { kind: "join" },
+    ]);
 
     await page.goto(`${origin}/app/`);
     const list = page.getByLabel("Položky", { exact: true });

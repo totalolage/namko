@@ -32,6 +32,7 @@ test.describe("installed PWA and offline shopping", () => {
   }) => {
     await household.seedShoppingItem({ item: "item-milk", name: "Молоко" });
     await household.seedShoppingItem({ item: "item-bread", name: "Chléb" });
+    await household.push([{ kind: "join" }]);
 
     await page.goto(`${origin}/app/`);
     await expect(page.getByText("Молоко", { exact: true }).first()).toBeVisible();
