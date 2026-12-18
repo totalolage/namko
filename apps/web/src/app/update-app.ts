@@ -1,10 +1,12 @@
 import * as Str from "effect/String";
+import { smartLaunchTarget } from "../../../../packages/core/src/home";
 import type { Refusal } from "../household";
 import { t } from "../locale";
+import { projection } from "../present";
 import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
-import { closingRow, perform, rowEdit } from "./update-list";
+import { closingRow, perform, record, rowEdit } from "./update-list";
 import { closingEditor, recipeEdit } from "./update-meals";
 import { refreshCover } from "./update-photo";
 
@@ -50,6 +52,7 @@ const failedEdit = AppDef.update("FailedEdit", ($, { origin }) => {
 });
 
 const failedAction = AppDef.update("FailedAction", ($, { action, reason }) => {
+  if (action === "LoadMembers" && $.model.section === "home") return $.model;
   const text = refusals()[reason];
   if (action === "Invite") return $.evolve({ inviteError: text });
   if (action === "Record")
@@ -71,11 +74,21 @@ const succeededAction = AppDef.update("SucceededAction", ($, { action }) => {
 
 const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
   const rejoined = state.membership !== $.model.client.membership;
+  const landing = state.status === "ready" && $.model.landedFor !== state.membership;
+  const target = landing
+    ? smartLaunchTarget({
+        projection: projection(state.operations),
+        membership: state.membership,
+      })
+    : $.model.section;
+  const landedFor = state.status === "ready" ? state.membership : "";
   if (rejoined && ($.model.editor !== null || $.model.row !== null)) {
     const closing = closingEditor($.model);
     const row = closingRow({ ...$.model, picture: closing.picture });
     return $.evolve({
       client: state,
+      section: target,
+      landedFor,
       members: null,
       editor: null,
       viewing: null,
@@ -87,10 +100,14 @@ const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
   const { editor, commands } = refreshCover({ ...$.model, client: state });
   const next = $.evolve({
     client: state,
+    section: target,
+    landedFor,
     editor,
     members: (members) => (rejoined ? null : members),
   }).run(...commands);
-  const reload = rejoined && state.status === "ready" && $.model.section === "household";
+  const reload =
+    state.status === "ready" &&
+    ((rejoined && target === "household") || (landing && target === "home" && !state.offline));
   return reload ? next.run(loadMembers) : next;
 });
 
@@ -135,9 +152,11 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     units: null,
     picture: { ...row.picture, panel: "closed" },
   }).run(stopEditing(), ...editor.commands, ...row.commands, ...recipe.commands, ...item.commands);
-  return section === "household" && $.model.client.status === "ready"
-    ? next.run(loadMembers)
-    : next;
+  const shouldLoad =
+    $.model.client.status === "ready" &&
+    (section === "household" ||
+      (section === "home" && $.model.members === null && !$.model.client.offline));
+  return shouldLoad ? next.run(loadMembers) : next;
 });
 
 export const appUpdates = {
@@ -149,6 +168,12 @@ export const appUpdates = {
   LoadedMembers: AppDef.update("LoadedMembers", ($, { members }) => $.evolve({ members })),
   DismissedNotice: AppDef.update("DismissedNotice", ($) => $.evolve({ notice: null })),
   SelectedSection: selectedSection,
+  ClickedHomeOpenFinish: AppDef.update("ClickedHomeOpenFinish", ($) =>
+    $.evolve({ section: "list", finishing: "review" }),
+  ),
+  ClickedHomeJoin: AppDef.update("ClickedHomeJoin", ($) =>
+    $.evolve({ section: "list" }).run(record({ kind: "join" })),
+  ),
   ClickedRetry: AppDef.update("ClickedRetry", ($) => $.run(perform({ _tag: "Sync" }))),
   ClickedSignIn: AppDef.update("ClickedSignIn", ($) => $.run(perform({ _tag: "SignIn" }))),
   ClickedSignOut: AppDef.update("ClickedSignOut", ($) => $.run(perform({ _tag: "SignOut" }))),

@@ -61,7 +61,7 @@ function NeedAmount(props: {
   );
 }
 
-const toList = () => router.navigate("/");
+const toList = () => router.navigate("/list");
 
 function Amounts({
   needs,

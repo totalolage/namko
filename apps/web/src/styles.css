@@ -7,6 +7,8 @@
   --color-cream: #fff8ea;
   --color-ink: #222820;
   --color-sage: #e5f3dd;
+  --color-warn: #fff1ce;
+  --color-warn-ink: #684314;
   --color-white: #ffffff;
   --color-line: #d9dbd2;
   --color-muted: #596358;
@@ -37,6 +39,47 @@
     appearance: auto;
     background-image: none;
   }
+}
+
+/* Monochrome outline icons tinted via currentColor for Home recommendations. */
+@utility icon-mask {
+  background-color: currentColor;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+@utility icon-cart {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h3l3 13h11M6 7h16l-2.5 6H7.5M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M19 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0'/%3E%3C/svg%3E");
+}
+@utility icon-pot {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10h16v6q0 4-4 4H8q-4 0-4-4zM2 12h2m16 0h2M3 7l17-2M9 4l4-.5M8 1v1'/%3E%3C/svg%3E");
+}
+@utility icon-shelves {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 10h20M2 21h20M5 10V3h5v7m4 0V5h5v5M5 21v-5h6v5m4 0v-7h4v7'/%3E%3C/svg%3E");
+}
+@utility icon-calendar {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M3 10h18M9 15l2 2 4-4'/%3E%3C/svg%3E");
+}
+@utility icon-book {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 18V6a3 3 0 0 1 3-3h13v13H7a2.5 2.5 0 0 0 0 5h13v-5M9 3v8l2.5-2 2.5 2V3'/%3E%3C/svg%3E");
+}
+@utility icon-people {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 21v-2a6 6 0 0 0-12 0v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m7-7a4 4 0 0 1 0 7m2 4q4 1 4 7'/%3E%3C/svg%3E");
+}
+@utility icon-check {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+}
+@utility icon-plus {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E");
+}
+@utility icon-sync {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h13l-3-3m3 3-3 3M21 16H8l3 3m-3-3 3-3M4 12v4M20 8v4'/%3E%3C/svg%3E");
+}
+@utility icon-cloud {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2q6 6 0 8H6M4 3l16 18'/%3E%3C/svg%3E");
+}
+@utility icon-close {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M6 18L18 6'/%3E%3C/svg%3E");
 }
 
 html {

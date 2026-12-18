@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { Operation } from "../../../packages/core/src/operations";
 import { stockStops } from "../../../packages/core/src/stock";
 import { Action } from "../src/app/messages";
@@ -33,9 +34,20 @@ const slider = HtmlLocator.role("slider", { name: "Máme doma" });
 const taste = HtmlLocator.role("checkbox", { name: "Podle chuti" });
 
 const open = (operations: readonly Operation[]) =>
-  Effect.map(HtmlScene.make(components.App, {}), (s) =>
-    s.subscription("client", Msg.ChangedClient({ state: ready(operations) })),
-  );
+  Effect.map(HtmlScene.make(components.App, {}), (s) => {
+    const state = ready(operations);
+    s.subscription("client", Msg.ChangedClient({ state }));
+    if (
+      smartLaunchTarget({
+        projection: projection(state.operations),
+        membership: state.membership,
+      }) === "home"
+    ) {
+      performed(s, { _tag: "LoadMembers" });
+      s.click(button("Seznam"));
+    }
+    return s;
+  });
 type Scene = Effect.Success<ReturnType<typeof open>>;
 
 const sameAction = Schema.toEquivalence(Action);

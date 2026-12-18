@@ -611,6 +611,37 @@ export const mealUpdates = {
     $.run(record({ kind: "plan", recipe, batch, multiplier })),
   ),
   ...kitchenUpdates,
+  ClickedHomeOpenKitchen: AppDef.update("ClickedHomeOpenKitchen", ($) => {
+    const { reviewing, needs } = kitchenNeeds(projection($.model.client.operations).kitchen);
+    return $.evolve({
+      ...freshKitchen,
+      section: "plan",
+      kitchen: "check",
+      missing: reviewing ? Arr.map(needs, needKey) : [],
+    });
+  }),
+  ClickedHomeStartRecipe: AppDef.update("ClickedHomeStartRecipe", ($) =>
+    $.evolve({
+      section: "plan",
+      editor: {
+        recipe: "",
+        base: "",
+        name: "",
+        photo: "",
+        preview: "",
+        ingredients: [blank],
+        fresh: [],
+        nextFresh: 1,
+        creating: null,
+        lookup: null,
+        suppressFocus: null,
+      },
+      editorError: null,
+    }),
+  ),
+  ClickedHomeOpenBatch: AppDef.update("ClickedHomeOpenBatch", ($, { batch }) =>
+    $.evolve({ section: "cooking", batch }),
+  ),
   OpenedBatch: AppDef.update("OpenedBatch", ($, { batch }) => $.evolve({ batch })),
   ClosedBatch: AppDef.update("ClosedBatch", ($) => $.evolve({ batch: null })),
   ClickedCooked: AppDef.update("ClickedCooked", ($, { batch }) =>

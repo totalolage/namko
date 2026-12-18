@@ -4,7 +4,7 @@ import { ClientState, Decision, GenerationRefusal, Intent, Members, Refusal } fr
 import { CameraRefusal } from "../ui/camera";
 import { Language } from "../ui/language";
 
-export const Section = Schema.Literals(["list", "plan", "restock", "cooking", "household"]);
+export const Section = Schema.Literals(["home", "list", "plan", "restock", "cooking", "household"]);
 export type Section = typeof Section.Type;
 
 const Amount = Schema.NullOr(Schema.Finite);
@@ -369,6 +369,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   PickedMerge: { role: Schema.Literals(["from", "into"]), item: Schema.String },
   ConfirmedMerge: {},
   ClosedMerge: {},
+  // Home dashboard actions
+  ClickedHomeOpenBatch: { batch: Schema.String },
+  ClickedHomeOpenKitchen: {},
+  ClickedHomeOpenFinish: {},
+  ClickedHomeJoin: {},
+  ClickedHomeStartRecipe: {},
   // Household (H1–H6)
   UpdatedInviteEmail: { email: Schema.String },
   SubmittedInvite: {},

@@ -15,7 +15,7 @@ import { ReorderScrollView } from "./anchored-list";
 import { Icon, PlaceholderIcon, type SymbolName } from "./art";
 import { cn } from "./cn";
 import { useFloatingFollow } from "./floating-context";
-import { pageMetrics, tabs } from "./navigation";
+import { pageMetrics, phoneTabs, tabs } from "./navigation";
 import { pageTitleClass, pageTitleType } from "./page-title";
 import { Brand } from "./text";
 
@@ -205,50 +205,168 @@ interface NavProps {
   readonly onNavigate: (key: (typeof tabs)[number]["key"]) => void;
   readonly rail: boolean;
 }
+
+type NavEntry = (typeof tabs)[number];
+
 export function Nav({ current, onNavigate, rail }: NavProps) {
-  const desktop = useWindowDimensions().width >= 1050;
+  const { width } = useWindowDimensions();
+  if (rail) return <RailNav current={current} desktop={width >= 1050} onNavigate={onNavigate} />;
+  return <PhoneNav current={current} compact={width <= 365} onNavigate={onNavigate} />;
+}
+
+function RailNav({
+  current,
+  desktop,
+  onNavigate,
+}: {
+  readonly current: string;
+  readonly desktop: boolean;
+  readonly onNavigate: NavProps["onNavigate"];
+}) {
   return (
     <View
       accessibilityRole="tablist"
-      className={
-        rail
-          ? cn("gap-2 bg-cream py-5.5", desktop ? "w-52.5 px-4.5" : "w-48.5 px-2.5")
-          : "flex-row items-center gap-0.5 border-t border-line bg-white px-1 pb-1.5 pt-1"
-      }
+      className={cn("gap-2 bg-cream py-5.5", desktop ? "w-52.5 px-4.5" : "w-48.5 px-2.5")}
     >
-      {Arr.map(tabs, (item) => {
-        const selected = current === item.key;
-        if (!rail && item.key === "/household") return null;
-        return (
-          <Pressable
-            key={item.key}
-            accessibilityRole="tab"
-            accessibilityLabel={item.label()}
-            accessibilityState={{ selected }}
-            aria-selected={selected}
-            onPress={() => onNavigate(item.key)}
-            className={cn(
-              "items-center",
-              rail
-                ? "min-h-12 flex-row gap-2.5 rounded-control p-3"
-                : "min-h-13.5 flex-1 justify-center gap-1 py-2",
-              rail && selected && "bg-selected",
-              rail && item.key === "/household" && "mt-auto",
-            )}
-          >
-            <Icon name={item.symbol} active={selected} color={selected ? "#b32315" : "#596358"} />
-            <Text
-              className={cn(
-                "font-bold",
-                rail ? "text-rail" : "text-xs",
-                selected ? "text-current-tab" : "text-muted",
-              )}
-            >
-              {item.label()}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {Arr.map(tabs, (item) => (
+        <RailTab
+          key={item.key}
+          item={item}
+          selected={current === item.key}
+          onPress={() => onNavigate(item.key)}
+        />
+      ))}
+    </View>
+  );
+}
+
+function PhoneNav({
+  current,
+  compact,
+  onNavigate,
+}: {
+  readonly current: string;
+  readonly compact: boolean;
+  readonly onNavigate: NavProps["onNavigate"];
+}) {
+  return (
+    <View
+      accessibilityRole="tablist"
+      className="flex-row items-center border-t border-line bg-white px-1 pb-1.5 pt-1"
+    >
+      {Arr.map(phoneTabs, (item) => (
+        <PhoneTab
+          key={item.key}
+          item={item}
+          selected={current === item.key}
+          compact={compact}
+          onPress={() => onNavigate(item.key)}
+        />
+      ))}
+    </View>
+  );
+}
+
+function RailTab({
+  item,
+  selected,
+  onPress,
+}: {
+  readonly item: NavEntry;
+  readonly selected: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={item.label()}
+      accessibilityState={{ selected }}
+      aria-selected={selected}
+      onPress={onPress}
+      className={cn(
+        "min-h-12 flex-row items-center gap-2.5 rounded-control p-3",
+        selected && "bg-selected",
+        item.key === "/household" && "mt-auto",
+      )}
+    >
+      <Icon name={item.symbol} active={selected} color={selected ? "#b32315" : "#596358"} />
+      <Text
+        numberOfLines={1}
+        className={cn("text-rail font-bold", selected ? "text-current-tab" : "text-muted")}
+      >
+        {item.label()}
+      </Text>
+    </Pressable>
+  );
+}
+
+function PhoneTab({
+  item,
+  selected,
+  compact,
+  onPress,
+}: {
+  readonly item: NavEntry;
+  readonly selected: boolean;
+  readonly compact: boolean;
+  readonly onPress: () => void;
+}) {
+  if (item.key === "/") {
+    return (
+      <HomeTabButton label={item.label()} selected={selected} compact={compact} onPress={onPress} />
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={item.label()}
+      accessibilityState={{ selected }}
+      aria-selected={selected}
+      onPress={onPress}
+      className="min-h-13.5 flex-1 items-center justify-center gap-1 py-2"
+    >
+      <Icon name={item.symbol} active={selected} color={selected ? "#b32315" : "#596358"} />
+      <Text
+        numberOfLines={1}
+        className={cn(
+          "font-bold",
+          compact ? "text-tab-compact" : "text-xs",
+          selected ? "text-current-tab" : "text-muted",
+        )}
+      >
+        {item.label()}
+      </Text>
+    </Pressable>
+  );
+}
+
+function HomeTabButton({
+  label,
+  selected,
+  compact,
+  onPress,
+}: {
+  readonly label: string;
+  readonly selected: boolean;
+  readonly compact: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <View className={cn("-mt-4 items-center justify-center", compact ? "w-12.5" : "w-13.5")}>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected }}
+        aria-selected={selected}
+        onPress={onPress}
+        className={cn(
+          "items-center justify-center rounded-full border-2 shadow-sm",
+          compact ? "size-11.5" : "size-12.5",
+          selected ? "border-white bg-action" : "border-outline bg-cream",
+        )}
+      >
+        <Icon name="home" size={22} active={selected} color={selected ? "#ffffff" : leaf} />
+      </Pressable>
     </View>
   );
 }

@@ -11,12 +11,16 @@ export function pageMetrics(width: number) {
 }
 
 export const tabs = [
+  { key: "/", label: () => t("Domů", "Головна"), symbol: "home" },
   { key: "/plan", label: () => t("Kuchařka", "Рецепти"), symbol: "book" },
   { key: "/cooking", label: () => t("Plán", "План"), symbol: "calendar" },
-  { key: "/", label: () => t("Nákup", "Покупки"), symbol: "cart" },
+  { key: "/list", label: () => t("Nákup", "Покупки"), symbol: "cart" },
   { key: "/restock", label: () => t("Spíž", "Комора"), symbol: "shelves" },
   { key: "/household", label: () => t("Domácnost", "Домівка"), symbol: "people" },
 ] as const;
+
+/** Phone bottom bar: two planning tabs, floating center Home button, two shopping tabs. */
+export const phoneTabs = [tabs[1], tabs[2], tabs[0], tabs[3], tabs[4]] as const;
 
 const sections = new Map([
   ...Arr.map(
@@ -30,7 +34,7 @@ const sections = new Map([
   ),
   ...Arr.map(
     ["/add", "/item", "/buy", "/custom", "/finish", "/sync", "/conflict"],
-    (path) => [path, "/"] as const,
+    (path) => [path, "/list"] as const,
   ),
   ["/batch", "/cooking"] as const,
 ]);

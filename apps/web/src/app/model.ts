@@ -16,6 +16,7 @@ import {
 export const AppModel = Schema.Struct({
   client: ClientState,
   section: Section,
+  landedFor: Schema.String,
   notice: Schema.NullOr(Schema.String),
   draft: ItemDraft,
   draftError: Schema.NullOr(Schema.String),
@@ -66,7 +67,8 @@ export const blankPicture: PhotoDraft = {
 
 export const initial: AppModel = {
   client: { status: "loading", membership: "", operations: [], offline: false, pending: 0 },
-  section: "list",
+  section: "home",
+  landedFor: "",
   notice: null,
   draft: emptyDraft,
   draftError: null,

@@ -6,6 +6,7 @@ const suffix = /[?#]/;
 export function destination({ url, origin }: { readonly url: string; readonly origin: string }) {
   const path = Str.split(appPath({ url, origin, scheme: "namko" }), suffix)[0];
   switch (path) {
+    case "/list":
     case "/plan":
     case "/restock":
     case "/cooking":

@@ -1,8 +1,10 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { router, usePathname } from "expo-router";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
+import type { PendingRequest } from "../../../../../packages/core/src/home";
+import { smartLaunchTarget } from "../../../../../packages/core/src/home";
 import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
 import { hasRail, sectionFor } from "../../ui/navigation";
@@ -15,10 +17,15 @@ import { listView, progress } from "../shopping/list-view";
 import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest, useSession } from "./hooks";
+import { HouseholdRequests } from "./household-requests";
+import { PendingSection } from "./pending-section";
 import { SectionPane } from "./section-pane";
 import { TabNavigation, useTabMotion } from "./tab-navigation";
 
-function useInitials() {
+function useDirectorySummary(): {
+  readonly initials: readonly string[];
+  readonly requests: readonly PendingRequest[];
+} {
   const snapshot = useSession();
   const { membership } = snapshot.client;
   const [state, run] = useRequest<Directory>();
@@ -27,10 +34,33 @@ function useInitials() {
     if (online) run(members(api, membership));
   }, [membership, online, run]);
   const directory = loaded(state);
-  if (directory === undefined || directory.me !== membership) return [];
-  return Arr.map(Arr.take(directory.members, 2), (member) =>
-    Str.toUpperCase(Str.slice(0, 1)(Str.trim(member.name || member.email))),
-  );
+  if (directory === undefined || directory.me !== membership) {
+    return { initials: [], requests: [] };
+  }
+  return {
+    initials: Arr.map(Arr.take(directory.members, 2), (member) =>
+      Str.toUpperCase(Str.slice(0, 1)(Str.trim(member.name || member.email))),
+    ),
+    requests: Arr.map(directory.requests, (request) => ({
+      id: request.id,
+      name: Str.trim(request.name) || request.email,
+    })),
+  };
+}
+
+/** Smart launch once per membership: open Shopping List only if actively shopping, else Home. */
+function useSmartLaunch(path: string) {
+  const { list, membership } = useHousehold();
+  const pending = useContext(PendingSection);
+  const launched = useRef("");
+  useEffect(() => {
+    if (membership === "" || launched.current === membership) return;
+    launched.current = membership;
+    if (pending !== "/") return;
+    if (path === "/" && smartLaunchTarget({ projection: list, membership }) === "list") {
+      router.replace("/list");
+    }
+  }, [list, membership, path, pending]);
 }
 
 function Aside() {
@@ -105,10 +135,11 @@ export function HouseholdPhotos({ children }: { readonly children: ReactNode }) 
 export function HouseholdShell({ children }: { readonly children: ReactNode }) {
   const { membership } = useSession().client;
   const path = usePathname();
+  useSmartLaunch(path);
   const current = sectionFor(path);
   const { width } = useWindowDimensions();
   const rail = hasRail(width);
-  const initials = useInitials();
+  const { initials, requests } = useDirectorySummary();
   const motion = useTabMotion({ path, rail });
   const nav = <Nav current={current} rail={rail} onNavigate={motion.select} />;
   return (
@@ -121,11 +152,13 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
         <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
-          <TabNavigation.Provider value={motion.select}>
-            <ListRemovals key={membership}>{children}</ListRemovals>
-          </TabNavigation.Provider>
+          <HouseholdRequests.Provider value={requests}>
+            <TabNavigation.Provider value={motion.select}>
+              <ListRemovals key={membership}>{children}</ListRemovals>
+            </TabNavigation.Provider>
+          </HouseholdRequests.Provider>
         </SectionPane>
-        {width >= 1050 && <Aside />}
+        {width >= 1050 && current !== "/" && <Aside />}
         {!rail && nav}
       </View>
     </View>

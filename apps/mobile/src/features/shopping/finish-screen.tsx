@@ -144,7 +144,7 @@ function Waiting({ view }: { readonly view: FinishView }) {
         <>
           <Button
             label={t("Zpět na seznam", "Назад до списку")}
-            onPress={() => router.navigate("/")}
+            onPress={() => router.navigate("/list")}
           />
           <Button
             label={t("Ukončit za všechny", "Завершити за всіх")}
@@ -179,7 +179,7 @@ function Closed({ list }: { readonly list: List }) {
           />
           <Button
             label={t("Další nákup", "Наступна покупка")}
-            onPress={() => router.navigate("/")}
+            onPress={() => router.navigate("/list")}
             variant="plain"
           />
         </>
