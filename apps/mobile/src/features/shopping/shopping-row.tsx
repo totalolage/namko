@@ -110,6 +110,20 @@ export function ShoppingRow(props: ShoppingRowProps) {
   );
 }
 
+function Leading({
+  children,
+  swipe,
+}: {
+  readonly children: ReactNode;
+  readonly swipe: SwipeControl;
+}) {
+  return (
+    <GestureDetector gesture={useSwipeGesture(swipe)} touchAction="pan-y">
+      <View>{children}</View>
+    </GestureDetector>
+  );
+}
+
 export function ActionRow(props: ActionRowProps) {
   const next = props.shopping?.next === true;
   const inset = props.leading !== undefined;
@@ -131,7 +145,7 @@ export function ActionRow(props: ActionRowProps) {
         style={[styles.row, styles.foreground, inset && styles.insetForeground, slide]}
       >
         <View className={inset ? "flex-row items-center gap-3 border-b border-line" : ""}>
-          {props.leading}
+          {props.leading !== undefined && <Leading swipe={swipe}>{props.leading}</Leading>}
           <GestureDetector gesture={gesture} touchAction="pan-y">
             <View
               ref={node}

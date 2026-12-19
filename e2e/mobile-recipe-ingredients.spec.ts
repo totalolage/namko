@@ -152,13 +152,34 @@ test.describe("mobile recipe detail ingredient actions", () => {
     await expect(row).toBeVisible();
     await expect(page.getByText("17", { exact: true })).toBeHidden();
 
-    // Tap photo button to edit ingredient (no photo editor inside edit sheet, autosaves).
+    // Swiping left starting on the ingredient photo also reveals the edit and delete actions.
+    const eggPhoto = page.getByRole("button", { name: "Upravit surovinu: Vejce" });
+    await revealSwipeActions(
+      page,
+      page.getByText("Vejce", { exact: true }),
+      "Vejce",
+      "Vejce",
+      eggPhoto,
+    );
+    await expect(sheet, "Swiping from the photo must not open the ingredient sheet").toBeHidden();
+    await page.getByLabel("Vejce", { exact: true }).first().tap();
+    await page.waitForFunction((label) => {
+      const button = document.querySelector(`[aria-label="${label}"]`);
+      if (button === null) return false;
+      const rect = button.getBoundingClientRect();
+      return !button.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+      );
+    }, "Odebrat Vejce");
+
+    // Tap photo button to edit ingredient (no photo editor or remove icon inside edit sheet, autosaves).
     const amount = sheet.getByLabel("Množství", { exact: true });
     const nameField = sheet.getByRole("combobox", { name: "Surovina", exact: true });
     const save = sheet.getByRole("button", { name: "Uložit", exact: true });
-    await page.getByRole("button", { name: "Upravit surovinu: Vejce" }).click();
+    await eggPhoto.click();
     await expect(nameField).toHaveValue("Vejce");
     await expect(sheet.getByRole("button", { name: "Přidat fotku: Vejce" })).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Odebrat surovinu Vejce" })).toHaveCount(0);
     await nameField.fill("");
     await expect(save, "An existing ingredient should autosave").toHaveCount(0);
     await page.keyboard.press("Escape");

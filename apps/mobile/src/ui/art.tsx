@@ -4,6 +4,7 @@ import { placeholderColor } from "./placeholder";
 
 const tomato = "#d81308";
 const sprout = "#105529";
+const muted = "#596358";
 
 // Navigation icons follow the line art in docs/design/screens.html.
 const paths = {
@@ -76,6 +77,9 @@ export const PlaceholderIcon = ({
 }) => <Icon name={name} size={size} color={placeholderColor} />;
 
 export const TrashMark = () => <Icon name="trash" size={24} color={tomato} />;
+
+/** The recipe editor row's remove mark: a muted cross. */
+export const RemoveMark = () => <Icon name="close" size={20} color={muted} />;
 
 /** The empty photo tile's mark: a gray camera outline. */
 export const CameraMark = ({ size }: { readonly size: number }) => (

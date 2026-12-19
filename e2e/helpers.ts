@@ -197,21 +197,28 @@ export async function revealSwipeActions(
   row: Locator,
   name: string,
   rowLabel = `Koupeno ${name}`,
+  startFrom?: Locator,
 ): Promise<void> {
   await row.scrollIntoViewIfNeeded();
   const box = await row.boundingBox();
   expect(box, `Missing row for ${name}`).not.toBeNull();
   if (box === null) return;
+  const origin =
+    startFrom === undefined ? null : await requireBox(startFrom, `swipe start for ${name}`);
   const pencil = page.getByLabel(`Upravit ${name}`, { exact: true }).first();
   const underneath = await pencil.boundingBox();
   const item = page.getByLabel(rowLabel, { exact: true }).first();
   const closed = await item.boundingBox();
   const session = await page.context().newCDPSession(page);
-  const y = box.y + box.height / 2;
+  const y = origin === null ? box.y + box.height / 2 : origin.y + origin.height / 2;
+  const points =
+    origin === null
+      ? [220, 195, 160, 120, 80]
+      : [0, -25, -60, -100, -140].map((delta) => origin.x + origin.width - 4 + delta);
   try {
-    for (const x of [220, 195, 160, 120, 80]) {
+    for (const [index, x] of points.entries()) {
       await session.send("Input.dispatchTouchEvent", {
-        type: x === 220 ? "touchStart" : "touchMove",
+        type: index === 0 ? "touchStart" : "touchMove",
         touchPoints: [{ x, y }],
       });
     }
