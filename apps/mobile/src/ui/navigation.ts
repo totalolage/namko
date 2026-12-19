@@ -10,17 +10,17 @@ export function pageMetrics(width: number) {
   return { padding: 20, gap: 17, footer: "px-5 py-3" };
 }
 
-/** Keeps the five phone tabs evenly spaced and pulled inward from wide screen edges. */
+/** Pulls the outer phone tabs slightly inward from the screen edges. */
 export function phoneNavLayout(width: number) {
   const compact = width <= 365;
   return {
     compact,
     row: compact
-      ? "w-full max-w-112 self-center flex-row items-end overflow-visible px-2 pb-1.5 pt-1"
-      : "w-full max-w-112 self-center flex-row items-end overflow-visible px-5 pb-1.5 pt-1",
+      ? "flex-row items-end overflow-visible border-t border-line bg-white px-2 pb-1.5 pt-1"
+      : "flex-row items-end overflow-visible border-t border-line bg-white px-4 pb-1.5 pt-1",
     homeSlot: compact
-      ? "-mt-4 min-w-12.5 flex-1 self-start items-center justify-center overflow-visible"
-      : "-mt-4.5 min-w-13.5 flex-1 self-start items-center justify-center overflow-visible",
+      ? "-mt-4 w-12.5 self-start items-center justify-center overflow-visible"
+      : "-mt-4.5 w-13.5 self-start items-center justify-center overflow-visible",
   };
 }
 
