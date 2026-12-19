@@ -36,7 +36,7 @@ export function AddScreen() {
       target={{ kind: "draft", item: chosen, name: draft.name }}
       current={current}
       draft={draft}
-      setDraft={setDraft}
+      setDraft={(next) => setDraft(next)}
       onName={(name) => choose(undefined, name)}
       photo={shown}
       onPhoto={onPhoto}

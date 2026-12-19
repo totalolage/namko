@@ -52,6 +52,7 @@ export const emptyDraft = {
   name: "",
   amount: "",
   unit: "",
+  unitLookup: null,
   photo: "",
   preview: "",
 } as const;

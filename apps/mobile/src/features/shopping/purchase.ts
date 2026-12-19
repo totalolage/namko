@@ -308,11 +308,15 @@ export function packageTotal(draft: PackageDraft): Checked<number> {
 }
 
 /** Live primary button copy showing the computed total when valid. */
-export function purchaseButtonLabel(draft: PackageDraft): string {
+export function purchaseButtonLabel(
+  draft: PackageDraft & { readonly units?: UnitSource | undefined },
+): string {
   const base = t("Do košíku", "У кошик");
   const total = packageTotal(draft);
   if (!total.ok) return base;
-  const quantity = formatQuantity({ amount: total.value, unit: Str.trim(draft.unit) });
+  const unit =
+    draft.units === undefined ? Str.trim(draft.unit) : resolveUnit(draft.units)(draft.unit);
+  const quantity = formatQuantity({ amount: total.value, unit });
   return quantity === "" ? base : `${base} · ${quantity}`;
 }
 
@@ -321,7 +325,7 @@ export function customPurchase(input: {
   readonly row: Row;
   readonly draft: PackageDraft;
   readonly id: () => string;
-  readonly units?: UnitSource;
+  readonly units?: UnitSource | undefined;
 }): Checked<BuyIntent> {
   const { row, draft, id, units } = input;
   const total = packageTotal(draft);

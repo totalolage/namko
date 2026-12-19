@@ -50,7 +50,7 @@ export const draftFromParams = (params: {
 
 function quantity(
   draft: ItemDraft,
-  units?: UnitSource,
+  units?: UnitSource | undefined,
 ): Checked<{ amount: number | null; unit: string }> {
   const amount = parseAmount(draft.amount);
   if (Option.isNone(amount))
@@ -78,7 +78,7 @@ export function addIntent(input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly id: () => string;
   readonly chosen: string | undefined;
-  readonly units?: UnitSource;
+  readonly units?: UnitSource | undefined;
 }): Checked<Intent> {
   const { draft, catalog, id, chosen, units } = input;
   const named = itemName(draft);
@@ -113,9 +113,14 @@ type Edit = ItemDraft & {
   readonly units?: UnitSource | undefined;
 };
 
-function sameQuantity(change: SetChange, baseline: ItemDraft | undefined): boolean {
+function sameQuantity(
+  change: SetChange,
+  baseline: ItemDraft | undefined,
+  rowUnit: string,
+  units: UnitSource | undefined,
+): boolean {
   if (baseline === undefined) return false;
-  const base = quantity(baseline);
+  const base = quantity(baseline, Str.trim(baseline.unit) === rowUnit ? undefined : units);
   return base.ok && base.value.amount === change.amount && base.value.unit === change.unit;
 }
 
@@ -123,7 +128,7 @@ function sameQuantity(change: SetChange, baseline: ItemDraft | undefined): boole
 function sameUnit(draft: Edit, row: Row, change: SetChange): readonly Intent[] {
   const { amount, unit, name } = change;
   const baseline = draft.baseline ?? (name === row.name ? undefined : draftOf(row));
-  const unchanged = sameQuantity(change, baseline);
+  const unchanged = sameQuantity(change, baseline, row.unit, draft.units);
   if (unchanged && name === row.name) return [];
   const edit: Intent = { kind: "set", item: row.item, unit, amount, ...rename(name, row) };
   return unchanged ? [{ ...edit, photoOnly: true }] : [edit];

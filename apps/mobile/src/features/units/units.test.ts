@@ -24,6 +24,8 @@ import {
   newUnits,
   quantityText,
   resolveUnit,
+  sectionedCatalogUnitChoices,
+  sectionedUnitChoices,
   toTaste,
   unchanged,
   unitChoices,
@@ -118,6 +120,52 @@ describe("unit terms", () => {
         query: "konz.",
       }).units,
     ).toEqual(["konzerva"]);
+    const sectioned = sectionedCatalogUnitChoices({
+      units,
+      groups: { existing: ["konzerva"], other: ["ks"] },
+    })("konz.");
+    expect(sectioned).toEqual([
+      {
+        key: "konzerva",
+        title: "konzerva",
+        unit: "konzerva",
+        add: false,
+        section: "Pro tuto surovinu",
+      },
+    ]);
+  });
+
+  test("sectioned choices put existing and convertible units first and hide sections when empty", () => {
+    const onionGroups = { existing: ["ks"], other: ["balení", "g", "kg"] };
+    expect(sectionedUnitChoices(onionGroups)("")).toEqual([
+      { key: "ks", title: "kus", unit: "ks", add: false, section: "Pro tuto surovinu" },
+      { key: "balení", title: "balení", unit: "balení", add: false, section: "Ostatní jednotky" },
+      { key: "g", title: "gram", unit: "g", add: false, section: "Ostatní jednotky" },
+      { key: "kg", title: "kilogram", unit: "kg", add: false, section: "Ostatní jednotky" },
+    ]);
+    // Search matching both sections keeps both section labels and leaves + Přidat unsectioned.
+    expect(sectionedUnitChoices(onionGroups)("k")).toEqual([
+      { key: "ks", title: "kus", unit: "ks", add: false, section: "Pro tuto surovinu" },
+      { key: "kg", title: "kilogram", unit: "kg", add: false, section: "Ostatní jednotky" },
+      { key: "\u0000add", title: "+ Přidat „k“", unit: "k", add: true },
+    ]);
+    // Search matching only existing units keeps the top section and omits the other section.
+    expect(sectionedUnitChoices(onionGroups)("ks")).toEqual([
+      { key: "ks", title: "kus", unit: "ks", add: false, section: "Pro tuto surovinu" },
+    ]);
+    // Search matching only non-existing units shows a flat list without section headers.
+    expect(sectionedUnitChoices(onionGroups)("g")).toEqual([
+      { key: "g", title: "gram", unit: "g", add: false },
+      { key: "kg", title: "kilogram", unit: "kg", add: false },
+    ]);
+    // Ukrainian section labels.
+    setLocale("uk");
+    expect(sectionedUnitChoices(onionGroups)("")).toEqual([
+      { key: "ks", title: "kus", unit: "ks", add: false, section: "Для цього інгредієнта" },
+      { key: "balení", title: "balení", unit: "balení", add: false, section: "Інші одиниці" },
+      { key: "g", title: "gram", unit: "g", add: false, section: "Інші одиниці" },
+      { key: "kg", title: "kilogram", unit: "kg", add: false, section: "Інші одиниці" },
+    ]);
   });
 
   test("the unit field shows the raw term while editing and the plural otherwise", () => {

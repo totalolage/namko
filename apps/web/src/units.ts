@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import type { ItemUnitGroups } from "../../../packages/core/src/item-units";
 import {
   linkError,
   type UnitCatalog,
@@ -60,6 +61,28 @@ export const unitLookup = (units: UnitCatalog) => (text: string) => {
   const matches = Arr.sort(found, Order.combine(byRank, byName));
   return { matches, create: key !== "" && named === null ? Str.trim(text) : null };
 };
+
+/**
+ * Household units matching `text`, split into the ingredient's existing/convertible units first
+ * (exact match, then direct units, then convertible units) and remaining units second.
+ */
+export const sectionedUnitLookup =
+  ({ units, groups }: { readonly units: UnitCatalog; readonly groups: ItemUnitGroups }) =>
+  (text: string) => {
+    const { matches, create } = unitLookup(units)(text);
+    if (groups.existing.length === 0) return { existing: [], other: matches, create };
+    const named = canonicalUnitNamed(units)(text);
+    const directSet = new Set(groups.direct);
+    const existingSet = new Set(groups.existing);
+    const existing = Arr.filter(matches, (match) => existingSet.has(match.unit));
+    const other = Arr.filter(matches, (match) => !existingSet.has(match.unit));
+    const tier = (unit: string) => (unit === named ? 0 : directSet.has(unit) ? 1 : 2);
+    const ordered = Arr.sort(
+      existing,
+      Order.mapInput(Order.Number, (match: (typeof existing)[number]) => tier(match.unit)),
+    );
+    return { existing: ordered, other, create };
+  };
 
 export const blankLink: LinkDraft = { fromAmount: "1", from: "", toAmount: "1", to: "", item: "" };
 

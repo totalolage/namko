@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Str from "effect/String";
 import { locale, setLocale } from "../locale";
 import {
   entryDirection,
   hasRail,
   isSectionRoot,
   pageMetrics,
+  phoneNavLayout,
   phoneTabs,
   sectionEntry,
   sectionFor,
@@ -107,4 +109,30 @@ test("page metrics adapt spacing across phone, rail and desktop widths", () => {
   expect(pageMetrics(390).gap).toBe(17);
   expect(pageMetrics(820).gap).toBe(22);
   expect(pageMetrics(1280).padding).toBe(34);
+});
+
+test("phone nav layout keeps a full-width bar with gentle outer insets across phone widths", () => {
+  const tokens = Str.split(" ");
+
+  const compact = phoneNavLayout(365);
+  expect(compact.compact).toBeTrue();
+  expect(tokens(compact.row)).toEqual(
+    expect.arrayContaining(["border-t", "bg-white", "px-2", "overflow-visible"]),
+  );
+  expect(tokens(compact.row)).not.toContain("max-w-112");
+  expect(tokens(compact.homeSlot)).toEqual(
+    expect.arrayContaining(["w-12.5", "-mt-4", "overflow-visible"]),
+  );
+  expect(tokens(compact.homeSlot)).not.toContain("flex-1");
+
+  const regular = phoneNavLayout(366);
+  expect(regular.compact).toBeFalse();
+  expect(tokens(regular.row)).toEqual(
+    expect.arrayContaining(["border-t", "bg-white", "px-4", "overflow-visible"]),
+  );
+  expect(tokens(regular.row)).not.toContain("max-w-112");
+  expect(tokens(regular.homeSlot)).toEqual(
+    expect.arrayContaining(["w-13.5", "-mt-4.5", "overflow-visible"]),
+  );
+  expect(tokens(regular.homeSlot)).not.toContain("flex-1");
 });

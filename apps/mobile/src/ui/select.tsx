@@ -13,8 +13,9 @@ import { type KeyDownEvent, Platform, Pressable, ScrollView, Text, View } from "
 import { Icon } from "./art";
 import { cn } from "./cn";
 import { closedSelect, type SelectState, selectKey, toggleSelect } from "./combobox-state";
+import { FieldFrame } from "./field-frame";
 import { Floating, type FloatingLayout } from "./floating";
-import { optionId } from "./listbox-keys";
+import { groupOptions, optionId } from "./listbox-keys";
 
 const leaf = "#14573b";
 
@@ -31,6 +32,7 @@ export interface MenuOption {
   readonly key: string;
   readonly title: string;
   readonly detail?: string;
+  readonly section?: string | undefined;
   readonly add?: boolean;
   readonly onPress: () => void;
 }
@@ -57,7 +59,7 @@ function OptionRow(props: {
       aria-selected={props.selected}
       className={cn(
         props.active ? "bg-line" : option.add === true ? "bg-soft" : "bg-white",
-        "min-h-11.5 flex-row items-center justify-between gap-2 border-b border-line px-3.5 py-2.5",
+        "min-h-11.5 flex-row items-center justify-between gap-3 border-b border-line px-3.5 py-2.5",
       )}
       id={props.id}
       onPress={props.onPress}
@@ -70,7 +72,7 @@ function OptionRow(props: {
         {option.title}
       </Text>
       {option.detail !== undefined && option.detail !== "" && (
-        <Text className="text-sm text-muted">{option.detail}</Text>
+        <Text className="shrink-0 text-sm text-muted">{option.detail}</Text>
       )}
     </Pressable>
   );
@@ -90,12 +92,23 @@ export interface ListboxProps {
   readonly preserveFocus?: boolean;
 }
 
-/** React Native's Role type lacks listbox; React Native Web forwards it to the DOM as is. */
+/** React Native's Role type lacks listbox/group/presentation; React Native Web forwards them. */
 const listboxRole: Readonly<Record<string, string>> = { role: "listbox" };
+const groupRole: Readonly<Record<string, string>> = { role: "group" };
+const presentationRole: Readonly<Record<string, string>> = { role: "presentation" };
+
+function SectionHeader({ title }: { readonly title: string }) {
+  return (
+    <View {...presentationRole} className="border-b border-line bg-card px-3.5 py-1.5">
+      <Text className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</Text>
+    </View>
+  );
+}
 
 /** A floating option list. An add option is emphasised; the active option is highlighted. */
 export function Listbox(props: ListboxProps) {
   useRevealActive(props.id, props.active);
+  const selected = props.selected ?? props.active;
   return (
     <ScrollView
       aria-label={props.label}
@@ -113,16 +126,25 @@ export function Listbox(props: ListboxProps) {
       className="grow-0 rounded-xl border border-outline bg-white shadow-lg"
       style={{ maxHeight: props.layout.maxHeight }}
     >
-      {Arr.map(props.options, (option, index) => (
-        <OptionRow
-          active={index === props.active}
-          id={optionId({ list: props.id, index })}
-          key={option.key}
-          onPress={() => props.onPick(index)}
-          option={option}
-          selected={index === (props.selected ?? props.active)}
-        />
-      ))}
+      {Arr.map(groupOptions(props.options), (group) => {
+        const rows = Arr.map(group.options, ({ option, index }) => (
+          <OptionRow
+            active={index === props.active}
+            id={optionId({ list: props.id, index })}
+            key={option.key}
+            onPress={() => props.onPick(index)}
+            option={option}
+            selected={index === selected}
+          />
+        ));
+        if (group.section === undefined) return rows;
+        return (
+          <View {...groupRole} aria-label={group.section} key={group.key}>
+            <SectionHeader title={group.section} />
+            {rows}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -146,15 +168,19 @@ type Trigger = ComponentRef<typeof View>;
 function useSelect(props: SelectProps) {
   const trigger = useRef<Trigger>(null);
   const [state, setState] = useState<SelectState>(closedSelect);
+  const [focused, setFocused] = useState(false);
   const swallowed = useSwallowedPress();
   const current = chosenIndex(props);
   const pick = selectPicker({ props, setState, trigger });
   return {
     trigger,
     state,
+    focused,
     current,
     close: () => setState(closedSelect),
     pick,
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
     onKeyDown: selectKeyHandler({
       state,
       current,
@@ -235,8 +261,11 @@ export function Select(props: SelectProps) {
   const { state, current } = select;
   const shown = props.options[current]?.label ?? placeholder;
   return (
-    <View className="flex-1 gap-1.5">
-      <Text className="text-sm font-semibold text-ink">{props.label}</Text>
+    <FieldFrame
+      active={state.open || select.focused}
+      className="min-w-0 flex-1"
+      label={props.label}
+    >
       <Pressable
         accessibilityLabel={props.accessibilityLabel}
         aria-activedescendant={
@@ -246,10 +275,9 @@ export function Select(props: SelectProps) {
         aria-expanded={state.open}
         aria-haspopup="listbox"
         accessibilityValue={{ text: shown }}
-        className={cn(
-          state.open ? "border-leaf" : "border-muted",
-          "min-h-12 justify-center rounded-xl border bg-white pr-10 pl-3",
-        )}
+        className="min-h-12 justify-center rounded-xl pr-10 pl-3 outline-none"
+        onBlur={select.onBlur}
+        onFocus={select.onFocus}
         onKeyDown={select.onKeyDown}
         onPress={select.onPress}
         ref={select.trigger}
@@ -280,6 +308,6 @@ export function Select(props: SelectProps) {
           />
         )}
       </Floating>
-    </View>
+    </FieldFrame>
   );
 }

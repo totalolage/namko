@@ -7,13 +7,14 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { smartLaunchTarget } from "../../../packages/core/src/home";
+import { itemUnitGroups } from "../../../packages/core/src/item-units";
 import type { Operation } from "../../../packages/core/src/operations";
 import { stockStops } from "../../../packages/core/src/stock";
 import { Action } from "../src/app/messages";
 import type { Intent } from "../src/household";
 import { kitchenNeeds, remainder, stockAt, stockStep, stockText, toBuy } from "../src/kitchen";
 import { type Need, projection } from "../src/present";
-import { blankLink, judgeLink, unitLookup, unitNamed } from "../src/units";
+import { blankLink, judgeLink, sectionedUnitLookup, unitLookup, unitNamed } from "../src/units";
 import { load } from "./etsx";
 import { op, ready } from "./fixtures";
 
@@ -129,6 +130,35 @@ describe("household unit lookup", () => {
     });
     expect(unitLookup(noisy)(".").create).toBeNull();
   });
+
+  test("sectioned lookup puts existing and convertible units first while keeping search ranking", () => {
+    const shop = projection([
+      op({ kind: "unit", unit: "balení" }),
+      op({ kind: "add", item: "onion", name: "Cibule", unit: "ks", amount: 2 }),
+      op({ kind: "link", from: "ks", to: "g", fromAmount: 1, toAmount: 120, forItem: "onion" }),
+    ]);
+    const groups = itemUnitGroups({ source: shop, item: "onion" });
+    const empty = sectionedUnitLookup({ units: shop.units, groups })("");
+    expect(Arr.map(empty.existing, (m) => m.unit)).toEqual(["ks", "g", "kg", "mg"]);
+    expect(Arr.map(empty.other, (m) => m.unit)).not.toContain("ks");
+    expect(Arr.map(empty.other, (m) => m.unit)).toContain("balení");
+
+    // Exact match wins inside the existing section; partial query keeps direct before convertible.
+    expect(
+      Arr.map(sectionedUnitLookup({ units: shop.units, groups })("kg").existing, (m) => m.unit),
+    ).toEqual(["kg"]);
+    expect(
+      Arr.map(sectionedUnitLookup({ units: shop.units, groups })("k").existing, (m) => m.unit),
+    ).toEqual(["ks", "kg"]);
+
+    // When no existing units exist, everything stays in other.
+    const plain = sectionedUnitLookup({
+      units: shop.units,
+      groups: itemUnitGroups({ source: shop, item: undefined }),
+    })("");
+    expect(plain.existing).toEqual([]);
+    expect(plain.other.length).toBeGreaterThan(9);
+  });
 });
 
 describe("recipe units", () => {
@@ -243,8 +273,9 @@ describe("recipe units", () => {
           s.expectMount(RevealNext({ key: "egg/ks./1/0" }));
           s.type(combobox("Položka"), "Jablka")
             .type(textbox("Množství"), "4")
-            .type(textbox("Jednotka"), "ks.")
-            .click(button("Přidat položku"));
+            .type(combobox("Jednotka"), "ks.");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(button("Přidat položku"));
           performed(s, { _tag: "AddItem", item: null, name: "Jablka", unit: "ks", amount: 4 });
 
           const openCustom = () => {
@@ -270,8 +301,9 @@ describe("recipe units", () => {
           openCustom();
           s.type(textbox("Počet"), "1")
             .type(textbox("Obsah"), "6")
-            .type(Locator.inside(dialog("Koupeno: Vejce"), textbox("Jednotka")), "KS.")
-            .click(button("Zapsat nákup"));
+            .type(Locator.inside(dialog("Koupeno: Vejce"), combobox("Jednotka")), "KS.");
+          s.expectMount(RevealOption({ key: "custom-size-unit-options" }));
+          s.click(button("Zapsat nákup"));
           performed(s, { _tag: "Buy", item: "egg", unit: "ks", amount: 6, label: null });
         }),
       ),
@@ -327,6 +359,100 @@ describe("recipe units", () => {
           s.expect(Locator.text("Čerstvé fazole · 2 konzervy")).toExist();
           s.click(button("Upravit")).click(button("Zavřít"));
           s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("existing and convertible units appear in a top section for known ingredients and navigate across sections", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const onion = op({ kind: "add", item: "onion", name: "Cibule", unit: "ks", amount: 2 });
+          const packUnit = op({ kind: "unit", unit: "balení" });
+          const s = yield* open([onion, packUnit, chilli, contents]);
+          s.expectMount(RevealNext({ key: "onion/ks/1/0" }));
+          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.type(textbox("Název jídla"), "Polévka");
+          s.type(combobox("Surovina"), "Cibule");
+          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.click(option("Cibule"));
+          s.type(textbox("Množství"), "2").focus(unit);
+          s.expectMount(RevealOption({ key: "unit-0-options" }));
+
+          const listbox = HtmlLocator.role("listbox", { name: "Jednotky domácnosti" });
+          const topSection = Locator.inside(
+            listbox,
+            HtmlLocator.role("group", { name: "Pro tuto surovinu" }),
+          );
+          const otherSection = Locator.inside(
+            listbox,
+            HtmlLocator.role("group", { name: "Ostatní jednotky" }),
+          );
+          s.expect(topSection).toExist();
+          s.expect(otherSection).toExist();
+          s.expect(Locator.inside(topSection, option("kus ks · kusy · kusů"))).toExist();
+          s.expect(Locator.inside(otherSection, option("balení"))).toExist();
+
+          // ArrowDown starts on the first option (kus in top section), second ArrowDown crosses into Ostatní jednotky.
+          s.keydown(unit, "ArrowDown");
+          s.expectMount(RevealOption({ key: "ks" }));
+          s.expect(option("kus ks · kusy · kusů")).toHaveAttribute("aria-selected", "true");
+          s.keydown(unit, "ArrowDown");
+          s.expectMount(RevealOption({ key: "balení" }));
+          s.expect(option("balení")).toHaveAttribute("aria-selected", "true");
+          s.keydown(unit, "ArrowUp");
+          s.expectMount(RevealOption({ key: "ks" }));
+          s.keydown(unit, "Enter");
+          s.expect(unit).toHaveValue("ks");
+
+          // Second ingredient: tomatoes with item link (1 konzerva = 400 g) show konzerva and weight units in top section.
+          s.click(button("+ Další surovina"));
+          const secondName = Locator.attr("id", "ingredient-1-input");
+          const secondUnit = Locator.attr("id", "unit-1-input");
+          s.type(secondName, "Loupaná");
+          s.expectMount(RevealOption({ key: "ingredient-1-options" }));
+          s.click(option("Loupaná rajčata"));
+          s.focus(secondUnit);
+          s.expectMount(RevealOption({ key: "unit-1-options" }));
+          const secondTop = Locator.inside(
+            listbox,
+            HtmlLocator.role("group", { name: "Pro tuto surovinu" }),
+          );
+          s.expect(Locator.inside(secondTop, option("konzerva konzervy · konzerv"))).toExist();
+          s.expect(Locator.inside(secondTop, option("gram g · 1\u00a0000 mg"))).toExist();
+          s.expect(Locator.inside(secondTop, option("kilogram kg · 1\u00a0000 g"))).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("brand-new ingredients omit unit sections unless a sibling row supplies a unit", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* editing;
+          s.focus(unit);
+          s.expectMount(RevealOption({ key: "unit-0-options" }));
+          const listbox = HtmlLocator.role("listbox", { name: "Jednotky domácnosti" });
+          s.expect(
+            Locator.inside(listbox, HtmlLocator.role("group", { name: "Pro tuto surovinu" })),
+          ).toBeAbsent();
+          s.click(option("kus ks · kusy · kusů"));
+
+          // A second row reusing the same staged ingredient inherits its sibling row's unit in the top section.
+          s.click(button("+ Další surovina"));
+          const secondName = Locator.attr("id", "ingredient-1-input");
+          const secondUnit = Locator.attr("id", "unit-1-input");
+          s.type(secondName, "Cibule");
+          s.expectMount(RevealOption({ key: "ingredient-1-options" }));
+          s.click(option("Cibule Nová"));
+
+          s.focus(secondUnit);
+          s.expectMount(RevealOption({ key: "unit-1-options" }));
+          const topSection = Locator.inside(
+            listbox,
+            HtmlLocator.role("group", { name: "Pro tuto surovinu" }),
+          );
+          s.expect(Locator.inside(topSection, option("kus ks · kusy · kusů"))).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

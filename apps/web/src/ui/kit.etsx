@@ -89,39 +89,80 @@ export interface FieldProps<M> {
   readonly class?: string;
 }
 
-/** Hints and errors sit outside the label, so the input's name is only its label. */
-export const Field = <M = never>(props: FieldProps<M>) => (
-  <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
-    <label class="flex min-w-0 flex-col gap-1 font-semibold text-ink">
-      <span>{props.label}</span>
-      <input
-        type={props.type ?? "text"}
-        name={props.name}
-        inputmode={props.mode === "decimal" ? "decimal" : undefined}
-        autocomplete="off"
-        placeholder={props.placeholder}
-        list={props.list}
-        value={props.value}
-        disabled={props.disabled === true}
-        aria-invalid={props.invalid === undefined || props.invalid === null ? undefined : "true"}
-        class="min-h-11 w-full rounded-xl border border-line bg-white px-control text-base font-normal tabular-nums text-ink placeholder:text-muted focus-visible:outline-3 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-tomato"
-        on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
-      />
-    </label>
-    {props.hint !== undefined && <span class="text-muted">{props.hint}</span>}
-    {props.invalid !== undefined && props.invalid !== null && (
-      <span role="alert" class="text-tomato">
-        {props.invalid}
-      </span>
+const outlinedLabelClass =
+  "pointer-events-none absolute top-0 inset-x-2 truncate px-1 text-xs font-semibold leading-4";
+
+/** Decorative fieldset whose legend natively drops out the top border under the label on any surface. */
+const NotchedBorder = (props: {
+  readonly label: string;
+  readonly invalid?: boolean;
+  readonly open?: boolean;
+}) => (
+  <fieldset
+    aria-hidden="true"
+    class={Html.classNames(
+      "pointer-events-none absolute inset-0 m-0 min-w-0 rounded-xl border px-2 py-0 group-has-focus-visible:border-2 group-has-focus-visible:border-focus",
+      props.invalid === true
+        ? "border-tomato"
+        : props.open === true
+          ? "border-leaf"
+          : "border-muted",
     )}
-  </div>
+  >
+    <legend class="invisible h-4 max-w-full truncate px-1 text-xs font-semibold leading-4">
+      {props.label}
+    </legend>
+  </fieldset>
 );
+
+/** Hints and errors sit outside the label, so the input's name is only its label. */
+export const Field = <M = never>(props: FieldProps<M>) => {
+  const invalid = props.invalid !== undefined && props.invalid !== null;
+  return (
+    <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
+      <div class={Html.classNames("group relative pt-2", props.disabled === true && "opacity-50")}>
+        <label class="block">
+          <span
+            class={Html.classNames(
+              outlinedLabelClass,
+              invalid ? "text-tomato" : "text-muted group-has-focus-visible:text-leaf",
+            )}
+          >
+            {props.label}
+          </span>
+          <input
+            type={props.type ?? "text"}
+            name={props.name}
+            inputmode={props.mode === "decimal" ? "decimal" : undefined}
+            autocomplete="off"
+            placeholder={props.placeholder}
+            list={props.list}
+            value={props.value}
+            disabled={props.disabled === true}
+            aria-invalid={invalid ? "true" : undefined}
+            class="min-h-11 w-full rounded-xl bg-white px-control text-base font-normal tabular-nums text-ink placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed"
+            on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
+          />
+        </label>
+        <NotchedBorder label={props.label} invalid={invalid} />
+      </div>
+      {props.hint !== undefined && <span class="text-muted">{props.hint}</span>}
+      {invalid && (
+        <span role="alert" class="text-tomato">
+          {props.invalid}
+        </span>
+      )}
+    </div>
+  );
+};
 
 interface ComboboxOption<M> {
   readonly key: string;
   readonly label: string;
   /** Extra text after the label, such as an abbreviation. */
   readonly detail?: string;
+  /** Optional section heading grouping consecutive options inside the listbox. */
+  readonly section?: string | undefined;
   readonly onPick: M;
   /** `create` offers something new rather than an existing match. */
   readonly kind?: "match" | "create";
@@ -145,19 +186,23 @@ export interface ComboboxProps<M> {
   readonly onFocus?: M;
   readonly onClose: M;
   readonly hint?: string | undefined;
-  readonly placeholder?: string;
-  /** `select` shows an arrow and opens a wide list below; `lookup` opens above. */
-  readonly kind?: "lookup" | "select";
-  /** A control beside the label, outside it so the field keeps its own name. */
-  readonly aside?: Child<M>;
-  readonly class?: string;
+  readonly placeholder?: string | undefined;
+  /** `select` shows an arrow and opens a wide list below; `select-up` opens above; `lookup` opens above full-width. */
+  readonly kind?: "lookup" | "select" | "select-up";
+  readonly class?: string | undefined;
 }
 
-const comboboxInputs = { lookup: "px-control", select: "ps-control control-arrow" } as const;
+const comboboxInputs = {
+  lookup: "px-control",
+  select: "ps-control control-arrow",
+  "select-up": "ps-control control-arrow",
+} as const;
 const comboboxLists = {
   lookup: "inset-x-0 bottom-full mb-1",
   // The list may be wider than its narrow field, growing towards the line's start.
   select: "end-0 top-full mt-1 w-72 max-w-[75vw]",
+  // Below sm, span the surrounding relative row so narrow viewports never clip on the left.
+  "select-up": "inset-x-0 bottom-full mb-1 sm:inset-x-auto sm:end-0 sm:w-72 sm:max-w-[75vw]",
 } as const;
 
 const cycle = (input: { readonly from: number; readonly by: number; readonly count: number }) =>
@@ -187,8 +232,30 @@ const comboboxKey = <M,>(props: ComboboxProps<M>, key: Html.KeyPayload) => {
 
 const optionId = (id: string, index: number) => `${id}-option-${index}`;
 
-const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<ComboboxOption<M>>) =>
-  Arr.map(options, (choice, index) => (
+const groupComboboxOptions = <M,>(options: ReadonlyArray<ComboboxOption<M>>) => {
+  const groups: {
+    readonly key: string;
+    readonly section: string | undefined;
+    readonly entries: { readonly choice: ComboboxOption<M>; readonly index: number }[];
+  }[] = [];
+  for (const [index, choice] of options.entries()) {
+    const last = groups.at(-1);
+    if (last !== undefined && last.section === choice.section) {
+      last.entries.push({ choice, index });
+    } else {
+      groups.push({
+        key: `${groups.length}:${choice.section ?? ""}`,
+        section: choice.section,
+        entries: [{ choice, index }],
+      });
+    }
+  }
+  return groups;
+};
+
+const renderOption =
+  <M,>(props: ComboboxProps<M>) =>
+  (choice: ComboboxOption<M>, index: number) => (
     <div
       key={choice.key}
       mount={index === props.active ? RevealOption({ key: choice.key }) : undefined}
@@ -210,7 +277,35 @@ const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<Combo
         <span class="text-end text-sm text-muted">{choice.detail}</span>
       )}
     </div>
-  ));
+  );
+
+const renderOptions = <M,>(props: ComboboxProps<M>, options: ReadonlyArray<ComboboxOption<M>>) => {
+  const one = renderOption(props);
+  return Arr.flatMap(groupComboboxOptions(options), (group, groupIndex) => {
+    const items = Arr.map(group.entries, ({ choice, index }) => one(choice, index));
+    if (group.section === undefined) return items;
+    return [
+      <fieldset
+        key={`section:${group.key}`}
+        aria-label={group.section}
+        class="flex min-w-0 flex-col"
+      >
+        <div
+          role="presentation"
+          prevent={["pointerdown"]}
+          on:pointerdown={props.onOpen(props.active)}
+          class={Html.classNames(
+            "px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted",
+            groupIndex > 0 ? "mt-1 border-t border-line pt-2" : "pt-1.5",
+          )}
+        >
+          {group.section}
+        </div>
+        {items}
+      </fieldset>,
+    ];
+  });
+};
 
 /**
  * A text field with a list of options (WAI-ARIA combobox, list autocomplete). Focus stays in the
@@ -222,19 +317,29 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
   const list = `${props.id}-options`;
   const input = `${props.id}-input`;
   const kind = props.kind ?? "lookup";
+  const outer = kind === "select-up";
   const hint = props.hint === undefined ? undefined : `${props.id}-hint`;
   return (
     <div
-      class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}
+      class={Html.classNames(
+        "flex min-w-0 flex-col gap-1 text-sm",
+        outer && "sm:relative",
+        props.class,
+      )}
       on:focusout={({ within }: Html.FocusOutPayload) =>
         props.open && !within ? props.onClose : undefined
       }
     >
-      <div class="flex items-center justify-between gap-1 font-semibold text-ink">
-        <label for={input}>{props.label}</label>
-        {props.aside}
-      </div>
-      <div class="relative flex flex-col">
+      <div class="group relative flex flex-col pt-2">
+        <label
+          for={input}
+          class={Html.classNames(
+            outlinedLabelClass,
+            shown ? "text-leaf" : "text-muted group-has-focus-visible:text-leaf",
+          )}
+        >
+          {props.label}
+        </label>
         <input
           id={input}
           type="text"
@@ -251,7 +356,7 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
           value={props.value}
           prevent={["keydown"]}
           class={Html.classNames(
-            "min-h-11 w-full rounded-xl border border-line bg-white text-base font-normal text-ink placeholder:text-muted focus-visible:outline-3 focus-visible:outline-focus",
+            "min-h-11 w-full rounded-xl bg-white text-base font-normal text-ink placeholder:text-muted focus-visible:outline-none",
             comboboxInputs[kind],
           )}
           on:focus={props.onFocus ?? props.onOpen(-1)}
@@ -259,21 +364,20 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
           on:keydown={(key: Html.KeyPayload) => comboboxKey(props, key)}
           on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
         />
-        {shown && (
-          <div
-            id={list}
-            mount={RevealOption({ key: list })}
-            role="listbox"
-            aria-label={props.listLabel}
-            class={Html.classNames(
-              "absolute z-10 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg",
-              comboboxLists[kind],
-            )}
-          >
-            {renderOptions(props, options)}
-          </div>
+        <NotchedBorder label={props.label} open={shown} />
+        {!outer && (
+          <ComboboxListbox
+            combobox={props}
+            options={options}
+            list={list}
+            kind={kind}
+            show={shown}
+          />
         )}
       </div>
+      {outer && (
+        <ComboboxListbox combobox={props} options={options} list={list} kind={kind} show={shown} />
+      )}
       {hint !== undefined && (
         <span id={hint} class="text-muted">
           {props.hint}
@@ -282,6 +386,28 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
     </div>
   );
 };
+
+const ComboboxListbox = <M,>(props: {
+  readonly combobox: ComboboxProps<M>;
+  readonly options: ReadonlyArray<ComboboxOption<M>>;
+  readonly list: string;
+  readonly kind: keyof typeof comboboxLists;
+  readonly show: boolean;
+}) =>
+  props.show ? (
+    <div
+      id={props.list}
+      mount={RevealOption({ key: props.list })}
+      role="listbox"
+      aria-label={props.combobox.listLabel}
+      class={Html.classNames(
+        "absolute z-10 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg",
+        comboboxLists[props.kind],
+      )}
+    >
+      {renderOptions(props.combobox, props.options)}
+    </div>
+  ) : undefined;
 
 interface SelectOption {
   readonly value: string;
@@ -324,27 +450,34 @@ export const Select = <M = never>(props: SelectProps<M>) => {
       { onNone: () => undefined, onSome: (option) => props.onChange(option.value) },
     );
   return (
-    <label
-      class={Html.classNames(
-        "flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink",
-        props.class,
-      )}
-    >
-      <span>{props.label}</span>
-      <select
-        value={Option.match(chosen, {
-          onNone: () => props.placeholder,
-          onSome: (option) => option.text,
-        })}
-        class="control-arrow min-h-11 w-full cursor-pointer truncate rounded-xl border border-line bg-white ps-control text-base font-normal text-ink focus-visible:outline-3 focus-visible:outline-focus"
-        on:change={({ value }: Html.ValuePayload) => picked(value)}
-      >
-        <option disabled={true}>{props.placeholder}</option>
-        {Arr.map(options, (option) => (
-          <option key={option.value}>{option.text}</option>
-        ))}
-      </select>
-    </label>
+    <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
+      <div class="group relative pt-2">
+        <label class="block">
+          <span
+            class={Html.classNames(
+              outlinedLabelClass,
+              "text-muted group-has-focus-visible:text-leaf",
+            )}
+          >
+            {props.label}
+          </span>
+          <select
+            value={Option.match(chosen, {
+              onNone: () => props.placeholder,
+              onSome: (option) => option.text,
+            })}
+            class="control-arrow min-h-11 w-full cursor-pointer truncate rounded-xl bg-white ps-control text-base font-normal text-ink focus-visible:outline-none"
+            on:change={({ value }: Html.ValuePayload) => picked(value)}
+          >
+            <option disabled={true}>{props.placeholder}</option>
+            {Arr.map(options, (option) => (
+              <option key={option.value}>{option.text}</option>
+            ))}
+          </select>
+        </label>
+        <NotchedBorder label={props.label} />
+      </div>
+    </div>
   );
 };
 
@@ -355,11 +488,11 @@ export interface SwitchBoxProps<M> {
   readonly class?: string;
 }
 
-/** A small labeled checkbox that sits in a field's label line without making it taller. */
+/** A compact labeled checkbox aligned with outlined controls. */
 export const SwitchBox = <M = never>(props: SwitchBoxProps<M>) => (
   <label
     class={Html.classNames(
-      "-my-3 inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm whitespace-nowrap",
+      "inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm whitespace-nowrap",
       props.checked ? "font-bold text-leaf" : "font-normal text-ink",
       props.class,
     )}

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { type ListboxKeyInput, type ListboxKeyResult, listboxKey, optionId } from "./listbox-keys";
+import {
+  groupOptions,
+  type ListboxKeyInput,
+  type ListboxKeyResult,
+  listboxKey,
+  optionId,
+} from "./listbox-keys";
 
 const keys = ["ArrowDown", "ArrowUp", "Enter", " ", "Escape", "Tab", "Home", "End", "a"] as const;
 
@@ -86,5 +92,51 @@ describe("listbox keyboard contract", () => {
   test("option ids are unique per list and index", () => {
     expect(optionId({ list: ":r1:", index: 0 })).toBe(":r1:-option-0");
     expect(optionId({ list: ":r1:", index: 1 })).not.toBe(optionId({ list: ":r2:", index: 1 }));
+  });
+
+  test("groups consecutive sectioned options while preserving flat indices", () => {
+    interface SampleOption {
+      readonly key: string;
+      readonly section?: string;
+    }
+    const empty: readonly SampleOption[] = [];
+    const flat: readonly SampleOption[] = [{ key: "a" }, { key: "b" }];
+    const mixed: readonly SampleOption[] = [
+      { key: "ks", section: "Pro tuto surovinu" },
+      { key: "g", section: "Pro tuto surovinu" },
+      { key: "ml", section: "Ostatní jednotky" },
+      { key: "add" },
+    ];
+    expect(groupOptions(empty)).toEqual([]);
+    expect(groupOptions(flat)).toEqual([
+      {
+        key: "0:",
+        section: undefined,
+        options: [
+          { option: { key: "a" }, index: 0 },
+          { option: { key: "b" }, index: 1 },
+        ],
+      },
+    ]);
+    expect(groupOptions(mixed)).toEqual([
+      {
+        key: "0:Pro tuto surovinu",
+        section: "Pro tuto surovinu",
+        options: [
+          { option: { key: "ks", section: "Pro tuto surovinu" }, index: 0 },
+          { option: { key: "g", section: "Pro tuto surovinu" }, index: 1 },
+        ],
+      },
+      {
+        key: "1:Ostatní jednotky",
+        section: "Ostatní jednotky",
+        options: [{ option: { key: "ml", section: "Ostatní jednotky" }, index: 2 }],
+      },
+      {
+        key: "2:",
+        section: undefined,
+        options: [{ option: { key: "add" }, index: 3 }],
+      },
+    ]);
   });
 });

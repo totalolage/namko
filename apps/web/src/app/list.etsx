@@ -21,6 +21,7 @@ import { RevealNext } from "../ui/reveal.etsx";
 import { Msg } from "./messages";
 import type { AppModel } from "./model";
 import { BriefPhotoNote, ItemPhoto, PhotoDialog, photoUrl } from "./photo-chooser.etsx";
+import { UnitCombobox } from "./unit-combobox.etsx";
 import { isDraft, isRow } from "./update-photo";
 
 type Units = Projection["units"];
@@ -136,7 +137,7 @@ const AddItem = (props: ScreenProps) => {
     draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name }) : [];
   return (
     <Form label={addItem()} onSubmit={Msg.SubmittedDraft()} class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-end gap-2 sm:flex-nowrap">
+      <div class="relative flex flex-wrap items-end gap-2 sm:flex-nowrap">
         <ItemPhoto
           model={props.model}
           target={{ _tag: "Draft" }}
@@ -167,13 +168,21 @@ const AddItem = (props: ScreenProps) => {
           mode="decimal"
           value={draft.amount}
           onInput={(value) => Msg.UpdatedDraft({ field: "amount", value })}
-          class="w-20"
+          class="w-22 sm:w-24"
         />
-        <Field
+        <UnitCombobox
+          id="shopping-unit"
+          kind="select-up"
           label={unitLabel()}
-          value={draft.unit}
+          amount={draft.amount}
+          unit={draft.unit}
+          lookup={draft.unitLookup}
+          units={props.shop.units}
           onInput={(value) => Msg.UpdatedDraft({ field: "unit", value })}
-          class="w-20"
+          onPick={(unit) => Msg.PickedDraftUnit({ unit })}
+          onOpen={(active) => Msg.OpenedDraftUnitLookup({ active })}
+          onClose={Msg.ClosedDraftUnitLookup()}
+          class="w-23 sm:w-32"
         />
         <Button type="submit" variant="primary" label={addItem()} class="grow sm:grow-0">
           {t("Přidat", "Додати")}
@@ -347,7 +356,11 @@ const SizeChoices = (props: {
   );
 };
 
-const CustomSize = (props: { readonly custom: Custom; readonly error: string | null }) => (
+const CustomSize = (props: {
+  readonly custom: Custom;
+  readonly units: Units;
+  readonly error: string | null;
+}) => (
   <Form
     label={t("Vlastní balení", "Власна упаковка")}
     onSubmit={Msg.SubmittedCustomSize()}
@@ -366,10 +379,17 @@ const CustomSize = (props: { readonly custom: Custom; readonly error: string | n
         value={props.custom.size}
         onInput={(value) => Msg.UpdatedCustomSize({ field: "size", value })}
       />
-      <Field
+      <UnitCombobox
+        id="custom-size-unit"
         label={unitLabel()}
-        value={props.custom.unit}
+        amount={props.custom.size}
+        unit={props.custom.unit}
+        lookup={props.custom.unitLookup}
+        units={props.units}
         onInput={(value) => Msg.UpdatedCustomSize({ field: "unit", value })}
+        onPick={(unit) => Msg.PickedCustomUnit({ unit })}
+        onOpen={(active) => Msg.OpenedCustomUnitLookup({ active })}
+        onClose={Msg.ClosedCustomUnitLookup()}
       />
     </div>
     <Field
@@ -412,7 +432,9 @@ const SizePicker = (props: ScreenProps) => {
       {custom === null && (
         <SizeChoices row={row} showOlder={picker?.older === true} units={props.shop.units} />
       )}
-      {custom !== null && <CustomSize custom={custom} error={props.model.pickerError} />}
+      {custom !== null && (
+        <CustomSize custom={custom} units={props.shop.units} error={props.model.pickerError} />
+      )}
       <Button variant="quiet" onClick={Msg.ClosedPicker()}>
         {t("Zrušit", "Скасувати")}
       </Button>

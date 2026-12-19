@@ -43,6 +43,13 @@ export const FreshIngredient = Schema.Struct({
 });
 export type FreshIngredient = typeof FreshIngredient.Type;
 
+/** An open unit lookup: highlighted option (-1 for none) and text typed since opening. */
+export const UnitLookup = Schema.Struct({
+  active: Schema.Int,
+  typed: Schema.NullOr(Schema.String),
+});
+export type UnitLookup = typeof UnitLookup.Type;
+
 /** The open modal creating a new household item for one recipe line. */
 export const NewIngredientDraft = Schema.Struct({
   line: Schema.Int,
@@ -117,6 +124,7 @@ export const ItemDraft = Schema.Struct({
   name: Schema.String,
   amount: Schema.String,
   unit: Schema.String,
+  unitLookup: Schema.NullOr(UnitLookup),
   ...ItemPicture,
 });
 
@@ -136,6 +144,7 @@ const CustomSize = Schema.Struct({
   count: Schema.String,
   size: Schema.String,
   unit: Schema.String,
+  unitLookup: Schema.NullOr(UnitLookup),
   label: Schema.String,
 });
 
@@ -243,6 +252,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   // List (L0–L9)
   HighlightedDraftMatch: { active: Schema.NullOr(Schema.Int) },
   UpdatedDraft: { field: Schema.Literals(["name", "amount", "unit"]), value: Schema.String },
+  OpenedDraftUnitLookup: { active: Schema.Int },
+  ClosedDraftUnitLookup: {},
+  PickedDraftUnit: { unit: Schema.String },
   PickedSuggestion: { item: Schema.String, name: Schema.String },
   SubmittedDraft: {},
   OpenedRow: { item: Schema.String, unit: Schema.String },
@@ -265,6 +277,9 @@ export const AppMessage = UiSchema.TaggedEnum({
     field: Schema.Literals(["count", "size", "unit", "label"]),
     value: Schema.String,
   },
+  OpenedCustomUnitLookup: { active: Schema.Int },
+  ClosedCustomUnitLookup: {},
+  PickedCustomUnit: { unit: Schema.String },
   SubmittedCustomSize: {},
   ClosedPicker: {},
   ClickedUndo: { purchase: Schema.String },

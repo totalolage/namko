@@ -546,6 +546,7 @@ export const mealUpdates = {
         item,
         name,
         unit,
+        unitLookup: null,
         amount: amountInput(amount),
         photo: "",
         preview: "",

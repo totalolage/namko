@@ -2,6 +2,7 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { itemUnitGroups } from "../../../../packages/core/src/item-units";
 import { stockStops } from "../../../../packages/core/src/stock";
 import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
@@ -18,9 +19,7 @@ import {
   multipliers,
   multiplierText,
   numberText,
-  parseAmount,
   tasteText,
-  unitText,
 } from "../present";
 import {
   Button,
@@ -34,7 +33,7 @@ import {
   Slider,
   SwitchBox,
 } from "../ui/kit.etsx";
-import { canonicalUnitNamed, unitLookup, unitName } from "../units";
+import { canonicalUnitNamed, unitName } from "../units";
 import {
   type AppMessage,
   type DraftIngredient,
@@ -52,6 +51,7 @@ import {
   RecipePhoto,
   readyText,
 } from "./photo-chooser.etsx";
+import { UnitCombobox } from "./unit-combobox.etsx";
 import { busyFor, inEditor, isNewIngredient } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
@@ -260,76 +260,63 @@ const IngredientLookup = (props: {
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "name", active })}
       onFocus={Msg.FocusedIngredientLookup({ index })}
       onClose={Msg.ClosedIngredientLookup()}
-      aside={
-        <SwitchBox
-          label={tasteText()}
-          checked={line.toTaste}
-          onToggle={Msg.ToggledToTaste({ index })}
-        />
-      }
       class="grow"
     />
   );
 };
 
-/** Household units for any unit combobox, plus the typed word as a new unit. */
-const unitChoices = (props: {
-  readonly text: string;
-  readonly units: Units;
-  readonly onPick: (unit: string) => AppMessage;
-}) => {
-  const { matches, create } = unitLookup(props.units)(props.text);
-  const known = Arr.map(matches, ({ unit, name, detail }) => ({
-    key: unit,
-    label: name,
-    detail,
-    onPick: props.onPick(unit),
-  }));
-  return create === null
-    ? known
-    : [
-        ...known,
-        {
-          key: "",
-          label: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
-          onPick: props.onPick(create),
-          kind: "create" as const,
-        },
-      ];
+const lineExtraUnits = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+}): readonly string[] => {
+  if (props.line.item === "") return [];
+  return Arr.flatMap(props.lines, (other, at) =>
+    at !== props.index &&
+    other.item === props.line.item &&
+    other.fresh === props.line.fresh &&
+    !other.toTaste &&
+    other.unit !== ""
+      ? [other.unit]
+      : [],
+  );
 };
 
+const lineUnitGroups = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly shop: Projection;
+}) =>
+  itemUnitGroups({
+    source: props.shop,
+    item: props.line.fresh || props.line.item === "" ? undefined : props.line.item,
+    extraUnits: lineExtraUnits(props),
+  });
 /** The unit in the form its amount calls for, except while it is being typed. */
 const UnitLookup = (props: {
   readonly line: DraftIngredient;
   readonly index: number;
+  readonly lines: readonly DraftIngredient[];
   readonly lookup: IngredientLookupState | null;
-  readonly units: Units;
+  readonly shop: Projection;
 }) => {
-  const { line, index, units, lookup: shown } = props;
+  const { line, index, shop, lookup: shown } = props;
+  const { units } = shop;
   const open = shown?.line === index && shown.field === "unit";
-  const typed = open ? shown.typed : null;
-  const amount = parseAmount(line.amount);
   const fresh = unitKey(line.unit) !== "" && canonicalUnitNamed(units)(line.unit) === null;
   return (
-    <Combobox
+    <UnitCombobox
       id={`unit-${index}`}
-      kind="select"
       label={t("Jednotka", "Одиниця")}
-      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
       placeholder={optional()}
-      value={
-        typed ?? unitText(units)({ amount: amount === "invalid" ? null : amount, unit: line.unit })
-      }
-      open={open}
-      active={open ? shown.active : -1}
-      options={() =>
-        unitChoices({
-          text: typed ?? "",
-          units,
-          onPick: (unit) => Msg.PickedUnit({ index, unit }),
-        })
-      }
+      amount={line.amount}
+      unit={line.unit}
+      lookup={open ? { active: shown.active, typed: shown.typed } : null}
+      units={units}
+      groups={() => lineUnitGroups(props)}
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
+      onPick={(unit) => Msg.PickedUnit({ index, unit })}
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "unit", active })}
       onClose={Msg.ClosedIngredientLookup()}
       hint={
@@ -364,6 +351,7 @@ const IngredientEditor = (
   props: ScreenProps & {
     readonly line: DraftIngredient;
     readonly index: number;
+    readonly lines: readonly DraftIngredient[];
     readonly lookup: IngredientLookupState | null;
     readonly fresh: readonly FreshIngredient[];
   },
@@ -381,7 +369,7 @@ const IngredientEditor = (
           fresh={props.fresh}
         />
         {photoSrc !== "" && (
-          <div class="mt-6 shrink-0">
+          <div class="mt-2 shrink-0">
             <Photo src={photoSrc} alt="" size="icon" />
           </div>
         )}
@@ -390,24 +378,38 @@ const IngredientEditor = (
           variant="quiet"
           label={t(`Odebrat surovinu ${line.name}`, `Вилучити інгредієнт ${line.name}`)}
           onClick={Msg.ClickedRemoveIngredient({ index })}
-          class="mt-6"
+          class="mt-2"
         >
           <span aria-hidden="true">×</span>
         </Button>
       </div>
-      {!line.toTaste && (
-        <div class="flex items-start gap-2">
-          <Field
-            label={t("Množství", "Кількість")}
-            mode="decimal"
-            placeholder={optional()}
-            value={line.amount}
-            onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
-            class="grow basis-0"
-          />
-          <UnitLookup line={line} index={index} lookup={props.lookup} units={props.shop.units} />
-        </div>
-      )}
+      <div class="flex flex-wrap items-start gap-2">
+        {!line.toTaste && (
+          <div class="flex min-w-0 grow basis-52 items-start gap-2">
+            <Field
+              label={t("Množství", "Кількість")}
+              mode="decimal"
+              placeholder={optional()}
+              value={line.amount}
+              onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
+              class="grow basis-0"
+            />
+            <UnitLookup
+              line={line}
+              index={index}
+              lines={props.lines}
+              lookup={props.lookup}
+              shop={props.shop}
+            />
+          </div>
+        )}
+        <SwitchBox
+          label={tasteText()}
+          checked={line.toTaste}
+          onToggle={Msg.ToggledToTaste({ index })}
+          class="mt-2"
+        />
+      </div>
     </div>
   );
 };
@@ -436,7 +438,7 @@ const NewIngredientForm = (
           onInput={(name) => Msg.UpdatedNewIngredientName({ name })}
           class="grow"
         />
-        <ItemPhoto model={model} target={{ _tag: "NewIngredient" }} saved="" class="mt-6" />
+        <ItemPhoto model={model} target={{ _tag: "NewIngredient" }} saved="" class="mt-2" />
       </div>
       <PhotoNote
         picture={model.picture}
@@ -532,6 +534,7 @@ const RecipeEditor = (props: ScreenProps) => {
             <IngredientEditor
               line={line}
               index={index}
+              lines={lines}
               lookup={editor?.lookup ?? null}
               fresh={fresh}
               model={props.model}

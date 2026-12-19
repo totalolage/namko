@@ -107,6 +107,7 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
       [390, 844],
       [320, 640],
       [430, 932],
+      [500, 932],
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(
@@ -132,11 +133,26 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
           const boxes = tabs.map((tab) => tab.getBoundingClientRect());
           const center = boxes[2];
           const edge = boxes[0];
-          if (tablist === undefined || center === undefined || edge === undefined) return false;
+          const last = boxes[4];
+          if (
+            tablist === undefined ||
+            center === undefined ||
+            edge === undefined ||
+            last === undefined
+          ) {
+            return false;
+          }
+          const minInset = w <= 365 ? 6 : 14;
+          const maxInset = w <= 365 ? 12 : 20;
           const centeredHome =
             Math.abs(center.left + center.width / 2 - w / 2) < 8 &&
             center.top <= tablist.top - 8 &&
-            center.top < edge.top;
+            center.top < edge.top &&
+            Math.abs(tablist.width - w) < 2 &&
+            edge.left >= minInset &&
+            edge.left <= maxInset &&
+            w - last.right >= minInset &&
+            w - last.right <= maxInset;
           return (
             centeredHome &&
             tabs.every((tab, i) => {

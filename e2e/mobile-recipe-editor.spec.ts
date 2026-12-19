@@ -2,15 +2,22 @@ import type { Locator, Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 import { expect, test } from "./fixtures";
 import {
+  expectBorderLabel,
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectRecipeHero,
+  gramOption,
   pieceOption,
   requireBox,
+  sleep,
   tinyJpegBase64,
   tinyJpegBytes,
   waitForSyncPush,
 } from "./helpers";
+
+const packOption = /^balení$/;
+const canOption = /^konzerva( |$)/;
+const kilogramOption = /^kilogram( |$)/;
 
 const GenerateRequest = Schema.Struct({
   membership: Schema.String,
@@ -256,6 +263,7 @@ async function createPotatoIngredient(page: Page, origin: string): Promise<void>
   await page.setViewportSize(phone);
   await expect(sheet.getByLabel("Úchyt panelu")).toBeVisible();
   await generatePotatoPhoto(page, origin);
+  await expectBorderLabel(sheet, "Název", title);
   await sheet.getByRole("button", { name: "Přidat surovinu", exact: true }).click();
   await expect(sheet).toBeHidden();
 }
@@ -271,12 +279,14 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
         .querySelector('[data-testid="ingredient-preview"]')
         ?.getBoundingClientRect();
       const name = box("Surovina");
+      const remove = box("Odebrat surovinu Brambory");
       const amount = box("Množství");
       const unit = box("Jednotka");
       const taste = box("Podle chuti");
       if (
         photo === undefined ||
         name === undefined ||
+        remove === undefined ||
         amount === undefined ||
         unit === undefined ||
         taste === undefined
@@ -288,6 +298,9 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
         photo.right <= amount.left &&
         photo.top <= name.top + 1 &&
         photo.bottom >= amount.bottom - 1 &&
+        name.right <= remove.left &&
+        remove.width >= 44 &&
+        remove.height >= 44 &&
         amount.right <= unit.left &&
         (wide ? taste.left >= unit.right && taste.top < unit.bottom : taste.top >= unit.bottom)
       );
@@ -339,6 +352,13 @@ test.describe("mobile recipe editor", () => {
       }
     }
 
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    await createStagedIngredient(page, "Kopr");
+    const removeDill = page.getByRole("button", { name: "Odebrat surovinu Kopr", exact: true });
+    await expect(removeDill.locator("svg")).toBeVisible();
+    await removeDill.click();
+    await expect(removeDill).toHaveCount(0);
+
     await page.getByRole("checkbox", { name: "Podle chuti" }).last().click();
     await page.getByLabel("Množství", { exact: true }).first().fill("4");
     await page.getByRole("combobox", { name: "Jednotka", exact: true }).first().fill("ks");
@@ -357,6 +377,7 @@ test.describe("mobile recipe editor", () => {
     const recipe = pushPayload.operations.find((op) => op.kind === "recipe");
     expect(recipe).toBeDefined();
     const lines = recipe?.ingredients ?? [];
+    expect(lines.some((line) => line.name === "Kopr")).toBe(false);
     const flour = lines.filter((line) => line.name === "Mouka");
     expect(flour).toHaveLength(2);
     expect(flour[0]?.item).toBe(flour[1]?.item);
@@ -473,5 +494,229 @@ test.describe("mobile recipe editor", () => {
     await expect(names.first()).toHaveValue("Brambory");
     await expect(field).toHaveValue("Kmín");
     await editedPromise;
+
+    const removedPromise = waitForSyncPush(page, "recipe");
+    await page.getByRole("button", { name: "Odebrat surovinu Kmín", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Odebrat surovinu Kmín", exact: true }),
+    ).toHaveCount(0);
+    const removedPayload = decodeSyncPush((await removedPromise).request().postDataJSON());
+    const updatedRecipe = removedPayload.operations.find((op) => op.kind === "recipe");
+    expect(updatedRecipe?.ingredients?.some((line) => line.name === "Kmín")).toBe(false);
+
+    // Double-tapping a remove cross deletes only one row, never the next row shifting under it.
+    await sleep(400);
+    const removePotato = page.getByRole("button", {
+      name: "Odebrat surovinu Brambory",
+      exact: true,
+    });
+    const doubleTapSaved = waitForSyncPush(page, "recipe");
+    await removePotato.dblclick();
+    await expect(removePotato).toHaveCount(0);
+    await expect(names.first()).toHaveValue("Mouka");
+    const afterDoubleTap = decodeSyncPush((await doubleTapSaved).request().postDataJSON());
+    const afterDoubleTapLines =
+      afterDoubleTap.operations.find((op) => op.kind === "recipe")?.ingredients ?? [];
+    expect(afterDoubleTapLines.map((line) => line.name)).toEqual([
+      "Mouka",
+      "Vejce",
+      "Mouka",
+      "Česnek",
+      "Majoránka",
+    ]);
+
+    // A deliberate second removal at the same position via keyboard removes that row and moves focus.
+    await sleep(400);
+    const removeFirstFlour = page
+      .getByRole("button", { name: "Odebrat surovinu Mouka", exact: true })
+      .first();
+    const secondRemoveSaved = waitForSyncPush(page, "recipe");
+    await removeFirstFlour.focus();
+    await page.keyboard.press("Enter");
+    await expect(names.first()).toHaveValue("Vejce");
+    await expect(
+      page.getByRole("button", { name: "Odebrat surovinu Vejce", exact: true }),
+    ).toBeFocused();
+    const afterSecondRemove = decodeSyncPush((await secondRemoveSaved).request().postDataJSON());
+    const afterSecondLines =
+      afterSecondRemove.operations.find((op) => op.kind === "recipe")?.ingredients ?? [];
+    expect(afterSecondLines.map((line) => line.name)).toEqual([
+      "Vejce",
+      "Mouka",
+      "Česnek",
+      "Majoránka",
+    ]);
+  });
+
+  test("lets floating unit options outgrow a narrow input without breaking words across lines", async ({
+    connectedPage: page,
+    origin,
+  }) => {
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
+
+    const unit = page.getByRole("combobox", { name: "Jednotka", exact: true }).first();
+    const listbox = page.getByRole("listbox", { name: "Jednotka", exact: true });
+
+    const expectSingleLineOptions = async (viewportWidth: number) => {
+      await expect(listbox).toBeVisible();
+      await expect(listbox.getByRole("option", { name: gramOption })).toBeVisible();
+      await page.waitForFunction(
+        (width) => {
+          const list = document.querySelector('[role="listbox"][aria-label="Jednotka"]');
+          const input = document.querySelector('[role="combobox"][aria-label="Jednotka"]');
+          if (list === null || input === null) return false;
+          const listBox = list.getBoundingClientRect();
+          const inputBox = input.getBoundingClientRect();
+          return (
+            listBox.width > inputBox.width + 20 && listBox.left >= 7 && listBox.right <= width - 7
+          );
+        },
+        viewportWidth,
+        { timeout: 3000 },
+      );
+
+      const metrics = await listbox.evaluate((list) => {
+        const rows = Array.from(list.querySelectorAll('[role="option"]'));
+        return rows.map((row) => {
+          const texts = Array.from(row.children).map((child) => {
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            const rects = Array.from(range.getClientRects()).filter(
+              (rect) => rect.width > 0 && rect.height > 0,
+            );
+            const distinctLines = rects.reduce<number[]>((lines, rect) => {
+              if (!lines.some((y) => Math.abs(y - rect.top) < 2)) lines.push(rect.top);
+              return lines;
+            }, []);
+            return {
+              text: child.textContent ?? "",
+              lines: distinctLines.length,
+              box: child.getBoundingClientRect(),
+            };
+          });
+          return { text: row.textContent ?? "", texts };
+        });
+      });
+
+      expect(metrics.length).toBeGreaterThanOrEqual(5);
+      for (const row of metrics) {
+        for (const part of row.texts) {
+          expect(part.lines, `Option "${row.text}" wrapped "${part.text}"`).toBe(1);
+        }
+        const [title, detail] = row.texts;
+        expect(
+          detail === undefined || (title?.box.right ?? 0) <= detail.box.left + 1,
+          `Option "${row.text}" overlapped title and detail`,
+        ).toBe(true);
+      }
+      await expectNoHorizontalOverflow(page);
+    };
+
+    // Phone layout (narrow unit input next to amount) and inline "Podle chuti" layout (~520 px).
+    for (const width of [390, 520] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await unit.click();
+      await expectSingleLineOptions(width);
+
+      // Filtering down to a narrow match and clearing must widen the popup again.
+      await unit.fill("ks");
+      await expect(listbox.getByRole("option", { name: pieceOption })).toBeVisible();
+      await unit.fill("");
+      await expectSingleLineOptions(width);
+
+      await page.keyboard.press("Escape");
+      await expect(listbox).toBeHidden();
+    }
+
+    // Ingredient combobox also expands wider than its input when a suggestion is longer.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ingredient = page.getByRole("combobox", { name: "Surovina", exact: true }).first();
+    const ingredientList = page.getByRole("listbox", { name: "Surovina", exact: true });
+    await ingredient.fill("Celozrnná špaldová mouka");
+    await expect(ingredientList).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const list = document.querySelector('[role="listbox"][aria-label="Surovina"]');
+        const input = document.querySelector('[role="combobox"][aria-label="Surovina"]');
+        if (list === null || input === null) return false;
+        const listBox = list.getBoundingClientRect();
+        const inputBox = input.getBoundingClientRect();
+        return listBox.width > inputBox.width + 20 && listBox.left >= 7 && listBox.right <= 383;
+      },
+      undefined,
+      { timeout: 3000 },
+    );
+    await expectNoHorizontalOverflow(page);
+    await page.keyboard.press("Escape");
+    await expect(ingredientList).toBeHidden();
+  });
+
+  test("lists an ingredient's existing and convertible units in a top section first", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([
+      { kind: "unit", unit: "balení" },
+      { kind: "unit", unit: "konzerva" },
+      { kind: "add", item: "item-cibule", name: "Cibule", amount: 2, unit: "ks" },
+      { kind: "add", item: "item-rajcata", name: "Rajčata", amount: 400, unit: "g" },
+      { kind: "add", item: "item-sul", name: "Sůl", amount: null, unit: "" },
+      {
+        kind: "link",
+        from: "konzerva",
+        to: "g",
+        fromAmount: 1,
+        toAmount: 400,
+        forItem: "item-rajcata",
+      },
+    ]);
+
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
+
+    const nameField = page.getByRole("combobox", { name: "Surovina", exact: true }).first();
+    const unitField = page.getByRole("combobox", { name: "Jednotka", exact: true }).first();
+    await nameField.click();
+    await page.getByRole("option", { name: "Cibule", exact: true }).click();
+
+    await unitField.click();
+    const listbox = page.getByRole("listbox", { name: "Jednotka" });
+    const existingGroup = listbox.getByRole("group", { name: "Pro tuto surovinu" });
+    const otherGroup = listbox.getByRole("group", { name: "Ostatní jednotky" });
+    await expect(existingGroup).toBeVisible();
+    await expect(otherGroup).toBeVisible();
+    await expect(listbox.getByRole("option").first()).toHaveAccessibleName(pieceOption);
+    await expect(existingGroup.getByRole("option", { name: pieceOption })).toBeVisible();
+    await expect(otherGroup.getByRole("option", { name: packOption })).toBeVisible();
+    await existingGroup.getByRole("option", { name: pieceOption }).click();
+    await expect(unitField).toHaveValue("ks");
+
+    // Ingredient with weight + item-specific package link surfaces both direct and convertible units.
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    const secondName = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
+    const secondUnit = page.getByRole("combobox", { name: "Jednotka", exact: true }).last();
+    await secondName.click();
+    await page.getByRole("option", { name: "Rajčata", exact: true }).click();
+    await secondUnit.click();
+    await expect(existingGroup.getByRole("option", { name: gramOption })).toBeVisible();
+    await expect(existingGroup.getByRole("option", { name: canOption })).toBeVisible();
+    await expect(existingGroup.getByRole("option", { name: kilogramOption })).toBeVisible();
+    await expect(otherGroup.getByRole("option", { name: pieceOption })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Unmeasured ingredient with no known units omits section headers.
+    await page.getByRole("button", { name: "+ Další surovina" }).click();
+    const thirdName = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
+    const thirdUnit = page.getByRole("combobox", { name: "Jednotka", exact: true }).last();
+    await thirdName.click();
+    await page.getByRole("option", { name: "Sůl", exact: true }).click();
+    await thirdUnit.click();
+    await expect(listbox).toBeVisible();
+    await expect(existingGroup).toHaveCount(0);
+    await expect(otherGroup).toHaveCount(0);
   });
 });

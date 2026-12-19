@@ -34,6 +34,7 @@ export const tinyJpegBase64 =
 export const tinyJpegBytes: Uint8Array = Uint8Array.from(Buffer.from(tinyJpegBase64, "base64"));
 
 export const pieceOption = /^kus( |$)/;
+export const gramOption = /^gram( |$)/;
 export const potatoNeed = /Brambory.*2 ks/;
 export const potatoSlider = /Brambory/;
 export const seasoningNeed = /Majoránka.*Podle chuti/;
@@ -112,6 +113,59 @@ export async function requireBox(locator: Locator, description: string): Promise
   return box;
 }
 
+/** Verifies that an input label straddles its control's top border instead of floating above it. */
+export async function expectBorderLabel(
+  scope: Page | Locator,
+  labelText: string,
+  control: Locator,
+): Promise<void> {
+  const label = scope.getByText(labelText, { exact: true }).first();
+  await expect(label).toBeVisible();
+  await expect(control).toBeVisible();
+  const controlHandle = await control.elementHandle();
+  if (controlHandle === null) {
+    throw new Error(`Missing element for control "${labelText}"`);
+  }
+  const metrics = await label
+    .evaluate((labelNode, controlNode) => {
+      const labelBox = labelNode.getBoundingClientRect();
+      const controlBox = controlNode.getBoundingClientRect();
+      return {
+        labelBox: {
+          x: labelBox.x,
+          y: labelBox.y,
+          width: labelBox.width,
+          height: labelBox.height,
+        },
+        controlBox: {
+          x: controlBox.x,
+          y: controlBox.y,
+          width: controlBox.width,
+          height: controlBox.height,
+        },
+        clipped: labelNode.scrollWidth > labelNode.clientWidth + 1,
+      };
+    }, controlHandle)
+    .finally(() => controlHandle.dispose());
+  const { labelBox, controlBox, clipped } = metrics;
+  expect(labelBox.y, `Label "${labelText}" must start above the control top edge`).toBeLessThan(
+    controlBox.y,
+  );
+  expect(
+    labelBox.y + labelBox.height,
+    `Label "${labelText}" must cross the control top border`,
+  ).toBeGreaterThan(controlBox.y);
+  expect(
+    labelBox.x,
+    `Label "${labelText}" must sit inside the control left edge`,
+  ).toBeGreaterThanOrEqual(controlBox.x - 2);
+  expect(
+    labelBox.x + labelBox.width,
+    `Label "${labelText}" must fit inside the control right edge`,
+  ).toBeLessThanOrEqual(controlBox.x + controlBox.width + 2);
+  expect(clipped, `Label "${labelText}" must not be truncated`).toBe(false);
+}
+
 export async function dragRow(
   page: Page,
   box: { readonly x: number; readonly y: number; readonly height: number },
@@ -143,21 +197,28 @@ export async function revealSwipeActions(
   row: Locator,
   name: string,
   rowLabel = `Koupeno ${name}`,
+  startFrom?: Locator,
 ): Promise<void> {
   await row.scrollIntoViewIfNeeded();
   const box = await row.boundingBox();
   expect(box, `Missing row for ${name}`).not.toBeNull();
   if (box === null) return;
+  const origin =
+    startFrom === undefined ? null : await requireBox(startFrom, `swipe start for ${name}`);
   const pencil = page.getByLabel(`Upravit ${name}`, { exact: true }).first();
   const underneath = await pencil.boundingBox();
   const item = page.getByLabel(rowLabel, { exact: true }).first();
   const closed = await item.boundingBox();
   const session = await page.context().newCDPSession(page);
-  const y = box.y + box.height / 2;
+  const y = origin === null ? box.y + box.height / 2 : origin.y + origin.height / 2;
+  const points =
+    origin === null
+      ? [220, 195, 160, 120, 80]
+      : [0, -25, -60, -100, -140].map((delta) => origin.x + origin.width - 4 + delta);
   try {
-    for (const x of [220, 195, 160, 120, 80]) {
+    for (const [index, x] of points.entries()) {
       await session.send("Input.dispatchTouchEvent", {
-        type: x === 220 ? "touchStart" : "touchMove",
+        type: index === 0 ? "touchStart" : "touchMove",
         touchPoints: [{ x, y }],
       });
     }

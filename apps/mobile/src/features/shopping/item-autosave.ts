@@ -12,15 +12,20 @@ import { draftOf, editIntents, type ItemDraft, itemName } from "./draft";
 import { findRow } from "./list-view";
 import type { Checked } from "./purchase";
 
-/** Moving rows can merge quantities. Wait until the unit or an emptied amount is finished. */
+/** Moving rows can merge quantities. Wait until a typed unit or emptied amount is finished. */
 export function itemSaveTiming({
   before,
   next,
+  unitPicked,
 }: {
   readonly before: ItemDraft;
   readonly next: ItemDraft;
+  readonly unitPicked?: boolean;
 }) {
-  if (before.unit !== next.unit || (before.amount !== next.amount && Str.trim(next.amount) === ""))
+  if (
+    (before.unit !== next.unit && unitPicked !== true) ||
+    (before.amount !== next.amount && Str.trim(next.amount) === "")
+  )
     return "blur" as const;
 }
 

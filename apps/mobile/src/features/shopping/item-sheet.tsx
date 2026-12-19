@@ -25,7 +25,7 @@ import { closeItemSheet, useItemSave } from "./use-item-save";
 interface BaseSheetProps {
   readonly target: ItemTarget;
   readonly draft: ItemDraft;
-  readonly setDraft: (draft: ItemDraft) => void;
+  readonly setDraft: (draft: ItemDraft, timing?: "blur") => void;
   readonly onName: (name: string) => void;
   readonly current: string;
   readonly photo: Photo | undefined;
