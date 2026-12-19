@@ -99,6 +99,37 @@ export const RecipeDraft = Schema.Struct({
 });
 export type RecipeDraft = typeof RecipeDraft.Type;
 
+/** One ingredient as resolved and sent by the recipe editor. */
+export const SavedIngredient = Schema.Struct({
+  item: Schema.String,
+  name: Schema.String,
+  unit: Schema.String,
+  amount: Amount,
+  toTaste: Schema.optionalKey(Schema.Boolean),
+});
+export type SavedIngredient = typeof SavedIngredient.Type;
+
+/** What this recipe editor opened from or last sent, per independently mergeable field. */
+export const RecipeBaseline = Schema.Struct({
+  recipe: Schema.String,
+  name: Schema.String,
+  nameBase: Schema.String,
+  ingredients: Schema.Array(SavedIngredient),
+  ingredientsBase: Schema.String,
+});
+export type RecipeBaseline = typeof RecipeBaseline.Type;
+
+/** The resolved identities and bases a recipe save just recorded in the household journal. */
+export const CommittedRecipe = Schema.Struct({
+  membership: Schema.String,
+  recipe: Schema.String,
+  name: Schema.optionalKey(Schema.String),
+  nameBase: Schema.optionalKey(Schema.String),
+  ingredients: SavedIngredient.pipe(Schema.Array, Schema.optionalKey),
+  ingredientsBase: Schema.optionalKey(Schema.String),
+});
+export type CommittedRecipe = typeof CommittedRecipe.Type;
+
 export const ItemDraft = Schema.Struct({
   active: Schema.NullOr(Schema.Int),
   item: Schema.NullOr(Schema.String),
@@ -222,7 +253,7 @@ export type Action = typeof Action.Type;
 
 export const EditOrigin = Schema.Struct({
   membership: Schema.String,
-  previous: Schema.Union([RecipeDraft, RowDraft]),
+  previous: Schema.Union([RecipeBaseline, RowDraft]),
 });
 export type EditOrigin = typeof EditOrigin.Type;
 
@@ -242,7 +273,10 @@ export const AppMessage = UiSchema.TaggedEnum({
     entityId: Schema.String,
     detach: Schema.Boolean,
   },
-  SucceededAction: { action: Schema.String },
+  SucceededAction: {
+    action: Schema.String,
+    committed: Schema.optionalKey(CommittedRecipe),
+  },
   FailedEdit: { origin: EditOrigin },
   FailedAction: { action: Schema.String, reason: Refusal, detail: Schema.String },
   LoadedMembers: {

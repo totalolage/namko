@@ -6,8 +6,9 @@ import { projection } from "../present";
 import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
+import { restoreBaseline } from "./recipe-changes";
 import { closingRow, perform, record, rowEdit } from "./update-list";
-import { closingEditor, recipeEdit } from "./update-meals";
+import { closingEditor, committedRecipe, recipeEdit } from "./update-meals";
 import { refreshCover } from "./update-photo";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
@@ -53,7 +54,10 @@ const failedEdit = AppDef.update("FailedEdit", ($, { origin }) => {
   const error = t("Změny se nepodařilo uložit.", "Не вдалося зберегти зміни.");
   if ("recipe" in previous) {
     if (editor?.recipe === previous.recipe)
-      return $.evolve({ editorError: error, savedRecipe: previous });
+      return $.evolve({
+        editorError: error,
+        savedRecipe: restoreBaseline({ current: $.model.savedRecipe, previous }),
+      });
   } else if (row?.item === previous.item && row.unit === previous.unit) {
     return $.evolve({ row: { ...row, initial: previous.initial, error } });
   }
@@ -74,10 +78,11 @@ const failedAction = AppDef.update("FailedAction", ($, { action, reason }) => {
   return $.evolve({ notice: text });
 });
 
-const succeededAction = AppDef.update("SucceededAction", ($, { action }) => {
+const succeededAction = AppDef.update("SucceededAction", ($, { action, committed }) => {
   if (action === "Invite") return $.evolve({ inviteEmail: "", inviteError: null }).run(loadMembers);
   if (action === "Decide" || action === "Remove")
     return $.evolve({ removal: null }).run(loadMembers);
+  if (committed !== undefined) return $.evolve(committedRecipe({ model: $.model, committed }));
   return $.model;
 });
 
@@ -156,6 +161,7 @@ const editPaused = AppDef.update("EditPaused", ($) => {
   const item = rowEdit($.model);
   return $.evolve({
     row: item.row,
+    editor: recipe.editor,
     savedRecipe: recipe.savedRecipe,
     editorError: recipe.editorError,
   }).run(...recipe.commands, ...item.commands);

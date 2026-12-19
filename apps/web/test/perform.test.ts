@@ -4,11 +4,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
-import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
+import {
+  type EnrichmentManifest,
+  emptyEnrichmentManifest,
+} from "../../../packages/core/src/enrichment";
+import type { Operation } from "../../../packages/core/src/operations";
 import { AppMessage, type EditOrigin } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
 import { fresh, GenerationError, Household, HouseholdError, type Intent } from "../src/household";
-import { op, ready } from "./fixtures";
+import { by, op, ready } from "./fixtures";
 
 const currentRecipe = op({
   kind: "recipe",
@@ -184,12 +188,10 @@ test("refusals become messages the view explains", async () => {
 
 const previous = {
   recipe: "r1",
-  base: "opening",
   name: "Polévka",
-  preview: "",
-  photo: "",
-  lookup: null,
-  ingredients: [{ item: "", name: "Sůl", amount: "1", unit: "g", toTaste: false }],
+  nameBase: "opening",
+  ingredients: [{ item: "", name: "Sůl", unit: "g", amount: 1 }],
+  ingredientsBase: "opening",
 };
 const origin = { membership: "me", previous };
 
@@ -216,20 +218,183 @@ test("a queued edit reuses an ingredient created by the previous save", async ()
   ]);
 });
 
-test("a competing rename keeps the earlier base for conflict detection", async () => {
-  sent.length = 0;
-  await perform(
-    {
+test("a queued edit resolves translated aliases from enrichments and refreshes renamed catalog items", async () => {
+  const ops: Operation[] = [
+    op({
+      kind: "recipe",
+      recipe: "r1",
+      base: "",
+      name: "Kaše",
+      ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 1 }],
+    }),
+  ];
+  const manifest: EnrichmentManifest = {
+    ...emptyEnrichmentManifest,
+    revision: 1,
+    translations: { "ingredient:milk": { uk: "Молоко" } },
+  };
+  const recorded: Intent[] = [];
+  const layer = Perform.layer.pipe(
+    Layer.provide(
+      Layer.succeed(
+        Household,
+        Household.of({
+          states: Stream.sync(() => ready([...ops])),
+          enrichments: Stream.sync(() => ({ manifest, blobs: {} })),
+          send: (intent) =>
+            Effect.sync(() => {
+              recorded.push(intent);
+              ops.push(op(intent));
+            }),
+          sync: Effect.void,
+          photo: () => Effect.succeed("p"),
+          generatePhoto: () =>
+            Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
+          enrichmentSettings: Effect.fail(
+            HouseholdError.make({ reason: "offline", detail: "offline" }),
+          ),
+          updateEnrichmentSettings: () =>
+            Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+          regenerateEnrichment: () => Effect.void,
+          signIn: Effect.void,
+          signOut: Effect.void,
+          members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+          invite: () => Effect.void,
+          decide: () => Effect.void,
+          remove: () => Effect.void,
+        }),
+      ),
+    ),
+  );
+  const msg = await Perform.make({
+    action: {
       _tag: "SaveRecipe",
       recipe: "r1",
       base: "opening",
+      name: null,
+      photo: null,
+      ingredients: [{ item: "", name: "Молоко", unit: "l", amount: 2 }],
+    },
+    origin: {
+      membership: "me",
+      previous: {
+        recipe: "r1",
+        name: "Kaše",
+        nameBase: "opening",
+        ingredients: [{ item: "", name: "Молоко", unit: "l", amount: 1 }],
+        ingredientsBase: "opening",
+      },
+    },
+  }).effect.pipe(Effect.provide(layer), Random.withSeed(9), Effect.runPromise);
+
+  expect(recorded).toEqual([
+    {
+      kind: "recipe",
+      recipe: "r1",
+      base: ops[0]?.id ?? "",
+      ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 2 }],
+    },
+  ]);
+  expect(msg).toEqual(
+    AppMessage.SucceededAction({
+      action: "SaveRecipe",
+      committed: {
+        membership: "me",
+        recipe: "r1",
+        ingredients: [{ item: "milk", name: "Молоко", unit: "l", amount: 2 }],
+        ingredientsBase: ops[1]?.id ?? "",
+      },
+    }),
+  );
+});
+
+test("a competing rename keeps the earlier base for conflict detection and does not advance nameBase", async () => {
+  const ops: Operation[] = [
+    op({
+      kind: "recipe",
+      recipe: "r1",
+      base: "",
+      name: "Vývar",
+      ingredients: [{ item: "salt", name: "Sůl", unit: "g", amount: 1 }],
+    }),
+    by({ membership: "other", trip: 0 })({
+      kind: "recipe",
+      recipe: "r1",
+      base: "",
+      name: "Polévka",
+    }),
+  ];
+  // Fix op2's base to op1 so projection sees a genuine concurrent rename.
+  const first = ops[0];
+  if (first === undefined) throw new Error("missing initial op");
+  ops[1] = by({ membership: "other", trip: 0 })({
+    kind: "recipe",
+    recipe: "r1",
+    base: first.id,
+    name: "Polévka",
+  });
+  const recorded: Intent[] = [];
+  const layer = Perform.layer.pipe(
+    Layer.provide(
+      Layer.succeed(
+        Household,
+        Household.of({
+          states: Stream.sync(() => ready([...ops])),
+          enrichments: Stream.sync(() => ({ manifest: emptyEnrichmentManifest, blobs: {} })),
+          send: (intent) =>
+            Effect.sync(() => {
+              recorded.push(intent);
+              ops.push(op(intent));
+            }),
+          sync: Effect.void,
+          photo: () => Effect.succeed("p"),
+          generatePhoto: () =>
+            Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
+          enrichmentSettings: Effect.fail(
+            HouseholdError.make({ reason: "offline", detail: "offline" }),
+          ),
+          updateEnrichmentSettings: () =>
+            Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+          regenerateEnrichment: () => Effect.void,
+          signIn: Effect.void,
+          signOut: Effect.void,
+          members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+          invite: () => Effect.void,
+          decide: () => Effect.void,
+          remove: () => Effect.void,
+        }),
+      ),
+    ),
+  );
+  const msg = await Perform.make({
+    action: {
+      _tag: "SaveRecipe",
+      recipe: "r1",
+      base: first.id,
       name: "Guláš",
       photo: null,
       ingredients: null,
     },
-    { membership: "me", previous: { ...previous, name: "Vývar" } },
+    origin: {
+      membership: "me",
+      previous: {
+        recipe: "r1",
+        name: "Vývar",
+        nameBase: first.id,
+        ingredients: [{ item: "salt", name: "Sůl", unit: "g", amount: 1 }],
+        ingredientsBase: first.id,
+      },
+    },
+  }).effect.pipe(Effect.provide(layer), Random.withSeed(7), Effect.runPromise);
+
+  expect(recorded).toMatchObject([{ base: first.id, name: "Guláš" }]);
+  // Conflicted rename did not apply, so committed omits nameBase.
+  expect(msg).toEqual(
+    AppMessage.SucceededAction({
+      action: "SaveRecipe",
+      committed: { membership: "me", recipe: "r1" },
+    }),
   );
-  expect(sent).toMatchObject([{ base: "opening", name: "Guláš" }]);
 });
 
 test("a queued edit cannot cross households, and failed writes retain their origin", async () => {

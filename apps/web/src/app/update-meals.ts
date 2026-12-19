@@ -5,21 +5,21 @@ import { itemTranslationAliases } from "../../../../packages/core/src/enrichment
 import type { Intent } from "../household";
 import { kitchenNeeds, needKey, remainder, toBuy } from "../kitchen";
 import { t } from "../locale";
-import {
-  amountInput,
-  checkIntent,
-  type Projection,
-  parseAmount,
-  projection,
-  type Recipe,
-} from "../present";
+import { amountInput, checkIntent, parseAmount, projection, type Recipe } from "../present";
 import { canonicalUnitNamed } from "../units";
 import { scheduleRecipe, stopEditing } from "./autosave";
 import { AppDef } from "./def";
-import type { DraftIngredient, RecipeDraft } from "./messages";
+import type { CommittedRecipe, DraftIngredient, RecipeBaseline, RecipeDraft } from "./messages";
 import type { AppModel } from "./model";
 import { Perform } from "./perform";
-import { parseIngredients, recipeChanges } from "./recipe-changes";
+import {
+  applyCommittedBaseline,
+  baselineOf,
+  bindDraftItems,
+  bindResolvedDraft,
+  parseIngredients,
+  recipeChanges,
+} from "./recipe-changes";
 import { perform, record, releasingDraft } from "./update-list";
 import {
   busyFor,
@@ -69,49 +69,67 @@ const draftOf = (recipe: Recipe): RecipeDraft => ({
 
 const missingName = () => t("Pojmenujte jídlo.", "Назвіть страву.");
 
-/** An incomplete line shouldn't prevent an independent rename, or vice versa. */
-const validFields = (
-  editor: RecipeDraft,
-  saved: RecipeDraft,
-  shop: Projection,
-  aliases: ReadonlyMap<string, readonly string[]>,
-) => {
-  const unnamed = Str.trim(editor.name) === "";
-  const catalogShop = { ...shop, aliases };
-  const parsed = parseIngredients(editor)(catalogShop);
-  const fallback = parseIngredients(saved)(catalogShop);
-  return {
-    draft: {
-      ...editor,
-      name: unnamed ? saved.name : editor.name,
-      ingredients: parsed.ok ? editor.ingredients : saved.ingredients,
-    },
-    ingredients: parsed.ok ? parsed.value : fallback.ok ? fallback.value : [],
-    error: unnamed ? missingName() : parsed.ok ? null : parsed.error,
-  };
+/** Items just committed locally before ChangedClient has mirrored that op into operations. */
+const pendingCatalogOf = (
+  operations: AppModel["client"]["operations"],
+  saved: RecipeBaseline,
+): ReadonlyMap<string, string> | undefined => {
+  if (saved.ingredientsBase === "" || Arr.some(operations, (op) => op.id === saved.ingredientsBase))
+    return undefined;
+  const entries = Arr.flatMap(saved.ingredients, (line) =>
+    line.item === "" ? [] : [[line.item, line.name] as const],
+  );
+  return entries.length > 0 ? new Map(entries) : undefined;
 };
 
 /** Compare with what this editor last sent, so a remote edit isn't mistaken for a local one. */
 export const recipeEdit = (model: AppModel) => {
   const { editor, savedRecipe } = model;
-  const idle = { savedRecipe, editorError: null, commands: [] };
+  const idle = { editor, savedRecipe, editorError: null, commands: [] };
   if (editor === null || savedRecipe === null) return idle;
   const shop = projection(model.client.operations);
   const aliases = itemTranslationAliases({ manifest: model.enrichment, catalog: shop.catalog });
-  const fields = validFields(editor, savedRecipe, shop, aliases);
-  const action = recipeChanges({
-    editor: fields.draft,
+  const pendingCatalog = pendingCatalogOf(model.client.operations, savedRecipe);
+  const unnamed = Str.trim(editor.name) === "";
+  const parsed = parseIngredients(editor)({ ...shop, aliases, pendingCatalog });
+  const error = unnamed ? missingName() : parsed.ok ? null : parsed.error;
+  const steps = recipeChanges({
+    name: unnamed ? savedRecipe.name : editor.name,
+    ingredients: parsed.ok ? parsed.value : savedRecipe.ingredients,
     savedRecipe,
     shop,
     aliases,
-    ingredients: fields.ingredients,
   });
-  if (action === null) return { ...idle, editorError: fields.error };
-  const command = Perform.make({
-    action,
-    origin: { membership: model.client.membership, previous: savedRecipe },
-  });
-  return { savedRecipe: fields.draft, editorError: fields.error, commands: [command] };
+  if (steps.length === 0) return { ...idle, editorError: error };
+  const nextSaved = steps.at(-1)?.next ?? savedRecipe;
+  const nextEditor = parsed.ok
+    ? bindResolvedDraft({ editor, catalog: shop.catalog, aliases })
+    : editor;
+  const commands = Arr.map(steps, (step) =>
+    Perform.make({
+      action: step.action,
+      origin: { membership: model.client.membership, previous: step.previous },
+    }),
+  );
+  return { editor: nextEditor, savedRecipe: nextSaved, editorError: error, commands };
+};
+
+/** Carries committed item IDs and bases back into an open editor without clobbering newer edits. */
+export const committedRecipe = (input: {
+  readonly model: AppModel;
+  readonly committed: CommittedRecipe;
+}) => {
+  const { model, committed } = input;
+  if (model.client.membership !== committed.membership) return {};
+  const editor =
+    model.editor?.recipe === committed.recipe && committed.ingredients !== undefined
+      ? bindDraftItems(committed.ingredients)(model.editor)
+      : model.editor;
+  const savedRecipe =
+    model.savedRecipe?.recipe === committed.recipe
+      ? applyCommittedBaseline(committed)(model.savedRecipe)
+      : model.savedRecipe;
+  return { editor, savedRecipe };
 };
 
 /** Only a new recipe is created explicitly; an existing one saves as it is edited. */
@@ -289,10 +307,8 @@ const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => 
   );
   return Option.match(found, {
     onNone: () => $.model,
-    onSome: (dish) => {
-      const editor = draftOf(dish);
-      return $.evolve({ editor, savedRecipe: editor, editorError: null });
-    },
+    onSome: (dish) =>
+      $.evolve({ editor: draftOf(dish), savedRecipe: baselineOf(dish), editorError: null }),
   });
 });
 
