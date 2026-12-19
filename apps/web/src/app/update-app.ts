@@ -150,9 +150,8 @@ const submittedInvite = AppDef.update("SubmittedInvite", ($) => {
 
 const editPaused = AppDef.update("EditPaused", ($) => {
   const { editor } = $.model;
-  // A pause inside a lookup or the new-ingredient dialog isn't confirmation of a choice.
-  if ((editor?.lookup?.typed ?? null) !== null || (editor?.creating ?? null) !== null)
-    return $.model;
+  // A pause inside a lookup isn't confirmation of a typed name or unit.
+  if ((editor?.lookup?.typed ?? null) !== null) return $.model;
   const recipe = recipeEdit($.model);
   const item = rowEdit($.model);
   return $.evolve({

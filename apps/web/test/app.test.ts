@@ -40,9 +40,6 @@ const generatorBusy = /Generátor je teď vytížený/;
 const bottomDrawerClass = /\bbottom-0\b/;
 const drawerSheetCorners = /\brounded-t-3xl\b/;
 const centeredDialogClass = /\bm-auto\b/;
-const fullPhoneModalClass = /\bmax-w-none\b/;
-const tabletCenteredClass = /\btablet:m-auto\b/;
-const tabletMaxWidthClass = /\btablet:max-w-xl\b/;
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
@@ -653,23 +650,16 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("autosave never creates an ingredient until it is explicitly created", () =>
+  test("autosave waits until leaving the ingredient field before creating a new item", () =>
     expect(
       run(
         Effect.gen(function* () {
           const s = yield* open(ready([recipe]));
           s.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
           const field = combobox("Surovina");
-          s.type(field, "Mrk").expectMount(RevealOption({ key: "ingredient-0-options" }));
+          s.type(field, "Mrk");
           s.resolve(EditDelay, Msg.EditPaused()).expectNone();
-          s.type(field, "Mrkev").keydown(field, "Escape");
-          s.resolve(EditDelay, Msg.EditPaused()).expectNone();
-          s.expect(
-            Locator.text("Vyberte „Mrkev“ ze seznamu, nebo přidejte novou surovinu."),
-          ).toExist();
-          s.focus(field).expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.click(option("+ Nová surovina „Mrkev“"));
-          s.click(Locator.inside(dialog("Nová surovina"), button("Přidat surovinu")));
+          s.type(field, "Mrkev").type(textbox("Množství"), "1");
           s.resolve(EditDelay, Msg.EditPaused());
           performed(s, {
             _tag: "SaveRecipe",
@@ -746,7 +736,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("creates the first recipe with a new household item through the modal (P0, P8)", () =>
+  test("creates the first recipe with a directly typed new household item (P0, P8)", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -758,30 +748,10 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Bramboráky")
             .type(combobox("Surovina"), "Brambory")
-            .expectMount(RevealOption({ key: "ingredient-0-options" }))
             .type(textbox("Množství"), "1")
             .type(combobox("Jednotka"), "kg");
           s.expectMount(RevealOption({ key: "unit-0-options" }));
-          // Typing alone never creates an ingredient on save.
-          s.click(button("Uložit recept"));
-          s.expect(
-            Locator.text("Vyberte „Brambory“ ze seznamu, nebo přidejte novou surovinu."),
-          ).toExist();
-          s.expectNone();
-          s.focus(combobox("Surovina"));
-          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.click(option("+ Nová surovina „Brambory“"));
-          const modal = dialog("Nová surovina");
-          s.expect(modal).toExist();
-          s.expect(modal).toHaveAttribute("closedby", "any");
-          s.expect(modal).toHaveAttribute("class", bottomDrawerClass);
-          s.expect(modal).toHaveAttribute("class", fullPhoneModalClass);
-          s.expect(modal).toHaveAttribute("class", tabletCenteredClass);
-          s.expect(modal).toHaveAttribute("class", tabletMaxWidthClass);
-          s.click(Locator.inside(modal, button("Přidat surovinu")));
-          s.expect(modal).toBeAbsent();
-          // Staged until recipe save.
-          s.expectNone();
+          s.expect(dialog("Nová surovina")).toBeAbsent();
           s.click(button("Uložit recept"));
           performed(s, {
             _tag: "SaveRecipe",
@@ -821,7 +791,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(option("Mléko")).toExist();
           s.type(ingredient, "ml");
           s.expect(option("Chléb")).toBeAbsent();
-          s.expect(option("+ Nová surovina „ml“")).toExist();
+          s.expect(option("+ Nová surovina „ml“")).toBeAbsent();
           s.click(option("Mléko"));
           s.expect(household).toBeAbsent();
           s.expect(ingredient).toHaveValue("Mléko");
@@ -840,7 +810,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("ingredient lookup works from the keyboard and requires an explicit selection", () =>
+  test("ingredient lookup works from the keyboard and resolves typed names on save", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -856,26 +826,15 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.expect(dialog("Nový recept")).toExist();
           s.keydown(ingredient, "ArrowUp");
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.expectMount(RevealOption({ key: "" }));
-          s.expect(option("+ Nová surovina „mlé“")).toHaveAttribute("aria-selected", "true");
-          s.keydown(ingredient, "ArrowDown");
           s.expectMount(RevealOption({ key: "milk" }));
+          s.expect(option("Mléko")).toHaveAttribute("aria-selected", "true");
           s.keydown(ingredient, "Enter");
           s.expect(household).toBeAbsent();
           s.expect(ingredient).toHaveValue("Mléko");
-          // Typing an existing name offers no duplicate and still requires picking it explicitly.
+          // Typing an existing name without picking resolves to that household item on save.
           s.type(ingredient, "chleb");
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expect(option("Chléb")).toExist();
-          s.expect(option("+ Nová surovina „chleb“")).toBeAbsent();
-          s.click(button("Uložit recept"));
-          s.expect(
-            Locator.text("Vyberte „chleb“ ze seznamu, nebo přidejte novou surovinu."),
-          ).toExist();
-          s.expectNone();
-          s.focus(ingredient);
-          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.click(option("Chléb"));
           s.click(button("Uložit recept"));
           performed(s, {
             _tag: "SaveRecipe",
@@ -884,44 +843,6 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
             name: "Lívance",
             photo: null,
             ingredients: [{ item: "bread", name: "Chléb", unit: "", amount: null }],
-          });
-        }),
-      ),
-    ).resolves.toBeUndefined());
-
-  test("a new ingredient is created via the modal and staged until save", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const s = yield* newRecipe;
-          s.type(ingredient, "  Koriandr ");
-          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.click(option("+ Nová surovina „Koriandr“"));
-          const modal = dialog("Nová surovina");
-          s.expect(Locator.inside(modal, textbox("Název"))).toHaveValue("Koriandr");
-          s.click(Locator.inside(modal, button("Přidat surovinu")));
-          s.expect(modal).toBeAbsent();
-          s.expectNone();
-          s.expect(ingredient).toHaveValue("Koriandr");
-          // Restored focus after closing the modal must not reopen the floating listbox.
-          s.focus(ingredient);
-          s.expect(household).toBeAbsent();
-          s.expect(Locator.text("Nová surovina, uloží se s receptem.")).toBeAbsent();
-          s.click(button("Uložit recept"));
-          performed(s, {
-            _tag: "SaveRecipe",
-            recipe: "",
-            base: "",
-            name: "Lívance",
-            photo: null,
-            ingredients: [
-              {
-                item: "",
-                name: "Koriandr",
-                unit: "",
-                amount: null,
-              },
-            ],
           });
         }),
       ),

@@ -189,12 +189,7 @@ const previous = {
   preview: "",
   photo: "",
   lookup: null,
-  creating: null,
-  suppressFocus: null,
-  // The earlier save explicitly created this staged item.
-  fresh: [{ id: "1", name: "Sůl", photo: "", preview: "" }],
-  nextFresh: 2,
-  ingredients: [{ item: "1", fresh: true, name: "Sůl", amount: "1", unit: "g", toTaste: false }],
+  ingredients: [{ item: "", name: "Sůl", amount: "1", unit: "g", toTaste: false }],
 };
 const origin = { membership: "me", previous };
 

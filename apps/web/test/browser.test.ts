@@ -301,7 +301,7 @@ test("when everything is bought, the above-fold pane fills the scroller and keep
   expect(sent).toMatchObject([{ kind: "undo", purchase: "pm" }]);
 });
 
-test("closing the new-ingredient modal restores focus without reopening the ingredient listbox", async () => {
+test("typing an unknown ingredient keeps the suggestions listbox closed and opens no modal", async () => {
   const body = document.body;
   body.replaceChildren();
   const find = (selector: string) => {
@@ -337,36 +337,12 @@ test("closing the new-ingredient modal restores focus without reopening the ingr
       }),
     ),
     Effect.andThen(settle),
-    Effect.andThen(Effect.sync(() => find('[role="option"]')?.click())),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        const modal = find('dialog[aria-label="Nová surovina"]');
-        expect(modal?.hasAttribute("open")).toBe(true);
-        expect(modal?.className).toContain("max-w-none");
-        expect(modal?.className).toContain("tablet:max-w-xl");
-        expect(modal?.className).toContain("tablet:m-auto");
-        press("Přidat surovinu");
-      }),
-    ),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        expect(find('dialog[aria-label="Nová surovina"]')?.hasAttribute("open")).toBe(false);
-        // Simulate native dialog.close() restoring focus to the ingredient input.
-        field()?.focus();
-      }),
-    ),
-    Effect.andThen(settle),
     Effect.andThen(
       Effect.sync(() => {
         expect(find("#ingredient-0-options")).toBeUndefined();
-        // Clicking the input afterward opens the listbox normally.
-        field()?.click();
+        expect(find('dialog[aria-label="Nová surovina"]')).toBeUndefined();
       }),
     ),
-    Effect.andThen(settle),
-    Effect.andThen(Effect.sync(() => expect(find("#ingredient-0-options")).toBeDefined())),
     Effect.scoped,
     Effect.runPromise,
   );

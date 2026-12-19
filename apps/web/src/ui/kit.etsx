@@ -182,8 +182,6 @@ export interface ComboboxProps<M> {
   readonly onInput: (value: string) => M;
   /** Shows the options with `active` highlighted. */
   readonly onOpen: (active: number) => M;
-  /** Runs when the input receives focus; defaults to opening the options. */
-  readonly onFocus?: M;
   readonly onClose: M;
   readonly hint?: string | undefined;
   readonly placeholder?: string | undefined;
@@ -359,7 +357,7 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
             "min-h-11 w-full rounded-xl bg-white text-base font-normal text-ink placeholder:text-muted focus-visible:outline-none",
             comboboxInputs[kind],
           )}
-          on:focus={props.onFocus ?? props.onOpen(-1)}
+          on:focus={props.onOpen(-1)}
           on:click={shown ? undefined : props.onOpen(-1)}
           on:keydown={(key: Html.KeyPayload) => comboboxKey(props, key)}
           on:input={({ value }: Html.ValuePayload) => props.onInput(value)}

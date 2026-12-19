@@ -7,56 +7,70 @@ import {
   changeSheet,
   editItemName,
   editSheetDraft,
-  freshName,
   freshNameMessage,
   ingredientSuggestions,
   nameSuggestions,
   pantryItemIntents,
   type SheetChange,
-  sheetDraft,
-  sheetItem,
 } from "./new-ingredient";
 
 afterEach(() => setLocale("cs"));
 
-const kopr = { item: "new-1", name: "Kopr", photo: undefined };
-
 describe("ingredient search", () => {
-  test("offers household names first by exactness and creates only an unknown name", () => {
+  test("offers household names first by exactness without an add-new option", () => {
     const catalog = new Map<string, string>(
       Arr.map(Arr.range(1, 6), (n) => [String(n), `Mléko ${n}`] as const),
     );
     catalog.set("milk", "Mléko");
-    const search = (query: string) => ingredientSuggestions({ query, catalog, fresh: [] });
-    expect(search(" ").matches).toHaveLength(5);
-    expect(search(" ").create).toBeUndefined();
+    const search = (query: string) => ingredientSuggestions({ query, catalog });
+    expect(search(" ")).toHaveLength(5);
     const exact = search(" MLEKO ");
-    expect(exact.matches[0]).toEqual({ item: "milk", name: "Mléko", fresh: false });
-    expect(exact.create).toBeUndefined();
-    expect(search("eko 2").matches).toEqual([{ item: "2", name: "Mléko 2", fresh: false }]);
-    expect(search(" Sůl ")).toEqual({ matches: [], create: "Sůl" });
+    expect(exact[0]).toEqual({ item: "milk", name: "Mléko" });
+    expect(search("eko 2")).toEqual([{ item: "2", name: "Mléko 2" }]);
+    expect(search(" Sůl ")).toEqual([]);
   });
 
-  test("items created in the draft are found and never offered again", () => {
-    const result = ingredientSuggestions({ query: "kopr", catalog: new Map(), fresh: [kopr] });
-    expect(result).toEqual({
-      matches: [{ item: "new-1", name: "Kopr", fresh: true }],
-      create: undefined,
-    });
+  test("new names typed on other rows are suggested once and skip catalog duplicates", () => {
+    const catalog = new Map([["milk", "Mléko"]]);
+    expect(
+      ingredientSuggestions({
+        query: "kopr",
+        catalog,
+        draftNames: ["  Kopr ", "KOPR", "mléko", " "],
+      }),
+    ).toEqual([{ item: undefined, name: "Kopr" }]);
+    expect(
+      ingredientSuggestions({
+        query: "mle",
+        catalog,
+        draftNames: ["Mléko", "Mléčná směs"],
+      }),
+    ).toEqual([
+      { item: undefined, name: "Mléčná směs" },
+      { item: "milk", name: "Mléko" },
+    ]);
+  });
+
+  test("matches translated item aliases and skips draft names duplicating an alias", () => {
+    const catalog = new Map([["milk", "Mléko"]]);
+    const aliases = new Map<string, readonly string[]>([["milk", ["Молоко"]]]);
+    expect(
+      ingredientSuggestions({
+        query: "моло",
+        catalog,
+        aliases,
+        draftNames: ["Молоко", "Молочна каша"],
+      }),
+    ).toEqual([
+      { item: "milk", name: "Mléko" },
+      { item: undefined, name: "Молочна каша" },
+    ]);
   });
 });
 
-describe("new ingredient names", () => {
+describe("item name messages", () => {
   const catalog = new Map([["milk", "Mléko"]]);
-  const check = freshName({ catalog, fresh: [kopr] });
-
-  test("a unique trimmed name is created and duplicates point at the existing item", () => {
-    expect(check("  Petržel ")).toEqual({ kind: "ok", name: "Petržel" });
-    expect(check("mleko")).toEqual({ kind: "existing", item: "milk", name: "Mléko" });
-    expect(check("KOPR")).toEqual({ kind: "existing", item: "new-1", name: "Kopr" });
-    expect(check("  ")).toEqual({ kind: "empty" });
-    expect(check(Str.repeat(257)("x"))).toEqual({ kind: "long" });
-  });
+  const check = editItemName({ item: "other", catalog });
 
   test("every refusal explains itself in both languages", () => {
     const refusals = [check(""), check(Str.repeat(257)("x")), check("mleko")];
@@ -76,49 +90,35 @@ describe("new ingredient names", () => {
 });
 
 describe("name suggestions", () => {
-  test("each match chooses itself, draft items say they are new and creating comes last", () => {
-    const picked: string[] = [];
+  test("each match chooses itself, draft items say they are new and no add button appears", () => {
+    const picked: Array<string | undefined> = [];
     const options = nameSuggestions({
       matches: [
-        { item: "milk", name: "Mléko", fresh: false },
-        { item: "new-1", name: "Mléčná směs", fresh: true },
+        { item: "milk", name: "Mléko" },
+        { item: undefined, name: "Mléčná směs" },
       ],
-      create: "Mlé",
-      choose: (match) => picked.push(match.item),
-      createNew: (name) => picked.push(`create:${name}`),
+      choose: (match) => picked.push(match.item ?? `draft:${match.name}`),
     });
     expect(
       Arr.map(options, ({ key, title, detail, add }) => ({ key, title, detail, add })),
     ).toEqual([
       { key: "milk", title: "Mléko", detail: "", add: undefined },
-      { key: "new-1", title: "Mléčná směs", detail: "Nová", add: undefined },
-      { key: "\u0000add", title: "+ Nová surovina „Mlé“", detail: undefined, add: true },
+      { key: "\u0000mlecna smes", title: "Mléčná směs", detail: "Nová", add: undefined },
     ]);
     for (const option of options) option.onPress();
-    expect(picked).toEqual(["milk", "new-1", "create:Mlé"]);
-    const none = nameSuggestions({
-      matches: [],
-      create: undefined,
-      choose: () => 0,
-      createNew: () => 0,
-    });
+    expect(picked).toEqual(["milk", "draft:Mléčná směs"]);
+    const none = nameSuggestions({ matches: [], choose: () => 0 });
     expect(none).toEqual([]);
   });
 });
 
-describe("new ingredient sheet", () => {
+describe("pantry sheet draft changes", () => {
   const photo = { bytes: new Uint8Array([1]), type: "image/png" };
-  const context = { catalog: new Map([["milk", "Mléko"]]), fresh: [kopr] };
+  const baseline = { name: "petržel" };
   const apply = (changes: readonly SheetChange[]) =>
-    Arr.reduce(changes, sheetDraft(" petržel "), (draft, change) => changeSheet(change)(draft));
+    Arr.reduce(changes, editSheetDraft(baseline), (draft, change) => changeSheet(change)(draft));
 
-  test("starts from the trimmed search and keeps the name while a photo is being made", () => {
-    expect(sheetDraft(" petržel ")).toEqual({
-      name: "petržel",
-      photo: undefined,
-      error: "",
-      busy: false,
-    });
+  test("keeps the name locked while a photo is being made", () => {
     const busy = apply([{ kind: "busy", busy: true }]);
     expect(changeSheet({ kind: "busy", busy: true })(busy)).toBe(busy);
     expect(changeSheet({ kind: "name", name: "Celer" })(busy).name).toBe("petržel");
@@ -130,28 +130,6 @@ describe("new ingredient sheet", () => {
     ]);
     expect(done).toMatchObject({ name: "Petržel kořen", photo, busy: false });
     expect(changeSheet({ kind: "error", error: "x" })(done).error).toBe("x");
-  });
-
-  test("create stages the name and photo", () => {
-    const draft = apply([{ kind: "photo", photo }]);
-    expect(sheetItem(context)(draft)).toEqual({
-      ok: true,
-      value: {
-        name: "petržel",
-        photo,
-      },
-    });
-  });
-
-  test("create waits for a photo and refuses duplicate or blank names", () => {
-    const refusal = (changes: readonly SheetChange[]) => {
-      const result = sheetItem(context)(apply(changes));
-      return result.ok ? "" : result.error;
-    };
-    expect(refusal([{ kind: "busy", busy: true }])).toBe("Počkejte, než bude fotka hotová.");
-    expect(refusal([{ kind: "name", name: "MLEKO" }])).toBe("„Mléko“ už v domácnosti je.");
-    expect(refusal([{ kind: "name", name: "kopr" }])).toBe("„Kopr“ už v domácnosti je.");
-    expect(refusal([{ kind: "name", name: " " }])).toBe("Zadejte název suroviny.");
   });
 });
 

@@ -2,8 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 import { expect, test } from "./fixtures";
 import {
-  expectBorderLabel,
-  expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectRecipeHero,
   gramOption,
@@ -11,7 +9,6 @@ import {
   requireBox,
   sleep,
   tinyJpegBase64,
-  tinyJpegBytes,
   waitForSyncPush,
 } from "./helpers";
 
@@ -196,28 +193,14 @@ async function exerciseRecipePhotoOptions(page: Page, origin: string): Promise<v
   await expectNoHorizontalOverflow(page);
 }
 
-async function generatePotatoPhoto(page: Page, origin: string): Promise<void> {
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Přidat fotku: Brambory").click();
-  await expect(button("Vyfotit")).toHaveCount(0);
-  await expect(button("Nahrát obrázek")).toHaveCount(0);
-  await button("Vygenerovat obrázek").click();
-  await page.route(
-    `${origin}/api/photos/generate`,
-    (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
-    { times: 1 },
-  );
-  const sentPromise = page.waitForRequest(`${origin}/api/photos/generate`);
-  await button("Vygenerovat").click();
-  expectIngredientGenerateRequest(await sentPromise, "Brambory");
-  await expect(button("Změnit fotku: Brambory")).toBeVisible();
-  await expectNoHorizontalOverflow(page);
+async function fillDirectIngredient(page: Page, name: string): Promise<void> {
+  const field = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
+  await field.fill(name);
+  await expect(page.getByRole("option", { name: `+ Nová surovina „${name}“` })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-async function openNewIngredientSheet(
-  page: Page,
-  name: string,
-): Promise<{ readonly sheet: Locator; readonly title: Locator }> {
+async function pickDraftIngredient(page: Page, name: string): Promise<void> {
   const field = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
   const amount = page.getByLabel("Množství", { exact: true }).last();
   const measureGap = async () => {
@@ -226,45 +209,17 @@ async function openNewIngredientSheet(
     return amountBox.y - fieldBox.y;
   };
   const before = await measureGap();
-  await field.fill(name);
-  const create = page.getByRole("option", { name: `+ Nová surovina „${name}“` });
-  await expect(create).toBeVisible();
+  await field.fill(name.slice(0, 3));
+  const match = page.getByRole("option", { name: `${name} Nová` });
+  await expect(match).toBeVisible();
   const after = await measureGap();
   expect(
     Math.abs(after - before),
     `Suggestions moved amount field from ${before} to ${after}`,
   ).toBeLessThanOrEqual(1);
-
-  await create.tap();
-  const sheet = page.getByRole("dialog");
-  const title = sheet.getByLabel("Název", { exact: true });
-  await expect(title).toHaveValue(name);
-  return { sheet, title };
-}
-
-async function createStagedIngredient(page: Page, name: string): Promise<void> {
-  const { sheet } = await openNewIngredientSheet(page, name);
-  await sheet.getByRole("button", { name: "Přidat surovinu", exact: true }).click();
-  await expect(sheet).toBeHidden();
-}
-
-async function createPotatoIngredient(page: Page, origin: string): Promise<void> {
-  const { sheet, title } = await openNewIngredientSheet(page, "Brambory");
-  await expect(sheet.getByLabel("Úchyt panelu")).toBeVisible();
-  const phone = page.viewportSize() ?? { width: 390, height: 844 };
-  await page.setViewportSize({ width: 820, height: 850 });
-  await expect(
-    sheet.getByRole("button", { name: "Zavřít", exact: true }).filter({ has: page.locator("svg") }),
-  ).toBeVisible();
-  const box = await requireBox(title, "unfolded ingredient title");
-  expect(box.x).toBeGreaterThanOrEqual(100);
-  expect(box.x + box.width).toBeLessThanOrEqual(720);
-  await page.setViewportSize(phone);
-  await expect(sheet.getByLabel("Úchyt panelu")).toBeVisible();
-  await generatePotatoPhoto(page, origin);
-  await expectBorderLabel(sheet, "Název", title);
-  await sheet.getByRole("button", { name: "Přidat surovinu", exact: true }).click();
-  await expect(sheet).toBeHidden();
+  await match.tap();
+  await expect(field).toHaveValue(name);
+  await expect(match).toBeHidden();
 }
 
 async function expectResponsiveIngredientRow(page: Page): Promise<void> {
@@ -313,7 +268,7 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
 test.describe("mobile recipe editor", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("creates a recipe with photo generation, staged ingredients and distinct photo uploads", async ({
+  test("creates a recipe with direct ingredient entry and a generated recipe photo", async ({
     connectedPage: page,
     origin,
   }) => {
@@ -335,24 +290,22 @@ test.describe("mobile recipe editor", () => {
 
     await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
     await exerciseRecipePhotoOptions(page, origin);
-    await createPotatoIngredient(page, origin);
+    await fillDirectIngredient(page, "Brambory");
     await expectResponsiveIngredientRow(page);
 
     const staged = new Set<string>();
     for (const name of ["Mouka", "Vejce", "Mouka", "Česnek", "Majoránka"] as const) {
       await page.getByRole("button", { name: "+ Další surovina" }).click();
-      const fields = page.getByRole("combobox", { name: "Surovina", exact: true });
       if (staged.has(name)) {
-        await fields.last().fill(name);
-        await page.getByRole("option", { name: `${name} Nová` }).tap();
+        await pickDraftIngredient(page, name);
       } else {
-        await createStagedIngredient(page, name);
+        await fillDirectIngredient(page, name);
         staged.add(name);
       }
     }
 
     await page.getByRole("button", { name: "+ Další surovina" }).click();
-    await createStagedIngredient(page, "Kopr");
+    await fillDirectIngredient(page, "Kopr");
     const removeDill = page.getByRole("button", { name: "Odebrat surovinu Kopr", exact: true });
     await expect(removeDill.locator("svg")).toBeVisible();
     await removeDill.click();
@@ -363,7 +316,7 @@ test.describe("mobile recipe editor", () => {
     await page.getByRole("combobox", { name: "Jednotka", exact: true }).first().fill("ks");
     await page.getByRole("option", { name: pieceOption }).first().click();
 
-    const savedPromise = waitForSyncPush(page, "recipe", "itemPhoto");
+    const savedPromise = waitForSyncPush(page, "recipe", "Bramboráky");
     const uploads = new Set<string>();
     page.on("response", (response) => {
       if (response.request().method() === "PUT" && response.ok()) {
@@ -387,25 +340,21 @@ test.describe("mobile recipe editor", () => {
     expect(spice?.unit).toBe("");
 
     const potatoLine = lines.find((line) => line.name === "Brambory");
-    const potatoId = potatoLine?.itemPhoto;
-    const recipePhotoId = recipe?.photo;
-    expect(potatoId).toBeTruthy();
-    expect(recipePhotoId).toBeTruthy();
-    expect(potatoId).not.toBe(recipePhotoId);
+    expect(potatoLine?.amount).toBe(4);
+    expect(potatoLine?.unit).toBe("ks");
 
-    await Promise.all(
-      [potatoId ?? "", recipePhotoId ?? ""].map(async (id) => {
-        const url = `/api/photos/${id}`;
-        if (!uploads.has(url)) {
-          await page.waitForResponse(
-            (response) =>
-              new URL(response.url()).pathname === url &&
-              response.request().method() === "PUT" &&
-              response.ok(),
-          );
-        }
-      }),
-    );
+    const recipePhotoId = recipe?.photo;
+    expect(recipePhotoId).toBeTruthy();
+
+    const url = `/api/photos/${recipePhotoId ?? ""}`;
+    if (!uploads.has(url)) {
+      await page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === url &&
+          response.request().method() === "PUT" &&
+          response.ok(),
+      );
+    }
   });
 
   test("edits an existing recipe with autosave, keyboard resize focus and ingredient lookup", async ({
@@ -489,7 +438,8 @@ test.describe("mobile recipe editor", () => {
     await expect(unit).toHaveValue("g");
 
     const editedPromise = waitForSyncPush(page, "recipe", "Kmín");
-    await createStagedIngredient(page, "Kmín");
+    await fillDirectIngredient(page, "Kmín");
+    await amount.focus();
     await expect(names.first()).toHaveValue("Brambory");
     await expect(field).toHaveValue("Kmín");
     await editedPromise;

@@ -39,8 +39,6 @@ export const holderOf = (picked: Picked): Holder | null => {
   switch (target._tag) {
     case "Recipe":
       return editor;
-    case "NewIngredient":
-      return editor?.creating ?? null;
     case "Draft":
       return model.draft;
     default: {
@@ -80,8 +78,6 @@ const ownerOf = ({ model, target }: Picked): PhotoOwner | undefined => {
     const base = coverBase(editor)(current);
     return { recipe: editor.recipe, base };
   }
-  if (target._tag !== "Draft") return undefined;
-  // A new ingredient's photo waits for its explicit creation with the recipe.
   const aliases = itemTranslationAliases({ manifest: model.enrichment, catalog });
   const item = draft.item ?? itemNamed({ catalog, name: Str.trim(draft.name), aliases });
   return item !== null ? { item } : undefined;
@@ -96,15 +92,6 @@ const placing = (picked: Picked, chosen: Omit<Holder, "name">): Placed => {
   switch (target._tag) {
     case "Recipe":
       return { editor: editor && { ...editor, ...chosen }, draft, row };
-    case "NewIngredient":
-      return {
-        editor:
-          editor !== null && editor.creating !== null
-            ? { ...editor, creating: { ...editor.creating, ...chosen } }
-            : editor,
-        draft,
-        row,
-      };
     case "Draft":
       return { editor, draft: { ...draft, ...chosen }, row };
     default:
@@ -126,9 +113,7 @@ export const busyFor = (owns: Owns) => (picture: PhotoDraft) =>
 
 export type Owns = (target: PhotoTarget) => boolean;
 
-export const inEditor = (target: PhotoTarget) =>
-  target._tag === "Recipe" || target._tag === "NewIngredient";
-export const isNewIngredient = (target: PhotoTarget) => target._tag === "NewIngredient";
+export const inEditor = (target: PhotoTarget) => target._tag === "Recipe";
 export const isDraft = (target: PhotoTarget) => target._tag === "Draft";
 export const isRow = (target: PhotoTarget) => target._tag === "Row";
 

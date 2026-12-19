@@ -16,7 +16,7 @@ import { dishProblem, generationOf, holderOf, type Owns } from "./update-photo";
 type Out = View.Content<AppMessage>;
 type Maybe = Out | false | null;
 
-export const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
+const photoUrl = (photo: string) => `/api/photos/${encodeURIComponent(photo)}`;
 
 /** Prefers the per-membership cached enrichment blob URL, falling back to any legacy photo ID. */
 export const entityAssetUrl = (input: {
@@ -56,14 +56,14 @@ const workText = (work: PhotoDraft["work"]) => {
 };
 
 /** What happens to a photo once it is chosen for a target that saves on its own. */
-export const readyText = () =>
+const readyText = () =>
   t(
     "Fotka je připravená a nahraje se na pozadí.",
     "Фото готове й завантажиться у фоновому режимі.",
   );
 
 /** What the photo task for a target is doing, the way to stop it, and why it last failed. */
-export const PhotoNote = (props: {
+const PhotoNote = (props: {
   readonly picture: PhotoDraft;
   readonly owns: Owns;
   /** What to say once a photo is ready to save with the target, or null. */
@@ -156,7 +156,7 @@ export const ItemPhoto = (props: {
   return (
     <PhotoButton
       src={src}
-      label={itemPhotoLabel({ target, name: named, has: src !== "" })}
+      label={itemPhotoLabel({ name: named, has: src !== "" })}
       busy={busy}
       disabled={named === "" || model.picture.work !== "idle"}
       onClick={Msg.ClickedPhoto({ target })}
@@ -165,20 +165,10 @@ export const ItemPhoto = (props: {
   );
 };
 
-const itemPhotoLabel = (input: {
-  readonly target: PhotoTarget;
-  readonly name: string;
-  readonly has: boolean;
-}) => {
-  const { name, has } = input;
-  if (input.target._tag === "NewIngredient")
-    return has
-      ? t(`Změnit fotku suroviny ${name}`, `Змінити фото інгредієнта ${name}`)
-      : t(`Přidat fotku suroviny ${name}`, `Додати фото інгредієнта ${name}`);
-  return has
-    ? t(`Změnit fotku položky ${name}`, `Змінити фото товару ${name}`)
-    : t(`Přidat fotku položky ${name}`, `Додати фото товару ${name}`);
-};
+const itemPhotoLabel = (input: { readonly name: string; readonly has: boolean }) =>
+  input.has
+    ? t(`Změnit fotku položky ${input.name}`, `Змінити фото товару ${input.name}`)
+    : t(`Přidat fotku položky ${input.name}`, `Додати фото товару ${input.name}`);
 
 const back = () => t("Zpět", "Назад");
 const uploadLabel = () => t("Nahrát obrázek", "Завантажити зображення");
@@ -319,16 +309,8 @@ const PhotoPanel = (props: { readonly model: AppModel }): Out => {
   return <Choices />;
 };
 
-const dialogTitle = (target: PhotoTarget) => {
-  switch (target._tag) {
-    case "Recipe":
-      return t("Fotka jídla", "Фото страви");
-    case "NewIngredient":
-      return t("Fotka suroviny", "Фото інгредієнта");
-    default:
-      return t("Fotka položky", "Фото товару");
-  }
-};
+const dialogTitle = (target: PhotoTarget) =>
+  target._tag === "Recipe" ? t("Fotka jídla", "Фото страви") : t("Fotka položky", "Фото товару");
 
 /** The photo choices, camera and generation consent for whichever target `owns` claims. */
 export const PhotoDialog = (props: { readonly model: AppModel; readonly owns: Owns }): Out => {

@@ -1,86 +1,25 @@
-import * as Arr from "effect/Array";
-import * as Str from "effect/String";
-import {
-  checkIngredientName,
-  ingredientNameMessage,
-} from "../../../packages/core/src/ingredient-creation";
-import { t } from "./locale";
-import { lookup } from "./present";
-
-export interface NamedFresh {
-  readonly id: string;
-  readonly name: string;
-}
+import { recipeIngredientMatches } from "../../../packages/core/src/ingredient-lookup";
+import { locale } from "./locale";
 
 export interface IngredientMatch {
+  /** Household item id, or "" for a new name already typed on another row. */
   readonly item: string;
   readonly name: string;
-  readonly fresh: boolean;
 }
 
-const freshPrefix = "\u0000";
-
-const combinedCatalog = (
-  catalog: ReadonlyMap<string, string>,
-  fresh: readonly NamedFresh[],
-): ReadonlyMap<string, string> =>
-  new Map([
-    ...catalog,
-    ...Arr.map(fresh, (entry) => [`${freshPrefix}${entry.id}`, entry.name] as const),
-  ]);
-
 /**
- * Household items and staged new items matching the search, plus the typed text to create only
- * when neither already has that name.
+ * Household items and distinct new names typed on other rows of the same recipe matching the
+ * search.
  */
 export const ingredientSuggestions = (input: {
   readonly text: string;
   readonly catalog: ReadonlyMap<string, string>;
-  readonly fresh: readonly NamedFresh[];
+  readonly draftNames?: readonly string[];
   readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
-}) => {
-  const { matches, create } = lookup({
-    catalog: combinedCatalog(input.catalog, input.fresh),
+}): readonly IngredientMatch[] =>
+  recipeIngredientMatches({
     text: input.text,
+    locale,
     aliases: input.aliases,
-  });
-  return {
-    matches: Arr.map(matches, ({ item, name }): IngredientMatch => {
-      const fresh = Str.startsWith(freshPrefix)(item);
-      return { item: fresh ? Str.slice(1)(item) : item, name, fresh };
-    }),
-    create,
-  };
-};
-
-export type FreshNameCheck =
-  | { readonly kind: "ok"; readonly name: string }
-  | { readonly kind: "empty" }
-  | { readonly kind: "long" }
-  | {
-      readonly kind: "existing";
-      readonly item: string;
-      readonly name: string;
-      readonly fresh: boolean;
-    };
-
-/** A new ingredient name must be non-empty, within the limit, and unique across catalog and draft. */
-export const checkFreshName =
-  (input: {
-    readonly catalog: ReadonlyMap<string, string>;
-    readonly fresh: readonly NamedFresh[];
-  }) =>
-  (text: string): FreshNameCheck => {
-    const check = checkIngredientName(combinedCatalog(input.catalog, input.fresh))(text);
-    if (check.kind !== "existing") return check;
-    const fresh = Str.startsWith(freshPrefix)(check.item);
-    return { ...check, fresh, item: fresh ? Str.slice(1)(check.item) : check.item };
-  };
-
-export const freshNameError = (check: FreshNameCheck) =>
-  check.kind === "existing" && check.fresh
-    ? t(
-        `„${check.name}“ už je v tomto receptu jako nová surovina.`,
-        `«${check.name}» вже є в цьому рецепті як новий інгредієнт.`,
-      )
-    : ingredientNameMessage(t)(check);
+    draftNames: input.draftNames ?? [],
+  })(input.catalog);

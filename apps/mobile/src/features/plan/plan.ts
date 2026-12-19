@@ -3,8 +3,9 @@ import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import {
+  checkIngredientName,
+  ingredientNameMessage,
   staleIngredient,
-  unchosenIngredient,
 } from "../../../../../packages/core/src/ingredient-creation";
 import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
@@ -13,7 +14,6 @@ import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
 import { newUnits, resolveUnit } from "../units/units";
 import { amountError } from "./kitchen";
-import { type FreshItem, freshName, freshNameMessage } from "./new-ingredient";
 
 /** A dish in the collection with the batches selected for the next shop (P1). */
 export interface Dish {
@@ -79,8 +79,8 @@ export const scaled =
     }));
 
 /**
- * An ingredient row in the recipe editor (P3, P8). `name` is the search text until an item is
- * chosen; `item` is a household item or one created in this draft, never inferred from text.
+ * An ingredient row in the recipe editor (P3, P8). `name` is the typed text; `item` is a chosen
+ * household item, or undefined until matched or created on save.
  */
 export interface IngredientDraft {
   readonly replacing?: boolean;
@@ -95,8 +95,6 @@ export interface IngredientDraft {
 export interface RecipeDraft {
   readonly name: string;
   readonly ingredients: readonly IngredientDraft[];
-  /** Items created in this editor; they reach the household only with the recipe. */
-  readonly fresh?: readonly FreshItem[];
 }
 
 export const emptyIngredient: IngredientDraft = {
@@ -107,7 +105,7 @@ export const emptyIngredient: IngredientDraft = {
   toTaste: false,
 };
 
-/** Typing searches again: the row forgets its item until one is chosen. */
+/** Typing searches again: the row forgets its item so existing household items are never renamed. */
 export const searched =
   (name: string) =>
   (draft: IngredientDraft): IngredientDraft => ({
@@ -119,21 +117,29 @@ export const searched =
 
 /** Choosing an item names the row as the item is named; the measure stays as typed. */
 export const chosen =
-  (choice: { readonly item: string; readonly name: string }) =>
+  (choice: { readonly item: string | undefined; readonly name: string }) =>
   (draft: IngredientDraft): IngredientDraft => ({ ...draft, item: choice.item, name: choice.name });
 
 /** The search a row offers: everything once an item is chosen, so another is easy to pick. */
 export const rowQuery = (line: IngredientDraft) => (line.item === undefined ? line.name : "");
+
+const hasItem = (line: IngredientDraft): boolean => line.item !== undefined && line.item !== "";
+
+const sameDraftItem = (a: IngredientDraft, b: IngredientDraft): boolean => {
+  if (hasItem(a) && hasItem(b)) return a.item === b.item;
+  const key = searchKey(a.name);
+  return key !== "" && key === searchKey(b.name);
+};
 
 /** Units already entered on other rows of the unsaved draft for the same item. */
 export function rowExtraUnits(input: {
   readonly draft: RecipeDraft;
   readonly index: number;
 }): readonly string[] {
-  const item = input.draft.ingredients[input.index]?.item;
-  if (item === undefined || item === "") return [];
+  const current = input.draft.ingredients[input.index];
+  if (current === undefined) return [];
   return Arr.flatMap(input.draft.ingredients, (line, at) =>
-    at !== input.index && line.item === item && !line.toTaste && line.unit !== ""
+    at !== input.index && sameDraftItem(current, line) && !line.toTaste && line.unit !== ""
       ? [line.unit]
       : [],
   );
@@ -141,33 +147,6 @@ export function rowExtraUnits(input: {
 
 const filledRows = (draft: RecipeDraft) =>
   Arr.filter(draft.ingredients, (line) => Str.trim(line.name) !== "");
-
-/** Created items the saved rows still use; abandoned ones never reach the household. */
-const usedFresh = (draft: RecipeDraft) => {
-  const used = new Set(Arr.map(filledRows(draft), (line) => line.item));
-  return Arr.filter(draft.fresh ?? [], (f) => used.has(f.item));
-};
-
-/** Created items whose photo must be queued before the recipe saves. */
-export const queuedPhotos = (draft: RecipeDraft) =>
-  Arr.flatMap(usedFresh(draft), ({ item, photo }) =>
-    photo === undefined ? [] : [{ item, photo }],
-  );
-
-/**
- * Stages a new item for a row and chooses it there, unless the row is gone. The row keeps its
- * amount, unit and to taste.
- */
-export const withFresh =
-  (change: { readonly index: number; readonly fresh: FreshItem }) =>
-  (draft: RecipeDraft): RecipeDraft => {
-    const line = draft.ingredients[change.index];
-    if (line === undefined) return draft;
-    return {
-      ...withIngredient({ index: change.index, next: chosen(change.fresh)(line) })(draft),
-      fresh: [...(draft.fresh ?? []), change.fresh],
-    };
-  };
 
 /** Editable amounts must round-trip without display rounding or grouping separators. */
 const ingredientDraft = (i: Ingredient): IngredientDraft => ({
@@ -212,47 +191,52 @@ function measure(
 
 interface LineContext {
   readonly catalog: ReadonlyMap<string, string>;
-  readonly fresh: ReadonlyMap<string, FreshItem>;
-  /** Created items already introduced by an earlier line. */
-  readonly introduced: Set<string>;
-  readonly photos: ReadonlyMap<string, string>;
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
+  /** New names minted during this save, keyed by normalized search key so duplicates share one id. */
+  readonly minted: Map<string, { readonly item: string; readonly name: string }>;
+  readonly id: () => string;
   readonly units: UnitSource;
   readonly previous: readonly Ingredient[];
 }
 
-const unchosenError = unchosenIngredient(t);
 const staleError = staleIngredient(t);
+const nameMessage = ingredientNameMessage(t);
 
-/** The first line of a created item introduces its photo. */
-function introduced(line: IngredientLine, fresh: FreshItem, context: LineContext): IngredientLine {
-  if (context.introduced.has(fresh.item)) return line;
-  context.introduced.add(fresh.item);
-  const photo = context.photos.get(fresh.item);
-  return photo === undefined ? line : { ...line, itemPhoto: photo };
+/** Resolves a typed ingredient name to an existing household item or mints one per name. */
+function typedIngredient(
+  typed: string,
+  context: LineContext,
+): Checked<{ readonly item: string; readonly name: string }> {
+  const check = checkIngredientName(context)(typed);
+  if (check.kind === "existing") return { ok: true, value: { item: check.item, name: check.name } };
+  if (check.kind !== "ok") return { ok: false, error: nameMessage(check) };
+  const key = searchKey(check.name);
+  const existing = context.minted.get(key);
+  if (existing !== undefined) return { ok: true, value: existing };
+  const minted = { item: context.id(), name: check.name };
+  context.minted.set(key, minted);
+  return { ok: true, value: minted };
 }
 
-/** A line names its item as the household or this draft does; a vanished item is refused. */
+/** A line names its chosen household item, or resolves a typed name against the catalog or a new id. */
 function ingredient(
   draft: IngredientDraft,
   index: number,
   context: LineContext,
 ): Checked<IngredientLine> {
   const typed = Str.trim(draft.name);
-  if (draft.item === undefined) return { ok: false, error: unchosenError(typed) };
   const prior = context.previous[index];
   const unchangedUnit = prior !== undefined && prior.item === draft.item ? prior.unit : undefined;
   const measured = measure(draft, context.units, unchangedUnit);
   if (Option.isNone(measured)) return { ok: false, error: amountError(typed) };
-  const item = draft.item;
-  const household = context.catalog.get(item);
-  if (household !== undefined)
-    return { ok: true, value: { item, name: household, ...measured.value } };
-  const fresh = context.fresh.get(item);
-  if (fresh === undefined) return { ok: false, error: staleError(typed) };
-  const check = freshName({ catalog: context.catalog, fresh: [] })(fresh.name);
-  if (check.kind !== "ok") return { ok: false, error: freshNameMessage(check) };
-  const line = { item, name: fresh.name, ...measured.value };
-  return { ok: true, value: introduced(line, fresh, context) };
+  if (draft.item !== undefined) {
+    const household = context.catalog.get(draft.item);
+    if (household === undefined) return { ok: false, error: staleError(typed) };
+    return { ok: true, value: { item: draft.item, name: household, ...measured.value } };
+  }
+  const resolved = typedIngredient(typed, context);
+  if (!resolved.ok) return resolved;
+  return { ok: true, value: { ...resolved.value, ...measured.value } };
 }
 
 /** A new item photo changes its line, so photo-only edits still save the ingredients. */
@@ -270,26 +254,25 @@ export const sameIngredients = (a: readonly IngredientLine[]) => (b: readonly In
 
 /**
  * Saves a recipe locally. A new recipe has base "". An edit names the version it
- * started from and submits only changed fields so independent edits merge. Every filled row
- * must name a chosen item. `photos` maps a created item to its queued photo id.
+ * started from and submits only changed fields so independent edits merge.
  */
 export function recipeIntent(input: {
   readonly recipe: Recipe | undefined;
   readonly draft: RecipeDraft;
   readonly catalog: ReadonlyMap<string, string>;
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
   readonly id: () => string;
-  readonly photos?: ReadonlyMap<string, string>;
   /** Household unit names or options; typed units resolve to them ignoring case and diacritics. */
   readonly units?: UnitSource;
 }): Checked<Option.Option<RecipeIntent>> {
-  const { recipe, draft, catalog, id, photos = new Map<string, string>(), units = [] } = input;
+  const { recipe, draft, catalog, id, units = [] } = input;
   const name = Str.trim(draft.name);
   if (name === "") return { ok: false, error: t("Zadejte název jídla.", "Введіть назву страви.") };
   const context: LineContext = {
     catalog,
-    fresh: new Map(Arr.map(draft.fresh ?? [], (f) => [f.item, f] as const)),
-    introduced: new Set(),
-    photos,
+    aliases: input.aliases,
+    minted: new Map(),
+    id,
     units,
     previous: recipe?.ingredients ?? [],
   };

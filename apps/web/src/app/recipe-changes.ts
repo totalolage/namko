@@ -2,17 +2,17 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import {
+  checkIngredientName,
+  ingredientNameMessage,
   staleIngredient,
-  unchosenIngredient,
 } from "../../../../packages/core/src/ingredient-creation";
 import { ingredientNamed } from "../../../../packages/core/src/ingredient-lookup";
 import type { UnitCatalog } from "../../../../packages/core/src/unit-catalog";
 import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import { t } from "../locale";
-import { freshNameError } from "../new-ingredient";
 import { type Projection, parseAmount, type Recipe } from "../present";
 import { unitNamed } from "../units";
-import type { Action, DraftIngredient, FreshIngredient, RecipeDraft } from "./messages";
+import type { Action, DraftIngredient, RecipeDraft } from "./messages";
 
 /** A queued item photo travels with the intent only when one was chosen. */
 export const withItemPhoto = (photo: string) => (photo === "" ? {} : { itemPhoto: photo });
@@ -26,17 +26,10 @@ interface Parsed {
   readonly unit: string;
   readonly amount: number | null;
   readonly toTaste?: boolean;
-  readonly itemPhoto?: string;
 }
 
-type Shop = Pick<Projection, "catalog" | "units">;
-
-interface ParseContext extends Shop {
-  readonly fresh: ReadonlyMap<string, FreshIngredient>;
-  /** Staged items an earlier save already asked to create; they now resolve by name. */
-  readonly sent: ReadonlySet<string>;
-  readonly introduced: Set<string>;
-}
+type Aliases = ReadonlyMap<string, readonly string[]>;
+type Shop = Pick<Projection, "catalog" | "units"> & { readonly aliases?: Aliases | undefined };
 
 type Result<A> =
   | { readonly ok: true; readonly value: A }
@@ -54,72 +47,33 @@ const parseQuantity = (line: DraftIngredient, units: UnitCatalog) => {
   };
 };
 
-type Quantity = NonNullable<ReturnType<typeof parseQuantity>>;
-
-/** The first line creating a staged item carries its photo; later lines omit it. */
-const freshExtras = (entry: FreshIngredient, introduced: Set<string>) => {
-  if (introduced.has(entry.id)) return {};
-  introduced.add(entry.id);
-  return withItemPhoto(entry.photo);
+const resolveTypedName = (
+  name: string,
+  shop: Shop,
+): Result<{ readonly item: string; readonly name: string }> => {
+  const check = checkIngredientName(shop)(name);
+  if (check.kind === "existing") return { ok: true, value: { item: check.item, name: check.name } };
+  if (check.kind !== "ok") return { ok: false, error: ingredientNameMessage(t)(check) };
+  return { ok: true, value: { item: "", name: check.name } };
 };
 
-const parseFreshLine = (
-  line: DraftIngredient,
-  quantity: Quantity,
-  context: ParseContext,
-): Result<Parsed> => {
-  const entry = context.fresh.get(line.item);
-  if (entry === undefined) return { ok: false, error: staleIngredient(t)(Str.trim(line.name)) };
-  const existing = ingredientNamed(entry.name)(context.catalog);
-  if (context.sent.has(entry.id))
-    return { ok: true, value: { item: existing ?? "", name: entry.name, ...quantity } };
-  if (existing !== null)
-    return {
-      ok: false,
-      error: freshNameError({
-        kind: "existing",
-        item: existing,
-        name: context.catalog.get(existing) ?? entry.name,
-        fresh: false,
-      }),
-    };
-  return {
-    ok: true,
-    value: { item: "", name: entry.name, ...quantity, ...freshExtras(entry, context.introduced) },
-  };
-};
-
-const parseLine = (line: DraftIngredient, context: ParseContext): Result<Parsed> => {
+const parseLine = (line: DraftIngredient, shop: Shop): Result<Parsed> => {
   const name = Str.trim(line.name);
-  if (line.item === "") return { ok: false, error: unchosenIngredient(t)(name) };
-  const quantity = parseQuantity(line, context.units);
+  const quantity = parseQuantity(line, shop.units);
   if (quantity === null) return { ok: false, error: invalidAmount() };
-  if (line.fresh) return parseFreshLine(line, quantity, context);
-  const known = context.catalog.get(line.item);
-  if (known === undefined) return { ok: false, error: staleIngredient(t)(name) };
-  return { ok: true, value: { item: line.item, name: known, ...quantity } };
+  if (line.item !== "") {
+    const known = shop.catalog.get(line.item);
+    if (known === undefined) return { ok: false, error: staleIngredient(t)(name) };
+    return { ok: true, value: { item: line.item, name: known, ...quantity } };
+  }
+  const resolved = resolveTypedName(name, shop);
+  return resolved.ok ? { ok: true, value: { ...resolved.value, ...quantity } } : resolved;
 };
 
-/** Staged items referenced by a draft's lines: once that draft is sent, they are being created. */
-export const sentFresh = (draft: RecipeDraft): ReadonlySet<string> =>
-  new Set(
-    Arr.map(
-      Arr.filter(draft.ingredients, (line) => line.fresh),
-      (line) => line.item,
-    ),
-  );
-
-/** Every named line must name a chosen household item or a staged new one. */
+/** Parses filled lines, resolving chosen or typed names against the catalog or as new items. */
 export const parseIngredients =
   (draft: RecipeDraft) =>
-  (shop: Shop & { readonly sent?: ReadonlySet<string> }): Result<Parsed[]> => {
-    const context: ParseContext = {
-      catalog: shop.catalog,
-      units: shop.units,
-      fresh: new Map(Arr.map(draft.fresh, (entry) => [entry.id, entry] as const)),
-      sent: shop.sent ?? new Set(),
-      introduced: new Set(),
-    };
+  (shop: Shop): Result<Parsed[]> => {
     const parsed: Parsed[] = [];
     for (const line of draft.ingredients) {
       if (Str.trim(line.name) === "") {
@@ -127,7 +81,7 @@ export const parseIngredients =
           return { ok: false, error: t("Vyberte surovinu.", "Виберіть інгредієнт.") };
         continue;
       }
-      const checked = parseLine(line, context);
+      const checked = parseLine(line, shop);
       if (!checked.ok) return checked;
       parsed.push(checked.value);
     }
@@ -136,7 +90,7 @@ export const parseIngredients =
 
 /** The lines a sent draft saved, read the same way as when it was sent. */
 const savedLines = (saved: RecipeDraft, shop: Shop) => {
-  const parsed = parseIngredients(saved)({ ...shop, sent: sentFresh(saved) });
+  const parsed = parseIngredients(saved)(shop);
   return parsed.ok ? parsed.value : [];
 };
 
@@ -161,13 +115,14 @@ export function rebaseRecipe(input: {
   readonly action: Save;
   readonly previous: RecipeDraft;
   readonly shop: Projection;
+  readonly aliases?: Aliases | undefined;
 }): Save | null {
-  const { action, previous, shop } = input;
+  const { action, previous, shop, aliases } = input;
   const current = Option.getOrUndefined(
     Arr.findFirst(shop.recipes, (r) => r.recipe === action.recipe),
   );
   if (current === undefined) return null;
-  const before = savedLines(previous, shop);
+  const before = savedLines(previous, { ...shop, aliases });
   const nameSafe = action.name === null || current.name === Str.trim(previous.name);
   const linesSafe = action.ingredients === null || same(before, current.ingredients);
   const ingredients =
@@ -176,27 +131,26 @@ export function rebaseRecipe(input: {
       : Arr.map(action.ingredients, (line) =>
           line.item !== ""
             ? line
-            : { ...line, item: ingredientNamed(line.name)(shop.catalog) ?? "" },
+            : { ...line, item: ingredientNamed({ text: line.name, aliases })(shop.catalog) ?? "" },
         );
   return { ...action, base: nameSafe && linesSafe ? current.base : action.base, ingredients };
 }
-
-const creates = (line: Parsed) => line.itemPhoto !== undefined;
 
 export function recipeChanges(input: {
   readonly editor: RecipeDraft;
   readonly savedRecipe: RecipeDraft;
   readonly shop: Projection;
+  readonly aliases?: Aliases | undefined;
   readonly ingredients: readonly Parsed[];
 }): Save | null {
-  const { editor, savedRecipe, shop, ingredients } = input;
+  const { editor, savedRecipe, shop, aliases, ingredients } = input;
   const renamed = Str.trim(editor.name) !== Str.trim(savedRecipe.name);
-  const edited =
-    !same(ingredients, savedLines(savedRecipe, shop)) || Arr.some(ingredients, creates);
+  const edited = !same(ingredients, savedLines(savedRecipe, { ...shop, aliases }));
   if (!(renamed || edited)) return null;
   return rebaseRecipe({
     previous: savedRecipe,
     shop,
+    aliases,
     action: {
       _tag: "SaveRecipe",
       recipe: editor.recipe,

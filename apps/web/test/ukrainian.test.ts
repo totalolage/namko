@@ -203,7 +203,7 @@ describe("Ukrainian shopping", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("the ingredient lookup opens the new-ingredient modal in Ukrainian", () =>
+  test("the ingredient lookup works in Ukrainian without a new-ingredient modal", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -214,19 +214,15 @@ describe("Ukrainian shopping", () => {
           s.focus(ingredient);
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toExist();
-          s.type(ingredient, "Кріп").click(
-            HtmlLocator.role("option", { name: "+ Новий інгредієнт «Кріп»" }),
-          );
-          const modal = dialog("Новий інгредієнт");
-          s.expect(modal).toExist();
-          s.expect(Locator.inside(modal, textbox("Назва"))).toHaveValue("Кріп");
-          s.expect(
-            Locator.inside(modal, Locator.text("Звичні упаковки (необов’язково)")),
-          ).toBeAbsent();
-          s.click(Locator.inside(modal, button("Додати інгредієнт")));
-          s.expect(modal).toBeAbsent();
-          s.expect(ingredient).toHaveValue("Кріп");
+          s.type(ingredient, "Кріп");
           s.expect(HtmlLocator.role("listbox", { name: "Товари домівки" })).toBeAbsent();
+          s.expect(dialog("Новий інгредієнт")).toBeAbsent();
+          s.expect(ingredient).toHaveValue("Кріп");
+          s.click(button("+ Ще інгредієнт"));
+          const second = Locator.attr("id", "ingredient-1-input");
+          s.type(second, "кр");
+          s.expectMount(RevealOption({ key: "ingredient-1-options" }));
+          s.expect(HtmlLocator.role("option", { name: "Кріп Новий" })).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

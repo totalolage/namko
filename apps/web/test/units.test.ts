@@ -168,10 +168,7 @@ describe("recipe units", () => {
       .click(button("Plán"))
       .click(button("+ Nový recept"))
       .type(textbox("Název jídla"), "Salsa")
-      .type(combobox("Surovina"), "Cibule")
-      .expectMount(RevealOption({ key: "ingredient-0-options" }))
-      .click(option("+ Nová surovina „Cibule“"))
-      .click(Locator.inside(dialog("Nová surovina"), button("Přidat surovinu"))),
+      .type(combobox("Surovina"), "Cibule"),
   );
   const saved = (ingredients: Extract<Action, { _tag: "SaveRecipe" }>["ingredients"]): Action => ({
     _tag: "SaveRecipe",
@@ -208,10 +205,7 @@ describe("recipe units", () => {
           s.click(button("Plán"))
             .click(button("+ Nový recept"))
             .type(textbox("Název jídla"), "Salsa")
-            .type(combobox("Surovina"), "Cibule")
-            .expectMount(RevealOption({ key: "ingredient-0-options" }))
-            .click(option("+ Nová surovina „Cibule“"))
-            .click(Locator.inside(dialog("Nová surovina"), button("Přidat surovinu")));
+            .type(combobox("Surovina"), "Cibule");
           s.type(textbox("Množství"), "2").type(unit, "ks.");
           s.expectMount(RevealOption({ key: "unit-0-options" }));
           s.expect(option("kus ks · kusy · kusů")).toExist();

@@ -12,15 +12,21 @@ export type FreshNameCheck =
   | { readonly kind: "existing"; readonly item: string; readonly name: string };
 
 export const checkIngredientName =
-  (items: ReadonlyMap<string, string>) =>
+  ({
+    catalog,
+    aliases,
+  }: {
+    readonly catalog: ReadonlyMap<string, string>;
+    readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
+  }) =>
   (text: string): FreshNameCheck => {
     const name = Str.trim(text);
     if (name === "") return { kind: "empty" };
     if (name.length > maxName) return { kind: "long" };
-    const item = ingredientNamed(name)(items);
+    const item = ingredientNamed({ text: name, aliases })(catalog);
     return item === null
       ? { kind: "ok", name }
-      : { kind: "existing", item, name: items.get(item) ?? name };
+      : { kind: "existing", item, name: catalog.get(item) ?? name };
   };
 
 export const ingredientNameMessage = (t: Translate) => (check: FreshNameCheck) => {
@@ -35,12 +41,6 @@ export const ingredientNameMessage = (t: Translate) => (check: FreshNameCheck) =
       return t(`„${check.name}“ už v domácnosti je.`, `«${check.name}» вже є в домівці.`);
   }
 };
-
-export const unchosenIngredient = (t: Translate) => (name: string) =>
-  t(
-    `Vyberte „${name}“ ze seznamu, nebo přidejte novou surovinu.`,
-    `Виберіть «${name}» зі списку або додайте новий інгредієнт.`,
-  );
 
 export const staleIngredient = (t: Translate) => (name: string) =>
   t(
