@@ -1,36 +1,76 @@
 import * as Arr from "effect/Array";
+import type { ItemUnitGroups } from "../../../../packages/core/src/item-units";
 import { t } from "../locale";
 import { type Projection, parseAmount, unitText } from "../present";
 import { Combobox } from "../ui/kit.etsx";
-import { unitLookup } from "../units";
+import { sectionedUnitLookup, unitLookup } from "../units";
 import type { AppMessage, UnitLookup } from "./messages";
 
 type Units = Projection["units"];
 
-/** Household units for any unit combobox, plus the typed word as a new unit. */
-const unitChoices = (props: {
-  readonly text: string;
-  readonly units: Units;
-  readonly onPick: (unit: string) => AppMessage;
-}) => {
-  const { matches, create } = unitLookup(props.units)(props.text);
-  const known = Arr.map(matches, ({ unit, name, detail }) => ({
-    key: unit,
-    label: name,
+const unitSectionLabels = () => ({
+  existing: t("Pro tuto surovinu", "Для цього інгредієнта"),
+  other: t("Ostatní jednotky", "Інші одиниці"),
+});
+
+const toChoiceOption =
+  (onPick: (unit: string) => AppMessage, section: string | undefined) =>
+  ({
+    unit,
+    name,
     detail,
-    onPick: props.onPick(unit),
-  }));
-  return create === null
+  }: {
+    readonly unit: string;
+    readonly name: string;
+    readonly detail: string;
+  }) => {
+    const option = { key: unit, label: name, detail, onPick: onPick(unit) };
+    return section === undefined ? option : { ...option, section };
+  };
+
+const withCreateOption = <T,>(
+  known: readonly T[],
+  create: string | null,
+  onPick: (unit: string) => AppMessage,
+) =>
+  create === null
     ? known
     : [
         ...known,
         {
           key: "",
           label: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
-          onPick: props.onPick(create),
+          onPick: onPick(create),
           kind: "create" as const,
         },
       ];
+
+/** Household units for any unit combobox (ingredient units first when `groups` is given), plus the typed word as a new unit. */
+const unitChoices = (props: {
+  readonly text: string;
+  readonly units: Units;
+  readonly groups: ItemUnitGroups | undefined;
+  readonly onPick: (unit: string) => AppMessage;
+}) => {
+  if (props.groups === undefined) {
+    const { matches, create } = unitLookup(props.units)(props.text);
+    return withCreateOption(
+      Arr.map(matches, toChoiceOption(props.onPick, undefined)),
+      create,
+      props.onPick,
+    );
+  }
+  const { existing, other, create } = sectionedUnitLookup({
+    units: props.units,
+    groups: props.groups,
+  })(props.text);
+  const labels = unitSectionLabels();
+  const sectioned = existing.length > 0;
+  const known = [
+    ...Arr.map(existing, toChoiceOption(props.onPick, sectioned ? labels.existing : undefined)),
+    ...Arr.map(other, toChoiceOption(props.onPick, sectioned ? labels.other : undefined)),
+  ];
+  return withCreateOption(known, create, props.onPick);
 };
 
 /** A searchable household unit combobox displaying the form matching `amount` when closed. */
@@ -43,6 +83,7 @@ export const UnitCombobox = (props: {
   readonly unit: string;
   readonly lookup: UnitLookup | null;
   readonly units: Units;
+  readonly groups?: (() => ItemUnitGroups) | undefined;
   readonly onInput: (value: string) => AppMessage;
   readonly onPick: (unit: string) => AppMessage;
   readonly onOpen: (active: number) => AppMessage;
@@ -66,7 +107,14 @@ export const UnitCombobox = (props: {
       }
       open={open}
       active={open ? shown.active : -1}
-      options={() => unitChoices({ text: typed ?? "", units, onPick: props.onPick })}
+      options={() =>
+        unitChoices({
+          text: typed ?? "",
+          units,
+          groups: props.groups?.(),
+          onPick: props.onPick,
+        })
+      }
       onInput={props.onInput}
       onOpen={props.onOpen}
       onClose={props.onClose}

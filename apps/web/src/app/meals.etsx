@@ -2,6 +2,7 @@ import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { itemUnitGroups } from "../../../../packages/core/src/item-units";
 import { stockStops } from "../../../../packages/core/src/stock";
 import { kitchenNeeds, needKey, remainder, stockAt, stockStep, stockText, toBuy } from "../kitchen";
 import { t } from "../locale";
@@ -264,14 +265,52 @@ const IngredientLookup = (props: {
   );
 };
 
+const lineExtraUnits = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly fresh: readonly FreshIngredient[];
+}): readonly string[] => {
+  if (props.line.item === "") return [];
+  const staged = props.line.fresh
+    ? Option.getOrUndefined(Arr.findFirst(props.fresh, (entry) => entry.id === props.line.item))
+    : undefined;
+  const fromPacks = Arr.map(staged?.commonPacks ?? [], (pack) => pack.unit);
+  const fromSiblings = Arr.flatMap(props.lines, (other, at) =>
+    at !== props.index &&
+    other.item === props.line.item &&
+    other.fresh === props.line.fresh &&
+    !other.toTaste &&
+    other.unit !== ""
+      ? [other.unit]
+      : [],
+  );
+  return [...fromPacks, ...fromSiblings];
+};
+
+const lineUnitGroups = (props: {
+  readonly line: DraftIngredient;
+  readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly fresh: readonly FreshIngredient[];
+  readonly shop: Projection;
+}) =>
+  itemUnitGroups({
+    source: props.shop,
+    item: props.line.fresh || props.line.item === "" ? undefined : props.line.item,
+    extraUnits: lineExtraUnits(props),
+  });
 /** The unit in the form its amount calls for, except while it is being typed. */
 const UnitLookup = (props: {
   readonly line: DraftIngredient;
   readonly index: number;
+  readonly lines: readonly DraftIngredient[];
+  readonly fresh: readonly FreshIngredient[];
   readonly lookup: IngredientLookupState | null;
-  readonly units: Units;
+  readonly shop: Projection;
 }) => {
-  const { line, index, units, lookup: shown } = props;
+  const { line, index, shop, lookup: shown } = props;
+  const { units } = shop;
   const open = shown?.line === index && shown.field === "unit";
   const fresh = Str.trim(line.unit) !== "" && unitNamed(units)(line.unit) === null;
   return (
@@ -283,6 +322,7 @@ const UnitLookup = (props: {
       unit={line.unit}
       lookup={open ? { active: shown.active, typed: shown.typed } : null}
       units={units}
+      groups={() => lineUnitGroups(props)}
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
       onPick={(unit) => Msg.PickedUnit({ index, unit })}
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "unit", active })}
@@ -319,6 +359,7 @@ const IngredientEditor = (
   props: ScreenProps & {
     readonly line: DraftIngredient;
     readonly index: number;
+    readonly lines: readonly DraftIngredient[];
     readonly lookup: IngredientLookupState | null;
     readonly fresh: readonly FreshIngredient[];
   },
@@ -361,7 +402,14 @@ const IngredientEditor = (
               onInput={(value) => Msg.UpdatedIngredient({ index, field: "amount", value })}
               class="grow basis-0"
             />
-            <UnitLookup line={line} index={index} lookup={props.lookup} units={props.shop.units} />
+            <UnitLookup
+              line={line}
+              index={index}
+              lines={props.lines}
+              fresh={props.fresh}
+              lookup={props.lookup}
+              shop={props.shop}
+            />
           </div>
         )}
         <SwitchBox
@@ -377,7 +425,7 @@ const IngredientEditor = (
 
 const PackUnitLookup = (props: {
   readonly creating: NewIngredientDraft;
-  readonly units: Units;
+  readonly shop: Projection;
 }) => (
   <UnitCombobox
     id="new-ingredient-pack-unit"
@@ -386,7 +434,14 @@ const PackUnitLookup = (props: {
     amount={props.creating.packAmount}
     unit={props.creating.packUnit}
     lookup={props.creating.packLookup}
-    units={props.units}
+    units={props.shop.units}
+    groups={() =>
+      itemUnitGroups({
+        source: props.shop,
+        item: undefined,
+        extraUnits: Arr.map(props.creating.packs, (pack) => pack.unit),
+      })
+    }
     onInput={(unit) => Msg.UpdatedPackUnit({ unit })}
     onPick={(unit) => Msg.PickedPackUnit({ unit })}
     onOpen={(active) => Msg.OpenedPackUnitLookup({ active })}
@@ -494,7 +549,7 @@ const NewIngredientForm = (
             onInput={(amount) => Msg.UpdatedPackAmount({ amount })}
             class="grow basis-0"
           />
-          <PackUnitLookup creating={creating} units={shop.units} />
+          <PackUnitLookup creating={creating} shop={shop} />
         </div>
         {creating.packError !== null && <Notice tone="error">{creating.packError}</Notice>}
         <Button variant="quiet" disabled={busy} onClick={Msg.ClickedAddPack()}>
@@ -566,6 +621,7 @@ const RecipeEditor = (props: ScreenProps) => {
             <IngredientEditor
               line={line}
               index={index}
+              lines={lines}
               lookup={editor?.lookup ?? null}
               fresh={fresh}
               model={props.model}

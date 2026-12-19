@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
+import type { ItemUnitGroups } from "../../../../../packages/core/src/item-units";
 import type { UnitLink } from "../../../../../packages/core/src/unit-catalog";
 import { aliases, namedUnit } from "../../../../../packages/core/src/unit-lookup";
 import { equalUnitPreview } from "../../../../../packages/core/src/unit-preview";
@@ -42,28 +43,63 @@ export const unitOptions = (names: readonly string[]) => (query: string) => {
   };
 };
 
+/** Section labels for an ingredient's unit dropdown. */
+const unitSectionLabels = () => ({
+  existing: t("Pro tuto surovinu", "Для цього інгредієнта"),
+  other: t("Ostatní jednotky", "Інші одиниці"),
+});
+
 /** A unit dropdown option: a household unit, or the typed term to add. */
 export interface UnitChoice {
   readonly key: string;
   readonly title: string;
   readonly unit: string;
   readonly add: boolean;
+  readonly section?: string | undefined;
 }
 
-/** All matching units, then the typed term when the household lacks it. */
-export const unitChoices =
-  (names: readonly string[]) =>
-  (query: string): UnitChoice[] => {
-    const { matches, create } = unitOptions(names)(query);
-    const found = Arr.map(matches, (unit) => ({
+const toUnitChoice =
+  (section: string | undefined) =>
+  (unit: string): UnitChoice => {
+    const base: UnitChoice = {
       key: unit,
       title: seedOf.get(unit)?.name ?? unit,
       unit,
       add: false,
-    }));
-    if (create === undefined) return found;
-    const title = t(`+ Přidat „${create}“`, `+ Додати «${create}»`);
-    return [...found, { key: "\u0000add", title, unit: create, add: true }];
+    };
+    return section === undefined ? base : { ...base, section };
+  };
+
+const addUnitChoice = (create: string): UnitChoice => ({
+  key: "\u0000add",
+  title: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
+  unit: create,
+  add: true,
+});
+
+/** All matching units, then the typed term when the household lacks it. */
+export const unitChoices =
+  (names: readonly string[]) =>
+  (query: string): UnitChoice[] =>
+    sectionedUnitChoices({ existing: [], other: names })(query);
+
+/**
+ * Matching units split into the ingredient's existing/convertible section first and other
+ * household units second, followed by the typed term when the household lacks it.
+ */
+export const sectionedUnitChoices =
+  (groups: Pick<ItemUnitGroups, "existing" | "other">) =>
+  (query: string): UnitChoice[] => {
+    const { create } = unitOptions([...groups.existing, ...groups.other])(query);
+    const existing = unitOptions(groups.existing)(query).matches;
+    const other = unitOptions(groups.other)(query).matches;
+    const labels = unitSectionLabels();
+    const sectioned = existing.length > 0;
+    const found = [
+      ...Arr.map(existing, toUnitChoice(sectioned ? labels.existing : undefined)),
+      ...Arr.map(other, toUnitChoice(sectioned ? labels.other : undefined)),
+    ];
+    return create === undefined ? found : [...found, addUnitChoice(create)];
   };
 
 /** The unit field's text: the raw term while editing, its plural for the amount otherwise. */

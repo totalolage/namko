@@ -15,7 +15,7 @@ import { cn } from "./cn";
 import { closedSelect, type SelectState, selectKey, toggleSelect } from "./combobox-state";
 import { FieldFrame } from "./field-frame";
 import { Floating, type FloatingLayout } from "./floating";
-import { optionId } from "./listbox-keys";
+import { groupOptions, optionId } from "./listbox-keys";
 
 const leaf = "#14573b";
 
@@ -32,6 +32,7 @@ export interface MenuOption {
   readonly key: string;
   readonly title: string;
   readonly detail?: string;
+  readonly section?: string | undefined;
   readonly add?: boolean;
   readonly onPress: () => void;
 }
@@ -91,12 +92,23 @@ export interface ListboxProps {
   readonly preserveFocus?: boolean;
 }
 
-/** React Native's Role type lacks listbox; React Native Web forwards it to the DOM as is. */
+/** React Native's Role type lacks listbox/group/presentation; React Native Web forwards them. */
 const listboxRole: Readonly<Record<string, string>> = { role: "listbox" };
+const groupRole: Readonly<Record<string, string>> = { role: "group" };
+const presentationRole: Readonly<Record<string, string>> = { role: "presentation" };
+
+function SectionHeader({ title }: { readonly title: string }) {
+  return (
+    <View {...presentationRole} className="border-b border-line bg-card px-3.5 py-1.5">
+      <Text className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</Text>
+    </View>
+  );
+}
 
 /** A floating option list. An add option is emphasised; the active option is highlighted. */
 export function Listbox(props: ListboxProps) {
   useRevealActive(props.id, props.active);
+  const selected = props.selected ?? props.active;
   return (
     <ScrollView
       aria-label={props.label}
@@ -114,16 +126,25 @@ export function Listbox(props: ListboxProps) {
       className="grow-0 rounded-xl border border-outline bg-white shadow-lg"
       style={{ maxHeight: props.layout.maxHeight }}
     >
-      {Arr.map(props.options, (option, index) => (
-        <OptionRow
-          active={index === props.active}
-          id={optionId({ list: props.id, index })}
-          key={option.key}
-          onPress={() => props.onPick(index)}
-          option={option}
-          selected={index === (props.selected ?? props.active)}
-        />
-      ))}
+      {Arr.map(groupOptions(props.options), (group) => {
+        const rows = Arr.map(group.options, ({ option, index }) => (
+          <OptionRow
+            active={index === props.active}
+            id={optionId({ list: props.id, index })}
+            key={option.key}
+            onPress={() => props.onPick(index)}
+            option={option}
+            selected={index === selected}
+          />
+        ));
+        if (group.section === undefined) return rows;
+        return (
+          <View {...groupRole} aria-label={group.section} key={group.key}>
+            <SectionHeader title={group.section} />
+            {rows}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }

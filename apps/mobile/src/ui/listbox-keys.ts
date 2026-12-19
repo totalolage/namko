@@ -64,3 +64,41 @@ function openKey(input: ListboxKeyInput): ListboxKeyResult {
  */
 export const listboxKey = (input: ListboxKeyInput): ListboxKeyResult =>
   input.open ? openKey(input) : closedKey(input);
+
+interface IndexedOption<T> {
+  readonly option: T;
+  readonly index: number;
+}
+
+interface OptionGroup<T> {
+  readonly key: string;
+  readonly section: string | undefined;
+  readonly options: readonly IndexedOption<T>[];
+}
+
+/**
+ * Groups consecutive options sharing the same `section` while preserving each option's flat index
+ * for keyboard navigation and `aria-activedescendant`.
+ */
+export function groupOptions<T extends { readonly section?: string | undefined }>(
+  options: readonly T[],
+): readonly OptionGroup<T>[] {
+  const groups: {
+    readonly key: string;
+    readonly section: string | undefined;
+    readonly options: IndexedOption<T>[];
+  }[] = [];
+  for (const [index, option] of options.entries()) {
+    const last = groups.at(-1);
+    if (last !== undefined && last.section === option.section) {
+      last.options.push({ option, index });
+    } else {
+      groups.push({
+        key: `${groups.length}:${option.section ?? ""}`,
+        section: option.section,
+        options: [{ option, index }],
+      });
+    }
+  }
+  return groups;
+}

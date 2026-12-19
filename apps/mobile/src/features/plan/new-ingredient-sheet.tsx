@@ -61,6 +61,7 @@ export interface PantryItemProps {
 }
 
 interface Form {
+  readonly item?: string | undefined;
   readonly draft: SheetDraft;
   readonly change: (change: SheetChange) => void;
   readonly units: readonly string[];
@@ -173,6 +174,7 @@ function usePantryItem(props: PantryItemProps): Form {
   const context = { item: props.item, baseline, catalog: list.catalog, units };
   const { schedule, flush, error } = usePantryAutosave({ context, draft });
   return {
+    item: props.item,
     draft: error === "" ? draft : { ...draft, error },
     change: (event) => {
       change(event);
@@ -203,6 +205,8 @@ function PackFields({ form }: { readonly form: Form }) {
       <View className="flex-1 basis-40">
         <UnitField
           amount={draft.pack.amount}
+          extraUnits={Arr.map(draft.packs, (pack) => pack.unit)}
+          item={form.item}
           onBlur={form.flush}
           onChange={(unit) => change({ kind: "pack", pack: { unit } })}
           placeholder={t("Např. g", "Напр., г")}
