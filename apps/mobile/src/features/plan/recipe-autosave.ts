@@ -6,7 +6,6 @@ import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src
 import { t } from "../../locale";
 import type { AutosaveOutcome } from "../autosave";
 import { type ClientState, type Ingredient, type Intent, project, type Recipe } from "../core";
-import { searchKey } from "../format";
 import { type RecipeDraft, recipeDraft, recipeIntent, sameIngredients, withNewUnits } from "./plan";
 
 type RecipeIntent = Extract<Intent, { kind: "recipe" }>;
@@ -36,7 +35,7 @@ export interface RecipeAutosavePorts<E, R> {
   readonly snapshot: () => { readonly client: Pick<ClientState, "membership" | "operations"> };
   readonly record: (intent: Intent) => Effect.Effect<void, E, R>;
   /** Binds newly created household item ids back onto still-matching draft rows. */
-  readonly onItemsPersisted?: (saved: readonly Ingredient[]) => void;
+  readonly onItemsPersisted?: (bind: (draft: RecipeDraft) => RecipeDraft) => void;
 }
 
 export const recipeBaseline = (recipe: Recipe): RecipeBaseline => ({
@@ -46,25 +45,36 @@ export const recipeBaseline = (recipe: Recipe): RecipeBaseline => ({
   ingredientsBase: recipe.base,
 });
 
-/**
- * Binds persisted household item ids onto unchosen draft rows whose typed name still matches.
- * Rows edited meanwhile stay untouched.
- */
-export const bindPersistedItems =
-  (saved: readonly Ingredient[]) =>
-  (draft: RecipeDraft): RecipeDraft => {
-    if (saved.length === 0) return draft;
-    const byKey = new Map(Arr.map(saved, (i) => [searchKey(i.name), i.item] as const));
-    let changed = false;
-    const ingredients = Arr.map(draft.ingredients, (line) => {
-      if (line.item !== undefined) return line;
-      const item = byKey.get(searchKey(line.name));
-      if (item === undefined) return line;
-      changed = true;
+/** Saved lines follow the submitted row order, excluding blank rows. A name is not an id. */
+export const bindPersistedItems = ({
+  submitted,
+  saved,
+}: {
+  readonly submitted: RecipeDraft;
+  readonly saved: readonly Ingredient[];
+}) => {
+  const bindings = new Map<number, string>();
+  let next = 0;
+  for (const [index, row] of submitted.ingredients.entries()) {
+    if (Str.trim(row.name) === "") continue;
+    const persisted = saved[next++];
+    if (row.item === undefined && persisted !== undefined) bindings.set(index, persisted.item);
+  }
+  return (draft: RecipeDraft): RecipeDraft => {
+    if (bindings.size === 0) return draft;
+    const ingredients = Arr.map(draft.ingredients, (line, index) => {
+      const item = bindings.get(index);
+      if (
+        item === undefined ||
+        line.item !== undefined ||
+        line.name !== submitted.ingredients[index]?.name
+      )
+        return line;
       return { ...line, item };
     });
-    return changed ? { ...draft, ingredients } : draft;
+    return { ...draft, ingredients };
   };
+};
 
 /** Creates a single-attempt autosaver for an existing recipe with baseline tracking. */
 export function makeRecipeAutosaver<E, R>(ports: RecipeAutosavePorts<E, R>) {
@@ -144,7 +154,7 @@ function commitRecipe<E, R>(
     if (!plan.ok) return { kind: "invalid", error: plan.error } as const;
     if (plan.value.intents.length === 0) return { kind: "noop" } as const;
     yield* Effect.forEach(plan.value.intents, ports.record, { discard: true, concurrency: 1 });
-    finishCommit(ports, state, plan.value, current.value.base);
+    finishCommit(ports, state, plan.value, current.value.base, draft);
     return { kind: "saved" } as const;
   });
 }
@@ -154,11 +164,15 @@ function finishCommit<E, R>(
   state: { baseline: RecipeBaseline },
   plan: RecipeEditPlan,
   fallbackBase: string,
+  draft: RecipeDraft,
 ) {
   const after = findRecipe(ports.snapshot().client.operations, ports.recipeId).current;
   const afterBase = Option.isSome(after) ? after.value.base : fallbackBase;
   state.baseline = advanceRecipeBaseline(state.baseline, plan, afterBase);
-  if (plan.changedIngredients !== undefined) ports.onItemsPersisted?.(plan.changedIngredients);
+  if (plan.changedIngredients !== undefined)
+    ports.onItemsPersisted?.(
+      bindPersistedItems({ submitted: draft, saved: plan.changedIngredients }),
+    );
 }
 
 /**

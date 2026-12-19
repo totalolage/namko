@@ -78,8 +78,8 @@ function makeHarness(initial: Recipe, home: ReturnType<typeof household>) {
         home.send(membership, intent);
         return Effect.void;
       }),
-    onItemsPersisted: (saved) => {
-      draft = bindPersistedItems(saved)(draft);
+    onItemsPersisted: (bind) => {
+      draft = bind(draft);
     },
   });
 
@@ -299,11 +299,62 @@ describe("recipe autosave", () => {
     expect(await h.save()).toEqual({ kind: "noop" });
 
     // bindPersistedItems skips rows whose typed name already moved on.
-    const edited = bindPersistedItems([{ item: "dill", name: "Kopr", amount: null, unit: "" }])({
+    const edited = bindPersistedItems({
+      submitted: { name: "Koprovka", ingredients: [{ ...emptyIngredient, name: "Kopr" }] },
+      saved: [{ item: "dill", name: "Kopr", amount: null, unit: "" }],
+    })({
       name: "Koprová omáčka",
       ingredients: [{ ...emptyIngredient, name: "Petržel" }],
     });
     expect(edited.ingredients[0]?.item).toBeUndefined();
+  });
+
+  test("binding a translated name preserves edits made during the save", () => {
+    const row = { ...emptyIngredient, name: "Сіль", amount: "1", unit: "g" };
+    const bind = bindPersistedItems({
+      submitted: { name: "Polévka", ingredients: [row, row] },
+      saved: [
+        { item: "salt", name: "Sůl", amount: 1, unit: "g" },
+        { item: "salt", name: "Sůl", amount: 1, unit: "g" },
+      ],
+    });
+    const updated = bind({
+      name: "Vývar",
+      ingredients: [
+        { ...row, amount: "2" },
+        { ...row, item: "other" },
+      ],
+    });
+    expect(updated).toEqual({
+      name: "Vývar",
+      ingredients: [
+        { ...row, item: "salt", amount: "2" },
+        { ...row, item: "other" },
+      ],
+    });
+  });
+
+  test("amount edits preserve distinct household ids for same-named rows", async () => {
+    const home = household();
+    for (const item of ["first", "second"])
+      home.send("f", { kind: "add", item, name: "Mrkev", amount: null, unit: "" });
+    const h = makeHarness(createRecipe(home, "Polévka", []), home);
+    const carrot = { ...emptyIngredient, name: "Mrkev", amount: "1", unit: "ks" };
+    h.setDraft({
+      ...h.draft,
+      ingredients: [emptyIngredient, carrot, { ...carrot, item: "second" }],
+    });
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(Arr.map(h.recipe().ingredients, (row) => row.item)).toEqual(["first", "second"]);
+    h.setDraft({
+      ...h.draft,
+      ingredients: Arr.map(h.draft.ingredients, (row, i) =>
+        i === 1 ? { ...row, amount: "2" } : row,
+      ),
+    });
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(Arr.map(h.recipe().ingredients, (row) => row.item)).toEqual(["first", "second"]);
+    expect(h.recipe().ingredients[0]?.amount).toBe(2);
   });
 
   test("preserves concurrent unrelated edits across sequential autosaves", async () => {

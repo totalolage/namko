@@ -4,7 +4,7 @@ import { useContext, useRef, useState } from "react";
 import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
-import type { Ingredient, Intent, Recipe } from "../core";
+import type { Intent, Recipe } from "../core";
 import { useItemAliases } from "../enrichment/hooks";
 import { freshId } from "../ids";
 import { host } from "../session/app-session";
@@ -17,7 +17,7 @@ import { generationRequest } from "./photo-generation";
 import { recipePhotoLabels } from "./photo-labels";
 import { ownerOfTarget, recipeEditorPhoto } from "./photo-target";
 import { type RecipeDraft, recipeChanges, recipeDraft, recipeIntent, withNewUnits } from "./plan";
-import { bindPersistedItems, makeRecipeAutosaver, recipeBaseline } from "./recipe-autosave";
+import { makeRecipeAutosaver, recipeBaseline } from "./recipe-autosave";
 import type { createPhotoCache } from "./stored-photo";
 import { usePersistPhoto, usePhotoChoice } from "./use-photo-choice";
 import { PhotoCache } from "./use-stored-photo";
@@ -129,8 +129,8 @@ function useRecipeDraftState(recipe: Recipe) {
     setDraft(next);
     return next;
   };
-  const onPersisted = useRef((saved: readonly Ingredient[]) => apply(bindPersistedItems(saved)));
-  onPersisted.current = (saved) => apply(bindPersistedItems(saved));
+  const onPersisted = useRef(apply);
+  onPersisted.current = apply;
   return { draft, draftRef, apply, onPersisted };
 }
 
@@ -139,7 +139,7 @@ function buildRecipeAutosaver(input: {
   readonly membership: string;
   readonly aliasesRef: { readonly current: ReadonlyMap<string, readonly string[]> };
   readonly draftRef: { readonly current: RecipeDraft };
-  readonly onPersisted: { readonly current: (saved: readonly Ingredient[]) => void };
+  readonly onPersisted: { readonly current: (bind: (draft: RecipeDraft) => RecipeDraft) => void };
   readonly mounted: () => boolean;
 }) {
   const { recipe, draftRef, onPersisted, mounted } = input;
@@ -152,8 +152,8 @@ function buildRecipeAutosaver(input: {
     id: freshId,
     snapshot: host.snapshot,
     record: host.record,
-    onItemsPersisted: (saved) => {
-      if (mounted()) onPersisted.current(saved);
+    onItemsPersisted: (bind) => {
+      if (mounted()) onPersisted.current(bind);
     },
   });
 }
