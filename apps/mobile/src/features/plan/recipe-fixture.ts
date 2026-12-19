@@ -19,7 +19,7 @@ export const chooseAll =
       ]);
       const item = ingredientNamed(name)(known);
       if (item === null)
-        return withFresh({ index, fresh: { item: id(), name, photo: undefined, packs: [] } })(next);
+        return withFresh({ index, fresh: { item: id(), name, photo: undefined } })(next);
       return withIngredient({ index, next: chosen({ item, name: known.get(item) ?? name })(line) })(
         next,
       );

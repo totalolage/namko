@@ -42,8 +42,6 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
   expect(pulses.filter((p) => p === 6)).toHaveLength(1);
   expect(pulses.at(-1)).toBe(6);
 
-  const other = dialog.getByText("Jiné množství", { exact: true });
-  await other.click();
   await expect(dialog.getByText("Kolik berete?", { exact: true })).toBeVisible();
   const count = dialog.getByLabel("Počet balení", { exact: true });
   const minus = dialog.getByLabel("Ubrat balení", { exact: true });
@@ -69,8 +67,6 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
   await expect(dialog.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("Escape");
   await plus.click();
-  await page.keyboard.press("Escape");
-  await expect(other).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -199,7 +195,7 @@ test.describe("mobile shopping interactions", () => {
     const phone = page.viewportSize() ?? { width: 320, height: 740 };
     await page.setViewportSize({ width: 965, height: 810 });
     await renamed.click({ delay: 600 });
-    await expect(dialog.getByText("Jiné množství", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Kolik berete?", { exact: true })).toBeVisible();
     const close = dialog
       .getByRole("button", { name: "Zavřít", exact: true })
       .filter({ has: page.locator("svg") });

@@ -6,6 +6,7 @@ import {
   staleIngredient,
   unchosenIngredient,
 } from "../../../../../packages/core/src/ingredient-creation";
+import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { Batch, Ingredient, Intent, Recipe } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
@@ -124,26 +125,18 @@ export const chosen =
 /** The search a row offers: everything once an item is chosen, so another is easy to pick. */
 export const rowQuery = (line: IngredientDraft) => (line.item === undefined ? line.name : "");
 
-/**
- * Units known for a recipe row's chosen item within the unsaved draft: staged common packs and
- * units already entered on other rows for the same item.
- */
+/** Units already entered on other rows of the unsaved draft for the same item. */
 export function rowExtraUnits(input: {
   readonly draft: RecipeDraft;
   readonly index: number;
 }): readonly string[] {
   const item = input.draft.ingredients[input.index]?.item;
   if (item === undefined || item === "") return [];
-  const staged = Option.getOrUndefined(
-    Arr.findFirst(input.draft.fresh ?? [], (entry) => entry.item === item),
-  );
-  const fromPacks = Arr.map(staged?.packs ?? [], (pack) => pack.unit);
-  const fromSiblings = Arr.flatMap(input.draft.ingredients, (line, at) =>
+  return Arr.flatMap(input.draft.ingredients, (line, at) =>
     at !== input.index && line.item === item && !line.toTaste && line.unit !== ""
       ? [line.unit]
       : [],
   );
-  return [...fromPacks, ...fromSiblings];
 }
 
 const filledRows = (draft: RecipeDraft) =>
@@ -201,13 +194,20 @@ type IngredientLine = NonNullable<RecipeIntent["ingredients"]>[number];
 /** How a row is measured: to taste, unmeasured, or an amount with a household unit. */
 function measure(
   draft: IngredientDraft,
-  units: readonly string[],
+  units: UnitSource,
+  unchangedUnit: string | undefined,
 ): Option.Option<Pick<IngredientLine, "amount" | "unit" | "toTaste">> {
   if (draft.toTaste) return Option.some({ amount: null, unit: "", toTaste: true });
-  return Option.map(parseAmount(draft.amount), (amount) => ({
-    amount,
-    unit: amount === null ? "" : resolveUnit(units)(draft.unit),
-  }));
+  return Option.map(parseAmount(draft.amount), (amount) => {
+    const typed = Str.trim(draft.unit);
+    const unit =
+      amount === null
+        ? ""
+        : unchangedUnit !== undefined && typed === unchangedUnit
+          ? unchangedUnit
+          : resolveUnit(units)(draft.unit);
+    return { amount, unit };
+  });
 }
 
 interface LineContext {
@@ -216,31 +216,32 @@ interface LineContext {
   /** Created items already introduced by an earlier line. */
   readonly introduced: Set<string>;
   readonly photos: ReadonlyMap<string, string>;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
+  readonly previous: readonly Ingredient[];
 }
 
 const unchosenError = unchosenIngredient(t);
 const staleError = staleIngredient(t);
 
-/** The first line of a created item introduces its photo and packs, with units resolved. */
+/** The first line of a created item introduces its photo. */
 function introduced(line: IngredientLine, fresh: FreshItem, context: LineContext): IngredientLine {
   if (context.introduced.has(fresh.item)) return line;
   context.introduced.add(fresh.item);
   const photo = context.photos.get(fresh.item);
-  const pictured = photo === undefined ? line : { ...line, itemPhoto: photo };
-  if (fresh.packs.length === 0) return pictured;
-  const resolve = resolveUnit(context.units);
-  return {
-    ...pictured,
-    commonPacks: Arr.map(fresh.packs, (pack) => ({ ...pack, unit: resolve(pack.unit) })),
-  };
+  return photo === undefined ? line : { ...line, itemPhoto: photo };
 }
 
 /** A line names its item as the household or this draft does; a vanished item is refused. */
-function ingredient(draft: IngredientDraft, context: LineContext): Checked<IngredientLine> {
+function ingredient(
+  draft: IngredientDraft,
+  index: number,
+  context: LineContext,
+): Checked<IngredientLine> {
   const typed = Str.trim(draft.name);
   if (draft.item === undefined) return { ok: false, error: unchosenError(typed) };
-  const measured = measure(draft, context.units);
+  const prior = context.previous[index];
+  const unchangedUnit = prior !== undefined && prior.item === draft.item ? prior.unit : undefined;
+  const measured = measure(draft, context.units, unchangedUnit);
   if (Option.isNone(measured)) return { ok: false, error: amountError(typed) };
   const item = draft.item;
   const household = context.catalog.get(item);
@@ -264,8 +265,7 @@ export const sameIngredients = (a: readonly IngredientLine[]) => (b: readonly In
       x.amount === y.amount &&
       x.unit === y.unit &&
       (x.toTaste === true) === (y.toTaste === true) &&
-      x.itemPhoto === undefined &&
-      x.commonPacks === undefined,
+      x.itemPhoto === undefined,
   );
 
 /**
@@ -279,8 +279,8 @@ export function recipeIntent(input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly id: () => string;
   readonly photos?: ReadonlyMap<string, string>;
-  /** Household unit names; typed units resolve to them ignoring case and diacritics. */
-  readonly units?: readonly string[];
+  /** Household unit names or options; typed units resolve to them ignoring case and diacritics. */
+  readonly units?: UnitSource;
 }): Checked<Option.Option<RecipeIntent>> {
   const { recipe, draft, catalog, id, photos = new Map<string, string>(), units = [] } = input;
   const name = Str.trim(draft.name);
@@ -291,8 +291,9 @@ export function recipeIntent(input: {
     introduced: new Set(),
     photos,
     units,
+    previous: recipe?.ingredients ?? [],
   };
-  const parsed = Arr.map(filledRows(draft), (line) => ingredient(line, context));
+  const parsed = Arr.map(filledRows(draft), (line, index) => ingredient(line, index, context));
   const failure = Arr.findFirst(parsed, (p) => !p.ok);
   if (Option.isSome(failure) && !failure.value.ok) return failure.value;
   const ingredients = Arr.flatMap(parsed, (p) => (p.ok ? [p.value] : []));
@@ -318,16 +319,11 @@ export const recipeChanges = (
 
 /** Records units the saved ingredients introduce first, so the household keeps the new terms. */
 export const withNewUnits =
-  (units: readonly string[]) =>
+  (units: UnitSource) =>
   (result: Checked<readonly Intent[]>): Checked<readonly Intent[]> => {
     if (!result.ok) return result;
     const used = Arr.flatMap(result.value, (intent) =>
-      intent.kind === "recipe"
-        ? Arr.flatMap(intent.ingredients ?? [], (i) => [
-            i.unit,
-            ...Arr.map(i.commonPacks ?? [], (pack) => pack.unit),
-          ])
-        : [],
+      intent.kind === "recipe" ? Arr.map(intent.ingredients ?? [], (i) => i.unit) : [],
     );
     return { ok: true, value: [...newUnits(units)(used), ...result.value] };
   };

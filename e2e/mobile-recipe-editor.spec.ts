@@ -43,9 +43,6 @@ const SyncPushBody = Schema.Struct({
             unit: Schema.String,
             toTaste: Schema.optional(Schema.Boolean),
             itemPhoto: Schema.optional(Schema.String),
-            commonPacks: Schema.optional(
-              Schema.Array(Schema.Struct({ amount: Schema.Number, unit: Schema.String })),
-            ),
           }),
         ),
       ),
@@ -265,17 +262,7 @@ async function createPotatoIngredient(page: Page, origin: string): Promise<void>
   await page.setViewportSize(phone);
   await expect(sheet.getByLabel("Úchyt panelu")).toBeVisible();
   await generatePotatoPhoto(page, origin);
-  await sheet.getByLabel("Velikost", { exact: true }).fill("2");
-  await sheet.getByRole("combobox", { name: "Jednotka", exact: true }).fill("ks");
   await expectBorderLabel(sheet, "Název", title);
-  await expectBorderLabel(sheet, "Velikost", sheet.getByLabel("Velikost", { exact: true }));
-  await expectBorderLabel(
-    sheet,
-    "Jednotka",
-    sheet.getByRole("combobox", { name: "Jednotka", exact: true }),
-  );
-  await sheet.getByRole("option", { name: pieceOption }).first().click();
-  await sheet.getByRole("button", { name: "+ Přidat balení" }).click();
   await sheet.getByRole("button", { name: "Přidat surovinu", exact: true }).click();
   await expect(sheet).toBeHidden();
 }
@@ -326,7 +313,7 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
 test.describe("mobile recipe editor", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("creates a recipe with photo generation, staged ingredients, common packs and distinct photo uploads", async ({
+  test("creates a recipe with photo generation, staged ingredients and distinct photo uploads", async ({
     connectedPage: page,
     origin,
   }) => {
@@ -400,9 +387,6 @@ test.describe("mobile recipe editor", () => {
     expect(spice?.unit).toBe("");
 
     const potatoLine = lines.find((line) => line.name === "Brambory");
-    expect(potatoLine?.commonPacks?.[0]?.amount).toBe(2);
-    expect(potatoLine?.commonPacks?.[0]?.unit).toBe(potatoLine?.unit);
-
     const potatoId = potatoLine?.itemPhoto;
     const recipePhotoId = recipe?.photo;
     expect(potatoId).toBeTruthy();

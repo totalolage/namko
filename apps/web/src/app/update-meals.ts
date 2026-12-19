@@ -4,7 +4,7 @@ import * as Str from "effect/String";
 import type { Intent } from "../household";
 import { kitchenNeeds, needKey, remainder, toBuy } from "../kitchen";
 import { t } from "../locale";
-import { addPack, checkFreshName, withPendingPack } from "../new-ingredient";
+import { checkFreshName } from "../new-ingredient";
 import {
   amountInput,
   checkIntent,
@@ -13,7 +13,7 @@ import {
   projection,
   type Recipe,
 } from "../present";
-import { unitNamed } from "../units";
+import { canonicalUnitNamed } from "../units";
 import { scheduleRecipe, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { DraftIngredient, FreshIngredient, NewIngredientDraft, RecipeDraft } from "./messages";
@@ -186,7 +186,7 @@ const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field,
     }).run(...scheduleRecipe($.model));
   const lookup: Lookup = { line: index, field, active: -1, typed: value };
   if (field === "unit") {
-    const unit = unitNamed(projection($.model.client.operations).units)(value) ?? value;
+    const unit = canonicalUnitNamed(projection($.model.client.operations).units)(value) ?? value;
     return $.evolve({ editorError: null, editor: changingLine(index, lookup, { unit }) }).run(
       ...scheduleRecipe($.model),
     );
@@ -263,11 +263,7 @@ const blankCreating = (line: number, name: string): NewIngredientDraft => ({
   name: Str.trim(name),
   photo: "",
   preview: "",
-  packs: [],
-  packAmount: "",
-  packUnit: "",
-  packLookup: null,
-  packError: null,
+  error: null,
 });
 
 /** Cancels the open new-ingredient modal, stops its photo task and frees its local preview. */
@@ -277,52 +273,21 @@ const closingCreating = (model: AppModel) => {
   return { picture, commands: [...commands, ...releasing(preview)] };
 };
 
-const clickedAddPack = AppDef.update("ClickedAddPack", ($) => {
-  const creating = $.model.editor?.creating;
-  if (creating === null || creating === undefined) return $.model;
-  const { units } = projection($.model.client.operations);
-  const next = addPack({ amount: creating.packAmount, unit: creating.packUnit, units })(
-    creating.packs,
-  );
-  if (!next.ok)
-    return $.evolve({
-      editor: editingCreating((c) => ({ ...c, packLookup: null, packError: next.error })),
-    });
-  return $.evolve({
-    editor: editingCreating((c) => ({
-      ...c,
-      packs: next.packs,
-      packAmount: "",
-      packUnit: "",
-      packLookup: null,
-      packError: null,
-    })),
-  });
-});
-
 /** Stages a new ingredient in the recipe draft; nothing reaches the household until recipe save. */
 const submittedNewIngredient = AppDef.update("SubmittedNewIngredient", ($) => {
   const editor = $.model.editor;
   const creating = editor?.creating;
   if (editor === null || creating === null || creating === undefined) return $.model;
   if (busyFor(isNewIngredient)($.model.picture))
-    return $.evolve({ editor: editingCreating((c) => ({ ...c, packError: waitForPhoto() })) });
+    return $.evolve({ editor: editingCreating((c) => ({ ...c, error: waitForPhoto() })) });
   const shop = projection($.model.client.operations);
   const check = checkFreshName({ catalog: shop.catalog, fresh: editor.fresh })(creating.name);
   if (check.kind !== "ok") return $.model;
-  const packed = withPendingPack({
-    amount: creating.packAmount,
-    unit: creating.packUnit,
-    units: shop.units,
-  })(creating.packs);
-  if (!packed.ok)
-    return $.evolve({ editor: editingCreating((c) => ({ ...c, packError: packed.error })) });
   const entry: FreshIngredient = {
     id: String(editor.nextFresh),
     name: check.name,
     photo: creating.photo,
     preview: creating.preview,
-    commonPacks: packed.packs,
   };
   return $.evolve({
     editorError: null,
@@ -352,19 +317,7 @@ const cancelledNewIngredient = AppDef.update("CancelledNewIngredient", ($) => {
 
 const updatedNewIngredientName = AppDef.update("UpdatedNewIngredientName", ($, { name }) => {
   if (busyFor(isNewIngredient)($.model.picture)) return $.model;
-  return $.evolve({ editor: editingCreating((c) => ({ ...c, name })) });
-});
-
-const updatedPackUnit = AppDef.update("UpdatedPackUnit", ($, { unit }) => {
-  const resolved = unitNamed(projection($.model.client.operations).units)(unit) ?? unit;
-  return $.evolve({
-    editor: editingCreating((c) => ({
-      ...c,
-      packUnit: resolved,
-      packLookup: { active: -1, typed: unit },
-      packError: null,
-    })),
-  });
+  return $.evolve({ editor: editingCreating((c) => ({ ...c, name, error: null })) });
 });
 
 const pickedExistingFromNew = AppDef.update("PickedExistingFromNew", ($, { item, name, fresh }) => {
@@ -400,49 +353,6 @@ const newIngredientUpdates = {
   ),
   CancelledNewIngredient: cancelledNewIngredient,
   UpdatedNewIngredientName: updatedNewIngredientName,
-  UpdatedPackAmount: AppDef.update("UpdatedPackAmount", ($, { amount }) =>
-    $.evolve({
-      editor: editingCreating((c) => ({
-        ...c,
-        packAmount: amount,
-        packLookup: null,
-        packError: null,
-      })),
-    }),
-  ),
-  UpdatedPackUnit: updatedPackUnit,
-  OpenedPackUnitLookup: AppDef.update("OpenedPackUnitLookup", ($, { active }) =>
-    $.evolve({
-      editor: editingCreating((c) => ({
-        ...c,
-        packLookup: { active, typed: c.packLookup?.typed ?? null },
-      })),
-    }),
-  ),
-  ClosedPackUnitLookup: AppDef.update("ClosedPackUnitLookup", ($) =>
-    $.evolve({ editor: editingCreating((c) => ({ ...c, packLookup: null })) }),
-  ),
-  PickedPackUnit: AppDef.update("PickedPackUnit", ($, { unit }) =>
-    $.evolve({
-      editor: editingCreating((c) => ({
-        ...c,
-        packUnit: unit,
-        packLookup: null,
-        packError: null,
-      })),
-    }),
-  ),
-  ClickedAddPack: clickedAddPack,
-  ClickedRemovePack: AppDef.update("ClickedRemovePack", ($, { index }) =>
-    $.evolve({
-      editor: editingCreating((c) => ({
-        ...c,
-        packs: Arr.remove(c.packs, index),
-        packLookup: null,
-        packError: null,
-      })),
-    }),
-  ),
   PickedExistingFromNew: pickedExistingFromNew,
   SubmittedNewIngredient: submittedNewIngredient,
 } as const;

@@ -134,7 +134,7 @@ function makeHarness(
     create: (name: string, photo: Photo) => {
       draft = withFresh({
         index: draft.ingredients.length,
-        fresh: { item: nextId(), name, photo, packs: [] },
+        fresh: { item: nextId(), name, photo },
       })({ ...draft, ingredients: [...draft.ingredients, emptyIngredient] });
     },
     setMembership: (next: string) => {
@@ -558,5 +558,37 @@ describe("recipe autosave", () => {
     expect(h.recipe().name).toBe("Houbové rizoto");
     expect(h.recorded).toHaveLength(1);
     expect(errors).toEqual([""]);
+  });
+
+  test("preserves an untouched historical dotted unit while resolving newly edited units canonically", async () => {
+    const home = household();
+    home.send("f", {
+      kind: "recipe",
+      recipe: "r-old",
+      base: "",
+      name: "Omeleta",
+      ingredients: [
+        { item: "egg", name: "Vejce", amount: 3, unit: "ks." },
+        { item: "onion", name: "Cibule", amount: 100, unit: "g" },
+      ],
+    });
+    const initial = must(home.list().recipes[0]);
+    const h = makeHarness(initial, home);
+
+    // Renaming alone must not rewrite the untouched historical "ks." line.
+    h.setDraft({ ...h.draft, name: "Sýrová omeleta" });
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(h.recipe().ingredients[0]?.unit).toBe("ks.");
+
+    // Explicitly changing another line's unit to "ks." resolves to canonical "ks".
+    h.setDraft({
+      ...h.draft,
+      ingredients: [
+        must(h.draft.ingredients[0]),
+        { ...must(h.draft.ingredients[1]), amount: "1", unit: "ks." },
+      ],
+    });
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(h.recipe().ingredients[1]).toMatchObject({ amount: 1, unit: "ks" });
   });
 });

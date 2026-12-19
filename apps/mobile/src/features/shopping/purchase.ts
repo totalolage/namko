@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { Buy, Intent, Row } from "../core";
 import { formatNumber, formatPurchase, formatQuantity, parseAmount } from "../format";
@@ -31,7 +32,7 @@ function buy(
 }
 
 function sizeKey(size: Pick<Buy, "amount" | "unit" | "label">) {
-  return `${size.amount ?? ""}\u0000${size.unit}\u0000${size.label ?? ""}`;
+  return `${size.amount}\u0000${size.unit}\u0000${size.label ?? ""}`;
 }
 
 /** A purchase the shopper can record with one tap. */
@@ -42,17 +43,18 @@ export interface PurchaseChoice {
   readonly intent: BuyIntent;
 }
 
-/** A normal tap always records the listed outstanding amount without opening the picker. */
+/** A normal tap records the listed outstanding amount, or returns undefined when unmeasured. */
 export const tap =
   (id: () => string) =>
-  (row: Row): BuyIntent =>
-    buy(row, { amount: row.due, unit: row.unit }, id());
+  (row: Row): BuyIntent | undefined =>
+    row.due === null || row.due <= 0
+      ? undefined
+      : buy(row, { amount: row.due, unit: row.unit }, id());
 
 function choice(row: Row, size: Row["sizes"][number], id: () => string): PurchaseChoice {
   const quantity = formatQuantity(size);
   const label = Str.trim(size.label ?? "");
-  const title =
-    quantity === "" ? (label === "" ? t("Bez množství", "Без кількості") : label) : quantity;
+  const title = quantity === "" ? label : quantity;
   const detail = quantity !== "" && label !== "" && label !== quantity ? label : "";
   return {
     key: sizeKey(size),
@@ -72,16 +74,17 @@ export const purchaseOptions =
   (id: () => string) =>
   (row: Row): PurchaseOptions => {
     const usual = Arr.map(row.usual, (size) => choice(row, size, id));
-    const planned: PurchaseChoice = {
-      key: "planned",
-      title:
-        row.due === null
-          ? t("Bez množství", "Без кількості")
-          : formatQuantity({ amount: row.due, unit: row.unit }),
-      detail: t("Podle seznamu", "За списком"),
-      intent: tap(id)(row),
-    };
-    return { planned: row.due === 0 ? undefined : planned, usual };
+    const intent = tap(id)(row);
+    const planned: PurchaseChoice | undefined =
+      intent === undefined || row.due === null
+        ? undefined
+        : {
+            key: "planned",
+            title: formatQuantity({ amount: row.due, unit: row.unit }),
+            detail: t("Podle seznamu", "За списком"),
+            intent,
+          };
+    return { planned, usual };
   };
 
 /** The custom package form (L5). */
@@ -134,7 +137,6 @@ function packDraftFromMatch(
   unit: string | undefined,
 ): Option.Option<PackageDraft> {
   if (
-    size.amount === null ||
     rawCount === undefined ||
     rawContents === undefined ||
     unit === undefined ||
@@ -156,7 +158,7 @@ function packDraftFromMatch(
 
 function parsePackLabel(size: Pick<Buy, "amount" | "unit" | "label">): Option.Option<PackageDraft> {
   const label = Str.trim(size.label ?? "");
-  if (label === "" || size.amount === null) return Option.none();
+  if (label === "") return Option.none();
   const withUnit = countedPackPattern.exec(label);
   if (withUnit !== null) {
     const [, rawCount, rawContents, unit] = withUnit;
@@ -199,10 +201,7 @@ export const packageDraft =
 
 function packChipLabel(size: Row["sizes"][number]): string {
   const named = Str.trim(size.label ?? "");
-  if (named === "") {
-    const quantity = formatQuantity(size);
-    return quantity === "" ? t("Bez množství", "Без кількості") : quantity;
-  }
+  if (named === "") return formatQuantity(size);
   return Option.isSome(parsePackLabel(size)) ? named : formatPurchase(size);
 }
 
@@ -211,7 +210,7 @@ export function earlierPacks(row: Row): readonly EarlierPack[] {
   const seen = new Set<string>();
   const packs: EarlierPack[] = [];
   for (const size of row.sizes) {
-    if (size.amount !== null && positiveAmount(size.amount) === null) continue;
+    if (positiveAmount(size.amount) === null) continue;
     const key = sizeKey(size);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -255,8 +254,6 @@ export function sizeFromParams(params: {
   const rawAmount = Str.trim(param(params.amount));
   const unit = Str.trim(param(params.sizeUnit));
   const label = Str.trim(param(params.label));
-  if (rawAmount === "")
-    return label === "" ? { amount: null, unit } : { amount: null, unit, label };
   const parsed = parsePositiveAmount(rawAmount);
   if (Option.isNone(parsed)) return undefined;
   return label === "" ? { amount: parsed.value, unit } : { amount: parsed.value, unit, label };
@@ -280,7 +277,7 @@ function packageLabel(
 }
 
 /** The total a package draft stands for, or why it is invalid. */
-export function packageTotal(draft: PackageDraft): Checked<number | null> {
+export function packageTotal(draft: PackageDraft): Checked<number> {
   const count = parseCount(draft.count);
   if (Option.isNone(count))
     return {
@@ -291,20 +288,20 @@ export function packageTotal(draft: PackageDraft): Checked<number | null> {
   if (Option.isNone(contents))
     return { ok: false, error: t("Obsah musí být číslo.", "Вміст має бути числом.") };
   const value = contents.value;
+  if (value === null)
+    return { ok: false, error: t("Zadejte obsah balení.", "Введіть вміст упаковки.") };
   if (value === 0)
     return {
       ok: false,
       error: t("Obsah musí být větší než nula.", "Вміст має бути більшим за нуль."),
     };
-  if (value === null && count.value > 1)
-    return { ok: false, error: t("Zadejte obsah balení.", "Введіть вміст упаковки.") };
-  const total = value === null ? null : Number((value * count.value).toFixed(9));
-  if (total !== null && (!Number.isFinite(total) || total <= 0 || total > MAX_AMOUNT))
+  const total = Number((value * count.value).toFixed(9));
+  if (!Number.isFinite(total) || total <= 0 || total > MAX_AMOUNT)
     return {
       ok: false,
       error: t("Celkové množství je příliš velké.", "Загальна кількість завелика."),
     };
-  const unit = total === null ? "" : Str.trim(draft.unit);
+  const unit = Str.trim(draft.unit);
   if (packageLabel(draft, count.value, value, unit).length > MAX_LABEL)
     return { ok: false, error: t("Název je příliš dlouhý.", "Назва задовга.") };
   return { ok: true, value: total };
@@ -312,15 +309,14 @@ export function packageTotal(draft: PackageDraft): Checked<number | null> {
 
 /** Live primary button copy showing the computed total when valid. */
 export function purchaseButtonLabel(
-  draft: PackageDraft & { readonly units?: readonly string[] | undefined },
+  draft: PackageDraft & { readonly units?: UnitSource | undefined },
 ): string {
   const base = t("Do košíku", "У кошик");
   const total = packageTotal(draft);
-  if (!total.ok || total.value === null) return base;
-  const quantity = formatQuantity({
-    amount: total.value,
-    unit: resolveUnit(draft.units ?? [])(draft.unit),
-  });
+  if (!total.ok) return base;
+  const unit =
+    draft.units === undefined ? Str.trim(draft.unit) : resolveUnit(draft.units)(draft.unit);
+  const quantity = formatQuantity({ amount: total.value, unit });
   return quantity === "" ? base : `${base} · ${quantity}`;
 }
 
@@ -329,14 +325,15 @@ export function customPurchase(input: {
   readonly row: Row;
   readonly draft: PackageDraft;
   readonly id: () => string;
-  readonly units?: readonly string[] | undefined;
+  readonly units?: UnitSource | undefined;
 }): Checked<BuyIntent> {
-  const { row, draft, id, units = [] } = input;
+  const { row, draft, id, units } = input;
   const total = packageTotal(draft);
   if (!total.ok) return total;
   const count = Option.getOrElse(parseCount(draft.count), () => 1);
   const contents = Option.getOrNull(parseAmount(draft.contents));
-  const unit = total.value === null ? "" : resolveUnit(units)(draft.unit);
+  const raw = Str.trim(draft.unit);
+  const unit = units === undefined || raw === row.unit ? raw : resolveUnit(units)(raw);
   const label = packageLabel(draft, count, contents, unit);
   return {
     ok: true,

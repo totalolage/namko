@@ -30,7 +30,7 @@ test.describe("installed PWA and offline shopping", () => {
     household,
     origin,
   }) => {
-    await household.seedShoppingItem({ item: "item-milk", name: "Молоко" });
+    await household.seedShoppingItem({ item: "item-milk", name: "Молоко", amount: 1, unit: "l" });
     await household.seedShoppingItem({ item: "item-bread", name: "Chléb" });
     await household.push([{ kind: "join" }]);
 
@@ -90,6 +90,11 @@ test.describe("installed PWA and offline shopping", () => {
     await expect(emptyCart).toHaveCount(0);
 
     await page.getByText("Chléb", { exact: true }).click();
+    const buySheet = page.getByRole("dialog");
+    await expect(buySheet.getByText("Kolik berete?", { exact: true })).toBeVisible();
+    await buySheet.getByLabel("Obsah balení", { exact: true }).fill("1");
+    await buySheet.getByLabel("Jednotka", { exact: true }).fill("ks");
+    await buySheet.getByRole("button", { name: "Do košíku · 1 ks", exact: true }).click();
     await expect(page.getByText("Vše je v košíku!", { exact: true })).toBeVisible();
     await expect(page.getByText("Zbývá 0 · V košíku 2", { exact: true })).toBeVisible();
     await expectBasketBelowFold(page);

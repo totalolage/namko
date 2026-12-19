@@ -222,7 +222,7 @@ describe("Ukrainian shopping", () => {
           s.expect(Locator.inside(modal, textbox("Назва"))).toHaveValue("Кріп");
           s.expect(
             Locator.inside(modal, Locator.text("Звичні упаковки (необов’язково)")),
-          ).toExist();
+          ).toBeAbsent();
           s.click(Locator.inside(modal, button("Додати інгредієнт")));
           s.expect(modal).toBeAbsent();
           s.expect(ingredient).toHaveValue("Кріп");

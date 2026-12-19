@@ -12,3 +12,5 @@ Access models an edit queued in generation one, removal and readmission under ge
 Release models staging and verifying before promotion and selecting a rollback only for its matching runtime. SkipCheck and CrossRuntime must each fail. It abstracts signatures to a successful verification and one active channel. It does not check the cryptography or prove an APK will install.
 
 For unexpected traces, reproduce each transition in the corresponding service. Correct an impossible abstraction or fix the implementation, then rerun the failing control and baseline. Follow /maintain-formal-verification-skill for drift. Update the sync commit in the manifest only after reviewing the new correspondence.
+
+At ab75353 `protocol.replay` remains in sync: only a `buy` fixture in `packages/core/test/client.test.ts` changed to a positive amount (`1 ks`) to match the stricter `buy.amount` schema; no sync, access or release boundary implementations changed.

@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import { unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { AutosaveOutcome } from "../autosave";
 import { type ClientState, type Ingredient, type Intent, project, type Recipe } from "../core";
@@ -115,7 +115,7 @@ function precheckRecipe<E, R>(
     baseline,
     draft,
     catalog: list.catalog,
-    units: unitNames(list.units),
+    units: unitOptionsOf(list.units),
     id: placeholderIds(),
     photos: placeholderPhotos(draft),
   });
@@ -140,7 +140,7 @@ function commitRecipe<E, R>(
       baseline: state.baseline,
       draft,
       catalog: list.catalog,
-      units: unitNames(list.units),
+      units: unitOptionsOf(list.units),
       id: ports.id,
       photos: queued.ids,
     });
@@ -180,7 +180,7 @@ export function recipeEditPlan(input: {
   readonly baseline: RecipeBaseline;
   readonly draft: RecipeDraft;
   readonly catalog: ReadonlyMap<string, string>;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
   readonly id: () => string;
   readonly photos?: ReadonlyMap<string, string>;
 }):

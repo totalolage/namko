@@ -1,14 +1,15 @@
 import * as Arr from "effect/Array";
 import { useState } from "react";
 import { itemUnitGroups } from "../../../../../packages/core/src/item-units";
-import { unitDetail, unitLabel, unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { unitDetail, unitLabel } from "../../../../../packages/core/src/unit-catalog";
+import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Field } from "../../ui/field";
 import type { MenuOption } from "../../ui/select";
 import type { List } from "../core";
 import { amountValue } from "../format";
 import { useHousehold } from "../session/hooks";
-import { resolveUnit, sectionedUnitChoices, unitFieldText } from "./units";
+import { resolveUnit, sectionedCatalogUnitChoices, unitFieldText } from "./units";
 
 /** Household units matching a search (ingredient units first), then the typed term to add. */
 const unitSuggestions =
@@ -23,14 +24,17 @@ const unitSuggestions =
       item: input.item,
       extraUnits: input.extraUnits,
     });
-    return Arr.map(sectionedUnitChoices(groups)(query), (choice) => ({
-      key: choice.key,
-      title: choice.title,
-      add: choice.add,
-      section: choice.section,
-      detail: unitDetail(input.list.units, choice.unit),
-      onPress: () => choose(choice.unit),
-    }));
+    return Arr.map(
+      sectionedCatalogUnitChoices({ units: input.list.units, groups })(query),
+      (choice) => ({
+        key: choice.key,
+        title: choice.title,
+        add: choice.add,
+        section: choice.section,
+        detail: choice.add ? "" : unitDetail(input.list.units, choice.unit),
+        onPress: () => choose(choice.unit),
+      }),
+    );
   };
 
 /**
@@ -52,11 +56,11 @@ export function UnitField(props: {
   const { list } = useHousehold();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
-  const names = unitNames(list.units);
+  const options = unitOptionsOf(list.units);
   const text = unitFieldText({
     editing,
     unit: props.unit,
-    label: (unit) => unitLabel(list.units, resolveUnit(names)(unit), amountValue(props.amount)),
+    label: (unit) => unitLabel(list.units, resolveUnit(options)(unit), amountValue(props.amount)),
   });
   return (
     <Field

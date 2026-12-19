@@ -11,6 +11,7 @@ import {
   unitScope,
   unitSuggestions,
 } from "../../../../../packages/core/src/unit-catalog";
+import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
@@ -68,7 +69,7 @@ export function UnitsScreen() {
   const { list } = useHousehold();
   const [query, setQuery] = useState("");
   const shown = unitDirectory({
-    names: unitNames(list.units),
+    names: unitOptionsOf(list.units),
     detail: (unit) => unitDetail(list.units, unit),
     suggestions: unitSuggestions(list.units),
     query,
@@ -124,7 +125,7 @@ export function UnitAddScreen() {
   const { list } = useHousehold();
   const [name, setName] = useState(() => param(params.name));
   const { error, submit } = useSubmit();
-  const save = () => submit(unitIntent(unitNames(list.units))(name));
+  const save = () => submit(unitIntent(unitOptionsOf(list.units))(name));
   return (
     <Page
       footer={<Button label={t("Přidat jednotku", "Додати одиницю")} onPress={save} />}

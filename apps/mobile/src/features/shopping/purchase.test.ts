@@ -49,7 +49,7 @@ const milkRow = (overrides: Partial<Row> = {}): Row => ({
 describe("size picker and tap behavior", () => {
   afterEach(() => setLocale("cs"));
 
-  test("tap always records listed outstanding amount regardless of usual history", () => {
+  test("tap records listed outstanding amount for measured rows and returns undefined for unmeasured rows", () => {
     const usual = [
       makeBuy({ amount: 2, label: "2 × 1 l", purchase: "p1" }),
       makeBuy({ amount: 12, label: "12 × 1 l", purchase: "p2" }),
@@ -68,13 +68,8 @@ describe("size picker and tap behavior", () => {
       amount: 2,
       purchase: "s-1",
     });
-    expect(tap(ids("u"))(milkRow({ due: null, unit: "", amount: null, usual }))).toEqual({
-      kind: "buy",
-      item: "milk",
-      unit: "",
-      amount: null,
-      purchase: "u-1",
-    });
+    expect(tap(ids("u"))(milkRow({ due: null, unit: "", amount: null, usual }))).toBeUndefined();
+    expect(tap(ids("z"))(milkRow({ due: 0 }))).toBeUndefined();
   });
 
   test("usual choices show total and distinct label without repeated info or remaining tags", () => {
@@ -85,8 +80,6 @@ describe("size picker and tap behavior", () => {
         makeBuy({ amount: 12, unit: "l", label: "12 × 1 l", purchase: "p2" }),
         makeBuy({ amount: 1, unit: "l", label: "1 l", purchase: "p3" }),
         makeBuy({ amount: 0.5, unit: "l", purchase: "p4" }),
-        makeBuy({ amount: null, unit: "", label: "Karton", purchase: "p5" }),
-        makeBuy({ amount: null, unit: "", purchase: "p6" }),
       ],
     });
     const options = purchaseOptions(ids("o"))(row);
@@ -95,16 +88,17 @@ describe("size picker and tap behavior", () => {
       { title: "12 l", detail: "12 × 1 l" },
       { title: "1 l", detail: "" },
       { title: "0,5 l", detail: "" },
-      { title: "Karton", detail: "" },
-      { title: "Bez množství", detail: "" },
     ]);
     expect(options.planned).toEqual({
       key: "planned",
       title: "3 l",
       detail: "Podle seznamu",
-      intent: { kind: "buy", item: "milk", unit: "l", amount: 3, purchase: "o-7" },
+      intent: { kind: "buy", item: "milk", unit: "l", amount: 3, purchase: "o-5" },
     });
     expect(purchaseOptions(ids("z"))(milkRow({ due: 0 })).planned).toBeUndefined();
+    expect(
+      purchaseOptions(ids("n"))(milkRow({ due: null, amount: null, unit: "" })).planned,
+    ).toBeUndefined();
   });
 });
 
@@ -120,17 +114,10 @@ describe("earlier packs, stepper and custom pack prefill", () => {
         makeBuy({ amount: 12, unit: "l", label: "12 × 1 l", purchase: "s4" }),
         makeBuy({ amount: 0, unit: "l", purchase: "bad" }),
         makeBuy({ amount: 12, unit: "ks", label: "Plato", purchase: "s5" }),
-        makeBuy({ amount: null, unit: "", purchase: "s6" }),
       ],
     });
     const packs = earlierPacks(row);
-    expect(Arr.map(packs, (p) => p.label)).toEqual([
-      "0,5 l",
-      "1 l",
-      "12 × 1 l",
-      "Plato · 12 ks",
-      "Bez množství",
-    ]);
+    expect(Arr.map(packs, (p) => p.label)).toEqual(["0,5 l", "1 l", "12 × 1 l", "Plato · 12 ks"]);
     const twelve = packs[2];
     if (twelve === undefined) throw new Error("missing 12 × 1 l pack");
     expect(twelve.draft).toEqual({ count: "12", contents: "1", unit: "l", label: "" });
@@ -212,12 +199,6 @@ describe("earlier packs, stepper and custom pack prefill", () => {
       unit: "ks",
       label: "12 × 1 l",
     });
-    expect(packageDraft({ amount: null, unit: "", label: "12 × 1 l" })(row)).toEqual({
-      count: "1",
-      contents: "",
-      unit: "",
-      label: "12 × 1 l",
-    });
     expect(
       earlierPacks(
         milkRow({ sizes: [makeBuy({ amount: 5, unit: "kg", label: "2 × 1 l", purchase: "m1" })] }),
@@ -280,15 +261,8 @@ describe("earlier packs, stepper and custom pack prefill", () => {
       amount: 0.5,
       unit: "l",
     });
-    expect(sizeFromParams({ amount: "", sizeUnit: "", label: "Karton" })).toEqual({
-      amount: null,
-      unit: "",
-      label: "Karton",
-    });
-    expect(sizeFromParams({ amount: "", sizeUnit: "" })).toEqual({
-      amount: null,
-      unit: "",
-    });
+    expect(sizeFromParams({ amount: "", sizeUnit: "", label: "Karton" })).toBeUndefined();
+    expect(sizeFromParams({ amount: "", sizeUnit: "" })).toBeUndefined();
     expect(sizeFromParams({ amount: "abc", sizeUnit: "l" })).toBeUndefined();
     expect(sizeFromParams({ amount: "0", sizeUnit: "l" })).toBeUndefined();
     expect(sizeFromParams({ amount: "-3", sizeUnit: "l" })).toBeUndefined();
@@ -299,6 +273,10 @@ describe("earlier packs, stepper and custom pack prefill", () => {
     expect(packageTotal({ count: "1", contents: "0", unit: "l", label: "" })).toEqual({
       ok: false,
       error: "Obsah musí být větší než nula.",
+    });
+    expect(packageTotal({ count: "1", contents: "", unit: "l", label: "" })).toEqual({
+      ok: false,
+      error: "Zadejte obsah balení.",
     });
     expect(packageTotal({ count: "2", contents: "", unit: "l", label: "" })).toEqual({
       ok: false,

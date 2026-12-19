@@ -10,13 +10,7 @@ import * as Str from "effect/String";
 import { smartLaunchTarget } from "../../../packages/core/src/home";
 import { Action } from "../src/app/messages";
 import type { ClientState } from "../src/household";
-import {
-  addPack,
-  checkFreshName,
-  freshNameError,
-  ingredientSuggestions,
-  withPendingPack,
-} from "../src/new-ingredient";
+import { checkFreshName, freshNameError, ingredientSuggestions } from "../src/new-ingredient";
 import { projection } from "../src/present";
 import { load } from "./etsx";
 import { op, ready } from "./fixtures";
@@ -72,7 +66,6 @@ const milk = op({
 });
 
 describe("new-ingredient helpers", () => {
-  const { units } = projection([]);
   const catalog = new Map([
     ["1", "Mléko"],
     ["bread", "Chléb"],
@@ -131,33 +124,6 @@ describe("new-ingredient helpers", () => {
     expect(check("  Bazalka ")).toEqual({ kind: "ok", name: "Bazalka" });
     expect(freshNameError({ kind: "ok", name: "Bazalka" })).toBe("");
   });
-
-  test("common packs validate positive amounts, resolve known units and reject duplicates", () => {
-    expect(addPack({ amount: "1 000,5", unit: "g", units })([])).toEqual({
-      ok: true,
-      packs: [{ amount: 1000.5, unit: "g" }],
-    });
-    expect(addPack({ amount: "0", unit: "g", units })([])).toEqual({
-      ok: false,
-      error: "Velikost balení musí být kladné číslo.",
-    });
-    expect(addPack({ amount: "500", unit: " ", units })([])).toEqual({
-      ok: false,
-      error: "Zadejte jednotku balení.",
-    });
-    const first = addPack({ amount: "500", unit: "gramů", units })([]);
-    expect(first).toEqual({ ok: true, packs: [{ amount: 500, unit: "g" }] });
-    if (!first.ok) throw new Error("Expected first pack");
-    expect(addPack({ amount: "500", unit: "g", units })(first.packs)).toEqual({
-      ok: false,
-      error: "Toto balení už je v seznamu.",
-    });
-    expect(withPendingPack({ amount: "", unit: " ", units })(first.packs)).toEqual(first);
-    expect(withPendingPack({ amount: "1", unit: "", units })(first.packs)).toEqual({
-      ok: false,
-      error: "Zadejte jednotku balení.",
-    });
-  });
 });
 
 describe("new ingredient modal flow", () => {
@@ -209,60 +175,7 @@ describe("new ingredient modal flow", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("pack errors, removals and unit combobox work inside the responsive modal", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const s = yield* open(ready([]));
-          s.click(button("Plán")).click(button("+ Nový recept"));
-          s.type(textbox("Název jídla"), "Polévka");
-          s.type(combobox("Surovina"), "Mrkev");
-          s.expectMount(RevealOption({ key: "ingredient-0-options" }));
-          s.click(option("+ Nová surovina „Mrkev“"));
-          const modal = dialog("Nová surovina");
-          const size = Locator.inside(modal, textbox("Velikost balení"));
-          const unit = Locator.inside(modal, combobox("Jednotka balení"));
-          s.type(size, "0").click(Locator.inside(modal, button("+ Přidat balení")));
-          s.expect(
-            Locator.inside(modal, Locator.text("Velikost balení musí být kladné číslo.")),
-          ).toExist();
-          s.type(size, "500").focus(unit);
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
-          s.type(unit, "gram").click(option("gram g · 1\u00a0000 mg"));
-          s.click(Locator.inside(modal, button("+ Přidat balení")));
-          s.expect(Locator.inside(modal, Locator.text("500 g"))).toExist();
-          // Duplicate pack is rejected.
-          s.type(size, "500").type(unit, "g");
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
-          s.click(Locator.inside(modal, button("+ Přidat balení")));
-          s.expect(Locator.inside(modal, Locator.text("Toto balení už je v seznamu."))).toExist();
-          // Removing the pack and submitting a pending pack works.
-          s.click(Locator.inside(modal, button("Odebrat balení 500 g")));
-          s.type(size, "1").type(unit, "kg");
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
-          s.click(Locator.inside(modal, button("Přidat surovinu")));
-          s.click(button("Uložit recept"));
-          performed(s, {
-            _tag: "SaveRecipe",
-            recipe: "",
-            base: "",
-            name: "Polévka",
-            photo: null,
-            ingredients: [
-              {
-                item: "",
-                name: "Mrkev",
-                unit: "",
-                amount: null,
-                commonPacks: [{ amount: 1, unit: "kg" }],
-              },
-            ],
-          });
-        }),
-      ),
-    ).resolves.toBeUndefined());
-
-  test("a staged new ingredient can be reused on another row and introduces photo and packs once", () =>
+  test("a staged new ingredient can be reused on another row and introduces its photo once", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -273,6 +186,7 @@ describe("new ingredient modal flow", () => {
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.click(option("+ Nová surovina „Koriandr“"));
           const modal = dialog("Nová surovina");
+          s.expect(Locator.inside(modal, Locator.text("Běžná balení (volitelné)"))).toBeAbsent();
           s.click(Locator.inside(modal, button("Přidat fotku suroviny Koriandr")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
           s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
@@ -280,11 +194,6 @@ describe("new ingredient modal flow", () => {
             PhotoWork,
             Msg.UploadedPhoto({ attached: false, photo: "cor-1", preview: "blob:cor" }),
           );
-          s.type(Locator.inside(modal, textbox("Velikost balení")), "1").type(
-            Locator.inside(modal, combobox("Jednotka balení")),
-            "svazek",
-          );
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
           s.click(Locator.inside(modal, button("Přidat surovinu")));
           s.type(textbox("Množství"), "10").type(combobox("Jednotka"), "g");
           s.expectMount(RevealOption({ key: "unit-0-options" }));
@@ -310,7 +219,6 @@ describe("new ingredient modal flow", () => {
                 unit: "g",
                 amount: 10,
                 itemPhoto: "cor-1",
-                commonPacks: [{ amount: 1, unit: "svazek" }],
               },
               { item: "", name: "Koriandr", unit: "", amount: null },
             ],

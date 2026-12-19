@@ -38,7 +38,6 @@ interface ScreenProps {
 const addItem = () => t("Přidat položku", "Додати товар");
 const amountLabel = () => t("Množství", "Кількість");
 const unitLabel = () => t("Jednotka", "Одиниця");
-const unmeasured = () => t("bez množství", "без кількості");
 const finishTrip = () => t("Dokončit nákup", "Завершити покупки");
 const finishEveryone = () => t("Dokončit za všechny", "Завершити за всіх");
 
@@ -135,9 +134,7 @@ const BoughtLine = (props: { readonly buy: Buy; readonly name: string; readonly 
     </span>
     <div class="flex min-w-0 grow flex-col">
       <span class="truncate font-semibold">{props.name}</span>
-      <span class="text-sm tabular-nums text-muted">
-        {sizeText(props.units)(props.buy) || unmeasured()}
-      </span>
+      <span class="text-sm tabular-nums text-muted">{sizeText(props.units)(props.buy)}</span>
     </div>
     <Button
       variant="quiet"
@@ -300,15 +297,16 @@ type Custom = NonNullable<NonNullable<AppModel["picker"]>["custom"]>;
 const dueText = (units: Units) => (row: Row) =>
   amountText(units)({ amount: row.due, unit: row.unit });
 
-/** The remaining need, bought as is: "Koupit 2 l", or a plain tick when unmeasured. */
-const BuyDue = (props: { readonly row: Row; readonly units: Units }) => (
+/** The remaining need, bought as is: "Koupit 2 l". */
+const BuyDue = (props: { readonly row: Row; readonly due: number; readonly units: Units }) => (
   <Button
     variant="leaf"
-    onClick={Msg.PickedSize({ amount: props.row.due, unit: props.row.unit, label: null })}
+    onClick={Msg.PickedSize({ amount: props.due, unit: props.row.unit, label: null })}
   >
-    {props.row.due === null
-      ? t("Koupeno bez množství", "Куплено без кількості")
-      : t(`Koupit ${dueText(props.units)(props.row)}`, `Купити ${dueText(props.units)(props.row)}`)}
+    {t(
+      `Koupit ${amountText(props.units)({ amount: props.due, unit: props.row.unit })}`,
+      `Купити ${amountText(props.units)({ amount: props.due, unit: props.row.unit })}`,
+    )}
   </Button>
 );
 
@@ -350,7 +348,9 @@ const SizeChoices = (props: {
   const older = Arr.filter(props.row?.sizes ?? [], (size) => !usual.includes(size));
   return (
     <div class="flex flex-col gap-2">
-      {props.row !== undefined && <BuyDue row={props.row} units={props.units} />}
+      {props.row !== undefined && props.row.due !== null && props.row.due > 0 && (
+        <BuyDue row={props.row} due={props.row.due} units={props.units} />
+      )}
       {Arr.map(usual, (size) => (
         <UsualSize size={size} units={props.units} />
       ))}
@@ -416,10 +416,7 @@ const CustomSize = (props: {
       placeholder={t("např. 12-pack", "напр. 12 шт.")}
       value={props.custom.label}
       onInput={(value) => Msg.UpdatedCustomSize({ field: "label", value })}
-      hint={t(
-        "Balení platí jen pro tuto položku. Bez obsahu se zapíše jen název.",
-        "Упаковка діє лише для цього товару. Без вмісту запишеться лише назва.",
-      )}
+      hint={t("Balení platí jen pro tuto položku.", "Упаковка діє лише для цього товару.")}
     />
     {props.error !== null && <Notice tone="error">{props.error}</Notice>}
     <Button type="submit" variant="leaf">

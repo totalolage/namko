@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import { unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { rounded } from "../../../../../packages/core/src/units";
 import { t } from "../../locale";
 import type { AutosaveOutcome } from "../autosave";
@@ -87,10 +87,10 @@ function prepareItemSave<E, R>(
 ): AutosaveOutcome | ItemEditPlan {
   const client = ports.snapshot().client;
   if (client.membership !== ports.membership) return { kind: "noop" };
-  const list = project(client.operations);
-  const row = findRow({ item: ports.item, unit: state.unit })(list.rows);
+  const projected = project(client.operations);
+  const row = findRow({ item: ports.item, unit: state.unit })(projected.rows);
   if (Option.isNone(row)) return { kind: "noop" };
-  const units = unitNames(list.units);
+  const units = unitOptionsOf(projected.units);
   const draft = ports.draft();
   const baseline = state.baseline;
   const detached = state.share === "detached";
@@ -219,7 +219,7 @@ function planItemEdit(input: {
   readonly draft: ItemDraft;
   readonly baseline: ItemDraft;
   readonly row: Row;
-  readonly units: readonly string[];
+  readonly units: UnitSource;
 }): Checked<ItemEditPlan> {
   const checked = editIntents({
     ...input.draft,

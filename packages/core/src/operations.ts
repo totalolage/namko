@@ -8,13 +8,8 @@ const quantity = { item: text, unit: Schema.String, amount };
 const ingredient = { ...quantity, name: text };
 const itemPhoto = Schema.optional(Schema.String.check(Schema.isPattern(/^[\w-]{1,128}$/)));
 const pictured = { ...ingredient, itemPhoto };
-const commonPacks = Schema.Struct({
-  amount: positive,
-  unit: text.check(Schema.isTrimmed()),
-}).pipe(Schema.Array, Schema.optional);
 const recipeLine = Schema.Struct({
   ...pictured,
-  commonPacks,
   toTaste: Schema.optional(Schema.Boolean),
 }).check(
   Schema.makeFilter((line) => line.toTaste !== true || (line.amount === null && line.unit === "")),
@@ -36,12 +31,17 @@ export const Operation = Schema.Union([
     ...quantity,
     name: Schema.optional(text),
     itemPhoto,
-    commonPacks,
     photoOnly: Schema.optional(Schema.Literal(true)),
   }),
   event("remove", { item: text, unit: Schema.String }),
   event("move", { item: text, unit: Schema.optional(Schema.String), index: Schema.Int }),
-  event("buy", { ...quantity, purchase: text, label: Schema.optional(text) }),
+  event("buy", {
+    item: text,
+    unit: Schema.String,
+    amount: positive,
+    purchase: text,
+    label: Schema.optional(text),
+  }),
   event("undo", { purchase: text }),
   event("join", {}),
   event("finish", { everyone: Schema.Boolean }),

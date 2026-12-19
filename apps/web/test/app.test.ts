@@ -265,15 +265,28 @@ describe("shared list (L0–L3, S1)", () => {
           const s = yield* open(ready([milk, bread]));
           // New items are placed at the bottom, so bread is next.
           s.expectMount(RevealNext({ key: "bread//2/0" }));
+          // Unmeasured rows cannot be ticked directly; tapping opens the custom amount form.
           s.click(HtmlLocator.role("checkbox", { name: "Koupit Chléb" }));
-          performed(s, { _tag: "Buy", item: "bread", unit: "", amount: null, label: null });
+          const picker = dialog("Koupeno: Chléb");
+          s.expect(picker).toExist();
+          s.click(Locator.inside(picker, button("Zapsat nákup")));
+          s.expect(
+            Locator.inside(picker, Locator.text("Počet a obsah balení musí být kladná čísla.")),
+          ).toExist();
+          s.type(Locator.inside(picker, textbox("Obsah")), "1").type(
+            Locator.inside(picker, combobox("Jednotka")),
+            "ks",
+          );
+          s.expectMount(RevealOption({ key: "custom-size-unit-options" }));
+          s.click(Locator.inside(picker, button("Zapsat nákup")));
+          performed(s, { _tag: "Buy", item: "bread", unit: "ks", amount: 1, label: null });
           s.subscription(
             "client",
             Msg.ChangedClient({
               state: ready([
                 milk,
                 bread,
-                op({ kind: "buy", item: "bread", unit: "", amount: null, purchase: "pb" }),
+                op({ kind: "buy", item: "bread", unit: "ks", amount: 1, purchase: "pb" }),
               ]),
             }),
           );
@@ -288,7 +301,7 @@ describe("shared list (L0–L3, S1)", () => {
               state: ready([
                 milk,
                 bread,
-                op({ kind: "buy", item: "bread", unit: "", amount: null, purchase: "pb" }),
+                op({ kind: "buy", item: "bread", unit: "ks", amount: 1, purchase: "pb" }),
                 op({ kind: "buy", item: "milk", unit: "l", amount: 3, purchase: "pm" }),
               ]),
             }),
@@ -864,7 +877,7 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("a new ingredient is created via the modal with common packs and staged until save", () =>
+  test("a new ingredient is created via the modal and staged until save", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -874,18 +887,6 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
           s.click(option("+ Nová surovina „Koriandr“"));
           const modal = dialog("Nová surovina");
           s.expect(Locator.inside(modal, textbox("Název"))).toHaveValue("Koriandr");
-          s.type(Locator.inside(modal, textbox("Velikost balení")), "1").type(
-            Locator.inside(modal, combobox("Jednotka balení")),
-            "svazek",
-          );
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
-          s.click(Locator.inside(modal, button("+ Přidat balení")));
-          s.expect(Locator.inside(modal, Locator.text("1 svazek"))).toExist();
-          s.type(Locator.inside(modal, textbox("Velikost balení")), "50").type(
-            Locator.inside(modal, combobox("Jednotka balení")),
-            "g",
-          );
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
           s.click(Locator.inside(modal, button("Přidat surovinu")));
           s.expect(modal).toBeAbsent();
           s.expectNone();
@@ -907,10 +908,6 @@ describe("recipes and planning (P0–P8, C0–C2)", () => {
                 name: "Koriandr",
                 unit: "",
                 amount: null,
-                commonPacks: [
-                  { amount: 1, unit: "svazek" },
-                  { amount: 50, unit: "g" },
-                ],
               },
             ],
           });

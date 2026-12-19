@@ -18,6 +18,8 @@ export interface HouseholdFixture {
   readonly seedShoppingItem: (input: {
     readonly item: string;
     readonly name: string;
+    readonly amount?: number | null;
+    readonly unit?: string;
     readonly photoId?: string;
   }) => Promise<void>;
   readonly seedBramboraky: (options?: {
@@ -165,6 +167,8 @@ async function createHouseholdFixture(
   const seedShoppingItem: HouseholdFixture["seedShoppingItem"] = async ({
     item,
     name,
+    amount = null,
+    unit = "",
     photoId,
   }) => {
     if (photoId !== undefined) {
@@ -172,8 +176,8 @@ async function createHouseholdFixture(
     }
     const intent: Intent =
       photoId === undefined
-        ? { kind: "add", item, name, unit: "", amount: null }
-        : { kind: "add", item, name, unit: "", amount: null, itemPhoto: photoId };
+        ? { kind: "add", item, name, unit, amount }
+        : { kind: "add", item, name, unit, amount, itemPhoto: photoId };
     await push([intent]);
   };
 
@@ -191,7 +195,6 @@ async function createHouseholdFixture(
       name: "Brambory",
       amount: 4,
       unit: "ks",
-      commonPacks: [{ amount: 2, unit: "ks" }],
     };
     const potatoLine = includePotatoPhoto
       ? { ...potatoBase, itemPhoto: potatoPhotoId }

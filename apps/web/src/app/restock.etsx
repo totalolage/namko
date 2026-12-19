@@ -213,7 +213,7 @@ export const RestockScreen = (props: ScreenProps): Out => {
               <div class="flex grow flex-col">
                 <span class="font-semibold">{name}</span>
                 <span class="text-sm tabular-nums text-muted">
-                  {sizeText(props.shop.units)(buy) || t("bez množství", "без кількості")}
+                  {sizeText(props.shop.units)(buy)}
                 </span>
               </div>
               <Button

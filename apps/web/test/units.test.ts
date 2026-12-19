@@ -20,6 +20,7 @@ import { op, ready } from "./fixtures";
 
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
+const { EditDelay } = await import("../src/app/autosave");
 const { Perform } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
@@ -114,6 +115,22 @@ describe("household unit lookup", () => {
     expect(unitLookup(units)("").matches.length).toBeGreaterThan(9);
   });
 
+  test("deduplicates dotted, cased and linked variants in lookup choices", () => {
+    const dotted = op({ kind: "unit", unit: "ks." });
+    const upper = op({ kind: "unit", unit: "G" });
+    const { units: noisy } = projection([chilli, dotted, upper]);
+    const all = unitLookup(noisy)("").matches;
+    expect(Arr.filter(all, (m) => m.unit === "ks")).toHaveLength(1);
+    expect(Arr.some(all, (m) => m.unit === "ks." || m.unit === "G" || m.unit === "konzervy")).toBe(
+      false,
+    );
+    expect(unitLookup(noisy)("ks.")).toMatchObject({
+      matches: [{ unit: "ks", name: "kus" }],
+      create: null,
+    });
+    expect(unitLookup(noisy)(".").create).toBeNull();
+  });
+
   test("sectioned lookup puts existing and convertible units first while keeping search ranking", () => {
     const shop = projection([
       op({ kind: "unit", unit: "balení" }),
@@ -179,6 +196,115 @@ describe("recipe units", () => {
           s.type(textbox("Množství"), "0,5").expect(unit).toHaveValue("lžičky");
           s.click(button("Uložit recept"));
           performed(s, saved([{ item: "", name: "Cibule", unit: "lžička", amount: 0.5 }]));
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("typing a dotted spelling resolves to its canonical unit even if a dotted entry exists", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open([chilli, op({ kind: "unit", unit: "ks." })]);
+          s.click(button("Plán"))
+            .click(button("+ Nový recept"))
+            .type(textbox("Název jídla"), "Salsa")
+            .type(combobox("Surovina"), "Cibule")
+            .expectMount(RevealOption({ key: "ingredient-0-options" }))
+            .click(option("+ Nová surovina „Cibule“"))
+            .click(Locator.inside(dialog("Nová surovina"), button("Přidat surovinu")));
+          s.type(textbox("Množství"), "2").type(unit, "ks.");
+          s.expectMount(RevealOption({ key: "unit-0-options" }));
+          s.expect(option("kus ks · kusy · kusů")).toExist();
+          s.expect(option("ks.")).toBeAbsent();
+          s.expect(option("+ Přidat „ks.“")).toBeAbsent();
+          s.click(button("Uložit recept"));
+          performed(s, saved([{ item: "", name: "Cibule", unit: "ks", amount: 2 }]));
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("editing an existing recipe preserves untouched historical dotted units while canonicalizing edited ones", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const omelette = op({
+            kind: "recipe",
+            recipe: "r-old",
+            base: "",
+            name: "Omeleta",
+            ingredients: [
+              { item: "egg", name: "Vejce", amount: 3, unit: "ks." },
+              { item: "onion", name: "Cibule", amount: 100, unit: "g" },
+            ],
+          });
+          const s = yield* open([omelette]);
+          s.click(button("Plán")).click(button("Omeleta")).click(button("Upravit"));
+          const unit1 = Locator.attr("id", "unit-1-input");
+          s.type(unit1, "ks.");
+          s.expectMount(RevealOption({ key: "unit-1-options" }));
+          s.keydown(unit1, "Escape").resolve(EditDelay, Msg.EditPaused());
+          performed(s, {
+            _tag: "SaveRecipe",
+            recipe: "r-old",
+            base: omelette.id,
+            name: null,
+            photo: null,
+            ingredients: [
+              { item: "egg", name: "Vejce", amount: 3, unit: "ks." },
+              { item: "onion", name: "Cibule", amount: 100, unit: "ks" },
+            ],
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("shopping add and custom purchase resolve dotted units while preserving untouched row units", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const eggs = op({
+            kind: "add",
+            item: "egg",
+            name: "Vejce",
+            unit: "ks.",
+            amount: 6,
+          });
+          const s = yield* open([eggs]);
+          s.expectMount(RevealNext({ key: "egg/ks./1/0" }));
+          s.type(combobox("Položka"), "Jablka")
+            .type(textbox("Množství"), "4")
+            .type(combobox("Jednotka"), "ks.");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(button("Přidat položku"));
+          performed(s, { _tag: "AddItem", item: null, name: "Jablka", unit: "ks", amount: 4 });
+
+          const openCustom = () => {
+            s.fire(HtmlLocator.role("checkbox", { name: "Koupit Vejce" }), "contextmenu", {
+              button: 2,
+              x: 0,
+              y: 0,
+              shift: false,
+              ctrl: false,
+              alt: false,
+              meta: false,
+              pointerType: "touch",
+            });
+            s.click(button("Jiné množství nebo balení…"));
+          };
+
+          // Keeping the row's historical unit untouched preserves "ks.".
+          openCustom();
+          s.type(textbox("Počet"), "1").type(textbox("Obsah"), "6").click(button("Zapsat nákup"));
+          performed(s, { _tag: "Buy", item: "egg", unit: "ks.", amount: 6, label: null });
+
+          // Typing a different dotted/cased spelling canonicalizes to "ks".
+          openCustom();
+          s.type(textbox("Počet"), "1")
+            .type(textbox("Obsah"), "6")
+            .type(Locator.inside(dialog("Koupeno: Vejce"), combobox("Jednotka")), "KS.");
+          s.expectMount(RevealOption({ key: "custom-size-unit-options" }));
+          s.click(button("Zapsat nákup"));
+          performed(s, { _tag: "Buy", item: "egg", unit: "ks", amount: 6, label: null });
         }),
       ),
     ).resolves.toBeUndefined());
@@ -299,7 +425,7 @@ describe("recipe units", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("brand-new ingredients omit unit sections unless staged packs or sibling rows supply a unit", () =>
+  test("brand-new ingredients omit unit sections unless a sibling row supplies a unit", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -310,21 +436,15 @@ describe("recipe units", () => {
           s.expect(
             Locator.inside(listbox, HtmlLocator.role("group", { name: "Pro tuto surovinu" })),
           ).toBeAbsent();
+          s.click(option("kus ks · kusy · kusů"));
 
-          // Create a staged ingredient with a 2 ks common pack: its pack unit appears in the top section.
+          // A second row reusing the same staged ingredient inherits its sibling row's unit in the top section.
           s.click(button("+ Další surovina"));
           const secondName = Locator.attr("id", "ingredient-1-input");
           const secondUnit = Locator.attr("id", "unit-1-input");
-          s.type(secondName, "Avokádo");
+          s.type(secondName, "Cibule");
           s.expectMount(RevealOption({ key: "ingredient-1-options" }));
-          s.click(option("+ Nová surovina „Avokádo“"));
-          const modal = dialog("Nová surovina");
-          s.type(Locator.inside(modal, textbox("Velikost balení")), "2");
-          s.type(Locator.inside(modal, combobox("Jednotka balení")), "ks");
-          s.expectMount(RevealOption({ key: "new-ingredient-pack-unit-options" }));
-          s.click(option("kus ks · kusy · kusů"));
-          s.click(Locator.inside(modal, button("+ Přidat balení")));
-          s.click(Locator.inside(modal, button("Přidat surovinu")));
+          s.click(option("Cibule Nová"));
 
           s.focus(secondUnit);
           s.expectMount(RevealOption({ key: "unit-1-options" }));
@@ -595,6 +715,29 @@ describe("linking units", () => {
           s.expect(dialog("Přidat jednotku")).toBeAbsent();
           s.click(button("Zpět"));
           s.expect(heading("Domácnost")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("refusing a 1 : 1 linked variant names the visible canonical unit", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const linkedVariant = op({
+            kind: "link",
+            from: "konzerva",
+            to: "konz.",
+            fromAmount: 1,
+            toAmount: 1,
+          });
+          const s = yield* open([chilli, op({ kind: "unit", unit: "konz." }), linkedVariant]);
+          s.click(button("Domácnost"));
+          s.expectHas(Perform);
+          s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
+          s.click(button("Jednotky Názvy, převody a obsah balení"));
+          s.click(button("+ Přidat jednotku"));
+          s.type(textbox("Název jednotky"), "konz.").click(button("Přidat"));
+          s.expect(HtmlLocator.role("alert")).toHaveText("Jednotka konzerva už existuje.");
         }),
       ),
     ).resolves.toBeUndefined());

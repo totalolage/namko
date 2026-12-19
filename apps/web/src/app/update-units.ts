@@ -1,7 +1,8 @@
 import * as Str from "effect/String";
+import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import { t } from "../locale";
 import { projection } from "../present";
-import { judgeLink, unitName, unitNamed } from "../units";
+import { canonicalUnitNamed, judgeLink, unitName, unitNamed } from "../units";
 import { AppDef } from "./def";
 import type { LinkDraft, UnitsDraft } from "./messages";
 import { record } from "./update-list";
@@ -17,10 +18,10 @@ const editing =
 const submittedNewUnit = AppDef.update("SubmittedNewUnit", ($) => {
   const unit = Str.trim($.model.units?.adding ?? "");
   const catalog = projection($.model.client.operations).units;
-  const known = unitNamed(catalog)(unit);
+  const known = canonicalUnitNamed(catalog)(unit) ?? unitNamed(catalog)(unit);
   const name = unitName(catalog);
   const refuse = (error: string) => $.evolve({ units: editing((units) => ({ ...units, error })) });
-  if (unit === "") return refuse(t("Zadejte název jednotky.", "Введіть назву одиниці."));
+  if (unitKey(unit) === "") return refuse(t("Zadejte název jednotky.", "Введіть назву одиниці."));
   if (known !== null)
     return refuse(t(`Jednotka ${name(known)} už existuje.`, `Одиниця ${name(known)} вже існує.`));
   const saved = t(`Přidáno: ${unit}`, `Додано: ${unit}`);

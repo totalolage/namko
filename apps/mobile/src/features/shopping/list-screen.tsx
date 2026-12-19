@@ -193,7 +193,11 @@ function PendingRow({
       onEdit={() => openRow(row)}
       onDelete={() => remove(row)}
       onMove={move}
-      onTick={() => send(tap(freshId)(row))}
+      onTick={() => {
+        const intent = tap(freshId)(row);
+        if (intent === undefined) openSizes(row);
+        else send(intent);
+      }}
       photo={photoOf(list.itemPhotos, row.item, displayName)}
     />
   );

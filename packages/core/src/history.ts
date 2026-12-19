@@ -1,10 +1,8 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import { searchKey } from "./ingredient-lookup";
 import type { Operation } from "./operations";
 import type { Quantities } from "./units";
 export type Buy = Extract<Operation, { kind: "buy" }>;
-type CommonPack = NonNullable<Extract<Operation, { kind: "set" }>["commonPacks"]>[number];
 export type Ingredient = Pick<
   Extract<Operation, { kind: "add" }>,
   "item" | "name" | "amount" | "unit"
@@ -12,92 +10,11 @@ export type Ingredient = Pick<
 type Size = Pick<Buy, "amount" | "unit" | "label">;
 export type Row = Ingredient & { due: number | null; done: boolean; usual: Size[]; sizes: Size[] };
 
-const packKey = (pack: CommonPack) => `${pack.amount}\u0000${searchKey(pack.unit)}`;
-
-function appendPacks(group: CommonPack[], additions: readonly CommonPack[]) {
-  for (const pack of additions) {
-    if (!Arr.some(group, (existing) => packKey(existing) === packKey(pack))) group.push(pack);
-  }
-}
-
-function recordRecipePacks(
-  packs: Map<string, CommonPack[]>,
-  op: Extract<Operation, { kind: "recipe" }>,
-  root: (item: string) => string,
-) {
-  for (const line of op.ingredients ?? []) {
-    if (line.commonPacks === undefined) continue;
-    const item = root(line.item);
-    const group = packs.get(item) ?? [];
-    appendPacks(group, line.commonPacks);
-    packs.set(item, group);
-  }
-}
-
-/** Resolve aliases as of each edit. A later merge must retain both earlier pack lists. */
-function packGroups() {
-  const links = new Map<string, string>();
-  const packs = new Map<string, CommonPack[]>();
-  function resolve(item: string) {
-    let id = item;
-    while (links.has(id)) id = links.get(id) ?? id;
-    return id;
-  }
-  function merge(item: string, into: string) {
-    const source = resolve(item);
-    const target = resolve(into);
-    if (source === target) return;
-    links.set(source, target);
-    const group = packs.get(target) ?? [];
-    appendPacks(group, packs.get(source) ?? []);
-    packs.delete(source);
-    packs.set(target, group);
-  }
-  return { resolve, merge, packs };
-}
-
-function itemPacks(ops: readonly Operation[], root: (item: string) => string) {
-  const { resolve, merge, packs } = packGroups();
-  for (const op of ops) {
-    if (op.kind === "merge") merge(op.item, op.into);
-    if (op.kind === "recipe") recordRecipePacks(packs, op, resolve);
-    if (op.kind === "set" && op.commonPacks !== undefined) {
-      const group: CommonPack[] = [];
-      appendPacks(group, op.commonPacks);
-      packs.set(resolve(op.item), group);
-    }
-  }
-  return new Map(Arr.map([...packs], ([item, group]) => [root(item), group] as const));
-}
-
-// Declared packs are shortcuts, never purchases or evidence for restocking.
-function offerPacks(packs: ReadonlyMap<string, readonly CommonPack[]>, q: Quantities, rows: Row[]) {
-  for (const row of rows) {
-    for (const pack of packs.get(row.item) ?? []) offerPack(row, pack, q);
-  }
-}
-
-function offerPack(row: Row, pack: { amount: number; unit: string }, q: Quantities) {
-  const source = { item: row.item, unit: pack.unit };
-  if (q.base(source) !== q.base(row)) return;
-  const amount = q.convert(source, pack.amount, row.unit);
-  if (amount <= 0 || amount > 1e9) return;
-  const size = Option.getOrElse(
-    Arr.findFirst(row.sizes, (s) => s.amount === amount && s.label === undefined),
-    () => ({
-      amount,
-      unit: row.unit,
-    }),
-  );
-  if (!row.sizes.includes(size)) row.sizes.push(size);
-  if (!row.usual.includes(size)) row.usual.push(size);
-}
 export function sizes(history: Buy[]) {
   const scored = new Map<string, { buy: Buy; score: number }>();
   let weight = 1;
   for (const buy of Arr.reverse(history)) {
-    if (buy.amount === null) continue;
-    const key = parts([buy.amount, buy.label]);
+    const key = parts([buy.amount, buy.unit, buy.label]);
     const entry = scored.get(key) ?? { buy, score: 0 };
     entry.score += weight;
     scored.set(key, entry);
@@ -164,8 +81,8 @@ function due(history: Buy[], now: number) {
   const last = history.at(-1);
   const first = history[0];
   if (last === undefined || first === undefined || first.at === last.at) return false;
-  const consumed = Arr.reduce(history.slice(0, -1), 0, (sum, b) => sum + (b.amount ?? 1));
-  return consumed > 0 && (now - last.at) * consumed >= (last.at - first.at) * (last.amount ?? 1);
+  const consumed = Arr.reduce(history.slice(0, -1), 0, (sum, b) => sum + b.amount);
+  return consumed > 0 && (now - last.at) * consumed >= (last.at - first.at) * last.amount;
 }
 function replenish(
   ops: readonly Operation[],
@@ -224,4 +141,4 @@ export function parts(fields: readonly (string | number | boolean | undefined)[]
     "",
   );
 }
-export const learning = { route, arrange, replenish, itemPacks, offerPacks };
+export const learning = { route, arrange, replenish };

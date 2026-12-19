@@ -13,19 +13,16 @@ export const Section = Schema.Literals(["home", "list", "plan", "restock", "cook
 export type Section = typeof Section.Type;
 
 const Amount = Schema.NullOr(Schema.Finite);
+const PositiveAmount = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: 1e9 }),
+  Schema.isGreaterThan(0),
+);
 
 /**
  * A photo chosen for a household item while editing: `photo` is the queued photo ID, "" for none,
  * and `preview` a local object URL showing it until the upload lands.
  */
 const ItemPicture = { photo: Schema.String, preview: Schema.String };
-
-/** One common purchase pack size for a new household item. */
-export const CommonPack = Schema.Struct({
-  amount: Schema.Finite,
-  unit: Schema.NonEmptyString,
-});
-export type CommonPack = typeof CommonPack.Type;
 
 /**
  * One line of the recipe editor. `item` is "" until an existing household item or staged new item
@@ -48,7 +45,6 @@ export const FreshIngredient = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   ...ItemPicture,
-  commonPacks: Schema.Array(CommonPack),
 });
 export type FreshIngredient = typeof FreshIngredient.Type;
 
@@ -64,11 +60,7 @@ export const NewIngredientDraft = Schema.Struct({
   line: Schema.Int,
   name: Schema.String,
   ...ItemPicture,
-  packs: Schema.Array(CommonPack),
-  packAmount: Schema.String,
-  packUnit: Schema.String,
-  packLookup: Schema.NullOr(UnitLookup),
-  packError: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(Schema.String),
 });
 export type NewIngredientDraft = typeof NewIngredientDraft.Type;
 
@@ -213,7 +205,7 @@ export const Action = Schema.Union([
   Schema.TaggedStruct("Buy", {
     item: Schema.String,
     unit: Schema.String,
-    amount: Amount,
+    amount: PositiveAmount,
     label: Schema.NullOr(Schema.String),
   }),
   Schema.TaggedStruct("Plan", { recipe: Schema.String }),
@@ -229,7 +221,6 @@ export const Action = Schema.Union([
       amount: Amount,
       toTaste: Schema.optionalKey(Schema.Boolean),
       itemPhoto: Schema.optionalKey(Schema.String),
-      commonPacks: CommonPack.pipe(Schema.Array, Schema.optionalKey),
     }).pipe(Schema.Array, Schema.NullOr),
   }),
   Schema.TaggedStruct("Sync", {}),
@@ -307,7 +298,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedRow: {},
   TappedCheckbox: { item: Schema.String, unit: Schema.String },
   HeldCheckbox: { item: Schema.String, unit: Schema.String },
-  PickedSize: { amount: Amount, unit: Schema.String, label: Schema.NullOr(Schema.String) },
+  PickedSize: { amount: PositiveAmount, unit: Schema.String, label: Schema.NullOr(Schema.String) },
   ClickedOlderSizes: {},
   OpenedCustomSize: {
     count: Schema.String,
@@ -355,13 +346,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedNewIngredient: { index: Schema.Int, name: Schema.String },
   CancelledNewIngredient: {},
   UpdatedNewIngredientName: { name: Schema.String },
-  UpdatedPackAmount: { amount: Schema.String },
-  UpdatedPackUnit: { unit: Schema.String },
-  OpenedPackUnitLookup: { active: Schema.Int },
-  ClosedPackUnitLookup: {},
-  PickedPackUnit: { unit: Schema.String },
-  ClickedAddPack: {},
-  ClickedRemovePack: { index: Schema.Int },
   PickedExistingFromNew: { item: Schema.String, name: Schema.String, fresh: Schema.Boolean },
   SubmittedNewIngredient: {},
   PickedUnit: { index: Schema.Int, unit: Schema.String },

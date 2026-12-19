@@ -314,7 +314,7 @@ describe("recipe editor (P3, P8)", () => {
 
 describe("choosing and creating ingredients", () => {
   const photo = { bytes: new Uint8Array([1]), type: "image/jpeg" };
-  const kopr = { item: "new-1", name: "Kopr", photo, packs: [{ amount: 1, unit: "svazek" }] };
+  const kopr = { item: "new-1", name: "Kopr", photo };
 
   test("a row searches until an item is chosen and keeps its measure through every choice", () => {
     const row = { ...emptyIngredient, item: "milk", name: "Mléko", amount: "2", unit: "l" };
@@ -366,7 +366,7 @@ describe("choosing and creating ingredients", () => {
     expect(withFresh({ index: 4, fresh: kopr })(draft)).toBe(draft);
   });
 
-  test("a created item's photo and packs ride on its first line and units are recorded", () => {
+  test("a created item's photo rides on its first line and new units are recorded", () => {
     const draft = withFresh({ index: 1, fresh: kopr })({
       name: "Polévka",
       ingredients: [
@@ -400,7 +400,6 @@ describe("choosing and creating ingredients", () => {
         amount: null,
         unit: "",
         itemPhoto: "p",
-        commonPacks: [{ amount: 1, unit: "svazek" }],
       },
       { item: "new-1", name: "Kopr", amount: 2, unit: "svazek" },
     ]);
@@ -410,11 +409,14 @@ describe("choosing and creating ingredients", () => {
     expect(home.list().catalog.get("new-1")).toBe("Kopr");
   });
 
-  test("pack units new to the household are recorded before the recipe", () => {
+  test("line units new to the household are recorded before the recipe", () => {
     const draft = withFresh({
       index: 0,
-      fresh: { ...kopr, photo: undefined, packs: [{ amount: 3, unit: "trs" }] },
-    })({ name: "Polévka", ingredients: [{ ...emptyIngredient, name: "Kopr" }] });
+      fresh: { ...kopr, photo: undefined },
+    })({
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, name: "Kopr", amount: "3", unit: "trs" }],
+    });
     const sent = ok(
       withNewUnits(["g"])(
         recipeChanges(recipeIntent({ recipe: undefined, draft, catalog: new Map(), id: ids() })),
@@ -660,7 +662,7 @@ test("repeat lines have distinct keys", () => {
   expect(must(rows[1]).last).toBe(true);
 });
 
-test("rowExtraUnits collects staged packs and sibling row units while excluding the active row", () => {
+test("rowExtraUnits collects sibling row units while excluding the active row", () => {
   const draft: RecipeDraft = {
     name: "Guláš",
     ingredients: [
@@ -669,12 +671,10 @@ test("rowExtraUnits collects staged packs and sibling row units while excluding 
       { item: "fresh-1", name: "Cibule", amount: "", unit: "kg", toTaste: true },
       { item: undefined, name: "Pepř", amount: "", unit: "g", toTaste: false },
     ],
-    fresh: [
-      { item: "fresh-1", name: "Cibule", photo: undefined, packs: [{ amount: 500, unit: "g" }] },
-    ],
+    fresh: [{ item: "fresh-1", name: "Cibule", photo: undefined }],
   };
-  expect(rowExtraUnits({ draft, index: 0 })).toEqual(["g", "ks"]);
-  expect(rowExtraUnits({ draft, index: 1 })).toEqual(["g", "g"]);
+  expect(rowExtraUnits({ draft, index: 0 })).toEqual(["ks"]);
+  expect(rowExtraUnits({ draft, index: 1 })).toEqual(["g"]);
   expect(rowExtraUnits({ draft, index: 3 })).toEqual([]);
   expect(rowExtraUnits({ draft, index: 99 })).toEqual([]);
 });

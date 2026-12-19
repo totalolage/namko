@@ -6,7 +6,6 @@ import {
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectQuietSync,
-  gramOption,
   householdUnits,
   pieceOption,
   requireBox,
@@ -75,15 +74,8 @@ async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator)
   }
 
   await name.fill("Sůl");
-  const packSize = dialog.getByLabel("Velikost balení", { exact: true });
-  await packSize.fill("500");
-  const unit = dialog.getByRole("combobox", { name: "Jednotka balení" });
   await expectBorderLabel(dialog, "Název", name);
-  await expectBorderLabel(dialog, "Velikost balení", packSize);
-  await expectBorderLabel(dialog, "Jednotka balení", unit);
-  await unit.fill("g");
-  await dialog.getByRole("option", { name: gramOption }).click();
-  await dialog.getByRole("button", { name: "+ Přidat balení" }).click();
+  await expect(dialog.getByLabel("Velikost balení", { exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Přidat surovinu" }).click();
   await expect(dialog).toBeHidden();
 }
@@ -247,6 +239,13 @@ test.describe("desktop web app", () => {
     await page.reload();
     await page.getByRole("button", { name: "Otevřít nákup", exact: true }).click();
     await buy.click();
+    const picker = page.getByRole("dialog", { name: "Koupeno: Молоко", exact: true });
+    await expect(picker).toBeVisible();
+    await picker.getByLabel("Obsah", { exact: true }).fill("1");
+    await picker.getByRole("combobox", { name: "Jednotka", exact: true }).fill("l");
+    await picker.getByRole("option", { name: literOption }).click();
+    await picker.getByRole("button", { name: "Zapsat nákup", exact: true }).click();
+    await expect(picker).toBeHidden();
     await page.waitForFunction(() => {
       const basket = document.querySelector('section[aria-label="V košíku"]');
       const list = document.querySelector('[aria-label="Nákupní seznam"]')?.firstElementChild;

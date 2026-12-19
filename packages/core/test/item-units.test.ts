@@ -142,25 +142,17 @@ describe("itemUnitGroups", () => {
     expect(lemon.existing).toEqual(["g", "kg", "ks", "mg"]);
   });
 
-  test("collects units from purchases, past trips, common packs, merges, global links and extraUnits", () => {
+  test("collects units from purchases, past trips, recipes, merges, global links and extraUnits while deduplicating variants", () => {
     const source = project([
-      op({ kind: "add", item: "onion-old", name: "Cibule", unit: "ks", amount: 4 }),
-      op({ kind: "buy", item: "onion-old", unit: "ks", amount: 4, purchase: "p1" }),
+      op({ kind: "add", item: "onion-old", name: "Cibule", unit: "ks.", amount: 4 }),
+      op({ kind: "buy", item: "onion-old", unit: "ks.", amount: 4, purchase: "p1" }),
       op({ kind: "finish", everyone: true }),
       op({
         kind: "recipe",
         recipe: "r1",
         base: "",
         name: "Guláš",
-        ingredients: [
-          {
-            item: "onion",
-            name: "Cibule",
-            unit: "",
-            amount: null,
-            commonPacks: [{ amount: 1, unit: "kg" }],
-          },
-        ],
+        ingredients: [{ item: "onion", name: "Cibule", unit: "kg", amount: 1 }],
       }),
       op({ kind: "merge", item: "onion-old", into: "onion" }),
       op({ kind: "unit", unit: "konzerva" }),
@@ -172,16 +164,19 @@ describe("itemUnitGroups", () => {
     expect(onion.direct).toEqual(["kg", "ks"]);
     expect(onion.convertible).toEqual(["g", "mg"]);
     expect(onion.existing).toEqual(["kg", "ks", "g", "mg"]);
+    expect(onion.other).not.toContain("ks.");
+    expect(onion.other).not.toContain("konzervy");
 
-    // Extra units (staged packs or sibling rows) resolve aliases and work even for unsaved items.
+    // Extra units (sibling rows) resolve aliases and 1:1 linked variants to canonical units.
     const staged = itemUnitGroups({
       source,
       item: undefined,
       extraUnits: ["konzervy", "kusy", "neznama-jednotka"],
     });
-    expect(staged.direct).toEqual(["konzervy", "ks"]);
-    expect(staged.convertible).toEqual(["konzerva"]);
-    expect(staged.existing).toEqual(["konzervy", "ks", "konzerva"]);
+    expect(staged.direct).toEqual(["konzerva", "ks"]);
+    expect(staged.convertible).toEqual([]);
+    expect(staged.existing).toEqual(["konzerva", "ks"]);
+    expect(staged.other).not.toContain("konzervy");
   });
 
   test("falls back to source.rows when trips map is omitted", () => {
@@ -193,7 +188,6 @@ describe("itemUnitGroups", () => {
       recipes: full.recipes,
       rows: full.rows,
       purchases: full.purchases,
-      itemPacks: full.itemPacks,
     };
     expect(itemUnitGroups({ source: withoutTrips, item: "onion" }).existing).toEqual(["ks"]);
   });

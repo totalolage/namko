@@ -79,13 +79,14 @@ export const sizeText = (units: UnitCatalog) => (buy: Pick<Buy, "amount" | "unit
 export type Tap =
   | {
       readonly kind: "buy";
-      readonly amount: number | null;
+      readonly amount: number;
       readonly unit: string;
       readonly label: string | null;
     }
   | { readonly kind: "picker" };
 
 export const tap = (row: Row): Tap => {
+  if (row.due === null || row.due <= 0) return { kind: "picker" };
   const [first, second] = row.usual;
   if (second !== undefined) return { kind: "picker" };
   if (first !== undefined)
@@ -114,13 +115,19 @@ export const sameMeasure =
 
 /** Purchases of one row in the current trip, oldest first. */
 export const boughtNow = (input: {
-  readonly shop: Pick<Projection, "purchases" | "trip" | "units">;
-  readonly row: Pick<Row, "item" | "unit">;
-}) =>
-  Arr.filter(
-    input.shop.purchases,
-    (b) => b.trip === input.shop.trip && sameMeasure(input.shop.units)(b, input.row),
+  readonly shop: Pick<Projection, "purchases" | "rows" | "trip" | "units">;
+  readonly row: Pick<Row, "item" | "unit" | "amount">;
+}) => {
+  const { shop, row } = input;
+  const same = sameMeasure(shop.units);
+  if (row.amount !== null)
+    return Arr.filter(shop.purchases, (b) => b.trip === shop.trip && same(b, row));
+  const measured = Arr.filter(shop.rows, (r) => r.item === row.item && r.amount !== null);
+  return Arr.filter(
+    shop.purchases,
+    (b) => b.trip === shop.trip && b.item === row.item && !Arr.some(measured, (m) => same(b, m)),
   );
+};
 
 /** Rows in the shopper's order: the next purchase is the last outstanding row. */
 export const split = (rows: readonly Row[]) => ({

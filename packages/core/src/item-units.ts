@@ -1,7 +1,7 @@
 import * as Arr from "effect/Array";
 import { measure, type UnitCatalog, unitNames } from "./unit-catalog";
 import { lookup } from "./unit-graph";
-import { namedUnit } from "./unit-lookup";
+import { namedUnitOption, type UnitOption, unitOptionsOf } from "./unit-lookup";
 
 /** Projection fields used to discover which units a household item already comes in. */
 export interface ItemUnitSource {
@@ -12,15 +12,14 @@ export interface ItemUnitSource {
   readonly rows: readonly { readonly item: string; readonly unit: string }[];
   readonly trips?: ReadonlyMap<number, readonly { readonly item: string; readonly unit: string }[]>;
   readonly purchases: readonly { readonly item: string; readonly unit: string }[];
-  readonly itemPacks: ReadonlyMap<string, readonly { readonly unit: string }[]>;
 }
 
 /**
  * Household units partitioned for one ingredient:
- * - `direct`: units the ingredient already uses or comes packed in
- * - `convertible`: other household units with a conversion ratio to a direct or item-linked unit
+ * - `direct`: canonical units the ingredient already uses
+ * - `convertible`: other canonical units with a conversion ratio to a direct or item-linked unit
  * - `existing`: `direct` followed by `convertible` (the top section)
- * - `other`: remaining household units with no conversion ratio to this ingredient
+ * - `other`: remaining canonical units with no conversion ratio to this ingredient
  */
 export interface ItemUnitGroups {
   readonly direct: readonly string[];
@@ -40,9 +39,8 @@ function sourceUnitsFor(source: ItemUnitSource, item: string): readonly string[]
   const fromPurchases = Arr.flatMap(source.purchases, (buy) =>
     buy.item === item ? [buy.unit] : [],
   );
-  const fromPacks = Arr.map(source.itemPacks.get(item) ?? [], (pack) => pack.unit);
   const fromItemLinks = source.units.items.get(item)?.packages ?? [];
-  return [...fromRecipes, ...fromTrips, ...fromPurchases, ...fromPacks, ...fromItemLinks];
+  return [...fromRecipes, ...fromTrips, ...fromPurchases, ...fromItemLinks];
 }
 
 /**
@@ -68,8 +66,11 @@ function linkedItemBases(units: UnitCatalog, item: string): ReadonlySet<string> 
   return merged;
 }
 
-function resolveKnownUnits(names: readonly string[], raw: readonly string[]): ReadonlySet<string> {
-  const resolve = namedUnit(names);
+function resolveKnownUnits(
+  options: readonly UnitOption[],
+  raw: readonly string[],
+): ReadonlySet<string> {
+  const resolve = namedUnitOption(options);
   const resolved = new Set<string>();
   for (const text of raw) {
     const known = resolve(text);
@@ -79,9 +80,9 @@ function resolveKnownUnits(names: readonly string[], raw: readonly string[]): Re
 }
 
 /**
- * Splits household units into an ingredient's existing/convertible units first and remaining units
- * second. When the ingredient has no known units or item-specific conversion links, `existing` is
- * empty and `other` contains all household units.
+ * Splits deduplicated household units into an ingredient's existing/convertible units first and
+ * remaining units second. When the ingredient has no known units or item-specific conversion
+ * links, `existing` is empty and `other` contains all canonical household units.
  */
 export function itemUnitGroups(input: {
   readonly source: ItemUnitSource;
@@ -90,9 +91,10 @@ export function itemUnitGroups(input: {
 }): ItemUnitGroups {
   const { source, extraUnits = [] } = input;
   const item = input.item ?? "";
-  const names = unitNames(source.units);
+  const options = unitOptionsOf(source.units);
+  const names = Arr.map(options, (option) => option.unit);
   const raw = item === "" ? extraUnits : [...sourceUnitsFor(source, item), ...extraUnits];
-  const directSet = resolveKnownUnits(names, raw);
+  const directSet = resolveKnownUnits(options, raw);
   const bases = new Set<string>(linkedItemBases(source.units, item));
   for (const unit of directSet) {
     bases.add(measure(source.units, item, unit).base);

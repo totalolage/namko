@@ -56,23 +56,7 @@ const needsShoppingEdits = Schema.is(
     Schema.Struct({ kind: Schema.Literal("move"), unit: Schema.String }),
   ]),
 );
-const hasPacks = Schema.is(Schema.Struct({ commonPacks: Schema.Array(Schema.Unknown) }));
-const needsItemPacks = Schema.is(
-  Schema.Struct({
-    kind: Schema.Literal("set"),
-    commonPacks: Schema.Array(Schema.Unknown),
-  }),
-);
-const needsCommonPacks = Schema.is(
-  Schema.Struct({
-    ingredients: Schema.Array(Schema.Unknown).check(
-      Schema.makeFilter((lines) => Arr.some(lines, hasPacks)),
-    ),
-  }),
-);
 const PullQuery = Schema.Struct({
-  itemPacks: Schema.optional(Schema.Literal("1")),
-  commonPacks: Schema.optional(Schema.Literal("1")),
   shoppingEdits: Schema.optional(Schema.Literal("1")),
   recipeUnits: Schema.optional(Schema.Literal("1")),
   itemPhotos: Schema.optional(Schema.Literal("1")),
@@ -312,10 +296,6 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
-  if (input.itemPacks === undefined && Arr.some(page.operations, needsItemPacks))
-    return upgradeRequired(6);
-  if (input.commonPacks === undefined && Arr.some(page.operations, needsCommonPacks))
-    return upgradeRequired(5);
   if (input.shoppingEdits === undefined && Arr.some(page.operations, needsShoppingEdits))
     return upgradeRequired(4);
   if (input.recipeUnits === undefined && Arr.some(page.operations, needsRecipeUnits))

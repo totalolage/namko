@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { sameName } from "../../../../../packages/core/src/ingredient-lookup";
-import { unitNames } from "../../../../../packages/core/src/unit-catalog";
+import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import type { MenuOption } from "../../ui/select";
 import { freshId } from "../ids";
 import type { Photo } from "../plan/photo";
@@ -47,7 +47,7 @@ export function AddScreen() {
           catalog: list.catalog,
           id: freshId,
           chosen,
-          units: unitNames(list.units),
+          units: unitOptionsOf(list.units),
         })
       }
       nameSuggestions={() => matchOptions(pendingMatches({ chosen, draft })(list.catalog), choose)}
