@@ -6,6 +6,7 @@ import {
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectRecipeHero,
+  gramOption,
   pieceOption,
   requireBox,
   tinyJpegBase64,
@@ -491,5 +492,110 @@ test.describe("mobile recipe editor", () => {
     await expect(names.first()).toHaveValue("Brambory");
     await expect(field).toHaveValue("Kmín");
     await editedPromise;
+  });
+
+  test("lets floating unit options outgrow a narrow input without breaking words across lines", async ({
+    connectedPage: page,
+    origin,
+  }) => {
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
+
+    const unit = page.getByRole("combobox", { name: "Jednotka", exact: true }).first();
+    const listbox = page.getByRole("listbox", { name: "Jednotka", exact: true });
+
+    const expectSingleLineOptions = async (viewportWidth: number) => {
+      await expect(listbox).toBeVisible();
+      await expect(listbox.getByRole("option", { name: gramOption })).toBeVisible();
+      await page.waitForFunction(
+        (width) => {
+          const list = document.querySelector('[role="listbox"][aria-label="Jednotka"]');
+          const input = document.querySelector('[role="combobox"][aria-label="Jednotka"]');
+          if (list === null || input === null) return false;
+          const listBox = list.getBoundingClientRect();
+          const inputBox = input.getBoundingClientRect();
+          return (
+            listBox.width > inputBox.width + 20 && listBox.left >= 7 && listBox.right <= width - 7
+          );
+        },
+        viewportWidth,
+        { timeout: 3000 },
+      );
+
+      const metrics = await listbox.evaluate((list) => {
+        const rows = Array.from(list.querySelectorAll('[role="option"]'));
+        return rows.map((row) => {
+          const texts = Array.from(row.children).map((child) => {
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            const rects = Array.from(range.getClientRects()).filter(
+              (rect) => rect.width > 0 && rect.height > 0,
+            );
+            const distinctLines = rects.reduce<number[]>((lines, rect) => {
+              if (!lines.some((y) => Math.abs(y - rect.top) < 2)) lines.push(rect.top);
+              return lines;
+            }, []);
+            return {
+              text: child.textContent ?? "",
+              lines: distinctLines.length,
+              box: child.getBoundingClientRect(),
+            };
+          });
+          return { text: row.textContent ?? "", texts };
+        });
+      });
+
+      expect(metrics.length).toBeGreaterThanOrEqual(5);
+      for (const row of metrics) {
+        for (const part of row.texts) {
+          expect(part.lines, `Option "${row.text}" wrapped "${part.text}"`).toBe(1);
+        }
+        const [title, detail] = row.texts;
+        expect(
+          detail === undefined || (title?.box.right ?? 0) <= detail.box.left + 1,
+          `Option "${row.text}" overlapped title and detail`,
+        ).toBe(true);
+      }
+      await expectNoHorizontalOverflow(page);
+    };
+
+    // Phone layout (narrow unit input next to amount) and inline "Podle chuti" layout (~520 px).
+    for (const width of [390, 520] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await unit.click();
+      await expectSingleLineOptions(width);
+
+      // Filtering down to a narrow match and clearing must widen the popup again.
+      await unit.fill("ks");
+      await expect(listbox.getByRole("option", { name: pieceOption })).toBeVisible();
+      await unit.fill("");
+      await expectSingleLineOptions(width);
+
+      await page.keyboard.press("Escape");
+      await expect(listbox).toBeHidden();
+    }
+
+    // Ingredient combobox also expands wider than its input when a suggestion is longer.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ingredient = page.getByRole("combobox", { name: "Surovina", exact: true }).first();
+    const ingredientList = page.getByRole("listbox", { name: "Surovina", exact: true });
+    await ingredient.fill("Celozrnná špaldová mouka");
+    await expect(ingredientList).toBeVisible();
+    await page.waitForFunction(
+      () => {
+        const list = document.querySelector('[role="listbox"][aria-label="Surovina"]');
+        const input = document.querySelector('[role="combobox"][aria-label="Surovina"]');
+        if (list === null || input === null) return false;
+        const listBox = list.getBoundingClientRect();
+        const inputBox = input.getBoundingClientRect();
+        return listBox.width > inputBox.width + 20 && listBox.left >= 7 && listBox.right <= 383;
+      },
+      undefined,
+      { timeout: 3000 },
+    );
+    await expectNoHorizontalOverflow(page);
+    await page.keyboard.press("Escape");
+    await expect(ingredientList).toBeHidden();
   });
 });

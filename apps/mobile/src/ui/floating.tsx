@@ -57,7 +57,11 @@ export function FloatingHost({
     <FloatingContext value={host}>
       <View onLayout={() => host.follow(120)} pointerEvents="box-none" style={styles.fill}>
         {children}
-        <View pointerEvents="box-none" ref={host.frame} style={StyleSheet.absoluteFill}>
+        <View
+          pointerEvents="box-none"
+          ref={host.frame}
+          style={[StyleSheet.absoluteFill, styles.frame]}
+        >
           {Arr.map([...layers], ([id, layer]) => (
             <View key={id} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
               {layer.node}
@@ -146,6 +150,7 @@ function keyboardMovement(follow: (ms: number) => void) {
 interface Tracked {
   readonly frame: RefObject<HostView | null>;
   readonly anchor: RefObject<Measurable | null>;
+  readonly width: number;
   readonly height: number;
   readonly onFollow: Host["onFollow"];
 }
@@ -155,11 +160,11 @@ interface Tracked {
  * bursts the host asks for after a scroll, keyboard or layout change. Idle lists cost nothing.
  */
 function usePlacement(input: Tracked) {
-  const { frame, anchor, height, onFollow } = input;
+  const { frame, anchor, width, height, onFollow } = input;
   const [placement, setPlacement] = useState<Placement>({ kind: "hidden" });
   useEffect(
-    () => track({ frame, anchor, height, onFollow }, setPlacement),
-    [frame, anchor, height, onFollow],
+    () => (width > 0 ? track({ frame, anchor, width, height, onFollow }, setPlacement) : undefined),
+    [frame, anchor, width, height, onFollow],
   );
   return placement;
 }
@@ -181,13 +186,15 @@ function measurer(input: Tracked, setPlacement: (next: (before: Placement) => Pl
     whenMounted({
       host: input.frame.current,
       target: input.anchor.current,
-      run: (host, target) => measurePlacement({ host, target, height: input.height, done }),
+      run: (host, target) =>
+        measurePlacement({ host, target, width: input.width, height: input.height, done }),
     });
 }
 
 function measurePlacement(input: {
   readonly host: Measurable;
   readonly target: Measurable;
+  readonly width: number;
   readonly height: number;
   readonly done: (placement: Placement) => void;
 }) {
@@ -197,6 +204,7 @@ function measurePlacement(input: {
         anchor: { x: x - hx, y: y - hy, width: w, height: h },
         host: { width, height: hostHeight },
         visibleBottom: visibleWindowBottom() - hy,
+        width: input.width,
         height: input.height,
       }).then(input.done),
     ),
@@ -215,11 +223,22 @@ function visibleWindowBottom() {
   return view === undefined ? Number.POSITIVE_INFINITY : view.offsetTop + view.height;
 }
 
-const placedStyle = (placement: Placement) => {
-  if (placement.kind === "hidden") return styles.unplaced;
-  const edge = placement.kind === "below" ? { top: placement.edge } : { bottom: placement.edge };
-  return { left: placement.left, width: placement.width, maxHeight: placement.maxHeight, ...edge };
-};
+const slotStyle = (placement: Placement) =>
+  placement.kind === "hidden"
+    ? styles.unplaced
+    : placement.kind === "below"
+      ? { top: placement.edge }
+      : { bottom: placement.edge };
+
+const panelStyle = (placement: Placement) =>
+  placement.kind === "hidden"
+    ? undefined
+    : {
+        minWidth: placement.minWidth,
+        maxWidth: placement.maxWidth,
+        maxHeight: placement.maxHeight,
+        transform: [{ translateX: placement.left }],
+      };
 
 function Positioned(props: {
   readonly host: Host;
@@ -229,18 +248,25 @@ function Positioned(props: {
 }) {
   const { frame, onFollow } = props.host;
   const [content, setContent] = useState(props.preferred);
+  const [width, setWidth] = useState(0);
   const height = Math.min(content, props.preferred);
-  const placement = usePlacement({ frame, anchor: props.anchor, height, onFollow });
-  // Until placed, the list lays out invisibly so its natural height is known.
+  const placement = usePlacement({ frame, anchor: props.anchor, width, height, onFollow });
+  // Until placed, the list lays out invisibly so its natural width and height are known.
   return (
-    <View
-      pointerEvents={placement.kind === "hidden" ? "none" : "auto"}
-      style={[styles.panel, placedStyle(placement)]}
-    >
-      {props.render({
-        maxHeight: placement.kind === "hidden" ? props.preferred : placement.maxHeight,
-        onContentHeight: setContent,
-      })}
+    <View pointerEvents="box-none" style={[styles.slot, slotStyle(placement)]}>
+      <View
+        onLayout={(event) => {
+          const next = Math.ceil(event.nativeEvent.layout.width);
+          if (next > 0) setWidth(next);
+        }}
+        pointerEvents={placement.kind === "hidden" ? "none" : "auto"}
+        style={[styles.panel, panelStyle(placement)]}
+      >
+        {props.render({
+          maxHeight: placement.kind === "hidden" ? props.preferred : placement.maxHeight,
+          onContentHeight: setContent,
+        })}
+      </View>
     </View>
   );
 }
@@ -312,6 +338,8 @@ function Hosted(props: FloatingProps & { readonly host: Host }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  panel: { position: "absolute" },
-  unplaced: { top: 0, left: 0, opacity: 0 },
+  frame: { overflow: "hidden" },
+  slot: { position: "absolute", left: 0, right: 0 },
+  panel: { alignSelf: "flex-start" },
+  unplaced: { top: 0, opacity: 0 },
 });
