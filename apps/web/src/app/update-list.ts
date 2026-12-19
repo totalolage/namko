@@ -13,6 +13,7 @@ import {
   type Row,
   tap,
 } from "../present";
+import { unitNamed } from "../units";
 import { EditDelay, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { Action, ItemDraft } from "./messages";
@@ -42,6 +43,9 @@ const findRow = (input: {
     Arr.findFirst(input.rows, (row) => row.item === input.item && row.unit === input.unit),
   );
 
+const resolvedUnit = (operations: AppModel["client"]["operations"], value: string) =>
+  unitNamed(projection(operations).units)(value) ?? value;
+
 const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
   const { draft, client } = $.model;
   const name = Str.trim(draft.name);
@@ -57,7 +61,7 @@ const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
       _tag: "AddItem",
       item,
       name,
-      unit: amount === null ? "" : Str.trim(draft.unit),
+      unit: amount === null ? "" : resolvedUnit(client.operations, Str.trim(draft.unit)),
       amount,
       ...withItemPhoto(draft.photo),
     }),
@@ -143,7 +147,7 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
       ),
     });
   const packs = count ?? 1;
-  const unit = size === null ? "" : Str.trim(custom.unit);
+  const unit = size === null ? "" : resolvedUnit($.model.client.operations, Str.trim(custom.unit));
   const amount = size === null ? null : Number((packs * size).toFixed(6));
   const named = Str.trim(custom.label);
   const label =
@@ -208,20 +212,61 @@ const rowUpdates = {
   }),
 };
 
-export const listUpdates = {
-  HighlightedDraftMatch: AppDef.update("HighlightedDraftMatch", ($, { active }) =>
-    $.evolve({ draft: { ...$.model.draft, active } }),
-  ),
-  UpdatedDraft: AppDef.update("UpdatedDraft", ($, { field, value }) => {
-    if (field !== "name")
-      return $.evolve({ draft: { ...$.model.draft, [field]: value }, draftError: null });
-    const next = renamingDraft($.model, { item: null, name: value });
+const editingCustom =
+  (
+    change: (
+      custom: NonNullable<NonNullable<AppModel["picker"]>["custom"]>,
+    ) => NonNullable<NonNullable<AppModel["picker"]>["custom"]>,
+  ) =>
+  (picker: AppModel["picker"]) =>
+    picker === null || picker.custom === null
+      ? picker
+      : { ...picker, custom: change(picker.custom) };
+
+const updatedDraft = AppDef.update("UpdatedDraft", ($, { field, value }) => {
+  if (field === "unit") {
     return $.evolve({
-      draft: { ...next.draft, active: -1 },
-      picture: next.picture,
+      draft: {
+        ...$.model.draft,
+        unit: resolvedUnit($.model.client.operations, value),
+        unitLookup: { active: -1, typed: value },
+      },
       draftError: null,
-    }).run(...next.commands);
-  }),
+    });
+  }
+  if (field !== "name")
+    return $.evolve({
+      draft: { ...$.model.draft, [field]: value, unitLookup: null },
+      draftError: null,
+    });
+  const next = renamingDraft($.model, { item: null, name: value });
+  return $.evolve({
+    draft: { ...next.draft, active: -1, unitLookup: null },
+    picture: next.picture,
+    draftError: null,
+  }).run(...next.commands);
+});
+
+const draftUpdates = {
+  HighlightedDraftMatch: AppDef.update("HighlightedDraftMatch", ($, { active }) =>
+    $.evolve({ draft: { ...$.model.draft, active, unitLookup: null } }),
+  ),
+  UpdatedDraft: updatedDraft,
+  OpenedDraftUnitLookup: AppDef.update("OpenedDraftUnitLookup", ($, { active }) =>
+    $.evolve({
+      draft: {
+        ...$.model.draft,
+        active: null,
+        unitLookup: { active, typed: $.model.draft.unitLookup?.typed ?? null },
+      },
+    }),
+  ),
+  ClosedDraftUnitLookup: AppDef.update("ClosedDraftUnitLookup", ($) =>
+    $.evolve({ draft: { ...$.model.draft, unitLookup: null } }),
+  ),
+  PickedDraftUnit: AppDef.update("PickedDraftUnit", ($, { unit }) =>
+    $.evolve({ draft: { ...$.model.draft, unit, unitLookup: null }, draftError: null }),
+  ),
   PickedSuggestion: AppDef.update("PickedSuggestion", ($, named) => {
     const next = renamingDraft($.model, named);
     return $.evolve({ draft: { ...next.draft, active: null }, picture: next.picture }).run(
@@ -229,17 +274,9 @@ export const listUpdates = {
     );
   }),
   SubmittedDraft: submittedDraft,
-  OpenedRow: openedRow,
-  ...rowUpdates,
-  ClickedMoveRow: clickedMoveRow,
-  TappedCheckbox: tappedCheckbox,
-  HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) =>
-    $.evolve({ picker: { item, unit, custom: null, older: false }, pickerError: null }),
-  ),
-  PickedSize: pickedSize,
-  ClickedOlderSizes: AppDef.update("ClickedOlderSizes", ($) =>
-    $.evolve({ picker: (picker) => (picker === null ? null : { ...picker, older: true }) }),
-  ),
+};
+
+const customUpdates = {
   OpenedCustomSize: AppDef.update("OpenedCustomSize", ($, custom) =>
     $.evolve({
       picker: (picker) =>
@@ -251,6 +288,7 @@ export const listUpdates = {
                 count: custom.count,
                 size: custom.size,
                 unit: custom.unit,
+                unitLookup: null,
                 label: custom.label,
               },
             },
@@ -258,14 +296,52 @@ export const listUpdates = {
   ),
   UpdatedCustomSize: AppDef.update("UpdatedCustomSize", ($, { field, value }) =>
     $.evolve({
-      picker: (picker) =>
-        picker === null || picker.custom === null
-          ? picker
-          : { ...picker, custom: { ...picker.custom, [field]: value } },
+      picker: editingCustom((custom) =>
+        field === "unit"
+          ? {
+              ...custom,
+              unit: resolvedUnit($.model.client.operations, value),
+              unitLookup: { active: -1, typed: value },
+            }
+          : { ...custom, [field]: value, unitLookup: null },
+      ),
+      pickerError: null,
+    }),
+  ),
+  OpenedCustomUnitLookup: AppDef.update("OpenedCustomUnitLookup", ($, { active }) =>
+    $.evolve({
+      picker: editingCustom((custom) => ({
+        ...custom,
+        unitLookup: { active, typed: custom.unitLookup?.typed ?? null },
+      })),
+    }),
+  ),
+  ClosedCustomUnitLookup: AppDef.update("ClosedCustomUnitLookup", ($) =>
+    $.evolve({ picker: editingCustom((custom) => ({ ...custom, unitLookup: null })) }),
+  ),
+  PickedCustomUnit: AppDef.update("PickedCustomUnit", ($, { unit }) =>
+    $.evolve({
+      picker: editingCustom((custom) => ({ ...custom, unit, unitLookup: null })),
       pickerError: null,
     }),
   ),
   SubmittedCustomSize: submittedCustomSize,
+};
+
+export const listUpdates = {
+  ...draftUpdates,
+  OpenedRow: openedRow,
+  ...rowUpdates,
+  ClickedMoveRow: clickedMoveRow,
+  TappedCheckbox: tappedCheckbox,
+  HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) =>
+    $.evolve({ picker: { item, unit, custom: null, older: false }, pickerError: null }),
+  ),
+  PickedSize: pickedSize,
+  ClickedOlderSizes: AppDef.update("ClickedOlderSizes", ($) =>
+    $.evolve({ picker: (picker) => (picker === null ? null : { ...picker, older: true }) }),
+  ),
+  ...customUpdates,
   ClosedPicker: AppDef.update("ClosedPicker", ($) => $.evolve({ picker: null, pickerError: null })),
   ClickedUndo: AppDef.update("ClickedUndo", ($, { purchase }) =>
     $.run(record({ kind: "undo", purchase })),

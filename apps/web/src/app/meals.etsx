@@ -17,9 +17,7 @@ import {
   multipliers,
   multiplierText,
   numberText,
-  parseAmount,
   tasteText,
-  unitText,
 } from "../present";
 import {
   Button,
@@ -33,7 +31,7 @@ import {
   Slider,
   SwitchBox,
 } from "../ui/kit.etsx";
-import { unitLookup, unitName, unitNamed } from "../units";
+import { unitName, unitNamed } from "../units";
 import {
   type AppMessage,
   type CommonPack,
@@ -52,6 +50,7 @@ import {
   RecipePhoto,
   readyText,
 } from "./photo-chooser.etsx";
+import { UnitCombobox } from "./unit-combobox.etsx";
 import { busyFor, inEditor, isNewIngredient } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
@@ -265,32 +264,6 @@ const IngredientLookup = (props: {
   );
 };
 
-/** Household units for any unit combobox, plus the typed word as a new unit. */
-const unitChoices = (props: {
-  readonly text: string;
-  readonly units: Units;
-  readonly onPick: (unit: string) => AppMessage;
-}) => {
-  const { matches, create } = unitLookup(props.units)(props.text);
-  const known = Arr.map(matches, ({ unit, name, detail }) => ({
-    key: unit,
-    label: name,
-    detail,
-    onPick: props.onPick(unit),
-  }));
-  return create === null
-    ? known
-    : [
-        ...known,
-        {
-          key: "",
-          label: t(`+ Přidat „${create}“`, `+ Додати «${create}»`),
-          onPick: props.onPick(create),
-          kind: "create" as const,
-        },
-      ];
-};
-
 /** The unit in the form its amount calls for, except while it is being typed. */
 const UnitLookup = (props: {
   readonly line: DraftIngredient;
@@ -300,29 +273,18 @@ const UnitLookup = (props: {
 }) => {
   const { line, index, units, lookup: shown } = props;
   const open = shown?.line === index && shown.field === "unit";
-  const typed = open ? shown.typed : null;
-  const amount = parseAmount(line.amount);
   const fresh = Str.trim(line.unit) !== "" && unitNamed(units)(line.unit) === null;
   return (
-    <Combobox
+    <UnitCombobox
       id={`unit-${index}`}
-      kind="select"
       label={t("Jednotka", "Одиниця")}
-      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
       placeholder={optional()}
-      value={
-        typed ?? unitText(units)({ amount: amount === "invalid" ? null : amount, unit: line.unit })
-      }
-      open={open}
-      active={open ? shown.active : -1}
-      options={() =>
-        unitChoices({
-          text: typed ?? "",
-          units,
-          onPick: (unit) => Msg.PickedUnit({ index, unit }),
-        })
-      }
+      amount={line.amount}
+      unit={line.unit}
+      lookup={open ? { active: shown.active, typed: shown.typed } : null}
+      units={units}
       onInput={(value) => Msg.UpdatedIngredient({ index, field: "unit", value })}
+      onPick={(unit) => Msg.PickedUnit({ index, unit })}
       onOpen={(active) => Msg.OpenedIngredientLookup({ index, field: "unit", active })}
       onClose={Msg.ClosedIngredientLookup()}
       hint={
@@ -416,39 +378,22 @@ const IngredientEditor = (
 const PackUnitLookup = (props: {
   readonly creating: NewIngredientDraft;
   readonly units: Units;
-}) => {
-  const { creating, units } = props;
-  const shown = creating.packLookup;
-  const open = shown !== null;
-  const typed = open ? shown.typed : null;
-  const amount = parseAmount(creating.packAmount);
-  return (
-    <Combobox
-      id="new-ingredient-pack-unit"
-      kind="select"
-      label={t("Jednotka balení", "Одиниця упаковки")}
-      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
-      placeholder={t("Např. g", "Напр., г")}
-      value={
-        typed ??
-        unitText(units)({ amount: amount === "invalid" ? null : amount, unit: creating.packUnit })
-      }
-      open={open}
-      active={open ? shown.active : -1}
-      options={() =>
-        unitChoices({
-          text: typed ?? "",
-          units,
-          onPick: (unit) => Msg.PickedPackUnit({ unit }),
-        })
-      }
-      onInput={(unit) => Msg.UpdatedPackUnit({ unit })}
-      onOpen={(active) => Msg.OpenedPackUnitLookup({ active })}
-      onClose={Msg.ClosedPackUnitLookup()}
-      class="grow basis-0"
-    />
-  );
-};
+}) => (
+  <UnitCombobox
+    id="new-ingredient-pack-unit"
+    label={t("Jednotka balení", "Одиниця упаковки")}
+    placeholder={t("Např. g", "Напр., г")}
+    amount={props.creating.packAmount}
+    unit={props.creating.packUnit}
+    lookup={props.creating.packLookup}
+    units={props.units}
+    onInput={(unit) => Msg.UpdatedPackUnit({ unit })}
+    onPick={(unit) => Msg.PickedPackUnit({ unit })}
+    onOpen={(active) => Msg.OpenedPackUnitLookup({ active })}
+    onClose={Msg.ClosedPackUnitLookup()}
+    class="grow basis-0"
+  />
+);
 
 const PackList = (props: {
   readonly packs: readonly CommonPack[];

@@ -16,6 +16,7 @@ import type { Recipe } from "../core";
 import { ErrorNote } from "../error-note";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
+import { UnitField } from "../units/unit-field";
 import { toTaste } from "../units/units";
 import { type FreshItem, ingredientSuggestions, nameSuggestions } from "./new-ingredient";
 import { NewIngredientSheet } from "./new-ingredient-sheet";
@@ -34,7 +35,6 @@ import {
   withoutRow,
   withRow,
 } from "./plan";
-import { UnitField } from "./unit-field";
 import { type RecipeUpdate, useRecipeAutosave } from "./use-recipe-editor";
 
 type Update = RecipeUpdate;

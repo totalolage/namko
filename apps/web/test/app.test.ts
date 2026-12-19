@@ -189,11 +189,59 @@ describe("shared list (L0–L3, S1)", () => {
           s.click(button("Přidat položku"));
           s.expect(HtmlLocator.role("alert")).toHaveText("Množství musí být nezáporné číslo.");
           s.expect(combobox("Položka")).toHaveValue("Jogurt");
-          s.type(textbox("Množství"), "2")
-            .type(textbox("Jednotka"), "ks")
-            .click(button("Přidat položku"));
+          s.type(textbox("Množství"), "2").type(combobox("Jednotka"), "ks");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(button("Přidat položku"));
           performed(s, { _tag: "AddItem", item: null, name: "Jogurt", unit: "ks", amount: 2 });
           s.expect(combobox("Položka")).toHaveValue("");
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("searches household units and adds a new unit from the shopping unit combobox", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          const unit = combobox("Jednotka");
+          s.type(combobox("Položka"), "Bobkový list").type(textbox("Množství"), "1");
+          s.click(unit);
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.keydown(unit, "Escape");
+          s.type(unit, "balení");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(option("+ Přidat „balení“"));
+          s.expect(unit).toHaveValue("balení");
+          s.click(button("Přidat položku"));
+          performed(s, {
+            _tag: "AddItem",
+            item: null,
+            name: "Bobkový list",
+            unit: "balení",
+            amount: 1,
+          });
+          s.type(combobox("Položka"), "Olej").type(textbox("Množství"), "2").type(unit, "LZICE");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(button("Přidat položku"));
+          performed(s, {
+            _tag: "AddItem",
+            item: null,
+            name: "Olej",
+            unit: "lžíce",
+            amount: 2,
+          });
+          s.type(combobox("Položka"), "Petržel")
+            .type(textbox("Množství"), "1")
+            .type(unit, " svazek ");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(button("Přidat položku"));
+          performed(s, {
+            _tag: "AddItem",
+            item: null,
+            name: "Petržel",
+            unit: "svazek",
+            amount: 1,
+          });
         }),
       ),
     ).resolves.toBeUndefined());
@@ -422,9 +470,14 @@ describe("purchases (L4–L9)", () => {
           });
           s.expect(dialog("Koupeno: Mléko")).toExist();
           s.click(button("Jiné množství nebo balení…"));
-          s.type(textbox("Počet"), "12")
-            .type(textbox("Obsah"), "1")
-            .type(textbox("Název balení (nepovinné)"), "12-pack");
+          const customUnit = Locator.inside(dialog("Koupeno: Mléko"), combobox("Jednotka"));
+          s.click(customUnit);
+          s.expectMount(RevealOption({ key: "custom-size-unit-options" }));
+          s.keydown(customUnit, "Escape");
+          s.type(textbox("Počet"), "12").type(textbox("Obsah"), "1").type(customUnit, "ml");
+          s.expectMount(RevealOption({ key: "custom-size-unit-options" }));
+          s.click(option("litr l · 1 000 ml"));
+          s.type(textbox("Název balení (nepovinné)"), "12-pack");
           s.click(button("Zapsat nákup"));
           performed(s, { _tag: "Buy", item: "milk", unit: "l", amount: 12, label: "12-pack" });
         }),
@@ -1164,7 +1217,7 @@ describe("restock (R0–R3)", () => {
           s.click(button("Znovu přidat Jogurt"));
           s.expect(combobox("Položka")).toHaveValue("Jogurt");
           s.expect(textbox("Množství")).toHaveValue("2");
-          s.expect(textbox("Jednotka")).toHaveValue("ks");
+          s.expect(combobox("Jednotka")).toHaveValue("ks");
         }),
       ),
     ).resolves.toBeUndefined());

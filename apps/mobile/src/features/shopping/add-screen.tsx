@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { sameName } from "../../../../../packages/core/src/ingredient-lookup";
+import { unitNames } from "../../../../../packages/core/src/unit-catalog";
 import type { MenuOption } from "../../ui/select";
 import { freshId } from "../ids";
 import type { Photo } from "../plan/photo";
@@ -35,12 +36,20 @@ export function AddScreen() {
       target={{ kind: "draft", item: chosen, name: draft.name }}
       current={current}
       draft={draft}
-      setDraft={setDraft}
+      setDraft={(next) => setDraft(next)}
       onName={(name) => choose(undefined, name)}
       photo={shown}
       onPhoto={onPhoto}
       onPhotoSaved={clearPhoto}
-      intents={() => addIntent({ draft, catalog: list.catalog, id: freshId, chosen })}
+      intents={() =>
+        addIntent({
+          draft,
+          catalog: list.catalog,
+          id: freshId,
+          chosen,
+          units: unitNames(list.units),
+        })
+      }
       nameSuggestions={() => matchOptions(pendingMatches({ chosen, draft })(list.catalog), choose)}
     />
   );

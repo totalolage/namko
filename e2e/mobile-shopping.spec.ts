@@ -58,12 +58,16 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
     "Obsah balení",
     dialog.getByLabel("Obsah balení", { exact: true }),
   );
-  await expectBorderLabel(dialog, "Jednotka", dialog.getByLabel("Jednotka", { exact: true }));
+  const customUnit = dialog.getByRole("combobox", { name: "Jednotka", exact: true });
+  await expectBorderLabel(dialog, "Jednotka", customUnit);
   await expectBorderLabel(
     dialog,
     "Název balení",
     dialog.getByLabel("Název balení", { exact: true }),
   );
+  await customUnit.click();
+  await expect(dialog.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
   await plus.click();
   await page.keyboard.press("Escape");
   await expect(other).toBeVisible();
@@ -116,11 +120,18 @@ test.describe("mobile shopping interactions", () => {
     await page.reload();
     await expect(field).toBeVisible();
 
-    const unit = page.getByLabel("Jednotka", { exact: true });
+    const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
     await expect(unit, "Unit keyboard must start in lowercase").toHaveAttribute(
       "autocapitalize",
       "none",
     );
+    await unit.click();
+    await expect(page.getByRole("option", { name: "kilogram" })).toBeVisible();
+    await unit.fill("balení");
+    await page.getByRole("option", { name: "+ Přidat „balení“", exact: true }).click();
+    await expect(unit).toHaveValue("balení");
+    await unit.fill("");
+    await page.keyboard.press("Escape");
     const placeholderColor = await field.evaluate(
       (element) => getComputedStyle(element, "::placeholder").color,
     );
@@ -157,6 +168,7 @@ test.describe("mobile shopping interactions", () => {
     const dialog = page.getByRole("dialog");
     const nameInput = dialog.getByLabel("Název", { exact: true });
     await expect(nameInput).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "Jednotka", exact: true })).toBeVisible();
     await expect(dialog.getByText("Uložit", { exact: true })).toBeHidden();
 
     const scrollLeft = await page
