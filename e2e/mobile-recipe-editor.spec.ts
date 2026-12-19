@@ -499,8 +499,11 @@ test.describe("mobile recipe editor", () => {
 
   test("lets floating unit options outgrow a narrow input without breaking words across lines", async ({
     connectedPage: page,
+    household,
     origin,
   }) => {
+    const flour = "Celozrnná špaldová mouka jemně mletá";
+    await household.push([{ kind: "add", item: "item-flour", name: flour, amount: 1, unit: "kg" }]);
     await page.goto(`${origin}/app/`);
     await page.getByRole("tab", { name: "Kuchařka" }).click();
     await page.getByRole("button", { name: "Přidat recept", exact: true }).click();
@@ -583,8 +586,8 @@ test.describe("mobile recipe editor", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const ingredient = page.getByRole("combobox", { name: "Surovina", exact: true }).first();
     const ingredientList = page.getByRole("listbox", { name: "Surovina", exact: true });
-    await ingredient.fill("Celozrnná špaldová mouka");
-    await expect(ingredientList).toBeVisible();
+    await ingredient.fill("špaldová");
+    await expect(ingredientList.getByRole("option", { name: flour })).toBeVisible();
     await page.waitForFunction(
       () => {
         const list = document.querySelector('[role="listbox"][aria-label="Surovina"]');
