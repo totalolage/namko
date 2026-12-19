@@ -497,3 +497,34 @@ describe("web recipe autosave integration", () => {
       }),
     ));
 });
+
+test("retyping the current ingredient and finishing the field binds its ID even if the operation is a noop", () =>
+  run(
+    Effect.gen(function* () {
+      const h = yield* makeAutosaveHarness({ operations: [initialRecipe()] });
+      const { scene } = h;
+      scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+      const input = combobox("Surovina");
+      scene
+        .type(input, "brambory")
+        .expectMount(RevealOption({ key: "ingredient-0-options" }))
+        .keydown(input, "Escape")
+        .resolve(EditDelay, Msg.EditPaused());
+      yield* h.drainAll();
+      expect(h.sent).toEqual([]);
+      h.remote("other", {
+        kind: "set",
+        item: "potato",
+        name: "Nové brambory",
+        unit: "",
+        amount: null,
+        photoOnly: true,
+      });
+      expect(h.shop().catalog.get("potato")).toBe("Nové brambory");
+      scene.type(textbox("Množství"), "2").resolve(EditDelay, Msg.EditPaused());
+      yield* h.drainAll();
+      expect(h.recipe("r1").ingredients).toEqual([
+        { item: "potato", name: "Nové brambory", amount: 2, unit: "kg" },
+      ]);
+    }),
+  ));

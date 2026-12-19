@@ -53,23 +53,19 @@ export const bindPersistedItems = ({
   readonly submitted: RecipeDraft;
   readonly saved: readonly Ingredient[];
 }) => {
-  const bindings = new Map<number, string>();
+  const bindings = new Map<object, string>();
   let next = 0;
-  for (const [index, row] of submitted.ingredients.entries()) {
+  for (const row of submitted.ingredients) {
     if (Str.trim(row.name) === "") continue;
     const persisted = saved[next++];
-    if (row.item === undefined && persisted !== undefined) bindings.set(index, persisted.item);
+    if (row.item === undefined && persisted !== undefined)
+      bindings.set(row.nameEdit ?? row, persisted.item);
   }
   return (draft: RecipeDraft): RecipeDraft => {
     if (bindings.size === 0) return draft;
-    const ingredients = Arr.map(draft.ingredients, (line, index) => {
-      const item = bindings.get(index);
-      if (
-        item === undefined ||
-        line.item !== undefined ||
-        line.name !== submitted.ingredients[index]?.name
-      )
-        return line;
+    const ingredients = Arr.map(draft.ingredients, (line) => {
+      const item = bindings.get(line.nameEdit ?? line);
+      if (item === undefined || line.item !== undefined) return line;
       return { ...line, item };
     });
     return { ...draft, ingredients };
@@ -129,6 +125,8 @@ function precheckRecipe<E, R>(
     id: placeholderIds(),
   });
   if (!precheck.ok) return { kind: "invalid", error: precheck.error };
+  if (precheck.value.changedIngredients === undefined)
+    ports.onItemsPersisted?.(bindPersistedItems({ submitted: draft, saved: baseline.ingredients }));
   return precheck.value.intents.length === 0 ? { kind: "noop" } : undefined;
 }
 

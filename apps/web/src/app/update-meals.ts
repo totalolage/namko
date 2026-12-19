@@ -100,7 +100,6 @@ export const recipeEdit = (model: AppModel) => {
     shop,
     aliases,
   });
-  if (steps.length === 0) return { ...idle, editorError: error };
   const nextSaved = steps.at(-1)?.next ?? savedRecipe;
   const nextEditor = parsed.ok
     ? bindResolvedDraft({ editor, catalog: shop.catalog, aliases })

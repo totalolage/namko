@@ -14,6 +14,7 @@ import {
   recipeIntent,
   searched,
   withoutRow,
+  withRow,
 } from "./plan";
 import {
   bindPersistedItems,
@@ -310,7 +311,7 @@ describe("recipe autosave", () => {
   });
 
   test("binding a translated name preserves edits made during the save", () => {
-    const row = { ...emptyIngredient, name: "Сіль", amount: "1", unit: "g" };
+    const row = { ...emptyIngredient, nameEdit: {}, name: "Сіль", amount: "1", unit: "g" };
     const bind = bindPersistedItems({
       submitted: { name: "Polévka", ingredients: [row, row] },
       saved: [
@@ -332,6 +333,25 @@ describe("recipe autosave", () => {
         { ...row, item: "other" },
       ],
     });
+  });
+
+  test("a typed row keeps its saved identity across removal and quantity edits", () => {
+    const draft = withRow({ index: 1, edit: searched("Petržel") })({
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, name: "Sůl" }, emptyIngredient],
+    });
+    const bind = bindPersistedItems({
+      submitted: draft,
+      saved: [
+        { item: "salt", name: "Sůl", amount: null, unit: "" },
+        { item: "parsley", name: "Petržel", amount: null, unit: "" },
+      ],
+    });
+    const shifted = withoutRow(0)(draft);
+    const changed = withRow({ index: 0, edit: (row) => ({ ...row, amount: "2" }) })(shifted);
+    expect(bind(changed).ingredients[0]).toMatchObject({ item: "parsley", amount: "2" });
+    const renamed = withRow({ index: 0, edit: searched("Kopr") })(shifted);
+    expect(bind(renamed).ingredients[0]?.item).toBeUndefined();
   });
 
   test("amount edits preserve distinct household ids for same-named rows", async () => {
@@ -578,4 +598,27 @@ describe("recipe autosave", () => {
     expect(await h.save()).toEqual({ kind: "saved" });
     expect(h.recipe().ingredients[1]).toMatchObject({ amount: 1, unit: "ks" });
   });
+});
+
+test("retyping the current mobile ingredient keeps its identity when the shared name later changes", async () => {
+  const home = household();
+  const initial = createRecipe(home, "Polévka", [{ name: "Mrkev", amount: "1", unit: "g" }]);
+  const h = makeHarness(initial, home);
+  const originalId = must(initial.ingredients[0]).item;
+  h.setDraft({ ...h.draft, ingredients: [searched("mrkev")(must(h.draft.ingredients[0]))] });
+  expect(await h.save()).toEqual({ kind: "noop" });
+  home.send("other", {
+    kind: "set",
+    item: originalId,
+    name: "Karotka",
+    unit: "",
+    amount: null,
+    photoOnly: true,
+  });
+  expect(home.list().catalog.get(originalId)).toBe("Karotka");
+  h.setDraft({ ...h.draft, ingredients: [{ ...must(h.draft.ingredients[0]), amount: "2" }] });
+  expect(await h.save()).toEqual({ kind: "saved" });
+  expect(h.recipe().ingredients).toEqual([
+    { item: originalId, name: "Karotka", amount: 2, unit: "g" },
+  ]);
 });

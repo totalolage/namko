@@ -83,6 +83,8 @@ export const scaled =
  * household item, or undefined until matched or created on save.
  */
 export interface IngredientDraft {
+  /** Local to the editor. Quantity edits keep the name edit that a pending save resolved. */
+  readonly nameEdit?: object;
   readonly replacing?: boolean;
   readonly item: string | undefined;
   readonly name: string;
@@ -327,9 +329,11 @@ export const withRow =
   (change: { readonly index: number; readonly edit: (line: IngredientDraft) => IngredientDraft }) =>
   (draft: RecipeDraft): RecipeDraft => {
     const line = draft.ingredients[change.index];
-    return line === undefined
-      ? draft
-      : withIngredient({ index: change.index, next: change.edit(line) })(draft);
+    if (line === undefined) return draft;
+    const edited = change.edit(line);
+    const next =
+      edited.name === line.name && edited.item === line.item ? edited : { ...edited, nameEdit: {} };
+    return withIngredient({ index: change.index, next })(draft);
   };
 
 /** Appends an empty row. */
