@@ -5,7 +5,6 @@ import {
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectQuietSync,
-  gramOption,
   householdUnits,
   requireBox,
   tinyJpegBytes,
@@ -112,11 +111,7 @@ async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator)
   }
 
   await name.fill("Sůl");
-  await dialog.getByLabel("Velikost balení", { exact: true }).fill("500");
-  const unit = dialog.getByRole("combobox", { name: "Jednotka balení" });
-  await unit.fill("g");
-  await dialog.getByRole("option", { name: gramOption }).click();
-  await dialog.getByRole("button", { name: "+ Přidat balení" }).click();
+  await expect(dialog.getByLabel("Velikost balení", { exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Přidat surovinu" }).click();
   await expect(dialog).toBeHidden();
 }

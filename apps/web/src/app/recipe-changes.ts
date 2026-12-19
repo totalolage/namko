@@ -12,13 +12,10 @@ import { t } from "../locale";
 import { freshNameError } from "../new-ingredient";
 import { type Projection, parseAmount, type Recipe } from "../present";
 import { unitNamed } from "../units";
-import type { Action, CommonPack, DraftIngredient, FreshIngredient, RecipeDraft } from "./messages";
+import type { Action, DraftIngredient, FreshIngredient, RecipeDraft } from "./messages";
 
 /** A queued item photo travels with the intent only when one was chosen. */
 export const withItemPhoto = (photo: string) => (photo === "" ? {} : { itemPhoto: photo });
-
-const withCommonPacks = (packs: readonly CommonPack[]) =>
-  packs.length === 0 ? {} : { commonPacks: packs };
 
 export const invalidAmount = () =>
   t("Množství musí být nezáporné číslo.", "Кількість має бути невід’ємним числом.");
@@ -30,7 +27,6 @@ interface Parsed {
   readonly amount: number | null;
   readonly toTaste?: boolean;
   readonly itemPhoto?: string;
-  readonly commonPacks?: readonly CommonPack[];
 }
 
 type Shop = Pick<Projection, "catalog" | "units">;
@@ -60,11 +56,11 @@ const parseQuantity = (line: DraftIngredient, units: UnitCatalog) => {
 
 type Quantity = NonNullable<ReturnType<typeof parseQuantity>>;
 
-/** The first line creating a staged item carries its photo and common packs; later lines omit them. */
+/** The first line creating a staged item carries its photo; later lines omit it. */
 const freshExtras = (entry: FreshIngredient, introduced: Set<string>) => {
   if (introduced.has(entry.id)) return {};
   introduced.add(entry.id);
-  return { ...withItemPhoto(entry.photo), ...withCommonPacks(entry.commonPacks) };
+  return withItemPhoto(entry.photo);
 };
 
 const parseFreshLine = (
@@ -185,7 +181,7 @@ export function rebaseRecipe(input: {
   return { ...action, base: nameSafe && linesSafe ? current.base : action.base, ingredients };
 }
 
-const creates = (line: Parsed) => line.itemPhoto !== undefined || line.commonPacks !== undefined;
+const creates = (line: Parsed) => line.itemPhoto !== undefined;
 
 export function recipeChanges(input: {
   readonly editor: RecipeDraft;

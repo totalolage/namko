@@ -187,7 +187,6 @@ async function createHouseholdFixture(
       name: "Brambory",
       amount: 4,
       unit: "ks",
-      commonPacks: [{ amount: 2, unit: "ks" }],
     };
     const potatoLine = includePotatoPhoto
       ? { ...potatoBase, itemPhoto: potatoPhotoId }

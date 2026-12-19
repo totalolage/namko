@@ -34,7 +34,6 @@ export const tinyJpegBase64 =
 export const tinyJpegBytes: Uint8Array = Uint8Array.from(Buffer.from(tinyJpegBase64, "base64"));
 
 export const pieceOption = /^kus( |$)/;
-export const gramOption = /^gram( |$)/;
 export const potatoNeed = /Brambory.*2 ks/;
 export const potatoSlider = /Brambory/;
 export const seasoningNeed = /Majoránka.*Podle chuti/;

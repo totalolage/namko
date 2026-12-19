@@ -42,7 +42,9 @@ const purchaseIds = ids("p");
 
 const buyOf = (row: Row | undefined): Intent => {
   if (row === undefined) throw new Error("missing row");
-  return tap(purchaseIds)(row);
+  const intent = tap(purchaseIds)(row);
+  if (intent === undefined) throw new Error("row requires a purchase size");
+  return intent;
 };
 
 const names = (rows: readonly Row[]) => Arr.map(rows, (row) => row.name);
@@ -257,14 +259,21 @@ describe("shared list (L0–L3, L7)", () => {
     });
   });
 
-  test("a name-only item can be bought without inventing a quantity", () => {
+  test("a name-only item requires specifying a bought quantity and completes once bought", () => {
     const home = household();
     home.send("f", add("Jogurt", "", "ks"));
     const row = must(home.list().rows[0]);
     expect(row.amount).toBeNull();
     expect(row.unit).toBe("");
-    expect(purchaseOptions(ids())(row).planned?.title).toBe("Bez množství");
-    home.send("f", buyOf(row));
+    expect(tap(ids())(row)).toBeUndefined();
+    expect(purchaseOptions(ids())(row).planned).toBeUndefined();
+    const bought = customPurchase({
+      row,
+      draft: { count: "1", contents: "150", unit: "g", label: "" },
+      id: ids("j"),
+    });
+    if (!bought.ok) throw new Error(bought.error);
+    home.send("f", bought.value);
     expect(listView("f")(home.list()).everythingBought).toBe(true);
   });
 
@@ -313,7 +322,7 @@ describe("shared list (L0–L3, L7)", () => {
         draft: { count: "1", contents: "", unit: "l", label: "Karton" },
         id: ids(),
       }),
-    ).toMatchObject({ ok: true, value: { amount: null, unit: "", label: "Karton" } });
+    ).toEqual({ ok: false, error: "Zadejte obsah balení." });
   });
 });
 
@@ -495,7 +504,7 @@ describe("Ukrainian copy", () => {
     const options = purchaseOptions(ids())(row);
     expect(options.planned).toMatchObject({ title: "3 l", detail: "За списком" });
     expect(options.usual[0]).toMatchObject({ title: "1 l", detail: "" });
-    expect(purchaseOptions(ids())({ ...row, due: null }).planned?.title).toBe("Без кількості");
+    expect(purchaseOptions(ids())({ ...row, due: null }).planned).toBeUndefined();
     expect(packageTotal({ count: "0", contents: "1", unit: "l", label: "" })).toEqual({
       ok: false,
       error: "Кількість має бути цілим числом.",

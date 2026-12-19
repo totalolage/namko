@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { project } from "../src/list";
 import { type Intent, Operation } from "../src/operations";
@@ -260,154 +261,61 @@ test("mixed spoons and liquid use millilitres in either order", () => {
   }
 });
 
-test("declared pack sizes survive recipe edits and merges without recording a purchase", () => {
-  const commonPacks = [
-    { amount: 400, unit: "g" },
-    { amount: 0.4, unit: "kg" },
-    { amount: 0.8, unit: "kg" },
-    { amount: 1, unit: "krabička" },
-  ];
-  const created = event(1, {
-    kind: "recipe",
-    base: "",
-    recipe: "r",
-    name: "Chilli",
-    ingredients: [{ ...grams, item: "old", commonPacks }],
-  });
-  const merge = event(2, { kind: "merge", item: "old", into: grams.item });
-  const edit = event(3, { kind: "recipe", recipe: "r", base: created.id, ingredients: [salt] });
-  expect(Schema.decodeOption(Operation)(created)).toMatchObject({
-    _tag: "Some",
-    value: created,
-  });
-  const ops = [created, merge, edit, extra];
-  for (const events of [ops, [extra, edit, merge, created, created]]) {
-    const state = project(events);
-    expect(unitNames(state.units)).toContain("krabička");
-    expect(state.rows[0]?.usual).toEqual([
-      { amount: 400, unit: "g" },
-      { amount: 800, unit: "g" },
-    ]);
-    expect(state.rows[0]?.due).toBe(400);
-    expect(state.purchases).toEqual([]);
-    expect(state.restock).toEqual([]);
+test("purchases require a positive amount and satisfy unmeasured rows in the bought unit", () => {
+  for (const amount of [null, 0, -1]) {
+    expect(Schema.is(Operation)({ ...buy, amount })).toBe(false);
   }
-  const bought = project([...ops, buy]);
-  expect(bought.rows[0]?.usual).toHaveLength(2);
-  expect(bought.rows[0]?.sizes).toHaveLength(2);
-  expect(bought.rows[0]?.due).toBe(0);
-  expect(bought.purchases).toHaveLength(1);
+  const bread = event(1, { kind: "add", item: "bread", name: "Chléb", unit: "", amount: null });
+  const loaf = event(2, {
+    kind: "buy",
+    item: "bread",
+    unit: "ks",
+    amount: 1,
+    purchase: "p-bread-1",
+  });
+  const undoLoaf = event(3, { kind: "undo", purchase: "p-bread-1" });
+  const halfKilo = event(4, {
+    kind: "buy",
+    item: "bread",
+    unit: "g",
+    amount: 500,
+    purchase: "p-bread-2",
+  });
+  const finish = event(5, { kind: "finish", everyone: true });
+  const nextBread = {
+    ...event(6, { kind: "add", item: "bread", name: "Chléb", unit: "", amount: null }),
+    trip: 1,
+  };
+
+  expect(project([bread, loaf]).rows[0]).toMatchObject({ item: "bread", due: null, done: true });
+  expect(project([bread, loaf, undoLoaf]).rows[0]).toMatchObject({
+    item: "bread",
+    due: null,
+    done: false,
+  });
+
+  const next = project([bread, loaf, undoLoaf, halfKilo, finish, nextBread]);
+  expect(next.rows[0]).toMatchObject({
+    item: "bread",
+    unit: "",
+    due: null,
+    done: false,
+    usual: [{ amount: 500, unit: "g" }],
+    sizes: [{ amount: 500, unit: "g" }],
+  });
 });
 
-test("declared sizes require positive amounts and named units", () => {
-  for (const size of [
-    { amount: 0, unit: "g" },
-    { amount: -1, unit: "g" },
-    { amount: 1, unit: " " },
-    { amount: 1, unit: "" },
-  ]) {
-    expect(
-      Schema.is(Operation)({ ...dish, ingredients: [{ ...grams, commonPacks: [size] }] }),
-    ).toBe(false);
-  }
-});
-
-test("a metadata set replaces declared item packs, registers their units and preserves shopping rows", () => {
-  const created = event(1, {
-    kind: "recipe",
-    base: "",
-    recipe: "r",
-    name: "Chilli",
-    ingredients: [
-      {
-        ...grams,
-        commonPacks: [
-          { amount: 400, unit: "g" },
-          { amount: 400, unit: "G" },
-          { amount: 1, unit: "krabička" },
-        ],
-      },
-    ],
-  });
-  const initial = project([created, extra]);
-  expect(initial.itemPacks.get(grams.item)).toEqual([
-    { amount: 400, unit: "g" },
-    { amount: 1, unit: "krabička" },
-  ]);
-  expect(initial.rows[0]?.usual).toEqual([{ amount: 400, unit: "g" }]);
-
-  const renamed = event(2, {
-    kind: "set",
-    item: grams.item,
+test("a purchase for a measured row does not satisfy a separate unmeasured row of the same item", () => {
+  const unmeasured = event(1, {
+    kind: "add",
+    item: "t",
+    name: "Fazole",
     unit: "",
     amount: null,
-    name: "Červené fazole",
-    photoOnly: true,
   });
-  expect(project([created, extra, renamed]).itemPacks.get(grams.item)).toEqual([
-    { amount: 400, unit: "g" },
-    { amount: 1, unit: "krabička" },
-  ]);
-
-  const replaced = event(3, {
-    kind: "set",
-    item: grams.item,
-    unit: "",
-    amount: null,
-    photoOnly: true,
-    commonPacks: [
-      { amount: 500, unit: "g" },
-      { amount: 1, unit: "pytel" },
-    ],
-  });
-  const updated = project([created, extra, renamed, replaced]);
-  expect(unitNames(updated.units)).toContain("pytel");
-  expect(updated.itemPacks.get(grams.item)).toEqual([
-    { amount: 500, unit: "g" },
-    { amount: 1, unit: "pytel" },
-  ]);
-  expect(updated.rows[0]?.usual).toEqual([{ amount: 500, unit: "g" }]);
-  expect(updated.rows[0]?.due).toBe(400);
-
-  const cleared = event(4, {
-    kind: "set",
-    item: grams.item,
-    unit: "",
-    amount: null,
-    photoOnly: true,
-    commonPacks: [],
-  });
-  const empty = project([created, extra, renamed, replaced, cleared]);
-  expect(empty.itemPacks.get(grams.item)).toEqual([]);
-  expect(empty.rows[0]?.usual).toEqual([]);
-  expect(empty.rows[0]?.due).toBe(400);
-});
-
-test("pack edits replace only the group that existed at edit time", () => {
-  const size = (amount: number) => ({ amount, unit: "g" });
-  const created = event(1, {
-    kind: "recipe",
-    recipe: "r",
-    base: "",
-    ingredients: [
-      { ...grams, commonPacks: [size(400)] },
-      { ...grams, item: "old", commonPacks: [size(1000)] },
-    ],
-  });
-  const edit = (at: number, item: string, amount: number) =>
-    event(at, {
-      kind: "set",
-      item,
-      amount: null,
-      unit: "",
-      photoOnly: true,
-      commonPacks: [size(amount)],
-    });
-  const merge = event(3, { kind: "merge", item: "old", into: "t" });
-  for (const item of ["old", "t"]) {
-    const ops = [created, edit(2, item, 2000), merge];
-    const expected = [size(item === "old" ? 400 : 1000), size(2000)];
-    expect(project(ops).itemPacks.get("t")).toEqual(expect.arrayContaining(expected));
-    expect(project([...ops, edit(4, "t", 500)]).itemPacks.get("t")).toEqual([size(500)]);
-  }
+  const state = project([unmeasured, extra, buy]);
+  const measuredRow = Option.getOrUndefined(Arr.findFirst(state.rows, (row) => row.unit === "g"));
+  const unmeasuredRow = Option.getOrUndefined(Arr.findFirst(state.rows, (row) => row.unit === ""));
+  expect(measuredRow).toMatchObject({ due: 0, done: true });
+  expect(unmeasuredRow).toMatchObject({ due: null, done: false });
 });

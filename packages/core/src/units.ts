@@ -26,14 +26,10 @@ function collectOp(
     return;
   }
   if (op.kind === "recipe") {
-    for (const line of op.ingredients ?? []) {
-      addName(names, line.unit);
-      for (const pack of line.commonPacks ?? []) names.add(pack.unit);
-    }
+    for (const line of op.ingredients ?? []) addName(names, line.unit);
     return;
   }
   if (op.kind !== "move" && "unit" in op) addName(names, op.unit);
-  if (op.kind === "set") for (const pack of op.commonPacks ?? []) names.add(pack.unit);
 }
 
 export function quantities({
@@ -68,7 +64,7 @@ function measures(build: () => ReturnType<typeof buildUnits>) {
   const convert = (i: Dimension, amount: number, unit: string) =>
     rounded((amount * scale(i)) / scale({ item: i.item, unit }));
   function inUnit(b: Extract<Operation, { kind: "buy" }>, unit: string) {
-    if (b.unit === unit || b.amount === null) return b;
+    if (b.unit === unit || unit === "") return b;
     return { ...b, unit, amount: convert(b, b.amount, unit) };
   }
   return {

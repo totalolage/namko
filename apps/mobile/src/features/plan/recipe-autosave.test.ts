@@ -133,7 +133,7 @@ function makeHarness(
     create: (name: string, photo: Photo) => {
       draft = withFresh({
         index: draft.ingredients.length,
-        fresh: { item: nextId(), name, photo, packs: [] },
+        fresh: { item: nextId(), name, photo },
       })({ ...draft, ingredients: [...draft.ingredients, emptyIngredient] });
     },
     setMembership: (next: string) => {

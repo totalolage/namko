@@ -136,11 +136,24 @@ function edit(
       : op.amount;
   needs.set(q.key(op), { item, unit, amount, name: catalog.get(item) ?? item });
 }
-function rowOf(q: Quantities, need: Ingredient, buys: Buy[], trip: number): Row {
-  const relevant = Arr.filter(buys, (b) => q.key(b) === q.key(need) && b.trip <= trip);
-  const history = Arr.map(relevant, (b) => q.inUnit(b, need.unit));
+function rowOf(
+  q: Quantities,
+  need: Ingredient,
+  buys: Buy[],
+  trip: number,
+  measuredKeys: ReadonlySet<string>,
+): Row {
+  const relevant =
+    need.amount === null
+      ? Arr.filter(
+          buys,
+          (b) => b.item === need.item && !measuredKeys.has(q.key(b)) && b.trip <= trip,
+        )
+      : Arr.filter(buys, (b) => q.key(b) === q.key(need) && b.trip <= trip);
+  const history =
+    need.amount === null ? relevant : Arr.map(relevant, (b) => q.inUnit(b, need.unit));
   const current = Arr.filter(history, (b) => b.trip === trip);
-  const bought = Arr.reduce(current, 0, (sum, b) => sum + (b.amount ?? 0));
+  const bought = Arr.reduce(current, 0, (sum, b) => sum + b.amount);
   const due = need.amount === null ? null : Math.max(0, Number((need.amount - bought).toFixed(9)));
   return { ...need, due, done: due === null ? current.length > 0 : due === 0, ...sizes(history) };
 }
@@ -204,11 +217,7 @@ function reconcile(
       choices: ["Ponechat", "Odečíst nákup"],
     });
   if (choice !== "Odečíst nákup" || op.amount === null) return op;
-  const bought = Arr.reduce(
-    late,
-    0,
-    (sum, b) => sum + ((b.amount ?? 0) * q.scale(b)) / q.scale(op),
-  );
+  const bought = Arr.reduce(late, 0, (sum, b) => sum + (b.amount * q.scale(b)) / q.scale(op));
   return { ...op, amount: Math.max(0, rounded(op.amount - bought)) };
 }
 type Timeline = ReturnType<typeof quantities>;
@@ -282,8 +291,11 @@ function shopping(
     const state = participantsOf(events);
     const edited = applyEdits(timeline, q, events, needs, catalog, purchases, review);
     q = edited.q;
+    const measuredKeys = new Set(
+      Arr.flatMap([...needs.values()], (n) => (n.amount === null ? [] : [edited.q.key(n)])),
+    );
     const rows = learning.arrange(
-      Arr.map([...needs.values()], (n) => rowOf(edited.q, n, purchases, trip)),
+      Arr.map([...needs.values()], (n) => rowOf(edited.q, n, purchases, trip, measuredKeys)),
       learning.route(purchases, trip),
     );
     // Carry the learned order, never this trip’s manual rearrangement.
@@ -312,15 +324,12 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const q = timeline.current;
   const purchases = historyOf(ops, review);
   const { checks, ...shop } = shopping(timeline, ops, catalog, purchases, review);
-  const itemPacks = learning.itemPacks(ordered, root);
-  learning.offerPacks(itemPacks, q, shop.rows);
   const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
     ...shop,
     units: q.units,
     catalog,
     itemPhotos: photosOf(ops, root),
-    itemPacks,
     purchases,
     restock,
     conflicts: review.conflicts,

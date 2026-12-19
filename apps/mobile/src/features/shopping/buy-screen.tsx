@@ -137,10 +137,11 @@ function SizesView({ row, onCustom }: { readonly row: Row; readonly onCustom: ()
 }
 
 function BuySheet({ row }: { readonly row: Row }) {
-  const [custom, setCustom] = useState<boolean>(false);
+  const hasChoices = row.usual.length > 0 || (row.due !== null && row.due > 0);
+  const [custom, setCustom] = useState<boolean>(() => !hasChoices);
   return (
     <Sheet
-      onBack={custom ? () => setCustom(false) : undefined}
+      onBack={custom && hasChoices ? () => setCustom(false) : undefined}
       onClose={router.back}
       title={custom ? t("Kolik berete?", "Скільки берете?") : row.name}
     >

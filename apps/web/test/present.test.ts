@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
 import {
   amountText,
+  boughtNow,
   checkIntent,
   combine,
   defaultShare,
@@ -43,7 +45,9 @@ describe("amounts", () => {
     expect(amountText(units)({ amount: 3, unit: "" })).toBe("3");
     expect(amountText(units)({ amount: null, unit: "" })).toBe("");
     expect(sizeText(units)({ amount: 12, unit: "l", label: "12-pack" })).toBe("12-pack · 12 l");
-    expect(sizeText(units)({ amount: null, unit: "", label: "Velké balení" })).toBe("Velké balení");
+    expect(sizeText(units)({ amount: 2, unit: "", label: "Velké balení" })).toBe(
+      "Velké balení · 2",
+    );
   });
 
   test("parse typed amounts with a decimal comma and reject non-numbers", () => {
@@ -119,13 +123,30 @@ describe("taps follow the household's purchase sizes", () => {
     const row = shop.rows[0];
     expect(row && tap(row)).toEqual({ kind: "picker" });
   });
+  test("unmeasured rows always open the picker even with a usual size", () => {
+    const shop = projection([
+      op({ kind: "add", item: "bread", name: "Chléb", unit: "", amount: null }),
+      op({ kind: "buy", item: "bread", unit: "ks", amount: 1, purchase: "pb1" }),
+      op({ kind: "finish", everyone: false }),
+      by({ membership: "me", trip: 1 })({
+        kind: "add",
+        item: "bread",
+        name: "Chléb",
+        unit: "",
+        amount: null,
+      }),
+    ]);
+    const row = shop.rows[0];
+    expect(row?.usual).toMatchObject([{ amount: 1, unit: "ks" }]);
+    expect(row && tap(row)).toEqual({ kind: "picker" });
+  });
 });
 
 describe("list order", () => {
   const shop = projection([
     op({ kind: "add", item: "a", name: "Chléb", unit: "", amount: null }),
     op({ kind: "add", item: "b", name: "Mléko", unit: "l", amount: 1 }),
-    op({ kind: "buy", item: "a", unit: "", amount: null, purchase: "pa" }),
+    op({ kind: "buy", item: "a", unit: "ks", amount: 1, purchase: "pa" }),
   ]);
 
   test("splits outstanding rows from bought ones without reordering", () => {
@@ -147,6 +168,26 @@ describe("list order", () => {
     expect(shopping({ shop: { participants: ["me"], finished: ["me"] }, me: "me" })).toBe(
       "finished",
     );
+  });
+  test("boughtNow matches unmeasured rows without capturing another measured row's buys", () => {
+    const mixed = projection([
+      op({ kind: "add", item: "a", name: "Fazole", unit: "", amount: null }),
+      op({ kind: "add", item: "a", name: "Fazole", unit: "g", amount: 400 }),
+      op({ kind: "buy", item: "a", unit: "g", amount: 400, purchase: "pg" }),
+      op({ kind: "buy", item: "a", unit: "ks", amount: 1, purchase: "pks" }),
+    ]);
+    const unmeasuredRow = Option.getOrUndefined(
+      Arr.findFirst(mixed.rows, (row) => row.amount === null),
+    );
+    const measuredRow = Option.getOrUndefined(
+      Arr.findFirst(mixed.rows, (row) => row.amount !== null),
+    );
+    expect(unmeasuredRow && boughtNow({ shop: mixed, row: unmeasuredRow })).toMatchObject([
+      { purchase: "pks" },
+    ]);
+    expect(measuredRow && boughtNow({ shop: mixed, row: measuredRow })).toMatchObject([
+      { purchase: "pg" },
+    ]);
   });
 });
 

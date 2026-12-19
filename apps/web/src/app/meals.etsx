@@ -37,7 +37,6 @@ import {
 import { canonicalUnitNamed, unitLookup, unitName } from "../units";
 import {
   type AppMessage,
-  type CommonPack,
   type DraftIngredient,
   type FreshIngredient,
   type IngredientLookup as IngredientLookupState,
@@ -413,73 +412,6 @@ const IngredientEditor = (
   );
 };
 
-const PackUnitLookup = (props: {
-  readonly creating: NewIngredientDraft;
-  readonly units: Units;
-}) => {
-  const { creating, units } = props;
-  const shown = creating.packLookup;
-  const open = shown !== null;
-  const typed = open ? shown.typed : null;
-  const amount = parseAmount(creating.packAmount);
-  return (
-    <Combobox
-      id="new-ingredient-pack-unit"
-      kind="select"
-      label={t("Jednotka balení", "Одиниця упаковки")}
-      listLabel={t("Jednotky domácnosti", "Одиниці домівки")}
-      placeholder={t("Např. g", "Напр., г")}
-      value={
-        typed ??
-        unitText(units)({ amount: amount === "invalid" ? null : amount, unit: creating.packUnit })
-      }
-      open={open}
-      active={open ? shown.active : -1}
-      options={() =>
-        unitChoices({
-          text: typed ?? "",
-          units,
-          onPick: (unit) => Msg.PickedPackUnit({ unit }),
-        })
-      }
-      onInput={(unit) => Msg.UpdatedPackUnit({ unit })}
-      onOpen={(active) => Msg.OpenedPackUnitLookup({ active })}
-      onClose={Msg.ClosedPackUnitLookup()}
-      class="grow basis-0"
-    />
-  );
-};
-
-const PackList = (props: {
-  readonly packs: readonly CommonPack[];
-  readonly units: Units;
-  readonly disabled: boolean;
-}) =>
-  props.packs.length > 0 && (
-    <ul aria-label={t("Běžná balení", "Звичні упаковки")} class="flex flex-col gap-1">
-      {Arr.map(props.packs, (pack, index) => {
-        const label = amountText(props.units)(pack);
-        return (
-          <li
-            key={`${pack.amount}\u0000${pack.unit}`}
-            class="flex items-center justify-between gap-2 rounded-xl bg-sage px-3 py-1"
-          >
-            <span class="font-semibold tabular-nums">{label}</span>
-            <Button
-              size="compact"
-              variant="quiet"
-              disabled={props.disabled}
-              label={t(`Odebrat balení ${label}`, `Вилучити упаковку ${label}`)}
-              onClick={Msg.ClickedRemovePack({ index })}
-            >
-              <span aria-hidden="true">×</span>
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-
 const NewIngredientForm = (
   props: ScreenProps & {
     readonly creating: NewIngredientDraft;
@@ -534,28 +466,7 @@ const NewIngredientForm = (
           "Інгредієнт додасться до домівки, коли збережете рецепт.",
         )}
       </p>
-      <fieldset class="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
-        <legend class="font-bold">
-          {t("Běžná balení (volitelné)", "Звичні упаковки (необов’язково)")}
-        </legend>
-        <PackList packs={creating.packs} units={shop.units} disabled={busy} />
-        <div class="flex items-start gap-2">
-          <Field
-            label={t("Velikost balení", "Розмір упаковки")}
-            mode="decimal"
-            placeholder={t("Např. 500", "Напр., 500")}
-            value={creating.packAmount}
-            disabled={busy}
-            onInput={(amount) => Msg.UpdatedPackAmount({ amount })}
-            class="grow basis-0"
-          />
-          <PackUnitLookup creating={creating} units={shop.units} />
-        </div>
-        {creating.packError !== null && <Notice tone="error">{creating.packError}</Notice>}
-        <Button variant="quiet" disabled={busy} onClick={Msg.ClickedAddPack()}>
-          {t("+ Přidat balení", "+ Додати упаковку")}
-        </Button>
-      </fieldset>
+      {creating.error !== null && <Notice tone="error">{creating.error}</Notice>}
       <div class="flex justify-end gap-2">
         <Button variant="quiet" onClick={Msg.CancelledNewIngredient()}>
           {cancel()}

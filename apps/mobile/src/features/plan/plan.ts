@@ -209,18 +209,12 @@ interface LineContext {
 const unchosenError = unchosenIngredient(t);
 const staleError = staleIngredient(t);
 
-/** The first line of a created item introduces its photo and packs, with units resolved. */
+/** The first line of a created item introduces its photo. */
 function introduced(line: IngredientLine, fresh: FreshItem, context: LineContext): IngredientLine {
   if (context.introduced.has(fresh.item)) return line;
   context.introduced.add(fresh.item);
   const photo = context.photos.get(fresh.item);
-  const pictured = photo === undefined ? line : { ...line, itemPhoto: photo };
-  if (fresh.packs.length === 0) return pictured;
-  const resolve = resolveUnit(context.units);
-  return {
-    ...pictured,
-    commonPacks: Arr.map(fresh.packs, (pack) => ({ ...pack, unit: resolve(pack.unit) })),
-  };
+  return photo === undefined ? line : { ...line, itemPhoto: photo };
 }
 
 /** A line names its item as the household or this draft does; a vanished item is refused. */
@@ -257,8 +251,7 @@ export const sameIngredients = (a: readonly IngredientLine[]) => (b: readonly In
       x.amount === y.amount &&
       x.unit === y.unit &&
       (x.toTaste === true) === (y.toTaste === true) &&
-      x.itemPhoto === undefined &&
-      x.commonPacks === undefined,
+      x.itemPhoto === undefined,
   );
 
 /**
@@ -316,12 +309,7 @@ export const withNewUnits =
   (result: Checked<readonly Intent[]>): Checked<readonly Intent[]> => {
     if (!result.ok) return result;
     const used = Arr.flatMap(result.value, (intent) =>
-      intent.kind === "recipe"
-        ? Arr.flatMap(intent.ingredients ?? [], (i) => [
-            i.unit,
-            ...Arr.map(i.commonPacks ?? [], (pack) => pack.unit),
-          ])
-        : [],
+      intent.kind === "recipe" ? Arr.map(intent.ingredients ?? [], (i) => i.unit) : [],
     );
     return { ok: true, value: [...newUnits(units)(used), ...result.value] };
   };

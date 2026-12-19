@@ -1,21 +1,15 @@
-import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { useCallback, useReducer, useRef, useState } from "react";
-import { View } from "react-native";
 import type { FreshNameCheck } from "../../../../../packages/core/src/ingredient-creation";
-import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
-import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
-import { Pair } from "../../ui/layout";
 import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import type { AutosaveOutcome } from "../autosave";
 import { host } from "../session/app-session";
 import { useHousehold } from "../session/hooks";
-import { quantityText } from "../units/units";
 import { useAutosave } from "../use-autosave";
 import { ItemPhotoTile } from "./item-photo-field";
 import {
@@ -39,7 +33,6 @@ import type { PhotoChoice } from "./photo-controller";
 import { ChoicePanel } from "./photo-field";
 import { choiceTitle, itemPhotoLabels, tileLabel } from "./photo-labels";
 import type { ItemTarget } from "./photo-target";
-import { UnitField } from "./unit-field";
 import { useItemPhotoChoice } from "./use-item-photo-choice";
 
 export interface NewIngredientProps {
@@ -64,7 +57,6 @@ export interface PantryItemProps {
 interface Form {
   readonly draft: SheetDraft;
   readonly change: (change: SheetChange) => void;
-  readonly units: UnitSource;
   readonly choice: PhotoChoice;
   readonly check: FreshNameCheck;
   readonly current: string;
@@ -95,22 +87,18 @@ function useItemDraft<Initial>(
 const newItem = { kind: "new" } as const;
 
 function useNewIngredient(props: NewIngredientProps): Form {
-  const { list } = useHousehold();
-  const units = unitOptionsOf(list.units);
   const { draft, change, choice } = useItemDraft(newItem, props.query, sheetDraft);
   const submit = () => {
-    const item = sheetItem({ ...props, units })(draft);
+    const item = sheetItem(props)(draft);
     if (item.ok) props.onCreate({ ...item.value, item: props.id() });
     else change({ kind: "error", error: item.error });
   };
   return {
     draft,
     change,
-    units,
     choice,
     check: freshName(props)(draft.name),
     current: "",
-
     submit,
   };
 }
@@ -133,11 +121,7 @@ const persistPantry = Effect.fn("pantry.save")(function* (
   if (edits.value.length === 0) return { kind: "noop" } as const;
   yield* Effect.forEach(edits.value, host.record, { discard: true, concurrency: 1 });
   for (const edit of edits.value) {
-    if (edit.kind === "set")
-      saved.current = {
-        name: edit.name ?? saved.current.name,
-        packs: edit.commonPacks ?? saved.current.packs,
-      };
+    if (edit.kind === "set" && edit.name !== undefined) saved.current = { name: edit.name };
   }
   return { kind: "saved" } as const;
 });
@@ -160,10 +144,8 @@ function usePantryAutosave(input: PantrySave) {
 
 function usePantryItem(props: PantryItemProps): Form {
   const { list } = useHousehold();
-  const units = unitOptionsOf(list.units);
   const [baseline] = useState<PantryItemBaseline>(() => ({
     name: list.catalog.get(props.item) ?? props.name,
-    packs: list.itemPacks.get(props.item) ?? [],
   }));
   const { draft, change, choice } = useItemDraft(
     { kind: "fixed", item: props.item },
@@ -171,82 +153,20 @@ function usePantryItem(props: PantryItemProps): Form {
     editSheetDraft,
   );
 
-  const context = { item: props.item, baseline, catalog: list.catalog, units };
+  const context = { item: props.item, baseline, catalog: list.catalog };
   const { schedule, flush, error } = usePantryAutosave({ context, draft });
   return {
     draft: error === "" ? draft : { ...draft, error },
     change: (event) => {
       change(event);
-      schedule(event.kind === "pack" && event.pack.unit !== undefined ? "blur" : undefined);
+      schedule();
     },
-    units,
     choice,
     check: editItemName(context)(draft.name),
     current: list.itemPhotos.get(props.item) ?? "",
     flush,
     submit: flush,
   };
-}
-
-function PackFields({ form }: { readonly form: Form }) {
-  const { draft, change } = form;
-  return (
-    <Pair>
-      <View className="flex-1 basis-28">
-        <Field
-          keyboard="decimal"
-          label={t("Velikost", "Розмір")}
-          onChangeText={(amount) => change({ kind: "pack", pack: { amount } })}
-          placeholder={t("Např. 500", "Напр., 500")}
-          value={draft.pack.amount}
-        />
-      </View>
-      <View className="flex-1 basis-40">
-        <UnitField
-          amount={draft.pack.amount}
-          onBlur={form.flush}
-          onChange={(unit) => change({ kind: "pack", pack: { unit } })}
-          placeholder={t("Např. g", "Напр., г")}
-          unit={draft.pack.unit}
-        />
-      </View>
-    </Pair>
-  );
-}
-
-/** Common pack sizes: each listed size can be removed, and a typed one added. */
-function Packs({ form }: { readonly form: Form }) {
-  const { list } = useHousehold();
-  const { draft, change } = form;
-  const quantity = quantityText((unit, amount) => unitLabel(list.units, unit, amount));
-  return (
-    <View className="gap-3 border-t border-line pt-4">
-      <Text variant="strong">
-        {t("Běžná balení (volitelné)", "Звичні упаковки (необов’язково)")}
-      </Text>
-      {Arr.map(draft.packs, (pack, index) => (
-        <View
-          className="flex-row items-center justify-between gap-2"
-          key={`${pack.amount}:${pack.unit}`}
-        >
-          <Text variant="strong">{quantity(pack)}</Text>
-          <Button
-            accessibilityLabel={t(`Odebrat ${quantity(pack)}`, `Прибрати ${quantity(pack)}`)}
-            label={t("Odebrat", "Прибрати")}
-            onPress={() => change({ kind: "remove", index })}
-            size="fit"
-            variant="link"
-          />
-        </View>
-      ))}
-      <PackFields form={form} />
-      <Button
-        label={t("+ Přidat balení", "+ Додати упаковку")}
-        onPress={() => change({ kind: "add", units: form.units })}
-        variant="plain"
-      />
-    </View>
-  );
 }
 
 /** Offers the item the refined name already belongs to instead of a duplicate. */
@@ -303,7 +223,6 @@ function Details(props: ShellProps) {
       </ItemPhotoTile>
       <Duplicate check={form.check} onExisting={props.onExisting} />
       <Text variant="small">{props.hint}</Text>
-      <Packs form={form} />
       {draft.error !== "" && <Note title={draft.error} tone="warn" />}
       {props.submitLabel !== undefined && (
         <>
@@ -346,8 +265,8 @@ function ItemFormSheet(props: ShellProps) {
 }
 
 /**
- * Creates an ingredient for one recipe row: a refined name, an optional photo and common pack
- * sizes. Nothing reaches the household until the recipe saves; closing it changes nothing.
+ * Creates an ingredient for one recipe row: a refined name and an optional photo.
+ * Nothing reaches the household until the recipe saves; closing it changes nothing.
  */
 export function NewIngredientSheet(props: NewIngredientProps) {
   const form = useNewIngredient(props);
@@ -367,7 +286,7 @@ export function NewIngredientSheet(props: NewIngredientProps) {
 }
 
 /**
- * Edits an existing household item's name, photo and common pack sizes across the household
+ * Edits an existing household item's name and photo across the household
  * without altering any recipe or shopping list quantities.
  */
 export function PantryItemSheet(props: PantryItemProps) {
@@ -376,8 +295,8 @@ export function PantryItemSheet(props: PantryItemProps) {
     <ItemFormSheet
       form={form}
       hint={t(
-        "Název, fotka a běžná balení se změní v nákupech i receptech celé domácnosti.",
-        "Назва, фото й звичні упаковки зміняться в покупках і рецептах усієї домівки.",
+        "Název a fotka se změní v nákupech i receptech celé domácnosti.",
+        "Назва й фото зміняться в покупках і рецептах усієї домівки.",
       )}
       onCancel={() => {
         form.submit();

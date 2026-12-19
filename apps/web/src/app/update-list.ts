@@ -117,12 +117,22 @@ const clickedMoveRow = AppDef.update("ClickedMoveRow", ($, { step }) => {
   return index === null ? $.model : $.run(record({ kind: "move", item: row.item, index }));
 });
 
+const pickerFor = (row: Row) => {
+  const hasChoices =
+    (row.due !== null && row.due > 0) || row.usual.length > 0 || row.sizes.length > 0;
+  return {
+    item: row.item,
+    unit: row.unit,
+    custom: hasChoices ? null : { count: "1", size: "", unit: row.unit, label: "" },
+    older: false,
+  };
+};
+
 const tappedCheckbox = AppDef.update("TappedCheckbox", ($, { item, unit }) => {
   const row = findRow({ rows: projection($.model.client.operations).rows, item, unit });
   if (row === null || row.done) return $.model;
   const choice = tap(row);
-  if (choice.kind === "picker")
-    return $.evolve({ picker: { item, unit, custom: null, older: false }, pickerError: null });
+  if (choice.kind === "picker") return $.evolve({ picker: pickerFor(row), pickerError: null });
   return $.run(
     perform({ _tag: "Buy", item, unit: choice.unit, amount: choice.amount, label: choice.label }),
   );
@@ -136,36 +146,48 @@ const pickedSize = AppDef.update("PickedSize", ($, { amount, unit, label }) => {
   );
 });
 
+const positiveProduct = (packs: number, size: number): number | null => {
+  const total = Number((packs * size).toFixed(6));
+  return Number.isFinite(total) && total > 0 && total <= 1e9 ? total : null;
+};
+
+const customBuyAmount = (custom: { readonly count: string; readonly size: string }) => {
+  const count = parseAmount(custom.count);
+  const size = parseAmount(custom.size);
+  if (count === "invalid" || size === "invalid" || count === 0 || size === null || size === 0)
+    return null;
+  const packs = count ?? 1;
+  const amount = positiveProduct(packs, size);
+  return amount === null ? null : { packs, size, amount };
+};
+
 const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   const picker = $.model.picker;
   const custom = picker?.custom ?? null;
   if (picker === null || custom === null) return $.model;
-  const count = parseAmount(custom.count);
-  const size = parseAmount(custom.size);
-  if (count === "invalid" || size === "invalid" || count === 0)
+  const bought = customBuyAmount(custom);
+  if (bought === null)
     return $.evolve({
       pickerError: t(
         "Počet a obsah balení musí být kladná čísla.",
         "Кількість упаковок і вміст мають бути додатними числами.",
       ),
     });
-  const packs = count ?? 1;
   const rawUnit = Str.trim(custom.unit);
   const resolvedUnit =
     rawUnit === picker.unit
       ? rawUnit
       : (canonicalUnitNamed(projection($.model.client.operations).units)(rawUnit) ?? rawUnit);
-  const unit = size === null || unitKey(resolvedUnit) === "" ? "" : resolvedUnit;
-  const amount = size === null ? null : Number((packs * size).toFixed(6));
+  const unit = unitKey(resolvedUnit) === "" ? "" : resolvedUnit;
   const named = Str.trim(custom.label);
   const label =
     named !== ""
       ? named
-      : packs > 1 && size !== null
-        ? `${packs} × ${amountInput(size)} ${unit}`
+      : bought.packs > 1
+        ? Str.trim(`${bought.packs} × ${amountInput(bought.size)} ${unit}`)
         : null;
   return $.evolve({ picker: null, pickerError: null }).run(
-    perform({ _tag: "Buy", item: picker.item, unit, amount, label }),
+    perform({ _tag: "Buy", item: picker.item, unit, amount: bought.amount, label }),
   );
 });
 
@@ -245,9 +267,10 @@ export const listUpdates = {
   ...rowUpdates,
   ClickedMoveRow: clickedMoveRow,
   TappedCheckbox: tappedCheckbox,
-  HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) =>
-    $.evolve({ picker: { item, unit, custom: null, older: false }, pickerError: null }),
-  ),
+  HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) => {
+    const row = findRow({ rows: projection($.model.client.operations).rows, item, unit });
+    return row === null ? $.model : $.evolve({ picker: pickerFor(row), pickerError: null });
+  }),
   PickedSize: pickedSize,
   ClickedOlderSizes: AppDef.update("ClickedOlderSizes", ($) =>
     $.evolve({ picker: (picker) => (picker === null ? null : { ...picker, older: true }) }),

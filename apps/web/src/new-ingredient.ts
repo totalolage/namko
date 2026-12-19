@@ -1,25 +1,15 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import {
-  appendPack,
   checkIngredientName,
-  hasPendingPack,
   ingredientNameMessage,
 } from "../../../packages/core/src/ingredient-creation";
-import type { UnitCatalog } from "../../../packages/core/src/unit-catalog";
-import { unitKey } from "../../../packages/core/src/unit-lookup";
 import { t } from "./locale";
 import { lookup } from "./present";
-import { canonicalUnitNamed } from "./units";
 
 export interface NamedFresh {
   readonly id: string;
   readonly name: string;
-}
-
-export interface PackSize {
-  readonly amount: number;
-  readonly unit: string;
 }
 
 export interface IngredientMatch {
@@ -92,23 +82,3 @@ export const freshNameError = (check: FreshNameCheck) =>
         `«${check.name}» вже є в цьому рецепті як новий інгредієнт.`,
       )
     : ingredientNameMessage(t)(check);
-
-export type PackResult =
-  | { readonly ok: true; readonly packs: readonly PackSize[] }
-  | { readonly ok: false; readonly error: string };
-
-/** Validates and appends one common pack size. Units resolve to known household terms. */
-export const addPack =
-  (input: { readonly amount: string; readonly unit: string; readonly units: UnitCatalog }) =>
-  (packs: readonly PackSize[]): PackResult => {
-    const typed = unitKey(input.unit) === "" ? "" : Str.trim(input.unit);
-    const unit = typed === "" ? "" : (canonicalUnitNamed(input.units)(typed) ?? typed);
-    const result = appendPack(t)({ amount: input.amount, unit })(packs);
-    return result.ok ? { ok: true, packs: result.value } : result;
-  };
-
-/** Includes a partially or fully typed pack on submit; ignores completely blank pack fields. */
-export const withPendingPack =
-  (input: { readonly amount: string; readonly unit: string; readonly units: UnitCatalog }) =>
-  (packs: readonly PackSize[]): PackResult =>
-    !hasPendingPack(input) ? { ok: true, packs } : addPack(input)(packs);

@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&commonPacks=1&itemPacks=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -433,81 +433,6 @@ test(
         expect(resumed.body).toMatchObject({ operations: [edit] });
         cursor = (yield* decode(Page)(resumed.body)).cursor;
       }
-    }),
-  ),
-);
-
-test(
-  "API 4 can read earlier pages and resume at the same cursor after upgrading for common packs",
-  run(
-    Effect.gen(function* () {
-      const row = { item: "beans", name: "Fazole", unit: "g", amount: 400 };
-      const add = op(root, { kind: "add", ...row });
-      const recipe = op(root, {
-        kind: "recipe",
-        recipe: "r",
-        base: "",
-        name: "Chilli",
-        ingredients: [{ ...row, commonPacks: [{ amount: 400, unit: "g" }] }],
-      });
-      expect((yield* push(rootEmail, root, [add, recipe])).status).toBe(200);
-      const legacy = (after: number) =>
-        harness
-          .as(anaEmail)
-          .call(
-            "GET",
-            `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${ana}&cursor=${after}&limit=1`,
-          );
-      const first = yield* legacy(0);
-      expect(first.body).toMatchObject({ operations: [add] });
-      const cursor = (yield* decode(Page)(first.body)).cursor;
-      const denied = yield* legacy(cursor);
-      expect(denied.status).toBe(426);
-      expect(denied.body).toEqual({
-        _tag: "UpgradeRequired",
-        minSupportedVersionCode: 1,
-        minSupportedJsApiVersion: 5,
-      });
-      const resumed = yield* pull(anaEmail, ana, cursor, 1);
-      expect(resumed.body).toMatchObject({ operations: [recipe] });
-    }),
-  ),
-);
-
-test(
-  "API 5 can read earlier pages and resume at the same cursor after upgrading for item pack edits",
-  run(
-    Effect.gen(function* () {
-      const row = { item: "beans", name: "Fazole", unit: "g", amount: 400 };
-      const add = op(root, { kind: "add", ...row });
-      const edit = op(root, {
-        kind: "set",
-        item: "beans",
-        unit: "",
-        amount: null,
-        photoOnly: true,
-        commonPacks: [{ amount: 500, unit: "g" }],
-      });
-      expect((yield* push(rootEmail, root, [add, edit])).status).toBe(200);
-      const legacy = (after: number) =>
-        harness
-          .as(anaEmail)
-          .call(
-            "GET",
-            `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&commonPacks=1&membership=${ana}&cursor=${after}&limit=1`,
-          );
-      const first = yield* legacy(0);
-      expect(first.body).toMatchObject({ operations: [add] });
-      const cursor = (yield* decode(Page)(first.body)).cursor;
-      const denied = yield* legacy(cursor);
-      expect(denied.status).toBe(426);
-      expect(denied.body).toEqual({
-        _tag: "UpgradeRequired",
-        minSupportedVersionCode: 1,
-        minSupportedJsApiVersion: 6,
-      });
-      const resumed = yield* pull(anaEmail, ana, cursor, 1);
-      expect(resumed.body).toMatchObject({ operations: [edit] });
     }),
   ),
 );

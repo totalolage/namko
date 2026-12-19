@@ -310,7 +310,7 @@ describe("recipe editor (P3, P8)", () => {
 
 describe("choosing and creating ingredients", () => {
   const photo = { bytes: new Uint8Array([1]), type: "image/jpeg" };
-  const kopr = { item: "new-1", name: "Kopr", photo, packs: [{ amount: 1, unit: "svazek" }] };
+  const kopr = { item: "new-1", name: "Kopr", photo };
 
   test("a row searches until an item is chosen and keeps its measure through every choice", () => {
     const row = { ...emptyIngredient, item: "milk", name: "Mléko", amount: "2", unit: "l" };
@@ -351,7 +351,7 @@ describe("choosing and creating ingredients", () => {
     expect(withFresh({ index: 4, fresh: kopr })(draft)).toBe(draft);
   });
 
-  test("a created item's photo and packs ride on its first line and units are recorded", () => {
+  test("a created item's photo rides on its first line and new units are recorded", () => {
     const draft = withFresh({ index: 1, fresh: kopr })({
       name: "Polévka",
       ingredients: [
@@ -385,7 +385,6 @@ describe("choosing and creating ingredients", () => {
         amount: null,
         unit: "",
         itemPhoto: "p",
-        commonPacks: [{ amount: 1, unit: "svazek" }],
       },
       { item: "new-1", name: "Kopr", amount: 2, unit: "svazek" },
     ]);
@@ -395,11 +394,14 @@ describe("choosing and creating ingredients", () => {
     expect(home.list().catalog.get("new-1")).toBe("Kopr");
   });
 
-  test("pack units new to the household are recorded before the recipe", () => {
+  test("line units new to the household are recorded before the recipe", () => {
     const draft = withFresh({
       index: 0,
-      fresh: { ...kopr, photo: undefined, packs: [{ amount: 3, unit: "trs" }] },
-    })({ name: "Polévka", ingredients: [{ ...emptyIngredient, name: "Kopr" }] });
+      fresh: { ...kopr, photo: undefined },
+    })({
+      name: "Polévka",
+      ingredients: [{ ...emptyIngredient, name: "Kopr", amount: "3", unit: "trs" }],
+    });
     const sent = ok(
       withNewUnits(["g"])(
         recipeChanges(recipeIntent({ recipe: undefined, draft, catalog: new Map(), id: ids() })),

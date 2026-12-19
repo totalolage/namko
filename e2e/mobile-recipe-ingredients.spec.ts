@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   dragRow,
-  gramOption,
   requireBox,
   revealSwipeActions,
   sleep,
@@ -109,34 +108,30 @@ test.describe("mobile recipe detail ingredient actions", () => {
     });
     await dragFlourBack(page, row, potatoes);
 
-    // Edit pantry item packs from swipe action.
+    // Edit pantry item name from swipe action.
     await revealSwipeActions(page, potatoes, "Brambory", "Brambory");
     await page.getByRole("button", { name: "Upravit Brambory" }).click();
     const sheet = page.getByRole("dialog");
     const pantryName = sheet.getByLabel("Název", { exact: true });
     await expect(pantryName).toHaveValue("Brambory");
     await expect(sheet.getByRole("button", { name: "Změnit fotku: Brambory" })).toBeVisible();
-    await expect(sheet.getByText("2 ks", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Běžná balení", { exact: true })).toHaveCount(0);
 
-    const savedPack = waitForSyncPush(page, "set", "commonPacks");
-    await sheet.getByLabel("Velikost", { exact: true }).fill("500");
-    await sheet.getByRole("combobox", { name: "Jednotka", exact: true }).fill("g");
-    await sheet.getByRole("option", { name: gramOption }).first().click();
-    await sheet.getByRole("button", { name: "+ Přidat balení" }).click();
-    await expect(sheet.getByText("500 g", { exact: true })).toBeVisible();
-    await savedPack;
+    const savedRename = waitForSyncPush(page, "set", "Brambory rané");
+    await pantryName.fill("Brambory rané");
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
+    await savedRename;
 
-    await revealSwipeActions(page, potatoes, "Brambory", "Brambory");
-    await page.getByRole("button", { name: "Upravit Brambory" }).click();
-    await expect(sheet.getByText("500 g", { exact: true })).toBeVisible();
-    const restoredPack = waitForSyncPush(page, "set", "commonPacks");
-    await sheet.getByRole("button", { name: "Odebrat 500 g" }).click();
-    await expect(sheet.getByText("500 g", { exact: true })).toBeHidden();
+    const renamedPotatoes = page.getByText("Brambory rané", { exact: true });
+    await expect(renamedPotatoes).toBeVisible();
+    await revealSwipeActions(page, renamedPotatoes, "Brambory rané", "Brambory rané");
+    await page.getByRole("button", { name: "Upravit Brambory rané" }).click();
+    const restoredName = waitForSyncPush(page, "set", "Brambory");
+    await sheet.getByLabel("Název", { exact: true }).fill("Brambory");
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
-    await restoredPack;
+    await restoredName;
 
     // Edit duplicate flour row, then remove it via swipe.
     await row.click();

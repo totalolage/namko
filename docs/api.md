@@ -86,7 +86,7 @@ The client journal is the outbox. Writes are queued locally and pushed later. Pu
 
 ### Operations
 
-Each operation must decode with `Operation` in `packages/core/src/operations.ts`, and its `membership` must equal the request's `membership`. The server stores the decoded operation, so unknown fields are dropped. One invalid operation rejects the whole batch with 400 and stores nothing. The server reads `id`, `membership`, `trip`, `at`, `kind` and, on `resolve`, `conflict`.
+Each operation must decode with `Operation` in `packages/core/src/operations.ts`, and its `membership` must equal the request's `membership`. Every `buy` operation requires a positive finite `amount`. The server stores the decoded operation, so unknown fields are dropped. One invalid operation rejects the whole batch with 400 and stores nothing. The server reads `id`, `membership`, `trip`, `at`, `kind` and, on `resolve`, `conflict`.
 
 ### `POST /api/sync/push` `{ membership, operations }`
 
@@ -126,10 +126,6 @@ A server-sent event stream that prompts pulls. PostgreSQL `NOTIFY` drives it.
 A comment line is sent every 20 seconds to keep proxies open. On any error, fall back to polling the pull route.
 
 ## Recipe units
-
-Clients supporting household item pack edits send `itemPacks=1` alongside the earlier capabilities. A `set` operation can include `commonPacks` to replace an item's declared pack sizes (including `[]` to clear them). Pair it with `photoOnly: true` when shopping quantities should stay untouched. If a requested page includes `set.commonPacks` and the client lacks `itemPacks=1`, the server returns HTTP 426 with `minSupportedJsApiVersion: 6` before advancing the cursor. Earlier pages remain readable. Deploy the server first.
-
-Clients supporting common pack sizes send `commonPacks=1` alongside the earlier capabilities. A recipe line can include `commonPacks`, an array of positive amounts and unit names, for example `[{"amount":400,"unit":"g"}]`. These are shopping shortcuts and do not record purchases. If any line on the requested page includes this field and the client lacks the capability, the server returns HTTP 426 with `minSupportedJsApiVersion: 5`. Upgrade or reload and retry from the same cursor. Earlier pages remain readable. Deploy the server first.
 
 Clients supporting shopping edits send `shoppingEdits=1` alongside `recipeUnits=1` and `itemPhotos=1` on pulls. A page containing `set.name` (household rename) or `move.unit` (trip-only move, including an empty unit) requires this capability. Otherwise the server returns HTTP 426 with `minSupportedJsApiVersion: 4`. Deploy the server first. Upgrade or reload the client and retry from the same cursor.
 
