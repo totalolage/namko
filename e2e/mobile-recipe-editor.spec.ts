@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 import { expect, test } from "./fixtures";
 import {
+  expectBorderLabel,
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectRecipeHero,
@@ -266,6 +267,13 @@ async function createPotatoIngredient(page: Page, origin: string): Promise<void>
   await generatePotatoPhoto(page, origin);
   await sheet.getByLabel("Velikost", { exact: true }).fill("2");
   await sheet.getByRole("combobox", { name: "Jednotka", exact: true }).fill("ks");
+  await expectBorderLabel(sheet, "Název", title);
+  await expectBorderLabel(sheet, "Velikost", sheet.getByLabel("Velikost", { exact: true }));
+  await expectBorderLabel(
+    sheet,
+    "Jednotka",
+    sheet.getByRole("combobox", { name: "Jednotka", exact: true }),
+  );
   await sheet.getByRole("option", { name: pieceOption }).first().click();
   await sheet.getByRole("button", { name: "+ Přidat balení" }).click();
   await sheet.getByRole("button", { name: "Přidat surovinu", exact: true }).click();

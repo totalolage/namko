@@ -155,7 +155,7 @@ export function PhotoField(props: {
   return (
     <View className="gap-3">
       {embedded ? (
-        <View className="flex-row items-end gap-3.5">
+        <View className="flex-row items-center gap-3.5">
           {tile}
           <View className="min-w-0 flex-1">{props.children}</View>
         </View>

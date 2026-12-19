@@ -170,13 +170,13 @@ const AddItem = (props: ScreenProps) => {
           mode="decimal"
           value={draft.amount}
           onInput={(value) => Msg.UpdatedDraft({ field: "amount", value })}
-          class="w-20"
+          class="w-24"
         />
         <Field
           label={unitLabel()}
           value={draft.unit}
           onInput={(value) => Msg.UpdatedDraft({ field: "unit", value })}
-          class="w-20"
+          class="w-24"
         />
         <Button type="submit" variant="primary" label={addItem()} class="grow sm:grow-0">
           {t("Přidat", "Додати")}
