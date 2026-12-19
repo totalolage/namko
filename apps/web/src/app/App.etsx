@@ -128,6 +128,28 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
           </Button>
         </main>
       );
+    case "incompatible":
+      return (
+        <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">
+          <Brand />
+          <Languages />
+          <h1 class="text-4xl font-extrabold tracking-tight">
+            {t("Je potřeba aktualizovat", "Потрібно оновити")}
+          </h1>
+          <p class="max-w-md text-lg">
+            {t(
+              "Tato verze aplikace už není kompatibilní se serverem. Vaše neodeslané změny zůstávají uložené.",
+              "Ця версія застосунку більше не сумісна із сервером. Ваші невідправлені зміни збережено.",
+            )}
+          </p>
+          <a
+            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-tomato px-4 py-2 font-semibold text-cream"
+            href="/?desktop=1"
+          >
+            {t("Aktualizovat", "Оновити")}
+          </a>
+        </main>
+      );
     case "error":
       return (
         <main class="grid min-h-dvh place-content-center gap-4 bg-cream p-6">

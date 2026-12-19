@@ -10,6 +10,7 @@ import { api } from "./app-session";
 import type { Gate } from "./gate";
 import { retrySession, useRequest } from "./hooks";
 import { openUrl } from "./open-url";
+import { reloadLocation } from "./page-location";
 import { signIn, signOut } from "./provider";
 
 function OtherAccount() {
@@ -158,6 +159,28 @@ function FirstSync({ retry }: { readonly retry: boolean }) {
   );
 }
 
+/** Incompatible client version: keep local data intact and prompt an update. */
+function UpgradeRequired() {
+  const update = () => {
+    if (Platform.OS === "web") reloadLocation(globalThis)();
+    else retrySession();
+  };
+  return (
+    <Page
+      footer={<Button label={t("Aktualizovat", "Оновити")} onPress={update} />}
+      title={t("Je potřeba aktualizovat", "Потрібно оновити")}
+    >
+      <Hero symbol="cloud" />
+      <Text>
+        {t(
+          "Tato verze aplikace už není kompatibilní se serverem. Vaše neodeslané změny zůstávají uložené.",
+          "Ця версія застосунку більше не сумісна із сервером. Ваші невідправлені зміни збережено.",
+        )}
+      </Text>
+    </Page>
+  );
+}
+
 /** The access screen for a gate other than `ready`. */
 export function Access({ gate }: { readonly gate: Exclude<Gate, { readonly screen: "ready" }> }) {
   switch (gate.screen) {
@@ -171,5 +194,7 @@ export function Access({ gate }: { readonly gate: Exclude<Gate, { readonly scree
       return <Removed />;
     case "A7":
       return <FirstSync retry={gate.retry} />;
+    case "upgrade":
+      return <UpgradeRequired />;
   }
 }

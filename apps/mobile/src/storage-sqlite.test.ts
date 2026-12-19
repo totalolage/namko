@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Operation } from "../../../packages/core/src/operations";
 import {
   ids,
   operation,
@@ -81,4 +83,31 @@ test("a failed driver surfaces a storage error", async () => {
   disk.close();
   expect((await Effect.runPromiseExit(store.session))._tag).toBe("Failure");
   expect((await Effect.runPromiseExit(store.open("m1")))._tag).toBe("Failure");
+});
+
+test("reopening SQLite decodes legacy unmeasured buy operations already stored on disk", async () => {
+  const disk = new Database(":memory:");
+  const { wrapper } = bunDatabase(disk);
+  await Effect.runPromise(createSqliteStore(wrapper));
+  const legacyBuy: Operation = {
+    v: 1,
+    id: "legacy-203",
+    membership: "m1",
+    trip: 0,
+    at: 1_700_000_000_203,
+    kind: "buy",
+    item: "bread",
+    unit: "",
+    amount: null,
+    purchase: "p-203",
+  };
+  const body = await Effect.runPromise(
+    Schema.encodeEffect(Schema.fromJsonString(Operation))(legacyBuy),
+  );
+  disk
+    .query("INSERT INTO operations (membership, id, seq, pending, body) VALUES (?, ?, ?, ?, ?)")
+    .run("m1", legacyBuy.id, 1, 0, body);
+  const reopened = await Effect.runPromise(createSqliteStore(bunDatabase(restart(disk)).wrapper));
+  const journal = await Effect.runPromise(reopened.open("m1"));
+  expect(journal.operations).toEqual([legacyBuy]);
 });

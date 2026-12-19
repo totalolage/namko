@@ -8,6 +8,7 @@ test("minimums block old Android sync, while update recovery and web remain avai
     "/api/sync/push",
     "/api/sync/pull?cursor=0",
     "/api/photos/id",
+    "/api/enrichment?membership=m1",
   ]) {
     for (const native of [1, 2, 3])
       for (const js of [2, 3, 4]) {

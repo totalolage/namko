@@ -153,7 +153,7 @@ function rowOf(
   const history =
     need.amount === null ? relevant : Arr.map(relevant, (b) => q.inUnit(b, need.unit));
   const current = Arr.filter(history, (b) => b.trip === trip);
-  const bought = Arr.reduce(current, 0, (sum, b) => sum + b.amount);
+  const bought = Arr.reduce(current, 0, (sum, b) => sum + (b.amount ?? 0));
   const due = need.amount === null ? null : Math.max(0, Number((need.amount - bought).toFixed(9)));
   return { ...need, due, done: due === null ? current.length > 0 : due === 0, ...sizes(history) };
 }
@@ -217,7 +217,11 @@ function reconcile(
       choices: ["Ponechat", "Odečíst nákup"],
     });
   if (choice !== "Odečíst nákup" || op.amount === null) return op;
-  const bought = Arr.reduce(late, 0, (sum, b) => sum + (b.amount * q.scale(b)) / q.scale(op));
+  const bought = Arr.reduce(
+    late,
+    0,
+    (sum, b) => sum + ((b.amount ?? 0) * q.scale(b)) / q.scale(op),
+  );
   return { ...op, amount: Math.max(0, rounded(op.amount - bought)) };
 }
 type Timeline = ReturnType<typeof quantities>;

@@ -64,7 +64,7 @@ function measures(build: () => ReturnType<typeof buildUnits>) {
   const convert = (i: Dimension, amount: number, unit: string) =>
     rounded((amount * scale(i)) / scale({ item: i.item, unit }));
   function inUnit(b: Extract<Operation, { kind: "buy" }>, unit: string) {
-    if (b.unit === unit || unit === "") return b;
+    if (b.unit === unit || unit === "" || b.amount === null) return b;
     return { ...b, unit, amount: convert(b, b.amount, unit) };
   }
   return {

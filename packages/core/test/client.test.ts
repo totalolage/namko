@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { type ClientOptions, type ClientState, createClient, seenBy } from "../src/client";
 import { openIndexedDbStore } from "../src/client-indexeddb";
-import { type ClientStore, createMemoryStore } from "../src/client-store";
+import { type ClientStore, createMemoryStore, StoreError } from "../src/client-store";
 import type { Operation } from "../src/operations";
 import { createFakeIndexedDb, fakeKeyRange } from "./client-fake-indexeddb";
 import { createFakeServer, type FakeServer } from "./client-fake-server";
@@ -478,4 +480,114 @@ test("browsers default to IndexedDB and a credentialed EventSource", async () =>
     Reflect.deleteProperty(globalThis, "indexedDB");
     Reflect.deleteProperty(globalThis, "IDBKeyRange");
   }
+});
+
+test("incompatible server replies (426 or undecodable 200) and undecodable local storage pause sync and keep local data", async () => {
+  const jsonResponse = (status: number, body: Schema.Json) =>
+    HttpClient.make((request) =>
+      Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status }))),
+    );
+
+  // 1. 426 on /api/household pauses sync without wiping the remembered session or local journal.
+  const store = createMemoryStore();
+  await Effect.runPromise(store.remember("m1"));
+  await Effect.runPromise(store.record(operation("pending-1")));
+  const upgradeClient = createClient({
+    origin: "https://namko.test",
+    platform: "pwa",
+    store: Effect.succeed(store),
+    events: () => Option.none(),
+    pollMs: never,
+    retryMs: never,
+  });
+  let latest: ClientState | undefined;
+  upgradeClient.subscribe((next) => {
+    latest = next;
+  });
+  await Effect.runPromise(
+    upgradeClient.start.pipe(
+      Effect.provideService(
+        HttpClient.HttpClient,
+        jsonResponse(426, {
+          _tag: "UpgradeRequired",
+          minSupportedVersionCode: 1,
+          minSupportedJsApiVersion: 99,
+        }),
+      ),
+    ),
+  );
+  expect(latest).toMatchObject({ status: "incompatible", offline: false, pending: 1 });
+  expect(await session(store)).toEqual(Option.some("m1"));
+  expect((await journal(store)).pending).toEqual(["pending-1"]);
+  await Effect.runPromise(upgradeClient.stop);
+
+  // 2. 200 on /api/sync/pull with an unknown operation shape reports incompatible instead of offline.
+  const futurePullHttp = HttpClient.make((request) => {
+    const path = new URL(request.url).pathname;
+    const body =
+      path === "/api/household"
+        ? { status: "active", membership: "m1" }
+        : {
+            operations: [{ v: 2, id: "future-1", kind: "unknown-future-op" }],
+            cursor: 1,
+            more: false,
+          };
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(request, Response.json(body, { status: 200 })),
+    );
+  });
+  const futureClient = createClient({
+    origin: "https://namko.test",
+    platform: "pwa",
+    store: Effect.succeed(createMemoryStore()),
+    events: () => Option.none(),
+    pollMs: never,
+    retryMs: never,
+  });
+  let futureState: ClientState | undefined;
+  futureClient.subscribe((next) => {
+    futureState = next;
+  });
+  await Effect.runPromise(
+    futureClient.start.pipe(Effect.provideService(HttpClient.HttpClient, futurePullHttp)),
+  );
+  expect(futureState).toMatchObject({ status: "incompatible", offline: false });
+  await Effect.runPromise(futureClient.stop);
+
+  // 3. A local storage SchemaError on boot also surfaces as incompatible rather than offline.
+  const schemaFailure = Effect.runSync(
+    Schema.decodeUnknownEffect(Schema.Struct({ ok: Schema.String }))({ ok: 123 }).pipe(
+      Effect.result,
+    ),
+  );
+  expect(schemaFailure._tag).toBe("Failure");
+  const badStore: ClientStore = {
+    ...createMemoryStore(),
+    session: Effect.succeedSome("m1"),
+    open: () =>
+      Effect.fail(
+        StoreError.make({
+          cause: schemaFailure._tag === "Failure" ? schemaFailure.failure : new Error("bad"),
+        }),
+      ),
+  };
+  const localMismatch = createClient({
+    origin: "https://namko.test",
+    platform: "pwa",
+    store: Effect.succeed(badStore),
+    events: () => Option.none(),
+    pollMs: never,
+    retryMs: never,
+  });
+  let localState: ClientState | undefined;
+  localMismatch.subscribe((next) => {
+    localState = next;
+  });
+  await Effect.runPromise(
+    localMismatch.start.pipe(
+      Effect.provideService(HttpClient.HttpClient, createFakeServer().client),
+    ),
+  );
+  expect(localState).toMatchObject({ status: "incompatible", offline: false });
+  await Effect.runPromise(localMismatch.stop);
 });

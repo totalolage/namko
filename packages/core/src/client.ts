@@ -23,7 +23,7 @@ import { openIndexedDbStore } from "./client-indexeddb";
 import { seenBy } from "./client-mirror";
 import type { ClientStore, StoreError } from "./client-store";
 import { project } from "./list";
-import { type Intent, Operation } from "./operations";
+import { type Intent, NewOperation } from "./operations";
 
 export type { ClientState, EventSourceLike } from "./client-engine";
 export { seenBy } from "./client-mirror";
@@ -192,5 +192,5 @@ function failed(reason: "invalid" | "storage") {
   return (cause: Error) => ClientError.make({ reason, cause });
 }
 
-const decodeOperation = Schema.decodeUnknownEffect(Operation);
+const decodeOperation = Schema.decodeUnknownEffect(NewOperation);
 const trailingSlashes = /\/+$/u;

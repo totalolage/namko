@@ -8,7 +8,7 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import { Operation } from "../../../../packages/core/src/operations";
+import { NewOperation, Operation } from "../../../../packages/core/src/operations";
 import type { Viewer } from "../auth/identity";
 import { bindTo } from "../context";
 import { Household, householdLock } from "../household/service";
@@ -24,9 +24,14 @@ export const PushBody = Schema.Struct({
   operations: Schema.Array(Schema.Unknown).check(Schema.isMaxLength(maxBatch)),
 });
 
-// The full shared schema, so one malformed write never reaches other devices.
-const decodeOperation = Schema.decodeUnknownEffect(Operation);
+// New writes must satisfy NewOperation; legacy buy shapes trigger an upgrade prompt instead of 400.
+const decodeNewOperation = Schema.decodeUnknownEffect(NewOperation);
+const isLegacyOperation = Schema.is(Operation);
 const encodeOperation = Schema.encodeEffect(Schema.fromJsonString(Operation));
+const upgradeForPositiveBuy = ApiError.make({
+  status: 426,
+  body: { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 7 },
+});
 const encodeSignal = Schema.encodeEffect(SyncSignalJson);
 const decodeSignal = Schema.decodeUnknownOption(SyncSignalJson);
 
@@ -99,9 +104,13 @@ const commit = Effect.fn("Sync.commit")(function* (
 
 /** Commits the whole batch before answering. A retried ID has no further effect. */
 const push = Effect.fn("Sync.push")(function* (viewer: Viewer, body: typeof PushBody.Type) {
-  const operations = yield* Effect.forEach(body.operations, (input) => decodeOperation(input), {
+  const operations = yield* Effect.forEach(body.operations, (input) => decodeNewOperation(input), {
     concurrency: 1,
-  }).pipe(Effect.mapError(() => invalid));
+  }).pipe(
+    Effect.mapError(() =>
+      Arr.every(body.operations, isLegacyOperation) ? upgradeForPositiveBuy : invalid,
+    ),
+  );
   if (!Arr.every(operations, (operation) => operation.membership === body.membership)) {
     return yield* invalid;
   }

@@ -23,6 +23,7 @@ describe("access gate", () => {
     expect(gate(state("loading"))).toEqual({ screen: "A7", retry: false });
     expect(gate(state("loading", true))).toEqual({ screen: "A7", retry: true });
     expect(gate(state("error"))).toEqual({ screen: "A7", retry: true });
+    expect(gate(state("incompatible"))).toEqual({ screen: "upgrade" });
   });
 });
 

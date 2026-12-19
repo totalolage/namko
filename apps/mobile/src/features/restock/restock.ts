@@ -63,7 +63,7 @@ export const pastItems =
 /** Re-adding a past purchase prefills the add form with its amount and unit. */
 export const pastDraft = (past: Pick<PastItem, "name" | "last">): ItemDraft => ({
   name: past.name,
-  amount: formatNumber(past.last.amount),
+  amount: past.last.amount === null ? "" : formatNumber(past.last.amount),
   unit: past.last.unit,
 });
 

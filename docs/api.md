@@ -86,7 +86,7 @@ The client journal is the outbox. Writes are queued locally and pushed later. Pu
 
 ### Operations
 
-Each operation must decode with `Operation` in `packages/core/src/operations.ts`, and its `membership` must equal the request's `membership`. Every `buy` operation requires a positive finite `amount`. The server stores the decoded operation, so unknown fields are dropped. One invalid operation rejects the whole batch with 400 and stores nothing. The server reads `id`, `membership`, `trip`, `at`, `kind` and, on `resolve`, `conflict`.
+Each pushed operation must decode with `NewOperation` in `packages/core/src/operations.ts`, and its `membership` must equal the request's `membership`. Every new `buy` operation requires a positive finite `amount`; pushing a legacy unmeasured `buy` that only matches `Operation` returns 426 (`UpgradeRequired`) so outdated clients update. Historical journals read with `Operation` continue to decode legacy unmeasured `buy` operations. The server stores the decoded operation, so unknown fields are dropped. One invalid operation rejects the whole batch with 400 and stores nothing. The server reads `id`, `membership`, `trip`, `at`, `kind` and, on `resolve`, `conflict`.
 
 ### `POST /api/sync/push` `{ membership, operations }`
 

@@ -16,11 +16,9 @@ const countPattern = /^\d+$/u;
 const countedPackPattern = /^(\d+)\s*×\s*(.+?)\s+(\S+)$/u;
 const unitlessPackPattern = /^(\d+)\s*×\s*(.+)$/u;
 
-function buy(
-  row: Pick<Row, "item">,
-  size: Pick<Buy, "amount" | "unit" | "label">,
-  purchase: string,
-): BuyIntent {
+type Size = Row["sizes"][number];
+
+function buy(row: Pick<Row, "item">, size: Size, purchase: string): BuyIntent {
   const intent: BuyIntent = {
     kind: "buy",
     item: row.item,
@@ -31,7 +29,7 @@ function buy(
   return size.label === undefined ? intent : { ...intent, label: size.label };
 }
 
-function sizeKey(size: Pick<Buy, "amount" | "unit" | "label">) {
+function sizeKey(size: Size) {
   return `${size.amount}\u0000${size.unit}\u0000${size.label ?? ""}`;
 }
 
@@ -131,7 +129,7 @@ function parsePositiveAmount(text: string): Option.Option<number> {
 }
 
 function packDraftFromMatch(
-  size: Pick<Buy, "amount" | "unit">,
+  size: Size,
   rawCount: string | undefined,
   rawContents: string | undefined,
   unit: string | undefined,
@@ -156,7 +154,7 @@ function packDraftFromMatch(
   });
 }
 
-function parsePackLabel(size: Pick<Buy, "amount" | "unit" | "label">): Option.Option<PackageDraft> {
+function parsePackLabel(size: Size): Option.Option<PackageDraft> {
   const label = Str.trim(size.label ?? "");
   if (label === "") return Option.none();
   const withUnit = countedPackPattern.exec(label);
@@ -183,7 +181,7 @@ function defaultAmount(row: Row): number | null {
 
 /** A draft for the custom form, starting from the outstanding need or an earlier package. */
 export const packageDraft =
-  (size: Pick<Buy, "amount" | "unit" | "label"> | undefined) =>
+  (size: Size | undefined) =>
   (row: Row): PackageDraft => {
     const label = Str.trim(size?.label ?? "");
     if (size !== undefined) {
@@ -249,7 +247,7 @@ export function sizeFromParams(params: {
   readonly amount?: string | string[] | undefined;
   readonly sizeUnit?: string | string[] | undefined;
   readonly label?: string | string[] | undefined;
-}): Pick<Buy, "amount" | "unit" | "label"> | undefined {
+}): Size | undefined {
   if (params.sizeUnit === undefined) return undefined;
   const rawAmount = Str.trim(param(params.amount));
   const unit = Str.trim(param(params.sizeUnit));

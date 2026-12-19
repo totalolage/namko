@@ -8,7 +8,7 @@ import type { Floors } from "./release/model";
 import { readIndex } from "./release/store";
 
 const version = /^(\d+)\/(\d+)$/;
-const household = /^\/api\/(?:household|sync|photos)(?:[/?]|$)/;
+const household = /^\/api\/(?:household|sync|photos|enrichment)(?:[/?]|$)/;
 export const incompatible = (floors: Floors) => (url: string, header: string | undefined) => {
   if (header === undefined || !household.test(url)) return false;
   const parsed = version.exec(header);
