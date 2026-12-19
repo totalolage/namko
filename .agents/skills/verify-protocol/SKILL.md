@@ -14,3 +14,5 @@ Release models staging and verifying before promotion and selecting a rollback o
 For unexpected traces, reproduce each transition in the corresponding service. Correct an impossible abstraction or fix the implementation, then rerun the failing control and baseline. Follow /maintain-formal-verification-skill for drift. Update the sync commit in the manifest only after reviewing the new correspondence.
 
 At ab75353 `protocol.replay` remains in sync: only a `buy` fixture in `packages/core/test/client.test.ts` changed to a positive amount (`1 ks`) to match the stricter `buy.amount` schema; no sync, access or release boundary implementations changed.
+
+At 33e4ba7 `sync.model`, `access.model` and `protocol.replay` remain in sync: `Client.send` and `Sync.push` validate new writes against `NewOperation` (returning HTTP 426 `UpgradeRequired` for legacy unmeasured buys before `Sync.commit`), and `Client` pauses sync into `status: "incompatible"` without clearing local storage on 426, undecodable 200 responses, or local storage `SchemaError`. Incompatibility handling is covered in `packages/core/test/client.test.ts` and `apps/server/test/sync.test.ts`.
