@@ -1,14 +1,26 @@
+import * as Effect from "effect/Effect";
 import {
+  type ComponentProps,
   type ComponentRef,
   type Dispatch,
   type RefObject,
   type SetStateAction,
+  useEffect,
   useId,
   useRef,
   useState,
 } from "react";
-import { TextInput, type TextInputKeyPressEvent, View } from "react-native";
+import { Platform, TextInput, type TextInputKeyPressEvent, View } from "react-native";
+import { fork } from "../runtime/request-intent";
 import { cn } from "./cn";
+import {
+  type ComboboxBlurGuard,
+  createBlurGuard,
+  listElementById,
+  listenWindowRelease,
+  type ReleaseSource,
+  relatedTargetOf,
+} from "./combobox-blur";
 import {
   type ComboboxState,
   comboboxKey,
@@ -63,13 +75,16 @@ interface ComboboxInput {
 
 type SetCombobox = Dispatch<SetStateAction<ComboboxState>>;
 
+type InputBlurEvent = Parameters<NonNullable<ComponentProps<typeof TextInput>["onBlur"]>>[0];
+
 /** The field's list state and the handlers its input and list use. */
 function useCombobox(callbacks: ComboboxInput) {
   const list = useId();
   const [state, setState] = useState<ComboboxState>(restingCombobox);
-  const options = state.focused ? (callbacks.suggestions?.() ?? noOptions) : noOptions;
+  const options = focusedOptions(state.focused, callbacks.suggestions);
   const count = options.length;
-  const pick = picker(setState, options);
+  const guard = useBlurGuard(list, () => commitComboboxBlur(setState, callbacks.onBlur));
+  const pick = picker({ setState, options, guard });
   return {
     list,
     options,
@@ -77,17 +92,53 @@ function useCombobox(callbacks: ComboboxInput) {
     ...comboboxView({ state, count }),
     hide: () => setState(hideCombobox),
     reopen: () => setState(showCombobox(-1)),
+    listDown: guard.listDown,
     pick,
     onKeyPress: keyHandler({ state, count, setState, pick }),
-    ...inputHandlers({ callbacks, setState }),
+    ...inputHandlers({ callbacks, setState, guard }),
   };
 }
 
+function focusedOptions(focused: boolean, suggestions: FieldProps["suggestions"]) {
+  return focused ? (suggestions?.() ?? noOptions) : noOptions;
+}
+
+function commitComboboxBlur(setState: SetCombobox, onBlur: () => void) {
+  setState(focusCombobox(false));
+  onBlur();
+}
+
+function useBlurGuard(list: string, commitBlur: () => void) {
+  const latest = useRef(commitBlur);
+  latest.current = commitBlur;
+  const guard = useRef<ComboboxBlurGuard | undefined>(undefined);
+  guard.current ??= createBlurGuard({
+    list: () => listElementById({ id: list }),
+    commitBlur: () => latest.current(),
+    schedule: scheduleBlur,
+    listenRelease: (handlers) => listenWindowRelease({ source: webReleaseSource(), handlers }),
+  });
+  useEffect(() => () => guard.current?.dispose(), []);
+  return guard.current;
+}
+
+const webReleaseSource = (): ReleaseSource | undefined =>
+  Platform.OS === "web" ? globalThis : undefined;
+
+const scheduleBlur = (run: () => void, ms: number) =>
+  fork(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(run))));
+
 /** Picking can open a sheet, so focus is left where the option's action puts it. */
-function picker(setState: SetCombobox, options: readonly MenuOption[]) {
+function picker(input: {
+  readonly setState: SetCombobox;
+  readonly options: readonly MenuOption[];
+  readonly guard: ComboboxBlurGuard;
+}) {
   return (index: number) => {
-    setState(hideCombobox);
-    options[index]?.onPress();
+    input.guard.pick(() => {
+      input.setState(hideCombobox);
+      input.options[index]?.onPress();
+    });
   };
 }
 
@@ -112,9 +163,11 @@ function keyHandler(input: {
 function inputHandlers({
   callbacks,
   setState,
+  guard,
 }: {
   readonly callbacks: ComboboxInput;
   readonly setState: SetCombobox;
+  readonly guard: ComboboxBlurGuard;
 }) {
   return {
     onChangeText: (value: string) => {
@@ -122,12 +175,12 @@ function inputHandlers({
       callbacks.onChangeText(value);
     },
     onFocus: () => {
+      guard.onFocus();
       setState(focusCombobox(true));
       callbacks.onFocus();
     },
-    onBlur: () => {
-      setState(focusCombobox(false));
-      callbacks.onBlur();
+    onBlur: (event: InputBlurEvent) => {
+      guard.onBlur(relatedTargetOf(event));
     },
   };
 }
@@ -160,6 +213,7 @@ function Suggestions(props: {
           id={box.list}
           label={props.label}
           layout={layout}
+          onListPointerDown={box.listDown}
           onPick={box.pick}
           preserveFocus
           options={props.options}

@@ -250,3 +250,114 @@ test.describe("mobile shopping interactions", () => {
     await revealSwipeActions(page, page.getByText(next, { exact: true }), next);
   });
 });
+
+async function tapOptionWithPrematureBlur(
+  page: Page,
+  optionName: string,
+  blurMode: "null" | "option",
+): Promise<{ readonly pointerDownPrevented: boolean; readonly mouseDownPrevented: boolean }> {
+  const option = page.getByRole("option", { name: optionName, exact: true });
+  await option.scrollIntoViewIfNeeded();
+  const handle = await option.elementHandle();
+  if (handle === null) throw new Error(`Missing option ${optionName}`);
+  const result = await page.evaluate(
+    async ({ target, mode }) => {
+      const input = document.querySelector('[role="combobox"][aria-label="Jednotka"]');
+      if (!(input instanceof HTMLInputElement)) throw new Error("Missing Jednotka input");
+      const rect = target.getBoundingClientRect();
+      const coords = {
+        clientX: rect.x + rect.width / 2,
+        clientY: rect.y + rect.height / 2,
+        bubbles: true,
+        cancelable: true,
+      };
+      const pointerDown = new PointerEvent("pointerdown", {
+        ...coords,
+        pointerType: "touch",
+        isPrimary: true,
+      });
+      target.dispatchEvent(pointerDown);
+      target.dispatchEvent(
+        new PointerEvent("pointerup", { ...coords, pointerType: "touch", isPrimary: true }),
+      );
+      // WebKit iOS bug 322721: synthetic mousedown and input blur can fire after pointerup before click.
+      const mouseDown = new MouseEvent("mousedown", coords);
+      target.dispatchEvent(mouseDown);
+      if (mode === "option" && target instanceof HTMLElement) {
+        target.focus();
+      } else {
+        input.blur();
+      }
+      // Yield a frame so React would commit and unmount an unguarded listbox before click arrives.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      target.dispatchEvent(new MouseEvent("mouseup", coords));
+      target.dispatchEvent(new MouseEvent("click", coords));
+      return {
+        pointerDownPrevented: pointerDown.defaultPrevented,
+        mouseDownPrevented: mouseDown.defaultPrevented,
+      };
+    },
+    { target: handle, mode: blurMode },
+  );
+  await handle.dispose();
+  return result;
+}
+
+test.describe("mobile shopping touch unit picker", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("selects scrolled unit option even when touch blurs input before click (iOS WebKit)", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([
+      { kind: "unit", unit: "konzervy" },
+      { kind: "add", item: "item-brambory", name: "Brambory", unit: "kg", amount: 1 },
+      { kind: "join" },
+    ]);
+
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("button", { name: "Přidat položku", exact: true }).tap();
+    const nameField = page.getByPlaceholder("Např. jogurt");
+    await expect(nameField).toBeVisible();
+    await nameField.fill("Cizrna");
+    await page.getByLabel("Množství", { exact: true }).fill("2");
+
+    const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
+    const listbox = page.getByRole("listbox", { name: "Jednotka", exact: true });
+
+    // First tap: open full list, scroll to "konzervy", and survive blur-to-null before click.
+    await unit.tap();
+    await expect(listbox).toBeVisible();
+    const first = await tapOptionWithPrematureBlur(page, "konzervy", "null");
+    expect(first.pointerDownPrevented).toBe(true);
+    expect(first.mouseDownPrevented).toBe(true);
+    await expect(unit).toHaveValue("konzervy");
+    await expect(listbox).toBeHidden();
+
+    // Second tap: filter with "k", scroll to "konzervy", and survive focus-to-option blur before click.
+    await unit.tap();
+    await unit.fill("k");
+    await expect(listbox).toBeVisible();
+    const second = await tapOptionWithPrematureBlur(page, "konzervy", "option");
+    expect(second.pointerDownPrevented).toBe(true);
+    expect(second.mouseDownPrevented).toBe(true);
+    await expect(unit).toHaveValue("konzervy");
+    await expect(listbox).toBeHidden();
+
+    // Releasing outside the listbox never leaves it stuck open on blur.
+    await unit.tap();
+    await unit.fill("k");
+    await expect(listbox).toBeVisible();
+    const option = page.getByRole("option", { name: "konzervy", exact: true });
+    await option.scrollIntoViewIfNeeded();
+    const box = await requireBox(option, "konzervy option");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
+    await nameField.focus();
+    await expect(listbox).toBeHidden();
+  });
+});
