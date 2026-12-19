@@ -1,5 +1,10 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import {
+  type EnrichmentManifest,
+  itemTranslationAliases,
+  localizedEntityName,
+} from "../../../../packages/core/src/enrichment";
 import { choiceLabel, conflictTitle } from "../../../../packages/core/src/locale";
 import { locale, t } from "../locale";
 import type { Buy, Projection, Row } from "../present";
@@ -20,7 +25,7 @@ import { Button, Checkbox, Combobox, Dialog, Field, Form, Notice, Photo } from "
 import { RevealNext } from "../ui/reveal.etsx";
 import { Msg } from "./messages";
 import type { AppModel } from "./model";
-import { BriefPhotoNote, ItemPhoto, PhotoDialog, photoUrl } from "./photo-chooser.etsx";
+import { BriefPhotoNote, entityAssetUrl, ItemPhoto, PhotoDialog } from "./photo-chooser.etsx";
 import { UnitCombobox } from "./unit-combobox.etsx";
 import { isDraft, isRow } from "./update-photo";
 
@@ -60,11 +65,21 @@ const tripStatus = (trip: {
 const RowLine = (props: {
   readonly row: Row;
   readonly shop: Projection;
+  readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
   readonly reveal: string | null;
 }) => {
   const { row } = props;
+  const name = localizedEntityName(props.enrichment, "ingredient", row.item, row.name, locale);
   const bought = boughtNow({ shop: props.shop, row });
-  const photo = props.shop.itemPhotos.get(row.item) ?? "";
+  const src = entityAssetUrl({
+    manifest: props.enrichment,
+    blobs: props.blobs,
+    kind: "ingredient",
+    id: row.item,
+    variant: "icon",
+    legacy: props.shop.itemPhotos.get(row.item) ?? "",
+  });
   const detail = rowDetail(props.shop.units)(row);
   const basket = Arr.filter(Arr.map(bought, sizeText(props.shop.units)), (text) => text !== "");
   return (
@@ -81,15 +96,15 @@ const RowLine = (props: {
         checked={row.done}
         label={
           row.done
-            ? t(`${row.name} je koupeno`, `${row.name} куплено`)
-            : t(`Koupit ${row.name}`, `Купити ${row.name}`)
+            ? t(`${name} je koupeno`, `${name} куплено`)
+            : t(`Koupit ${name}`, `Купити ${name}`)
         }
         onToggle={Msg.TappedCheckbox({ item: row.item, unit: row.unit })}
         onHold={Msg.HeldCheckbox({ item: row.item, unit: row.unit })}
       />
-      {photo !== "" && <Photo src={photoUrl(photo)} alt="" size="icon" />}
+      {src !== "" && <Photo src={src} alt="" size="icon" />}
       <div class="flex min-w-0 grow flex-col">
-        <span class="truncate text-lg font-semibold">{row.name}</span>
+        <span class="truncate text-lg font-semibold">{name}</span>
         {detail !== "" && <span class="text-sm tabular-nums text-muted">{detail}</span>}
         {basket.length > 0 && (
           <span class="text-sm tabular-nums text-leaf">
@@ -100,7 +115,7 @@ const RowLine = (props: {
       <Button
         variant="quiet"
         size="compact"
-        label={t(`Upravit ${row.name}`, `Змінити ${row.name}`)}
+        label={t(`Upravit ${name}`, `Змінити ${name}`)}
         onClick={Msg.OpenedRow({ item: row.item, unit: row.unit })}
       >
         <span aria-hidden="true">⋯</span>
@@ -133,8 +148,12 @@ const BoughtLine = (props: { readonly buy: Buy; readonly name: string; readonly 
 
 const AddItem = (props: ScreenProps) => {
   const { draft, draftError } = props.model;
+  const aliases = itemTranslationAliases({
+    manifest: props.model.enrichment,
+    catalog: props.shop.catalog,
+  });
   const matches =
-    draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name }) : [];
+    draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name, aliases }) : [];
   return (
     <Form label={addItem()} onSubmit={Msg.SubmittedDraft()} class="flex flex-col gap-2">
       <div class="relative flex flex-wrap items-end gap-2 sm:flex-nowrap">
@@ -659,7 +678,13 @@ const Outstanding = (props: ScreenProps) => {
       {outstanding.length > 0 && (
         <ul aria-label={t("Zbývá koupit", "Залишилося купити")} class="mt-auto flex flex-col gap-2">
           {Arr.map(outstanding, (row) => (
-            <RowLine row={row} shop={props.shop} reveal={row === last ? reveal : null} />
+            <RowLine
+              row={row}
+              shop={props.shop}
+              enrichment={props.model.enrichment}
+              blobs={props.model.enrichmentBlobs}
+              reveal={row === last ? reveal : null}
+            />
           ))}
         </ul>
       )}

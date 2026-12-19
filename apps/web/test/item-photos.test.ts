@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { Component } from "@effect/ui";
-import { HtmlFiles } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import * as Arr from "effect/Array";
@@ -72,15 +71,14 @@ const photoSource = (s: Scene) => {
   return Option.getOrUndefined(sentSource(s.pending.at(-1)?.command.args))?.source;
 };
 
-const jpeg = new File([new Uint8Array([1])], "a.jpg", { type: "image/jpeg" });
-
-/** Chooses a file in the open photo dialog and lets the queue accept it. */
+/** Starts AI generation in the open photo dialog and resolves it with a stored preview. */
 const upload = (s: Scene, input: { readonly dialog: string; readonly preview: string }) => {
-  s.click(Locator.inside(dialog(input.dialog), button("Nahrát obrázek")));
-  s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
-  if (photoSource(s)?._tag !== "Chosen") throw new Error("Expected the chosen file to be stored");
+  s.click(Locator.inside(dialog(input.dialog), button("Vygenerovat obrázek")));
+  s.click(Locator.inside(dialog(input.dialog), button("Odeslat a vygenerovat")));
+  if (photoSource(s)?._tag !== "Generated")
+    throw new Error("Expected AI generation to start for the item");
   s.expect(dialog(input.dialog)).toBeAbsent();
-  s.expect(Locator.text("Fotka se ukládá do fronty…")).toExist();
+  s.expect(Locator.text("Obrázek se generuje…")).toExist();
   const owner = ownerOf(s);
   s.resolve(
     PhotoWork,
@@ -186,13 +184,13 @@ describe("ingredient photos", () => {
           Effect.gen(function* () {
             const s = yield* editRecipe;
             s.click(button("Upravit")).click(button("Přidat fotku jídla"));
-            s.click(Locator.inside(dialog("Fotka jídla"), button("Nahrát obrázek")));
-            s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+            s.click(Locator.inside(dialog("Fotka jídla"), button("Vygenerovat obrázek")));
+            s.click(Locator.inside(dialog("Fotka jídla"), button("Odeslat a vygenerovat")));
             const first = op({ kind: "recipe", recipe: "r1", base: recipe.id, photo: "first" });
             const publish = () =>
               s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe, first]) }));
             if (timing === "before") publish();
-            s.click(button("Zrušit ukládání fotky"));
+            s.click(button("Zrušit generování obrázku"));
             if (timing === "after") publish();
             const change = button("Změnit fotku jídla");
             s.expect(image(change)).toHaveAttribute("src", "/api/photos/first");
@@ -395,8 +393,8 @@ describe("ingredient photos", () => {
           s.click(Locator.inside(modal, button("Přidat fotku suroviny Vejce")));
           upload(s, { dialog: "Fotka suroviny", preview: "p4" });
           s.click(Locator.inside(modal, button("Změnit fotku suroviny Vejce")));
-          s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
           s.expectHas(PhotoWork);
           s.click(Locator.inside(modal, button("Zrušit")));
           expect(Arr.map(s.interrupted, (command) => command.name)).toEqual(["namko/PhotoWork"]);
@@ -493,8 +491,8 @@ describe("shopping item photos", () => {
           s.expect(dialog("Fotka položky")).toExist();
           s.expect(dialog("Fotka položky")).toHaveAttribute("closedby", "any");
           s.expect(dialog("Fotka položky")).toHaveAttribute("class", bottomDrawerClass);
-          s.click(Locator.inside(dialog("Fotka položky"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka položky"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka položky"), button("Odeslat a vygenerovat")));
           s.click(button("Přidat položku"));
           s.expect(Locator.text("Počkejte, než se fotka uloží do fronty.")).toExist();
           s.resolve(
@@ -525,8 +523,8 @@ describe("shopping item photos", () => {
           s.type(HtmlLocator.role("combobox", { name: "Položka" }), "Jogurt").click(
             button("Přidat fotku položky Jogurt"),
           );
-          s.click(Locator.inside(dialog("Fotka položky"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka položky"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka položky"), button("Odeslat a vygenerovat")));
           s.resolve(PhotoWork, Msg.FailedPhoto({ reason: "offline" }));
           s.expect(Locator.text("Až budete online, zkuste fotku uložit znovu.")).toExist();
           s.click(button("Přidat položku"));
@@ -600,8 +598,8 @@ describe("shopping item photos", () => {
           s.click(Locator.inside(modal, button("Přidat fotku suroviny Vejce")));
           upload(s, { dialog: "Fotka suroviny", preview: "p7" });
           s.click(Locator.inside(modal, button("Změnit fotku suroviny Vejce")));
-          s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
           s.expectHas(PhotoWork);
           s.click(button("Seznam")).expectMount(RevealNext({ key: "milk/l/1/0" }));
           expect(Arr.map(s.interrupted, (command) => command.name)).toEqual(["namko/PhotoWork"]);
@@ -617,8 +615,8 @@ describe("shopping item photos", () => {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
           s.click(button("Upravit Mléko")).click(button("Změnit fotku položky Mléko"));
-          s.click(Locator.inside(dialog("Fotka položky"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka položky"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka položky"), button("Odeslat a vygenerovat")));
           s.expectHas(PhotoWork);
           s.click(button("Zavřít"));
           expect(Arr.map(s.interrupted, (command) => command.name)).toEqual(["namko/PhotoWork"]);

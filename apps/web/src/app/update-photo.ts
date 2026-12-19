@@ -3,6 +3,7 @@ import { HtmlFiles } from "@effect/ui/html";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
 import { coverBase } from "../../../../packages/core/src/photo-attachment";
 import { type DishCheck, dishLimits, dishOf } from "../../../../packages/core/src/recipe-image";
 import type { GenerationRefusal, Refusal } from "../household";
@@ -81,7 +82,8 @@ const ownerOf = ({ model, target }: Picked): PhotoOwner | undefined => {
   }
   if (target._tag !== "Draft") return undefined;
   // A new ingredient's photo waits for its explicit creation with the recipe.
-  const item = draft.item ?? itemNamed({ catalog, name: Str.trim(draft.name) });
+  const aliases = itemTranslationAliases({ manifest: model.enrichment, catalog });
+  const item = draft.item ?? itemNamed({ catalog, name: Str.trim(draft.name), aliases });
   return item !== null ? { item } : undefined;
 };
 

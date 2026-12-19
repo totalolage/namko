@@ -13,6 +13,7 @@ import { Field } from "../../ui/field";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import type { Recipe } from "../core";
+import { useItemAliases } from "../enrichment/hooks";
 import { ErrorNote } from "../error-note";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
@@ -218,19 +219,30 @@ function IngredientPreview({ draft, fresh = [] }: RowProps) {
       testID="ingredient-preview"
       className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
     >
-      <PreviewContent id={id} photo={photo} />
+      <PreviewContent id={id} item={item} photo={photo} />
     </View>
   );
 }
 
 function PreviewContent({
   id,
+  item,
   photo,
 }: {
   readonly id: string;
+  readonly item: string | undefined;
   readonly photo: FreshItem["photo"];
 }) {
-  if (id !== "" || photo !== undefined) return <PhotoSurface compact id={id} photo={photo} />;
+  if (item !== undefined || id !== "" || photo !== undefined)
+    return (
+      <PhotoSurface
+        compact
+        entity={item === undefined ? undefined : { kind: "ingredient", id: item }}
+        variant="profile"
+        id={id}
+        photo={photo}
+      />
+    );
   return (
     <View className="flex-1 items-center justify-center bg-soft">
       <Icon name="pot" size={28} />
@@ -276,62 +288,100 @@ function IngredientFields(
   },
 ) {
   const { draft, onChange } = props;
-  const { list } = useHousehold();
   return (
     <View className="flex-row gap-3">
       <IngredientPreview draft={draft} fresh={props.fresh} />
       <View className="min-w-0 flex-1 gap-1.5">
-        <View className="flex-row items-end gap-1">
-          <Field
-            dropdown
-            label={t("Surovina", "Інгредієнт")}
-            onBlur={props.onFinish}
-            onChangeText={(name) => onChange(searched(name), "blur")}
-            placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
-            suggestions={() =>
-              nameSuggestions({
-                ...ingredientSuggestions({
-                  query: rowQuery(draft),
-                  catalog: list.catalog,
-                  fresh: props.fresh ?? [],
-                }),
-                choose: (match) => onChange(chosen(match)),
-                createNew: props.createNew,
-              })
-            }
-            value={draft.name}
-          />
-          {props.onRemove !== undefined && (
-            <RemoveRowButton
-              buttonRef={props.removeRef}
-              name={draft.name}
-              onRemove={props.onRemove}
-            />
-          )}
-        </View>
+        <IngredientNameRow
+          createNew={props.createNew}
+          draft={draft}
+          fresh={props.fresh}
+          onChange={onChange}
+          onFinish={props.onFinish}
+          onRemove={props.onRemove}
+          removeRef={props.removeRef}
+        />
         <View className="flex-row flex-wrap items-end gap-x-3 gap-y-1">
           {!draft.toTaste && (
-            <View className="min-w-0 grow shrink basis-52 flex-row gap-2">
-              <Field
-                keyboard="decimal"
-                label={t("Množství", "Кількість")}
-                onChangeText={(amount) => onChange((line) => ({ ...line, amount }))}
-                value={draft.amount}
-              />
-              <UnitField
-                extraUnits={props.extraUnits}
-                item={draft.item}
-                placeholder=""
-                amount={draft.amount}
-                onBlur={props.onFinish}
-                onChange={(unit, timing) => onChange((line) => ({ ...line, unit }), timing)}
-                unit={draft.unit}
-              />
-            </View>
+            <IngredientAmountFields
+              draft={draft}
+              extraUnits={props.extraUnits}
+              onChange={onChange}
+              onFinish={props.onFinish}
+            />
           )}
           {props.embedded !== true && <Taste draft={draft} onChange={onChange} />}
         </View>
       </View>
+    </View>
+  );
+}
+
+function IngredientNameRow(props: {
+  readonly draft: IngredientDraft;
+  readonly fresh: RecipeDraft["fresh"];
+  readonly onChange: RowChange;
+  readonly onFinish?: (() => void) | undefined;
+  readonly onRemove?: ((restoreFocus: boolean) => void) | undefined;
+  readonly removeRef?: Ref<PressableRef> | undefined;
+  readonly createNew: (name: string) => void;
+}) {
+  const { draft, onChange } = props;
+  const { list } = useHousehold();
+  const aliases = useItemAliases(list.catalog);
+  return (
+    <View className="flex-row items-end gap-1">
+      <Field
+        dropdown
+        label={t("Surovina", "Інгредієнт")}
+        onBlur={props.onFinish}
+        onChangeText={(name) => onChange(searched(name), "blur")}
+        placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}
+        suggestions={() =>
+          nameSuggestions({
+            ...ingredientSuggestions({
+              query: rowQuery(draft),
+              catalog: list.catalog,
+              fresh: props.fresh ?? [],
+              aliases,
+            }),
+            choose: (match) => onChange(chosen(match)),
+            createNew: props.createNew,
+          })
+        }
+        value={draft.name}
+      />
+      {props.onRemove !== undefined && (
+        <RemoveRowButton buttonRef={props.removeRef} name={draft.name} onRemove={props.onRemove} />
+      )}
+    </View>
+  );
+}
+
+function IngredientAmountFields(props: {
+  readonly draft: IngredientDraft;
+  readonly extraUnits?: readonly string[] | undefined;
+  readonly onChange: RowChange;
+  readonly onFinish?: (() => void) | undefined;
+}) {
+  const { draft, onChange } = props;
+  return (
+    <View className="min-w-0 grow shrink basis-52 flex-row gap-2">
+      <Field
+        keyboard="decimal"
+        label={t("Množství", "Кількість")}
+        onChangeText={(amount) => onChange((line) => ({ ...line, amount }))}
+        value={draft.amount}
+      />
+      <UnitField
+        extraUnits={props.extraUnits}
+        item={draft.item}
+        placeholder=""
+        amount={draft.amount}
+        onBlur={props.onFinish}
+        onChange={(unit, timing) => onChange((line) => ({ ...line, unit }), timing)}
+        unit={draft.unit}
+      />
     </View>
   );
 }

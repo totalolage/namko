@@ -7,18 +7,20 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { betterAuthLayer } from "./auth/better-auth";
 import { Identity } from "./auth/identity";
+import { EnrichmentProviders } from "./enrichment/providers";
+import { Enrichment } from "./enrichment/service";
 import { Household } from "./household/service";
 import { apiRoutes } from "./http/api";
 import { Generation } from "./photos/generation";
 import { PhotoFiles, Photos } from "./photos/service";
 import { Sync } from "./sync/service";
 
-const services = Layer.mergeAll(Sync.layer, Photos.layer).pipe(
+const services = Layer.mergeAll(Sync.layer, Photos.layer, Enrichment.layer).pipe(
   Layer.provideMerge(Household.layer),
   Layer.provide(Layer.mergeAll(SecureRandom.layerWebCrypto, Digest.layerWebCrypto)),
 );
 
-/** Household, sync and photo routes. Needs identity, SQL, notifications and photo storage. */
+/** Household, sync, enrichment and photo routes. */
 export const householdApi = apiRoutes.pipe(Layer.provide(services));
 
 const signedOut = Layer.succeed(Identity, {
@@ -36,6 +38,7 @@ const identity = Config.String("GOOGLE_CLIENT_ID").pipe(
 
 const live = householdApi.pipe(
   Layer.provide(Generation.layer),
+  Layer.provide(EnrichmentProviders.layer),
   Layer.provide(identity),
   Layer.provide(
     Layer.mergeAll(pgNotifications, pgAuthDatabase, PhotoFiles.layer).pipe(

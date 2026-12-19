@@ -21,6 +21,9 @@ export const checkDatabase = Effect.fn("checkDatabase")(function* () {
 /** Notification channel that prompts clients to pull. */
 export const syncChannel = "namko_sync";
 
+/** Notification channel that prompts clients to refresh AI enrichment data. */
+export const enrichmentChannel = "namko_enrichment";
+
 /** PostgreSQL notification payloads for a channel. The stream ends if the listener fails. */
 export class Notifications extends Context.Service<
   Notifications,

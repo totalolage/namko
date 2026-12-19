@@ -37,10 +37,12 @@ export const ingredientSuggestions = (input: {
   readonly text: string;
   readonly catalog: ReadonlyMap<string, string>;
   readonly fresh: readonly NamedFresh[];
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
 }) => {
   const { matches, create } = lookup({
     catalog: combinedCatalog(input.catalog, input.fresh),
     text: input.text,
+    aliases: input.aliases,
   });
   return {
     matches: Arr.map(matches, ({ item, name }): IngredientMatch => {

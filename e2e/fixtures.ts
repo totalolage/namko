@@ -152,6 +152,10 @@ async function createHouseholdFixture(
         init.body = new Uint8Array(payload);
       }
       const response = await fetch(forwardUrl(pathname + search), init);
+      if (response.status === 204 || response.status === 304) {
+        await route.fulfill({ status: response.status });
+        return;
+      }
       await route.fulfill({
         status: response.status,
         body: Buffer.from(await response.arrayBuffer()),

@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
 import { useWindowDimensions } from "react-native";
+import { type EntityKind, resolveEntityAsset } from "../../../../../packages/core/src/enrichment";
 import type {
   ActionRecommendation,
   HomeDashboard,
@@ -23,6 +24,7 @@ import {
 } from "../../ui/dashboard";
 import { hasRail } from "../../ui/navigation";
 import { cookIntent } from "../cooking/cooking";
+import { useEnrichment, useLocalizedName } from "../enrichment/hooks";
 import { formatNumber } from "../format";
 import { PhotoSurface } from "../plan/photo-surface";
 import { restockIntent, skipIntent } from "../restock/restock";
@@ -200,17 +202,23 @@ function openDestination(
 }
 
 function TilePhoto({
+  entity,
   photo,
   label,
   fallback,
   tone,
 }: {
+  readonly entity: { readonly kind: EntityKind; readonly id: string };
   readonly photo: string;
   readonly label: string;
   readonly fallback: "pot" | "bag";
   readonly tone: "leaf" | "mild";
 }) {
-  if (photo !== "") return <PhotoSurface compact rowSlot id={photo} label={label} />;
+  const { manifest } = useEnrichment();
+  const hasEnriched = resolveEntityAsset(manifest, entity.kind, entity.id, "icon") !== undefined;
+  if (hasEnriched || photo !== "") {
+    return <PhotoSurface compact rowSlot entity={entity} variant="icon" id={photo} label={label} />;
+  }
   return <Icon name={fallback} size={22} color={tone === "mild" ? mildInk : leaf} />;
 }
 
@@ -233,6 +241,11 @@ function CookingStrip({ batches }: { readonly batches: readonly CookingCardItem[
 
 function CookingTile({ item }: { readonly item: CookingCardItem }) {
   const send = useSend();
+  const title = useLocalizedName({
+    kind: "recipe",
+    id: item.batch.recipe,
+    fallbackName: item.batch.name,
+  });
   const openBatch = () => router.push({ pathname: "/batch", params: { batch: item.batch.batch } });
   const action = item.canQuickCook ? (
     <TileAction
@@ -248,8 +261,9 @@ function CookingTile({ item }: { readonly item: CookingCardItem }) {
     <StripTile
       art={
         <TilePhoto
+          entity={{ kind: "recipe", id: item.batch.recipe }}
           fallback="pot"
-          label={item.batch.name}
+          label={title}
           photo={item.photo}
           tone={item.canQuickCook ? "leaf" : "mild"}
         />
@@ -257,15 +271,53 @@ function CookingTile({ item }: { readonly item: CookingCardItem }) {
       meta={cookingTileMeta(item)}
       metaTone={item.canQuickCook ? "muted" : "warn"}
       onHeaderPress={openBatch}
-      title={item.batch.name}
+      title={title}
       tone={item.canQuickCook ? "neutral" : "warn"}
       actions={action}
     />
   );
 }
 
-function PantryStrip({ items }: { readonly items: readonly PantryCardItem[] }) {
+function PantryTile({ item }: { readonly item: PantryCardItem }) {
   const send = useSend();
+  const title = useLocalizedName({
+    kind: "ingredient",
+    id: item.row.item,
+    fallbackName: item.row.name,
+  });
+  return (
+    <StripTile
+      art={
+        <TilePhoto
+          entity={{ kind: "ingredient", id: item.row.item }}
+          fallback="bag"
+          label={title}
+          photo={item.photo}
+          tone="mild"
+        />
+      }
+      meta={pantryTileMeta(item)}
+      title={title}
+      actions={
+        <>
+          <TileAction
+            icon="plus"
+            label={t("Přidat", "Додати")}
+            onPress={() => send(restockIntent(item.row))}
+            variant="leaf"
+          />
+          <TileIconAction
+            icon="close"
+            label={t("Tentokrát ne", "Цього разу ні")}
+            onPress={() => send(skipIntent(false)(item.row))}
+          />
+        </>
+      }
+    />
+  );
+}
+
+function PantryStrip({ items }: { readonly items: readonly PantryCardItem[] }) {
   const navigate = useTabNavigation();
   return (
     <StripSection
@@ -277,27 +329,7 @@ function PantryStrip({ items }: { readonly items: readonly PantryCardItem[] }) {
       title={t("Dochází", "Закінчується")}
     >
       {Arr.map(items, (item) => (
-        <StripTile
-          key={rowKey(item.row)}
-          art={<TilePhoto fallback="bag" label={item.row.name} photo={item.photo} tone="mild" />}
-          meta={pantryTileMeta(item)}
-          title={item.row.name}
-          actions={
-            <>
-              <TileAction
-                icon="plus"
-                label={t("Přidat", "Додати")}
-                onPress={() => send(restockIntent(item.row))}
-                variant="leaf"
-              />
-              <TileIconAction
-                icon="close"
-                label={t("Tentokrát ne", "Цього разу ні")}
-                onPress={() => send(skipIntent(false)(item.row))}
-              />
-            </>
-          }
-        />
+        <PantryTile key={rowKey(item.row)} item={item} />
       ))}
     </StripSection>
   );

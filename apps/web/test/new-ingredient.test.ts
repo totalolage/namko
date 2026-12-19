@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { Component } from "@effect/ui";
-import { HtmlFiles } from "@effect/ui/html";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import * as Effect from "effect/Effect";
@@ -57,8 +56,6 @@ const performed = (s: Scene, action: Action) => {
     throw new Error(`Expected ${Bun.inspect(action)}, got ${Bun.inspect(sent?.action)}`);
   s.resolve(Perform, Msg.SucceededAction({ action: action._tag }));
 };
-
-const jpeg = new File([new Uint8Array([1])], "a.jpg", { type: "image/jpeg" });
 const milk = op({
   kind: "add",
   item: "milk",
@@ -86,6 +83,18 @@ describe("new-ingredient helpers", () => {
     expect(ingredientSuggestions({ text: "mleko", catalog, fresh }).create).toBeNull();
     expect(ingredientSuggestions({ text: "koriandr", catalog, fresh }).create).toBeNull();
     expect(ingredientSuggestions({ text: "  Kmín ", catalog, fresh }).create).toBe("Kmín");
+  });
+
+  test("suggestions match translated aliases across locales without offering a duplicate", () => {
+    const aliases = new Map<string, ReadonlyArray<string>>([
+      ["1", ["Mléko", "Молоко"]],
+      ["bread", ["Chléb", "Хліб"]],
+    ]);
+    const found = ingredientSuggestions({ text: "Молоко", catalog, fresh, aliases });
+    expect(found.create).toBeNull();
+    expect(found.matches).toEqual([{ item: "1", name: "Mléko", fresh: false }]);
+    const partial = ingredientSuggestions({ text: "Мол", catalog, fresh, aliases });
+    expect(partial.matches).toEqual([{ item: "1", name: "Mléko", fresh: false }]);
   });
 
   test("fresh names refuse blanks, overlong text and duplicates in catalog or draft", () => {
@@ -130,10 +139,10 @@ describe("new ingredient modal flow", () => {
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
           s.click(option("+ Nová surovina „ml“"));
           const modal = dialog("Nová surovina");
-          // Upload a photo, then refine name to an existing item: picking existing frees preview and never overwrites.
+          // Generate a photo, then refine name to an existing item: picking existing frees preview and never overwrites.
           s.click(Locator.inside(modal, button("Přidat fotku suroviny ml")));
-          s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
           s.resolve(
             PhotoWork,
             Msg.UploadedPhoto({ attached: false, photo: "p-unused", preview: "blob:unused" }),
@@ -179,8 +188,8 @@ describe("new ingredient modal flow", () => {
           const modal = dialog("Nová surovina");
           s.expect(Locator.inside(modal, Locator.text("Běžná balení (volitelné)"))).toBeAbsent();
           s.click(Locator.inside(modal, button("Přidat fotku suroviny Koriandr")));
-          s.click(Locator.inside(dialog("Fotka suroviny"), button("Nahrát obrázek")));
-          s.resolve(HtmlFiles.Pick, { opened: true, files: [jpeg] });
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Vygenerovat obrázek")));
+          s.click(Locator.inside(dialog("Fotka suroviny"), button("Odeslat a vygenerovat")));
           s.resolve(
             PhotoWork,
             Msg.UploadedPhoto({ attached: false, photo: "cor-1", preview: "blob:cor" }),

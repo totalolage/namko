@@ -1,4 +1,9 @@
 import * as Schema from "effect/Schema";
+import {
+  EnrichmentManifest,
+  EnrichmentSettingsResponse,
+  emptyEnrichmentManifest,
+} from "../../../../packages/core/src/enrichment";
 import { ClientState, Members } from "../household";
 import {
   Finishing,
@@ -43,6 +48,10 @@ export const AppModel = Schema.Struct({
   inviteError: Schema.NullOr(Schema.String),
   removal: Schema.NullOr(Removal),
   units: Schema.NullOr(UnitsDraft),
+  enrichment: EnrichmentManifest,
+  enrichmentBlobs: Schema.Record(Schema.String, Schema.String),
+  aiSettings: Schema.NullOr(EnrichmentSettingsResponse),
+  aiCapInput: Schema.String,
 });
 export type AppModel = typeof AppModel.Type;
 
@@ -95,4 +104,8 @@ export const initial: AppModel = {
   inviteError: null,
   removal: null,
   units: null,
+  enrichment: emptyEnrichmentManifest,
+  enrichmentBlobs: {},
+  aiSettings: null,
+  aiCapInput: "",
 };

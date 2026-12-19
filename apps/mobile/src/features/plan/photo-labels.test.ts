@@ -28,16 +28,12 @@ test("the photo announces progress until the choice settles", () => {
   expect(photoProgress({ kind: "generating", preview })?.preview).toBe(preview);
 });
 
-test("shared photo actions pair camera, gallery and sparkles icons with localized labels", () => {
+test("shared photo actions offer AI generation with localized labels", () => {
   expect(photoActions()).toEqual([
-    { key: "take", icon: "camera", label: "Vyfotit" },
-    { key: "upload", icon: "gallery", label: "Nahrát obrázek" },
     { key: "askGenerate", icon: "sparkles", label: "Vygenerovat obrázek" },
   ]);
   setLocale("uk");
   expect(photoActions()).toEqual([
-    { key: "take", icon: "camera", label: "Сфотографувати" },
-    { key: "upload", icon: "gallery", label: "Завантажити зображення" },
     { key: "askGenerate", icon: "sparkles", label: "Створити зображення" },
   ]);
 });
