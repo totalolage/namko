@@ -90,12 +90,39 @@ export interface ListboxProps {
   readonly onPick: (index: number) => void;
   /** Lets a text field keep focus while a finger or pointer is on the list. */
   readonly preserveFocus?: boolean;
+  /** Runs on web pointerdown inside the list so a combobox can guard a premature blur. */
+  readonly onListPointerDown?: () => void;
 }
 
 /** React Native's Role type lacks listbox/group/presentation; React Native Web forwards them. */
 const listboxRole: Readonly<Record<string, string>> = { role: "listbox" };
 const groupRole: Readonly<Record<string, string>> = { role: "group" };
 const presentationRole: Readonly<Record<string, string>> = { role: "presentation" };
+
+interface PreventableEvent {
+  readonly preventDefault: () => void;
+}
+
+const preventDefault = (event: PreventableEvent) => {
+  event.preventDefault();
+};
+
+/** React Native's ViewProps lacks onMouseDown; React Native Web forwards it from mouseProps. */
+const webMouseDown = (
+  preserveFocus: boolean | undefined,
+): Readonly<Record<string, (event: PreventableEvent) => void>> =>
+  Platform.OS === "web" && preserveFocus === true ? { onMouseDown: preventDefault } : {};
+
+const webPointerDown = (
+  preserveFocus: boolean | undefined,
+  onListPointerDown: (() => void) | undefined,
+) =>
+  Platform.OS === "web" && preserveFocus === true
+    ? (event: PreventableEvent) => {
+        event.preventDefault();
+        onListPointerDown?.();
+      }
+    : undefined;
 
 function SectionHeader({ title }: { readonly title: string }) {
   return (
@@ -116,12 +143,10 @@ export function Listbox(props: ListboxProps) {
       keyboardShouldPersistTaps="always"
       nestedScrollEnabled
       onContentSizeChange={(_, height) => props.layout.onContentHeight(height)}
-      // Stop the browser moving focus before click, including synthetic mouse events after touch.
-      onPointerDown={
-        Platform.OS === "web" && props.preserveFocus === true
-          ? (event) => event.preventDefault()
-          : undefined
-      }
+      // Stop the browser moving focus before click on both pointerdown and synthetic mousedown
+      // (iOS WebKit bug 322721 ignores pointerdown.preventDefault() for elements with click handlers).
+      onPointerDown={webPointerDown(props.preserveFocus, props.onListPointerDown)}
+      {...webMouseDown(props.preserveFocus)}
       {...listboxRole}
       className="grow-0 rounded-xl border border-outline bg-white shadow-lg"
       style={{ maxHeight: props.layout.maxHeight }}
