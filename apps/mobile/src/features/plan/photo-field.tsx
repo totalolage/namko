@@ -82,7 +82,7 @@ export function ChoicePanel(props: { readonly choice: Choice; readonly disabled:
 }
 
 /** The choices in their own drawer, for a tile that is not already inside one. */
-export function ChoiceSheet(props: {
+function ChoiceSheet(props: {
   readonly choice: Choice;
   readonly disabled: boolean;
   readonly title: string;
@@ -130,8 +130,8 @@ export function PhotoField(props: {
   const tile = (
     <Pressable
       accessibilityHint={t(
-        "Nabídne vyfocení, nahrání nebo vytvoření obrázku",
-        "Запропонує сфотографувати, завантажити або створити зображення",
+        "Nabídne vygenerování nebo přegenerování ilustrace",
+        "Запропонує створити або перегенерувати ілюстрацію",
       )}
       accessibilityLabel={progress?.label ?? label}
       accessibilityRole="button"

@@ -139,14 +139,13 @@ test.describe("mobile shopping interactions", () => {
 
     await field.fill("Hrušky");
     await page.getByRole("button", { name: "Přidat fotku: Hrušky" }).click();
-    const chooserPromise = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Nahrát obrázek" }).click();
-    const chooser = await chooserPromise;
-    await chooser.setFiles({
-      name: "pear.jpg",
-      mimeType: "image/jpeg",
-      buffer: Buffer.from(tinyJpegBytes),
-    });
+    await page.route(
+      `${origin}/api/photos/generate`,
+      (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
+    await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
     await expect(page.getByRole("button", { name: "Změnit fotku: Hrušky" })).toBeVisible();
 
     await field.fill("hrusky");
@@ -178,7 +177,7 @@ test.describe("mobile shopping interactions", () => {
 
     await nameInput.fill("Hrušky zelené");
     await dialog.getByRole("button", { name: "Změnit fotku: Hrušky zelené" }).click();
-    await expect(dialog.getByRole("button", { name: "Nahrát obrázek" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Vygenerovat obrázek" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(nameInput, "Closing photo choices must keep the draft").toHaveValue(
       "Hrušky zelené",

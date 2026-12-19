@@ -9,6 +9,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -177,4 +178,211 @@ export const photo = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [check("photo_sha256", sql`${table.sha256} ~ '^[0-9a-f]{64}$'`)],
+);
+
+// Singleton AI enrichment configuration and monotonically increasing manifest revision.
+export const householdAiSettings = pgTable(
+  "household_ai_settings",
+  {
+    singleton: boolean().primaryKey().default(true),
+    enabled: boolean().notNull().default(true),
+    geminiFallback: boolean("gemini_fallback").notNull().default(true),
+    monthlyCapMicrousd: bigint("monthly_cap_microusd", { mode: "number" })
+      .notNull()
+      .default(10_000_000),
+    locales: jsonb().$type<readonly string[]>().notNull().default(["cs", "uk"]),
+    revision: bigint({ mode: "number" }).notNull().default(0),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("one_ai_settings", sql`${table.singleton}`),
+    check("nonnegative_cap", sql`${table.monthlyCapMicrousd} >= 0`),
+    check(
+      "nonempty_locales",
+      sql`jsonb_typeof(${table.locales}) = 'array' AND jsonb_array_length(${table.locales}) > 0`,
+    ),
+  ],
+);
+
+// Deduplicated visual concepts shared by similar household items or owned by a recipe.
+export const visualConcept = pgTable(
+  "visual_concept",
+  {
+    id: text().primaryKey(),
+    kind: text().notNull(),
+    slug: text().notNull(),
+    canonicalSubject: text("canonical_subject").notNull(),
+    visualBrief: text("visual_brief").notNull(),
+    styleVersion: integer("style_version").notNull().default(1),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("concept_kind", sql`${table.kind} in ('ingredient', 'recipe')`),
+    check("concept_slug_nonempty", sql`length(trim(${table.slug})) > 0`),
+    uniqueIndex("visual_concept_kind_slug").on(table.kind, table.slug),
+  ],
+);
+
+// Fast deterministic Layer 1 lookup from normalized ingredient name to visual concept.
+export const conceptAlias = pgTable(
+  "concept_alias",
+  {
+    normalizedKey: text("normalized_key").primaryKey(),
+    conceptId: text("concept_id")
+      .notNull()
+      .references(() => visualConcept.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("concept_alias_concept").on(table.conceptId)],
+);
+
+// Many-to-one mapping from household item or recipe ID to a visual concept.
+export const entityVisual = pgTable(
+  "entity_visual",
+  {
+    entityKind: text("entity_kind").notNull(),
+    entityId: text("entity_id").notNull(),
+    conceptId: text("concept_id")
+      .notNull()
+      .references(() => visualConcept.id, { onDelete: "cascade" }),
+    source: text().notNull().default("auto"),
+    inputFingerprint: text("input_fingerprint").notNull(),
+    instructions: text(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entityKind, table.entityId] }),
+    check("entity_visual_kind", sql`${table.entityKind} in ('ingredient', 'recipe')`),
+    check("entity_visual_source", sql`${table.source} in ('auto', 'manual')`),
+    index("entity_visual_concept").on(table.conceptId),
+  ],
+);
+
+// Generated variants for a visual concept, backed by content-addressed files on disk.
+export const assetVariant = pgTable(
+  "asset_variant",
+  {
+    conceptId: text("concept_id")
+      .notNull()
+      .references(() => visualConcept.id, { onDelete: "cascade" }),
+    variant: text().notNull(),
+    sha256: text(),
+    contentType: text("content_type"),
+    width: integer(),
+    height: integer(),
+    size: integer(),
+    status: text().notNull().default("pending"),
+    provider: text(),
+    promptVersion: integer("prompt_version").notNull().default(1),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conceptId, table.variant] }),
+    check("asset_variant_name", sql`${table.variant} in ('profile', 'hero', 'icon', 'texture')`),
+    check("asset_variant_status", sql`${table.status} in ('pending', 'ready', 'failed')`),
+    check(
+      "asset_variant_sha256",
+      sql`${table.sha256} is null OR ${table.sha256} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "asset_variant_ready_fields",
+      sql`${table.status} <> 'ready' OR (${table.sha256} is not null AND ${table.contentType} is not null AND ${table.width} > 0 AND ${table.height} > 0 AND ${table.size} > 0)`,
+    ),
+  ],
+);
+
+// Row-per-locale translations expandable to any future BCP-47 locale without migrations.
+export const entityTranslation = pgTable(
+  "entity_translation",
+  {
+    entityKind: text("entity_kind").notNull(),
+    entityId: text("entity_id").notNull(),
+    locale: text().notNull(),
+    sourceHash: text("source_hash").notNull(),
+    sourceText: text("source_text").notNull().default(""),
+    text: text().notNull(),
+    source: text().notNull().default("auto"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entityKind, table.entityId, table.locale] }),
+    check("translation_kind", sql`${table.entityKind} in ('ingredient', 'recipe')`),
+    check("translation_source", sql`${table.source} in ('input', 'auto')`),
+    check(
+      "translation_nonempty",
+      sql`length(trim(${table.locale})) > 0 AND length(trim(${table.text})) > 0`,
+    ),
+  ],
+);
+
+// Durable background queue for LLM analysis, asset generation and locale backfill.
+export const enrichmentJob = pgTable(
+  "enrichment_job",
+  {
+    id: text().primaryKey(),
+    kind: text().notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    entityKind: text("entity_kind"),
+    entityId: text("entity_id"),
+    conceptId: text("concept_id").references(() => visualConcept.id, { onDelete: "cascade" }),
+    payload: jsonb().notNull().default({}),
+    priority: integer().notNull().default(50),
+    status: text().notNull().default("pending"),
+    attempts: integer().notNull().default(0),
+    notBefore: timestamp("not_before").notNull().defaultNow(),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("job_kind", sql`${table.kind} in ('analyze', 'concept_assets', 'backfill_locale')`),
+    check(
+      "job_status",
+      sql`${table.status} in ('pending', 'running', 'done', 'failed', 'paused_budget')`,
+    ),
+    check(
+      "job_entity_kind",
+      sql`${table.entityKind} is null OR ${table.entityKind} in ('ingredient', 'recipe')`,
+    ),
+    uniqueIndex("enrichment_job_active_dedupe")
+      .on(table.dedupeKey)
+      .where(sql`${table.status} in ('pending', 'running', 'paused_budget')`),
+    index("enrichment_job_claim").on(table.status, table.priority, table.notBefore),
+  ],
+);
+
+// Per-call spend ledger enforcing the household-wide monthly spending cap.
+export const aiUsageLedger = pgTable(
+  "ai_usage_ledger",
+  {
+    id: text().primaryKey(),
+    month: text().notNull(),
+    jobId: text("job_id"),
+    provider: text().notNull(),
+    model: text().notNull(),
+    operation: text().notNull(),
+    costMicrousd: bigint("cost_microusd", { mode: "number" }).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("usage_month", sql`${table.month} ~ '^[0-9]{4}-[0-9]{2}$'`),
+    check("usage_provider", sql`${table.provider} in ('openai', 'gemini')`),
+    check("usage_nonnegative", sql`${table.costMicrousd} >= 0`),
+    index("ai_usage_ledger_month").on(table.month),
+  ],
+);
+
+// Last sync_operation sequence number processed by the server enrichment watcher.
+export const enrichmentCursor = pgTable(
+  "enrichment_cursor",
+  {
+    singleton: boolean().primaryKey().default(true),
+    lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("one_enrichment_cursor", sql`${table.singleton}`),
+    check("nonnegative_cursor", sql`${table.lastSeq} >= 0`),
+  ],
 );

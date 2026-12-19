@@ -264,19 +264,15 @@ export async function revealSwipeActions(
   );
 }
 
-export async function uploadPhotoByHolding(page: Page, trigger: Locator): Promise<void> {
+export async function regenerateVisualByHolding(page: Page, trigger: Locator): Promise<void> {
   await trigger.click({ delay: 750 });
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("button", { name: "Vyfotit" })).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Vygenerovat obrázek" })).toBeVisible();
-  const chooserPromise = page.waitForEvent("filechooser");
-  await sheet.getByRole("button", { name: "Nahrát obrázek" }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: "photo.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from(tinyJpegBytes),
-  });
+  const regen = sheet.getByRole("button", { name: "Přegenerovat ilustraci" });
+  await expect(regen).toBeVisible();
+  await regen.click();
+  await expect(sheet.getByText("Zařazeno do fronty na serveru.", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
 }
 
 export async function expectBowlPlaceholder(surface: Locator): Promise<void> {

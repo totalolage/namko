@@ -105,14 +105,21 @@ async function exerciseRecipePhotoOptions(page: Page, origin: string): Promise<v
   const tile = page.getByRole("button", { name: "Přidat fotku receptu" });
   await tile.click();
   const drawer = page.getByRole("dialog");
-  const take = drawer.getByRole("button", { name: "Vyfotit" });
-  await expect(take).toBeVisible();
+  const generate = drawer.getByRole("button", { name: "Vygenerovat obrázek" });
+  await expect(generate).toBeVisible();
+  await expect(
+    drawer.getByRole("button", { name: "Vyfotit" }),
+    "Retired camera button must not appear",
+  ).toHaveCount(0);
+  await expect(
+    drawer.getByRole("button", { name: "Nahrát obrázek" }),
+    "Retired upload button must not appear",
+  ).toHaveCount(0);
   await expect(
     drawer.getByRole("button", { name: "Zrušit" }),
     "Initial photo options must not have a redundant cancel action",
   ).toHaveCount(0);
 
-  const generate = drawer.getByRole("button", { name: "Vygenerovat obrázek" });
   const size = page.viewportSize();
   expect(size).not.toBeNull();
   const originalWidth = size?.width ?? 390;
@@ -126,14 +133,6 @@ async function exerciseRecipePhotoOptions(page: Page, origin: string): Promise<v
   await expect(drawer).toBeHidden();
 
   await tile.click();
-  const chooserPromise = page.waitForEvent("filechooser");
-  await take.click();
-  const camera = await chooserPromise;
-  expect(await camera.element().getAttribute("capture")).toBe("environment");
-  await camera.setFiles([]);
-
-  await tile.click();
-  await expect(page.getByRole("button", { name: "Nahrát obrázek" })).toBeVisible();
   await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
   await expect(drawer.getByText("Vygenerovat obrázek?", { exact: true })).toBeVisible();
   const instructions = drawer.getByRole("textbox", { name: "Další pokyny (volitelné)" });
@@ -203,8 +202,8 @@ async function exerciseRecipePhotoOptions(page: Page, origin: string): Promise<v
 async function generatePotatoPhoto(page: Page, origin: string): Promise<void> {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Přidat fotku: Brambory").click();
-  await expect(button("Vyfotit")).toBeVisible();
-  await expect(button("Nahrát obrázek")).toBeVisible();
+  await expect(button("Vyfotit")).toHaveCount(0);
+  await expect(button("Nahrát obrázek")).toHaveCount(0);
   await button("Vygenerovat obrázek").click();
   await page.route(
     `${origin}/api/photos/generate`,

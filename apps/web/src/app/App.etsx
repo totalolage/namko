@@ -10,7 +10,7 @@ import { ListScreen } from "./list.etsx";
 import { CookingScreen, PlanScreen } from "./meals.etsx";
 import { type AppMessage, Msg, type Section } from "./messages";
 import { type AppModel, initial } from "./model";
-import { clientStates } from "./perform";
+import { clientStates, enrichmentManifests } from "./perform";
 import { RestockScreen } from "./restock.etsx";
 import { UnitsScreen, unitsTitle } from "./units.etsx";
 import { appUpdates } from "./update-app";
@@ -295,7 +295,7 @@ const Household = (props: { readonly model: AppModel }): Out => {
 const AppNoDeps = AppDef.make({
   init: () => initial,
   update: { ...appUpdates, ...listUpdates, ...mealUpdates, ...unitUpdates },
-  subscriptions: () => [clientStates],
+  subscriptions: () => [clientStates, enrichmentManifests],
   view: (_h, model) =>
     model.client.status === "ready" ? <Household model={model} /> : <AccessScreen model={model} />,
 });

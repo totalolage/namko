@@ -7,9 +7,9 @@ import {
   potatoNeed,
   potatoSlider,
   type RectJson,
+  regenerateVisualByHolding,
   requireBox,
   seasoningNeed,
-  uploadPhotoByHolding,
 } from "./helpers";
 
 async function expectAboveCounter(page: Page, dish: string, mark: Locator): Promise<void> {
@@ -325,8 +325,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expectRecipeHero(page, "svg");
     await expectRecipeReturn(page, secondCover);
 
-    await uploadPhotoByHolding(page, placeholder);
-    await expect(second.locator('img[alt="Fotka receptu"]')).toBeVisible();
+    await regenerateVisualByHolding(page, placeholder);
   });
 
   test("preserves recipe title wrapping and alignment during open and close flights", async ({

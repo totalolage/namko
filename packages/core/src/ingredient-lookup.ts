@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
+import * as Predicate from "effect/Predicate";
 import * as Str from "effect/String";
 import type { Locale } from "./locale";
 
@@ -11,31 +12,54 @@ export const sameName = (names: { readonly before: string; readonly after: strin
   searchKey(names.before) === searchKey(names.after);
 
 type Catalog = ReadonlyMap<string, string>;
+type Aliases = ReadonlyMap<string, readonly string[]>;
 interface Match {
   readonly item: string;
   readonly name: string;
 }
 
-export const ingredientNamed = (text: string) => (catalog: Catalog) => {
-  const key = searchKey(text);
-  for (const [item, name] of catalog) if (searchKey(name) === key) return item;
-  return null;
-};
+const candidateKeys = (name: string, extra: readonly string[] | undefined): readonly string[] =>
+  extra === undefined ? [searchKey(name)] : Arr.map([name, ...extra], (value) => searchKey(value));
+
+export const ingredientNamed =
+  (input: string | { readonly text: string; readonly aliases?: Aliases | undefined }) =>
+  (catalog: Catalog) => {
+    const text = Predicate.isString(input) ? input : input.text;
+    const aliases = Predicate.isString(input) ? undefined : input.aliases;
+    const key = searchKey(text);
+    for (const [item, name] of catalog) {
+      if (Arr.some(candidateKeys(name, aliases?.get(item)), (candidate) => candidate === key))
+        return item;
+    }
+    return null;
+  };
 
 const collators = { cs: new Intl.Collator("cs"), uk: new Intl.Collator("uk") };
 
 /** Keep exact names ahead of partial matches even when the screen limits its suggestions. */
 export const ingredientLookup =
-  ({ text, locale }: { readonly text: string; readonly locale: Locale }) =>
+  ({
+    text,
+    locale,
+    aliases,
+  }: {
+    readonly text: string;
+    readonly locale: Locale;
+    readonly aliases?: Aliases | undefined;
+  }) =>
   (catalog: Catalog) => {
     const key = searchKey(text);
     const exact: Match[] = [];
     const prefixes: Match[] = [];
     const other: Match[] = [];
     for (const [item, name] of catalog) {
-      const candidate = searchKey(name);
-      if (!Str.includes(key)(candidate)) continue;
-      const group = candidate === key ? exact : Str.startsWith(key)(candidate) ? prefixes : other;
+      const keys = candidateKeys(name, aliases?.get(item));
+      if (!Arr.some(keys, (candidate) => Str.includes(key)(candidate))) continue;
+      const group = Arr.some(keys, (candidate) => candidate === key)
+        ? exact
+        : Arr.some(keys, (candidate: string) => Str.startsWith(key)(candidate))
+          ? prefixes
+          : other;
       group.push({ item, name });
     }
     const byName = (a: Match, b: Match) =>

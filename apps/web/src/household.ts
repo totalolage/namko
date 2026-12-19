@@ -6,6 +6,11 @@ import type * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import * as Struct from "effect/Struct";
 import * as Tuple from "effect/Tuple";
+import type {
+  EnrichmentManifest,
+  EnrichmentSettingsResponse,
+  EntityKind,
+} from "../../../packages/core/src/enrichment";
 import { Operation } from "../../../packages/core/src/operations";
 
 type Meta = "v" | "id" | "membership" | "trip" | "at";
@@ -107,16 +112,41 @@ export type Dish = typeof Dish.Type;
 export const Decision = Schema.Literals(["approve", "decline"]);
 export type Decision = typeof Decision.Type;
 
+export interface EnrichmentSettingsPatch {
+  readonly enabled?: boolean | undefined;
+  readonly geminiFallback?: boolean | undefined;
+  readonly monthlyCapMicrousd?: number | undefined;
+  readonly locales?: readonly string[] | undefined;
+}
+
+export interface RegenerateTarget {
+  readonly entityKind: EntityKind;
+  readonly entityId: string;
+  readonly instructions?: string | undefined;
+  readonly detach?: boolean | undefined;
+}
+
+export interface EnrichmentSnapshot {
+  readonly manifest: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
+}
+
 /** The single boundary between the web UI and the sync engine and household API. */
 export class Household extends Context.Service<
   Household,
   {
     readonly states: Stream.Stream<ClientState>;
+    readonly enrichments: Stream.Stream<EnrichmentSnapshot>;
     send: (intent: Intent) => Effect.Effect<void, HouseholdError>;
     readonly sync: Effect.Effect<void>;
     photo: (file: File) => Effect.Effect<string, HouseholdError>;
     /** Online only, as the active membership. Resolves to the generated JPEG bytes. */
     generatePhoto: (dish: Dish) => Effect.Effect<Uint8Array<ArrayBuffer>, GenerationError>;
+    readonly enrichmentSettings: Effect.Effect<EnrichmentSettingsResponse, HouseholdError>;
+    updateEnrichmentSettings: (
+      patch: EnrichmentSettingsPatch,
+    ) => Effect.Effect<EnrichmentSettingsResponse, HouseholdError>;
+    regenerateEnrichment: (target: RegenerateTarget) => Effect.Effect<void, HouseholdError>;
     readonly signIn: Effect.Effect<void, HouseholdError>;
     readonly signOut: Effect.Effect<void, HouseholdError>;
     /** Household management is online-only and acts as the active membership. */

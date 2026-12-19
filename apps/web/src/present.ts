@@ -213,15 +213,21 @@ export const amountInput = (amount: number | null) =>
 export const suggest = (input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly text: string;
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
 }) => {
   const query = fold(input.text);
   if (query === "") return [];
-  const matches = Arr.filter([...input.catalog.entries()], ([, name]) =>
-    Str.includes(query)(lower(name)),
+  const namesOf = (item: string, name: string): readonly string[] => {
+    const extra = input.aliases?.get(item);
+    return extra === undefined ? [name] : [name, ...extra];
+  };
+  const matches = Arr.filter([...input.catalog.entries()], ([item, name]) =>
+    Arr.some(namesOf(item, name), (candidate) => Str.includes(query)(lower(candidate))),
   );
-  const rank = (name: string) => (Str.startsWith(query)(lower(name)) ? 0 : 1);
+  const rank = (item: string, name: string) =>
+    Arr.some(namesOf(item, name), (candidate) => Str.startsWith(query)(lower(candidate))) ? 0 : 1;
   type Match = readonly [string, string];
-  const byRank = Order.mapInput(Order.Number, (match: Match) => rank(match[1]));
+  const byRank = Order.mapInput(Order.Number, (match: Match) => rank(match[0], match[1]));
   const byName: Order.Order<Match> = (a, b) => Str.localeCompare(b[1], [languageTag()])(a[1]);
   const ordered = Arr.sort(matches, Order.combine(byRank, byName));
   return Arr.map(Arr.take(ordered, 6), ([item, name]) => ({ item, name }));
@@ -230,15 +236,21 @@ export const suggest = (input: {
 export const lookup = (input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly text: string;
-}) => ingredientLookup({ text: input.text, locale })(input.catalog);
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
+}) => ingredientLookup({ text: input.text, locale, aliases: input.aliases })(input.catalog);
 
-/** The catalog item an exact name refers to, ignoring case. */
+/** The catalog item an exact name refers to, ignoring case (including localized aliases). */
 export const itemNamed = (input: {
   readonly catalog: ReadonlyMap<string, string>;
   readonly name: string;
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
 }) => {
   const wanted = fold(input.name);
-  for (const [item, known] of input.catalog) if (lower(known) === wanted) return item;
+  for (const [item, known] of input.catalog) {
+    if (lower(known) === wanted) return item;
+    const extra = input.aliases?.get(item);
+    if (extra !== undefined && Arr.some(extra, (alias) => lower(alias) === wanted)) return item;
+  }
   return null;
 };
 

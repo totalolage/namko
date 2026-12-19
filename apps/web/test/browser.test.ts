@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { Window } from "happy-dom";
+import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { Perform } from "../src/app/perform";
 import { PhotoWork } from "../src/app/photo";
 import { GenerationError, Household, HouseholdError, type Intent } from "../src/household";
@@ -46,6 +47,7 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
     Household,
     Household.of({
       states: Stream.make(ready(operations)),
+      enrichments: Stream.make({ manifest: emptyEnrichmentManifest, blobs: {} }),
       send: (intent) =>
         Effect.sync(() => {
           sent.push(intent);
@@ -54,6 +56,12 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
       photo: () => Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
       generatePhoto: () =>
         Effect.fail(GenerationError.make({ reason: "offline", detail: "offline" })),
+      enrichmentSettings: Effect.fail(
+        HouseholdError.make({ reason: "offline", detail: "offline" }),
+      ),
+      updateEnrichmentSettings: () =>
+        Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+      regenerateEnrichment: () => Effect.void,
       signIn: Effect.void,
       signOut: Effect.void,
       members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),

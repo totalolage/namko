@@ -1,6 +1,7 @@
 import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import { formatMicrousd } from "../../../../packages/core/src/enrichment";
 import type { Member, Members } from "../household";
 import { t } from "../locale";
 import {
@@ -298,6 +299,51 @@ const Device = () => (
   </div>
 );
 
+const AiSettings = (props: ScreenProps): View.Input<AppMessage> => {
+  const ai = props.model.aiSettings;
+  if (ai === null) return null;
+  const { settings, month, spentMicrousd } = ai;
+  const title = t("AI ilustrace a překlady", "AI-ілюстрації та переклади");
+  return (
+    <section aria-label={title} class="flex flex-col gap-2 rounded-2xl bg-white p-3">
+      <h3 class="font-bold">{title}</h3>
+      <p class="text-sm text-muted">
+        {t(
+          `Útrata za ${month}: ${formatMicrousd(spentMicrousd)} / ${formatMicrousd(settings.monthlyCapMicrousd)} · Jazyky: ${Arr.join(settings.locales, ", ")}`,
+          `Витрати за ${month}: ${formatMicrousd(spentMicrousd)} / ${formatMicrousd(settings.monthlyCapMicrousd)} · Мови: ${Arr.join(settings.locales, ", ")}`,
+        )}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <Button size="compact" onClick={Msg.ClickedToggleAi()}>
+          {settings.enabled
+            ? t("Automatické generování: Zapnuto", "Автоматичне створення: Увімкнено")
+            : t("Automatické generování: Pozastaveno", "Автоматичне створення: Призупинено")}
+        </Button>
+        <Button size="compact" variant="quiet" onClick={Msg.ClickedToggleGemini()}>
+          {settings.geminiFallback
+            ? t("Záložní Gemini: Zapnuto", "Резервний Gemini: Увімкнено")
+            : t("Záložní Gemini: Vypnuto", "Резервний Gemini: Вимкнено")}
+        </Button>
+      </div>
+      <Form
+        label={t("Měsíční limit domácnosti", "Місячний ліміт домівки")}
+        onSubmit={Msg.SubmittedAiCap()}
+        class="flex items-end gap-2"
+      >
+        <Field
+          label={t("Měsíční limit (USD)", "Місячний ліміт (USD)")}
+          value={props.model.aiCapInput}
+          onInput={(value) => Msg.UpdatedAiCapInput({ value })}
+          class="grow"
+        />
+        <Button type="submit" variant="primary">
+          {t("Uložit", "Зберегти")}
+        </Button>
+      </Form>
+    </section>
+  );
+};
+
 export const HouseholdScreen = (props: ScreenProps): Out => {
   const title = t("Domácnost", "Домівка");
   return (
@@ -306,6 +352,7 @@ export const HouseholdScreen = (props: ScreenProps): Out => {
       <MembersStatus loading={props.model.members === null} offline={props.model.client.offline} />
       <Directory members={props.model.members} offline={props.model.client.offline} />
       <Invite model={props.model} />
+      <AiSettings model={props.model} />
       <UnitsLink />
       <Device />
       <Button variant="quiet" onClick={Msg.ClickedSignOut()}>

@@ -121,6 +121,7 @@ A server-sent event stream that prompts pulls. PostgreSQL `NOTIFY` drives it.
 | Event | Data |
 | --- | --- |
 | `cursor` | `{ "cursor": 42 }` — sent on connect and after each committed push |
+| `enrichment` | `{ "revision": 7 }` — sent when AI translations or generated asset variants update |
 | `revoked` | `{ "membership": "…" }` — this membership was removed. The stream then closes. |
 
 A comment line is sent every 20 seconds to keep proxies open. On any error, fall back to polling the pull route.
@@ -167,6 +168,30 @@ The body is the image, with `content-type: image/jpeg`, `image/png`, `image/webp
 
 Requires an active membership. Returns the bytes with their content type and `cache-control: private, no-store`. 404 when unknown.
 
+## AI enrichment (multi-asset illustrations and auto-translations)
+
+Server-derived visual packs (`profile`, `hero`, `icon`, `texture`) and row-per-locale auto-translations live outside `sync_operation` so offline human edits never conflict with background AI work. Clients cache the manifest and immutable WebP blobs locally per membership and clear them on revocation.
+
+### `GET /api/enrichment?membership=&since=`
+
+Returns the current enrichment manifest (`revision`, `locales`, `entities`, `concepts`, `translations`), or `304` when `since` is already up to date.
+
+### `GET /api/enrichment/blobs/:sha256`
+
+Requires an active membership. Returns generated WebP bytes with `cache-control: private, no-store` so clients own per-membership offline storage and wipe blobs on revocation. 404 when unknown.
+
+### `POST /api/enrichment/regenerate` `{ membership, entityKind, entityId, instructions?, detach? }`
+
+Enqueues a high-priority regeneration job for an existing ingredient or recipe. Pass `detach: true` to split an ingredient off a shared visual concept onto its own dedicated pack. Returns `202 { "queued": true }`.
+
+### `GET /api/enrichment/settings?membership=`
+
+Returns `{ "settings": { enabled, geminiFallback, monthlyCapMicrousd, locales }, "month": "YYYY-MM", "spentMicrousd": 0 }`.
+
+### `PUT /api/enrichment/settings` `{ membership, enabled?, geminiFallback?, monthlyCapMicrousd?, locales? }`
+
+Updates household AI settings and monthly spending cap. Adding new locale codes enqueues low-priority translation backfills for existing recipes and ingredients. Raising the cap resumes budget-paused jobs.
+
 ## Runtime configuration
 
 | Variable | Required | Purpose |
@@ -208,6 +233,11 @@ The table describes what clients do when disconnected. Pull refreshes the durabl
 | `POST /api/photos/generate` | online only |
 | `PUT /api/photos/:id` | queued write |
 | `GET /api/photos/:id` | online only |
+| `GET /api/enrichment` | local read |
+| `GET /api/enrichment/blobs/:sha256` | online only |
+| `POST /api/enrichment/regenerate` | online only |
+| `GET /api/enrichment/settings` | online only |
+| `PUT /api/enrichment/settings` | online only |
 | `GET /api/mobile/releases/latest` | online only |
 | `GET /api/mobile/releases/:version/apk` | online only |
 | `GET /api/mobile/updates/manifest` | online only |

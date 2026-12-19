@@ -8,7 +8,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
+import { RegenerateRequest, UpdateSettingsRequest } from "../../../../packages/core/src/enrichment";
 import { Identity, type Viewer } from "../auth/identity";
+import { Enrichment, EnrichmentSignal } from "../enrichment/service";
 import { Household } from "../household/service";
 import { Generation, GenerationBody } from "../photos/generation";
 import { maxPhotoBytes, Photos } from "../photos/service";
@@ -85,6 +87,11 @@ const DecisionBody = Schema.Struct({
 });
 const CursorEvent = Schema.fromJsonString(Schema.Struct({ cursor: Schema.Int }));
 const RevokedEvent = Schema.fromJsonString(Schema.Struct({ membership: Schema.String }));
+const EnrichmentEvent = Schema.fromJsonString(EnrichmentSignal);
+const EnrichmentQuery = Schema.Struct({
+  membership: nonEmpty,
+  since: Schema.optional(Count),
+});
 const isRevocation = Schema.is(SyncSignalSchema.members[1]);
 
 const query = <A, I extends Readonly<Record<string, string | ReadonlyArray<string> | undefined>>>(
@@ -125,7 +132,14 @@ const encodeEvent = Effect.fn("encodeEvent")(function* (signal: SyncSignal) {
   return `event: cursor\ndata: ${data}\n\n`;
 });
 
-type Services = Identity | Household | Sync | Photos | Generation;
+const encodeEnrichmentEvent = Effect.fn("encodeEnrichmentEvent")(function* (
+  signal: EnrichmentSignal,
+) {
+  const data = yield* Schema.encodeEffect(EnrichmentEvent)(signal);
+  return `event: enrichment\ndata: ${data}\n\n`;
+});
+
+type Services = Identity | Household | Sync | Photos | Generation | Enrichment;
 
 const viewer = Effect.gen(function* () {
   const identity = yield* Identity;
@@ -138,11 +152,16 @@ const viewer = Effect.gen(function* () {
 const events = Effect.fn("events")(function* (me: Viewer) {
   const household = yield* Household;
   const sync = yield* Sync;
+  const enrichment = yield* Enrichment;
   const { membership } = yield* query(MembershipQuery);
   yield* household.requireMember(me, membership);
-  const body = sync.signals.pipe(
+  const syncStream = sync.signals.pipe(
     Stream.filter((signal) => !isRevocation(signal) || signal.revoked === membership),
     Stream.mapEffect(encodeEvent),
+  );
+  const enrichmentStream = enrichment.signals.pipe(Stream.mapEffect(encodeEnrichmentEvent));
+  const body = syncStream.pipe(
+    Stream.merge(enrichmentStream),
     Stream.merge(Stream.tick("20 seconds").pipe(Stream.map(() => ": ping\n\n"))),
     Stream.takeUntil(Str.startsWith("event: revoked")),
     Stream.catch(() => Stream.empty),
@@ -152,6 +171,45 @@ const events = Effect.fn("events")(function* (me: Viewer) {
     contentType: "text/event-stream",
     headers: { ...noStore, "x-accel-buffering": "no" },
   });
+});
+
+const enrichmentManifest = Effect.fn("enrichmentManifest")(function* (me: Viewer) {
+  const enrichment = yield* Enrichment;
+  const { membership, since } = yield* query(EnrichmentQuery);
+  const result = yield* enrichment.manifest(me, membership, since);
+  if (result === "unchanged") return Response.empty({ status: 304, headers: noStore });
+  return json(result);
+});
+
+const enrichmentBlob = Effect.fn("enrichmentBlob")(function* (me: Viewer) {
+  const enrichment = yield* Enrichment;
+  const sha256 = yield* param("sha256");
+  const file = yield* enrichment.blob(me, sha256);
+  return Response.uint8Array(file.bytes, {
+    contentType: file.contentType,
+    headers: { "cache-control": "private, no-store" },
+  });
+});
+
+const enrichmentRegenerate = Effect.fn("enrichmentRegenerate")(function* (me: Viewer) {
+  const enrichment = yield* Enrichment;
+  const input = yield* jsonBody(RegenerateRequest);
+  const result = yield* enrichment.regenerate(me, input);
+  return json(result, 202);
+});
+
+const enrichmentSettingsGet = Effect.fn("enrichmentSettingsGet")(function* (me: Viewer) {
+  const enrichment = yield* Enrichment;
+  const { membership } = yield* query(MembershipQuery);
+  const result = yield* enrichment.getSettings(me, membership);
+  return json(result);
+});
+
+const enrichmentSettingsPut = Effect.fn("enrichmentSettingsPut")(function* (me: Viewer) {
+  const enrichment = yield* Enrichment;
+  const input = yield* jsonBody(UpdateSettingsRequest);
+  const result = yield* enrichment.updateSettings(me, input);
+  return json(result);
 });
 
 const upload = Effect.fn("upload")(function* (me: Viewer) {
@@ -290,5 +348,10 @@ export const apiRoutes = Effect.map(Effect.context<Services>(), (services) => {
     route("POST", "/api/photos/generate", generate),
     route("PUT", "/api/photos/:id", upload),
     route("GET", "/api/photos/:id", download),
+    route("GET", "/api/enrichment", enrichmentManifest),
+    route("GET", "/api/enrichment/blobs/:sha256", enrichmentBlob),
+    route("POST", "/api/enrichment/regenerate", enrichmentRegenerate),
+    route("GET", "/api/enrichment/settings", enrichmentSettingsGet),
+    route("PUT", "/api/enrichment/settings", enrichmentSettingsPut),
   );
 }).pipe(Layer.unwrap);
