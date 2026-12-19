@@ -3,7 +3,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { project } from "../src/list";
-import { type Intent, Operation } from "../src/operations";
+import { type Intent, NewOperation, Operation } from "../src/operations";
 import { unitNames } from "../src/unit-catalog";
 
 function event(at: number, intent: Intent, trip = 0): Operation {
@@ -261,11 +261,35 @@ test("mixed spoons and liquid use millilitres in either order", () => {
   }
 });
 
-test("purchases require a positive amount and satisfy unmeasured rows in the bought unit", () => {
+test("new purchases require a positive amount while legacy unmeasured buys remain readable", () => {
   for (const amount of [null, 0, -1]) {
-    expect(Schema.is(Operation)({ ...buy, amount })).toBe(false);
+    expect(Schema.is(NewOperation)({ ...buy, amount })).toBe(false);
   }
+  expect(Schema.is(Operation)({ ...buy, amount: null, unit: "" })).toBe(true);
+  expect(Schema.is(Operation)({ ...buy, amount: 0, unit: "" })).toBe(true);
+  expect(Schema.is(Operation)({ ...buy, amount: -1 })).toBe(false);
+
+  const legacyBuy: Operation = {
+    v: 1,
+    id: "legacy-buy",
+    membership: "m",
+    trip: 0,
+    at: 2,
+    kind: "buy",
+    item: "bread",
+    unit: "",
+    amount: null,
+    purchase: "p-legacy",
+  };
   const bread = event(1, { kind: "add", item: "bread", name: "Chléb", unit: "", amount: null });
+  const legacyProjected = project([bread, legacyBuy]);
+  expect(legacyProjected.rows[0]).toMatchObject({
+    item: "bread",
+    due: null,
+    done: true,
+    usual: [],
+    sizes: [],
+  });
   const loaf = event(2, {
     kind: "buy",
     item: "bread",

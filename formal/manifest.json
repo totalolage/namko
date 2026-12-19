@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "ab75353",
+      "syncCommit": "33e4ba7",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -242,11 +242,11 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "04473d16d28b2014c9b69c13c122b54fb8f54453d97213dbe99b88ec8e42864c"
+          "sha256": "c0d670a345000bb4afcf351583ed262820b6fa734148fa1ccae1a53c38e187a9"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "ff7f16cd5d23cdc7dba6c923b2e926e603f5befb4d466a2a3249bb27154ca334"
+          "sha256": "2aff58fae882b6279d75a681c485c0b6289af02cfe139f833433e0f854e3f925"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "da0e74f6f94ef1dc7a1706d3fb4679f21986f7047c2c48f740cd79b0edd7ffb2"
+          "sha256": "b812260bfd0f3da06ea0ab938031f2a0f58715898095a89c01b844d1a51b9bef"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -278,7 +278,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "b48761ba06c7ff1424951311c0637dbc59b2bfb8256d2cde7e33ce04ae814c35"
+          "sha256": "518eb82b9b22d9330fb219cd0ea13bf7339f9bdfd4c38d45297354944a3037c8"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "ab75353",
+      "syncCommit": "33e4ba7",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -306,11 +306,11 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "04473d16d28b2014c9b69c13c122b54fb8f54453d97213dbe99b88ec8e42864c"
+          "sha256": "c0d670a345000bb4afcf351583ed262820b6fa734148fa1ccae1a53c38e187a9"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "ff7f16cd5d23cdc7dba6c923b2e926e603f5befb4d466a2a3249bb27154ca334"
+          "sha256": "2aff58fae882b6279d75a681c485c0b6289af02cfe139f833433e0f854e3f925"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -318,7 +318,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "da0e74f6f94ef1dc7a1706d3fb4679f21986f7047c2c48f740cd79b0edd7ffb2"
+          "sha256": "b812260bfd0f3da06ea0ab938031f2a0f58715898095a89c01b844d1a51b9bef"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -342,7 +342,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "b48761ba06c7ff1424951311c0637dbc59b2bfb8256d2cde7e33ce04ae814c35"
+          "sha256": "518eb82b9b22d9330fb219cd0ea13bf7339f9bdfd4c38d45297354944a3037c8"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",
@@ -351,7 +351,7 @@
       }
     },
     {
-      "syncCommit": "08aabc5",
+      "syncCommit": "33e4ba7",
       "id": "sync.model",
       "tier": 1,
       "kind": "tlc",
@@ -407,11 +407,11 @@
         },
         {
           "path": "packages/core/src/client.ts",
-          "sha256": "0cc25e4f3e22193d887f54ebfa232f5243c9d2be852a542650940f474cd70b75"
+          "sha256": "d1ac60ee30b1cb3dc39b6afbfcb34d9bfbe4810b479ac323eb73bb226de06fdf"
         },
         {
           "path": "packages/core/src/client-engine.ts",
-          "sha256": "de438f6b7e27ef0c15d1e6374d8aa1fb647fc263f49ba88c12bfa9e64ebae8f5"
+          "sha256": "3846d047d793736b3830db7471197a6918536d7574275804780755087311f458"
         },
         {
           "path": "packages/core/src/client-indexeddb.ts",
@@ -427,7 +427,7 @@
         },
         {
           "path": "apps/server/src/sync/service.ts",
-          "sha256": "446e6a4d903804dba885453c0b3b0f48224f2a9a68374e2f561cee5f8119d1a6"
+          "sha256": "598373338acbf64cbe34480c62d6b776ea3c4aed4ba77fc90c03d38ff4044e4f"
         }
       ],
       "toolVersions": {
@@ -436,7 +436,7 @@
       }
     },
     {
-      "syncCommit": "a2a4ed7",
+      "syncCommit": "33e4ba7",
       "id": "access.model",
       "tier": 1,
       "kind": "tlc",
@@ -496,7 +496,7 @@
         },
         {
           "path": "apps/server/src/sync/service.ts",
-          "sha256": "446e6a4d903804dba885453c0b3b0f48224f2a9a68374e2f561cee5f8119d1a6"
+          "sha256": "598373338acbf64cbe34480c62d6b776ea3c4aed4ba77fc90c03d38ff4044e4f"
         }
       ],
       "toolVersions": {
@@ -587,7 +587,7 @@
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "bounds": "Fixed crash, stream error during upload retry, access and promotion scenarios in the replay suites.",
       "assumptions": ["In-memory stores and disposable release files."],
-      "syncCommit": "ab75353",
+      "syncCommit": "33e4ba7",
       "coveredFiles": [
         {
           "path": "formal/protocol/boundaries.replay.test.ts",
@@ -595,7 +595,7 @@
         },
         {
           "path": "packages/core/test/client.test.ts",
-          "sha256": "c24e6859e575b098558c2b2b4950ab4956b26589aa89d50d4c01392d8cec319e"
+          "sha256": "7ae98af3e0fbaef8d38196fa83d151580dee6b9491869e317c8289f6478c282f"
         },
         {
           "path": "apps/server/test/release-set.test.ts",
@@ -607,11 +607,11 @@
         },
         {
           "path": "packages/core/src/client.ts",
-          "sha256": "0cc25e4f3e22193d887f54ebfa232f5243c9d2be852a542650940f474cd70b75"
+          "sha256": "d1ac60ee30b1cb3dc39b6afbfcb34d9bfbe4810b479ac323eb73bb226de06fdf"
         },
         {
           "path": "packages/core/src/client-engine.ts",
-          "sha256": "de438f6b7e27ef0c15d1e6374d8aa1fb647fc263f49ba88c12bfa9e64ebae8f5"
+          "sha256": "3846d047d793736b3830db7471197a6918536d7574275804780755087311f458"
         },
         {
           "path": "packages/core/src/client-indexeddb.ts",
@@ -627,7 +627,7 @@
         },
         {
           "path": "apps/server/src/sync/service.ts",
-          "sha256": "446e6a4d903804dba885453c0b3b0f48224f2a9a68374e2f561cee5f8119d1a6"
+          "sha256": "598373338acbf64cbe34480c62d6b776ea3c4aed4ba77fc90c03d38ff4044e4f"
         },
         {
           "path": "apps/server/src/household/policy.ts",

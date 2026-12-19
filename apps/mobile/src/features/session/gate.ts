@@ -11,6 +11,7 @@ export type Gate =
   | { readonly screen: "A3" }
   | { readonly screen: "A4" }
   | { readonly screen: "A7"; readonly retry: boolean }
+  | { readonly screen: "upgrade" }
   | { readonly screen: "ready" };
 
 export function gate(state: ClientState): Gate {
@@ -25,6 +26,8 @@ export function gate(state: ClientState): Gate {
       return { screen: "A4" };
     case "ready":
       return { screen: "ready" };
+    case "incompatible":
+      return { screen: "upgrade" };
     case "error":
       return { screen: "A7", retry: true };
     case "loading":

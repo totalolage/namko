@@ -4,12 +4,21 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import { eventsUrl, type Failure, household, pull, push, type Scoped, upload } from "./client-http";
 import { Mirror } from "./client-mirror";
 import type { ClientStore, StoreError } from "./client-store";
 import type { Operation } from "./operations";
 
-type ClientStatus = "loading" | "login" | "waiting" | "declined" | "removed" | "ready" | "error";
+type ClientStatus =
+  | "loading"
+  | "login"
+  | "waiting"
+  | "declined"
+  | "removed"
+  | "ready"
+  | "error"
+  | "incompatible";
 
 export interface ClientState {
   readonly status: ClientStatus;
@@ -67,7 +76,11 @@ export const start = Effect.fn("Client.start")(
     const worker = yield* Effect.forkDetach(work);
     engine.worker = Option.some(worker);
     const resumed = yield* Effect.result(resume(engine));
-    if (resumed._tag === "Failure") return yield* emit(engine, { status: "error" });
+    if (resumed._tag === "Failure") {
+      return yield* Schema.isSchemaError(resumed.failure.cause)
+        ? requireUpgrade(engine)
+        : emit(engine, { status: "error" });
+    }
     yield* sync(engine);
   },
   (effect, engine) => Effect.catchDefect(effect, () => emit(engine, { status: "error" })),
@@ -112,6 +125,7 @@ export const drainPhotos = Effect.fn("Client.drainPhotos")(
     for (const photo of yield* target.photos(scope.membership)) {
       const result = yield* upload({ ...scope, photo });
       if (result === "offline") return;
+      if (result === "incompatible") return yield* requireUpgrade(engine);
       if (result === "login" || result === "stale") return yield* recheck(engine);
       // A rejected photo can never upload, so it leaves the queue like a stored one.
       if (result === "rejected") yield* Effect.logWarning("Photo rejected by the server", photo.id);
@@ -235,6 +249,7 @@ const settle = Effect.fn("Client.settle")(function* (engine: Engine, membership:
 
 /** A stale membership rechecks access. Only a changed membership syncs again at once. */
 const recover = Effect.fn("Client.recover")(function* (engine: Engine, failure: Failure) {
+  if (failure === "incompatible") return yield* requireUpgrade(engine);
   const before = engine.state.membership;
   if (failure === "login" || failure === "stale") yield* refresh(engine);
   const { status, membership } = engine.state;
@@ -267,6 +282,8 @@ const refresh = Effect.fn("Client.refresh")(function* (engine: Engine) {
       return yield* admit(engine, access.membership);
     case "offline":
       return yield* unreachable(engine);
+    case "incompatible":
+      return yield* requireUpgrade(engine);
     case "login":
       yield* leave(engine, "release");
       return yield* emit(engine, { status: "login", membership: "", offline: false });
@@ -276,6 +293,12 @@ const refresh = Effect.fn("Client.refresh")(function* (engine: Engine) {
       if (access.kind === "waiting")
         yield* schedule(engine, { ms: engine.pollMs, next: "refresh" });
   }
+});
+
+const requireUpgrade = Effect.fn("Client.requireUpgrade")(function* (engine: Engine) {
+  yield* interrupt(engine.timer);
+  yield* closeEvents(engine);
+  yield* emit(engine, { status: "incompatible", offline: false });
 });
 
 const unreachable = Effect.fn("Client.unreachable")(function* (engine: Engine) {

@@ -29,6 +29,23 @@ test("history is searchable after one trip and re-adding prefills the last size 
     unit: "ks",
   });
   expect(pastItems("mléko")(list)).toEqual([]);
+  expect(
+    pastDraft({
+      name: "Chléb",
+      last: {
+        v: 1,
+        id: "b-legacy",
+        membership: "f",
+        trip: 0,
+        at: 1,
+        kind: "buy",
+        item: "bread",
+        unit: "",
+        amount: null,
+        purchase: "p-legacy",
+      },
+    }),
+  ).toEqual({ name: "Chléb", amount: "", unit: "" });
 });
 
 test("restock intents add, skip, hide and merge without automatic additions (R1, R3)", () => {

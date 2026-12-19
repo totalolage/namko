@@ -11,7 +11,7 @@ import type {
   EnrichmentSettingsResponse,
   EntityKind,
 } from "../../../packages/core/src/enrichment";
-import { Operation } from "../../../packages/core/src/operations";
+import { NewOperation, Operation } from "../../../packages/core/src/operations";
 
 type Meta = "v" | "id" | "membership" | "trip" | "at";
 interface WithoutMeta extends Struct.Lambda {
@@ -25,11 +25,20 @@ const withoutMeta = Struct.lambda<WithoutMeta>((struct) =>
 );
 
 /** What the UI may ask the sync engine to record. The engine stamps the rest. */
-export const Intent = Operation.mapMembers(Tuple.map(withoutMeta));
+export const Intent = NewOperation.mapMembers(Tuple.map(withoutMeta));
 export type Intent = typeof Intent.Type;
 
 export const ClientState = Schema.Struct({
-  status: Schema.Literals(["loading", "login", "waiting", "declined", "removed", "ready", "error"]),
+  status: Schema.Literals([
+    "loading",
+    "login",
+    "waiting",
+    "declined",
+    "removed",
+    "ready",
+    "error",
+    "incompatible",
+  ]),
   membership: Schema.String,
   operations: Schema.Array(Operation),
   offline: Schema.Boolean,

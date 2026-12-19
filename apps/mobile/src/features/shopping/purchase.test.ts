@@ -20,18 +20,18 @@ import {
   tap,
 } from "./purchase";
 
-const makeBuy = (overrides: Partial<Buy> = {}): Buy => ({
-  v: 1,
+const makeBuy = (overrides: Partial<Row["sizes"][number]> & Partial<Buy> = {}) => ({
+  v: 1 as const,
   id: "b1",
   membership: "f",
   trip: 0,
   at: 1,
-  kind: "buy",
+  kind: "buy" as const,
   item: "milk",
   unit: "l",
-  amount: 1,
   purchase: "p1",
   ...overrides,
+  amount: overrides.amount ?? 1,
 });
 
 const milkRow = (overrides: Partial<Row> = {}): Row => ({

@@ -128,6 +128,18 @@ describe("access (A1–A4, A7)", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("incompatible client versions show an update prompt without leaking household data", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open({ ...ready([milk]), status: "incompatible" });
+          s.expect(heading("Je potřeba aktualizovat")).toExist();
+          s.expect(Locator.text("Mléko")).toBeAbsent();
+          s.expect(Locator.text("Aktualizovat")).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("signed-out devices start Google sign-in", () =>
     expect(
       run(

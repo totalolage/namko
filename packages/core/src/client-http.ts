@@ -9,10 +9,12 @@ import { Operation } from "./operations";
 /** What the server says about this device's account. See docs/api.md. */
 export type Access =
   | { readonly kind: "member"; readonly membership: string }
-  | { readonly kind: "login" | "waiting" | "declined" | "removed" | "offline" };
+  | {
+      readonly kind: "login" | "waiting" | "declined" | "removed" | "offline" | "incompatible";
+    };
 
 /** Why a membership-scoped request did not succeed. `rejected` is permanent for that request. */
-export type Failure = "login" | "stale" | "offline" | "rejected";
+export type Failure = "login" | "stale" | "offline" | "rejected" | "incompatible";
 
 export interface Scoped {
   readonly origin: string;
@@ -32,10 +34,11 @@ const PullBody = Schema.Struct({
   more: Schema.optional(Schema.Boolean),
 });
 
-/** 401 signs out, 403 is a membership error, everything else may succeed on retry. */
+/** 401 signs out, 403 is a membership error, 426 requires an update, everything else retries. */
 function failure(status: number): Failure {
   if (status === 401) return "login";
   if (status === 403) return "stale";
+  if (status === 426) return "incompatible";
   return "offline";
 }
 
@@ -46,7 +49,18 @@ export const household = Effect.fn("household")(
     const client = yield* HttpClient.HttpClient;
     const response = yield* client.get(`${origin}/api/household`);
     if (response.status === 401) return { kind: "login" } satisfies Access;
-    const body = yield* HttpClientResponse.schemaBodyJson(HouseholdBody)(response);
+    if (response.status === 426) return { kind: "incompatible" } satisfies Access;
+    if (response.status !== 200) return { kind: "offline" } satisfies Access;
+    const decoded = yield* response.pipe(
+      HttpClientResponse.schemaBodyJson(HouseholdBody),
+      Effect.result,
+    );
+    if (decoded._tag === "Failure") {
+      return (
+        Schema.isSchemaError(decoded.failure) ? { kind: "incompatible" } : { kind: "offline" }
+      ) satisfies Access;
+    }
+    const body = decoded.success;
     return body.status === "active"
       ? ({ kind: "member", membership: body.membership } satisfies Access)
       : ({ kind: body.status } satisfies Access);
@@ -84,7 +98,13 @@ export const pull = Effect.fn("pull")(function* (request: PullRequest) {
     },
   });
   if (response.status !== 200) return failure(response.status);
-  return yield* HttpClientResponse.schemaBodyJson(PullBody)(response);
+  const decoded = yield* response.pipe(HttpClientResponse.schemaBodyJson(PullBody), Effect.result);
+  if (decoded._tag === "Failure") {
+    return Schema.isSchemaError(decoded.failure)
+      ? ("incompatible" satisfies Failure)
+      : ("offline" satisfies Failure);
+  }
+  return decoded.success;
 }, offline);
 
 export interface UploadRequest extends Scoped {

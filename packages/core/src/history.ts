@@ -7,15 +7,21 @@ export type Ingredient = Pick<
   Extract<Operation, { kind: "add" }>,
   "item" | "name" | "amount" | "unit"
 > & { readonly toTaste?: boolean | undefined };
-type Size = Pick<Buy, "amount" | "unit" | "label">;
+interface Size {
+  readonly amount: number;
+  readonly unit: string;
+  readonly label?: string | undefined;
+}
 export type Row = Ingredient & { due: number | null; done: boolean; usual: Size[]; sizes: Size[] };
 
 export function sizes(history: Buy[]) {
-  const scored = new Map<string, { buy: Buy; score: number }>();
+  const scored = new Map<string, { size: Size; score: number }>();
   let weight = 1;
   for (const buy of Arr.reverse(history)) {
-    const key = parts([buy.amount, buy.unit, buy.label]);
-    const entry = scored.get(key) ?? { buy, score: 0 };
+    if (buy.amount === null || buy.amount <= 0) continue;
+    const size: Size = { amount: buy.amount, unit: buy.unit, label: buy.label };
+    const key = parts([size.amount, size.unit, size.label]);
+    const entry = scored.get(key) ?? { size, score: 0 };
     entry.score += weight;
     scored.set(key, entry);
     weight *= 0.9;
@@ -25,9 +31,9 @@ export function sizes(history: Buy[]) {
   return {
     usual: Arr.map(
       Arr.filter(ranked, (x) => x.score >= threshold),
-      (x) => x.buy,
+      (x) => x.size,
     ),
-    sizes: Arr.map(ranked, (x) => x.buy),
+    sizes: Arr.map(ranked, (x) => x.size),
   };
 }
 function sequences(buys: Buy[]) {
@@ -77,12 +83,15 @@ function arrange(rows: Row[], edges: Edges) {
   }
   return result;
 }
+function boughtAmount(buy: Buy) {
+  return buy.amount !== null && buy.amount > 0 ? buy.amount : 1;
+}
 function due(history: Buy[], now: number) {
   const last = history.at(-1);
   const first = history[0];
   if (last === undefined || first === undefined || first.at === last.at) return false;
-  const consumed = Arr.reduce(history.slice(0, -1), 0, (sum, b) => sum + b.amount);
-  return consumed > 0 && (now - last.at) * consumed >= (last.at - first.at) * last.amount;
+  const consumed = Arr.reduce(history.slice(0, -1), 0, (sum, b) => sum + boughtAmount(b));
+  return consumed > 0 && (now - last.at) * consumed >= (last.at - first.at) * boughtAmount(last);
 }
 function replenish(
   ops: readonly Operation[],

@@ -25,7 +25,7 @@ const meta = {
 function event<K extends string, F extends Schema.Struct.Fields>(kind: K, fields: F) {
   return Schema.Struct({ ...meta, kind: Schema.Literal(kind), ...fields });
 }
-export const Operation = Schema.Union([
+const sharedOperations = [
   event("add", pictured),
   event("set", {
     ...quantity,
@@ -35,13 +35,6 @@ export const Operation = Schema.Union([
   }),
   event("remove", { item: text, unit: Schema.String }),
   event("move", { item: text, unit: Schema.optional(Schema.String), index: Schema.Int }),
-  event("buy", {
-    item: text,
-    unit: Schema.String,
-    amount: positive,
-    purchase: text,
-    label: Schema.optional(text),
-  }),
   event("undo", { purchase: text }),
   event("join", {}),
   event("finish", { everyone: Schema.Boolean }),
@@ -67,7 +60,27 @@ export const Operation = Schema.Union([
   event("check", { ...ingredient, share: amount, expected: amount }),
   event("cook", { batch: text }),
   event("dismiss", { batch: text, item: text }),
+] as const;
+
+/** Journal schema for historical and synced operations, including legacy unmeasured buys. */
+export const Operation = Schema.Union([
+  ...sharedOperations,
+  event("buy", { ...quantity, purchase: text, label: Schema.optional(text) }),
 ]);
+
+/** Write schema for newly recorded and pushed operations. New purchases require a positive amount. */
+export const NewOperation = Schema.Union([
+  ...sharedOperations,
+  event("buy", {
+    item: text,
+    unit: Schema.String,
+    amount: positive,
+    purchase: text,
+    label: Schema.optional(text),
+  }),
+]);
+
 export type Operation = typeof Operation.Type;
-type Payload<T> = T extends Operation ? Omit<T, keyof typeof meta> : never;
-export type Intent = Payload<Operation>;
+export type NewOperation = typeof NewOperation.Type;
+type Payload<T> = T extends NewOperation ? Omit<T, keyof typeof meta> : never;
+export type Intent = Payload<NewOperation>;
