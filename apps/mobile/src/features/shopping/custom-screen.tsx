@@ -6,6 +6,8 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
+import { Field } from "../../ui/field";
+import { FieldFrame } from "../../ui/field-frame";
 import { tactile } from "../../ui/haptics";
 import { Sheet } from "../../ui/sheet";
 import type { Row } from "../core";
@@ -86,15 +88,15 @@ function CountStepper({
   readonly value: string;
   readonly onChange: (count: string) => void;
 }) {
+  const [focused, setFocused] = useState(false);
   const label = t("Počet balení", "Кількість упаковок");
   return (
-    <View className="gap-2">
-      <Text className="text-base font-bold text-ink">{label}</Text>
-      <View className="h-15 flex-row items-center rounded-control border border-outline bg-white">
+    <FieldFrame active={focused} label={label}>
+      <View className="h-16 flex-row items-center px-1.5 pt-2 pb-1">
         <Pressable
           accessibilityLabel={t("Ubrat balení", "Зменшити кількість")}
           accessibilityRole="button"
-          className="h-full w-17.5 items-center justify-center rounded-xl bg-soft active:bg-mint disabled:opacity-40"
+          className="h-full w-16 shrink-0 items-center justify-center rounded-lg bg-soft active:bg-mint disabled:opacity-40"
           disabled={!canDecrement(value)}
           onPress={tactile(() => onChange(stepCount(-1)(value)))}
         >
@@ -102,21 +104,23 @@ function CountStepper({
         </Pressable>
         <TextInput
           accessibilityLabel={label}
-          className="h-full flex-1 px-2 text-center text-2xl font-bold tabular-nums text-ink"
+          className="h-full min-w-0 flex-1 px-2 text-center text-2xl font-bold tabular-nums text-ink outline-none"
           keyboardType="number-pad"
+          onBlur={() => setFocused(false)}
           onChangeText={onChange}
+          onFocus={() => setFocused(true)}
           value={value}
         />
         <Pressable
           accessibilityLabel={t("Přidat balení", "Збільшити кількість")}
           accessibilityRole="button"
-          className="h-full w-17.5 items-center justify-center rounded-xl bg-soft active:bg-mint"
+          className="h-full w-16 shrink-0 items-center justify-center rounded-lg bg-soft active:bg-mint"
           onPress={tactile(() => onChange(stepCount(1)(value)))}
         >
           <Text className="text-3xl font-semibold text-leaf">+</Text>
         </Pressable>
       </View>
-    </View>
+    </FieldFrame>
   );
 }
 
@@ -127,26 +131,20 @@ function ContentsFields({
   readonly draft: PackageDraft;
   readonly onChange: (draft: PackageDraft) => void;
 }) {
-  const contentsLabel = t("Obsah balení", "Вміст упаковки");
-  const unitLabel = t("Jednotka", "Одиниця");
   return (
     <View className="flex-row gap-2.5">
-      <View className="flex-2 gap-2">
-        <Text className="text-base font-bold text-ink">{contentsLabel}</Text>
-        <TextInput
-          accessibilityLabel={contentsLabel}
-          className="h-14 rounded-control border border-outline bg-white px-3.5 text-lg text-ink"
-          keyboardType="decimal-pad"
+      <View className="min-w-0 flex-2">
+        <Field
+          keyboard="decimal"
+          label={t("Obsah balení", "Вміст упаковки")}
           onChangeText={(contents) => onChange({ ...draft, contents })}
           value={draft.contents}
         />
       </View>
-      <View className="flex-1 gap-2">
-        <Text className="text-base font-bold text-ink">{unitLabel}</Text>
-        <TextInput
-          accessibilityLabel={unitLabel}
-          autoCapitalize="none"
-          className="h-14 rounded-control border border-outline bg-white px-3.5 text-lg text-ink"
+      <View className="min-w-0 flex-1">
+        <Field
+          keyboard="unit"
+          label={t("Jednotka", "Одиниця")}
           onChangeText={(unit) => onChange({ ...draft, unit })}
           value={draft.unit}
         />
@@ -176,14 +174,11 @@ export function CustomPackForm({ row, size }: { readonly row: Row; readonly size
       <EarlierPackRow draft={draft} onPick={setDraft} packs={packs} />
       <CountStepper onChange={(count) => setDraft({ ...draft, count })} value={draft.count} />
       <ContentsFields draft={draft} onChange={setDraft} />
-      <TextInput
-        accessibilityLabel={t("Název balení", "Назва упаковки")}
-        autoCapitalize="sentences"
-        className="h-12.5 rounded-control border border-outline bg-white px-3.5 text-base text-ink"
+      <Field
+        label={t("Název balení", "Назва упаковки")}
         maxLength={256}
         onChangeText={(label) => setDraft({ ...draft, label })}
-        placeholder={t("Název balení (volitelné)", "Назва упаковки (необов’язково)")}
-        placeholderTextColorClassName="accent-muted"
+        placeholder={t("Volitelné", "Необов’язково")}
         value={draft.label}
       />
       <ValidationMessage message={checked.ok ? error : checked.error} />

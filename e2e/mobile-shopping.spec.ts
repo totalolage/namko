@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import {
   captureHaptics,
   dragRow,
+  expectBorderLabel,
   expectNoHorizontalOverflow,
   readHaptics,
   requireBox,
@@ -44,7 +45,26 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
   const other = dialog.getByText("Jiné množství", { exact: true });
   await other.click();
   await expect(dialog.getByText("Kolik berete?", { exact: true })).toBeVisible();
-  await dialog.getByLabel("Přidat balení", { exact: true }).click();
+  const count = dialog.getByLabel("Počet balení", { exact: true });
+  const minus = dialog.getByLabel("Ubrat balení", { exact: true });
+  const plus = dialog.getByLabel("Přidat balení", { exact: true });
+  const minusBox = await requireBox(minus, "stepper minus");
+  const countBox = await requireBox(count, "stepper count");
+  const plusBox = await requireBox(plus, "stepper plus");
+  expect(minusBox.x + minusBox.width).toBeLessThanOrEqual(countBox.x + 1);
+  expect(countBox.x + countBox.width).toBeLessThanOrEqual(plusBox.x + 1);
+  await expectBorderLabel(
+    dialog,
+    "Obsah balení",
+    dialog.getByLabel("Obsah balení", { exact: true }),
+  );
+  await expectBorderLabel(dialog, "Jednotka", dialog.getByLabel("Jednotka", { exact: true }));
+  await expectBorderLabel(
+    dialog,
+    "Název balení",
+    dialog.getByLabel("Název balení", { exact: true }),
+  );
+  await plus.click();
   await page.keyboard.press("Escape");
   await expect(other).toBeVisible();
   await page.keyboard.press("Escape");

@@ -113,6 +113,59 @@ export async function requireBox(locator: Locator, description: string): Promise
   return box;
 }
 
+/** Verifies that an input label straddles its control's top border instead of floating above it. */
+export async function expectBorderLabel(
+  scope: Page | Locator,
+  labelText: string,
+  control: Locator,
+): Promise<void> {
+  const label = scope.getByText(labelText, { exact: true }).first();
+  await expect(label).toBeVisible();
+  await expect(control).toBeVisible();
+  const controlHandle = await control.elementHandle();
+  if (controlHandle === null) {
+    throw new Error(`Missing element for control "${labelText}"`);
+  }
+  const metrics = await label
+    .evaluate((labelNode, controlNode) => {
+      const labelBox = labelNode.getBoundingClientRect();
+      const controlBox = controlNode.getBoundingClientRect();
+      return {
+        labelBox: {
+          x: labelBox.x,
+          y: labelBox.y,
+          width: labelBox.width,
+          height: labelBox.height,
+        },
+        controlBox: {
+          x: controlBox.x,
+          y: controlBox.y,
+          width: controlBox.width,
+          height: controlBox.height,
+        },
+        clipped: labelNode.scrollWidth > labelNode.clientWidth + 1,
+      };
+    }, controlHandle)
+    .finally(() => controlHandle.dispose());
+  const { labelBox, controlBox, clipped } = metrics;
+  expect(labelBox.y, `Label "${labelText}" must start above the control top edge`).toBeLessThan(
+    controlBox.y,
+  );
+  expect(
+    labelBox.y + labelBox.height,
+    `Label "${labelText}" must cross the control top border`,
+  ).toBeGreaterThan(controlBox.y);
+  expect(
+    labelBox.x,
+    `Label "${labelText}" must sit inside the control left edge`,
+  ).toBeGreaterThanOrEqual(controlBox.x - 2);
+  expect(
+    labelBox.x + labelBox.width,
+    `Label "${labelText}" must fit inside the control right edge`,
+  ).toBeLessThanOrEqual(controlBox.x + controlBox.width + 2);
+  expect(clipped, `Label "${labelText}" must not be truncated`).toBe(false);
+}
+
 export async function dragRow(
   page: Page,
   box: { readonly x: number; readonly y: number; readonly height: number },

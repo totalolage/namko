@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  expectBorderLabel,
   expectDialogEntrance,
   expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
@@ -11,6 +12,8 @@ import {
   tinyJpegBytes,
   waitForSyncPush,
 } from "./helpers";
+
+const unitLabel = /^Jednotka$/;
 
 async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
   const visible = await page.getByRole("option").evaluateAll(
@@ -112,8 +115,12 @@ async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator)
   }
 
   await name.fill("Sůl");
-  await dialog.getByLabel("Velikost balení", { exact: true }).fill("500");
+  const packSize = dialog.getByLabel("Velikost balení", { exact: true });
+  await packSize.fill("500");
   const unit = dialog.getByRole("combobox", { name: "Jednotka balení" });
+  await expectBorderLabel(dialog, "Název", name);
+  await expectBorderLabel(dialog, "Velikost balení", packSize);
+  await expectBorderLabel(dialog, "Jednotka balení", unit);
   await unit.fill("g");
   await dialog.getByRole("option", { name: gramOption }).click();
   await dialog.getByRole("button", { name: "+ Přidat balení" }).click();
@@ -180,6 +187,20 @@ test.describe("desktop web app", () => {
     await expect(page.getByRole("listbox")).toBeHidden();
 
     await page.getByRole("button", { name: "+ Další surovina" }).click();
+    const unitField = page.getByRole("combobox", { name: "Jednotka" });
+    await unitField.first().click();
+    const unitList = page.getByRole("listbox", { name: "Jednotky domácnosti" });
+    await expect(unitList).toBeVisible();
+    const listZ = await unitList.evaluate((node) => Number(getComputedStyle(node).zIndex));
+    const laterLabelZ = await page
+      .locator("dialog[open] label")
+      .filter({ hasText: unitLabel })
+      .nth(1)
+      .evaluate((node) => getComputedStyle(node).zIndex);
+    expect(listZ, "Open unit dropdown must establish a positive z-index layer").toBeGreaterThan(0);
+    expect(laterLabelZ, "Sibling field labels must not stack above an open dropdown").toBe("auto");
+    await unitField.first().press("Escape");
+    await expect(unitList).toBeHidden();
     await field.nth(1).click();
     await expect(potato).toBeVisible();
     await page.getByRole("button", { name: "Odebrat surovinu Sůl" }).click();
@@ -207,6 +228,10 @@ test.describe("desktop web app", () => {
 
     await page.goto(`${origin}/?desktop=1`);
     await page.getByRole("button", { name: "Seznam", exact: true }).click();
+    const addForm = page.getByRole("form", { name: "Přidat položku" });
+    await expectBorderLabel(addForm, "Položka", addForm.getByRole("combobox", { name: "Položka" }));
+    await expectBorderLabel(addForm, "Množství", addForm.getByLabel("Množství", { exact: true }));
+    await expectBorderLabel(addForm, "Jednotka", addForm.getByLabel("Jednotka", { exact: true }));
     const input = page.getByPlaceholder("Co je potřeba?");
     await input.fill("Молоко");
     await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
@@ -262,6 +287,8 @@ test.describe("desktop web app", () => {
     await units.last().selectOption({ label: "gram" });
     await page.getByRole("textbox", { name: "Množství" }).last().fill("500");
     const ingredient = page.getByRole("combobox", { name: "Platí jen pro surovinu" });
+    await expectBorderLabel(page, "Platí jen pro surovinu", ingredient);
+    await expectBorderLabel(page, "Jednotka", units.first());
     const hasArrowInset = await ingredient.evaluate((field) => {
       const css = getComputedStyle(field);
       return css.paddingInlineEnd === "40px" && css.backgroundPositionX.includes("14px");

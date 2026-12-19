@@ -27,7 +27,6 @@ const unitSuggestions =
  */
 export function UnitField(props: {
   readonly label?: string;
-  readonly border?: boolean;
   readonly unit: string;
   readonly amount: string;
   readonly placeholder?: string;
@@ -47,7 +46,6 @@ export function UnitField(props: {
     <Field
       dropdown
       keyboard="unit"
-      labelPosition={props.border === true ? "border" : "above"}
       label={props.label ?? t("Jednotka", "Одиниця")}
       onBlur={() => {
         setEditing(false);

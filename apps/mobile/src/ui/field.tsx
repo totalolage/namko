@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Text, TextInput, type TextInputKeyPressEvent, View } from "react-native";
+import { TextInput, type TextInputKeyPressEvent, View } from "react-native";
 import { cn } from "./cn";
 import {
   type ComboboxState,
@@ -18,6 +18,7 @@ import {
   restingCombobox,
   showCombobox,
 } from "./combobox-state";
+import { FieldFrame } from "./field-frame";
 import { Floating } from "./floating";
 import { optionId } from "./listbox-keys";
 import { Chevron, Listbox, type MenuOption } from "./select";
@@ -34,7 +35,6 @@ const keyboards = {
 
 export interface FieldProps {
   readonly label: string;
-  readonly labelPosition?: "above" | "border" | "hidden";
   readonly value: string;
   readonly onChangeText: (value: string) => void;
   readonly multiline?: boolean;
@@ -73,6 +73,7 @@ function useCombobox(callbacks: ComboboxInput) {
   return {
     list,
     options,
+    focused: state.focused,
     ...comboboxView({ state, count }),
     hide: () => setState(hideCombobox),
     reopen: () => setState(showCombobox(-1)),
@@ -182,9 +183,8 @@ function FieldInput(
       autoFocus={props.autoFocus ?? false}
       className={cn(
         dropdown && "pr-10",
-        multiline ? "min-h-24 max-h-40 py-2" : "min-h-12",
-        box.open ? "border-leaf" : "border-muted",
-        "rounded-xl border bg-white px-3 text-base text-ink",
+        multiline ? "min-h-24 max-h-40 pt-3.5 pb-2" : "min-h-12",
+        "rounded-xl px-3 text-base text-ink outline-none",
       )}
       keyboardType={keyboards[keyboard]}
       maxLength={props.maxLength}
@@ -218,24 +218,11 @@ export function Field(props: FieldProps) {
     onBlur: props.onBlur ?? nothing,
   });
   return (
-    <View
-      className={cn(
-        props.multiline !== true && "min-w-0 flex-1",
-        props.labelPosition !== "border" && "gap-1.5",
-      )}
+    <FieldFrame
+      active={box.open || box.focused}
+      className={props.multiline !== true ? "min-w-0 flex-1" : undefined}
+      label={label}
     >
-      {props.labelPosition !== "hidden" && (
-        <Text
-          pointerEvents="none"
-          className={
-            props.labelPosition === "border"
-              ? "z-10 -mb-2 ml-2 self-start bg-paper px-1 text-xs font-semibold text-muted"
-              : "text-sm font-semibold text-ink"
-          }
-        >
-          {label}
-        </Text>
-      )}
       <View onPointerDown={box.reopen}>
         <FieldInput {...props} box={box} input={input} />
         {props.dropdown === true && <Chevron />}
@@ -243,6 +230,6 @@ export function Field(props: FieldProps) {
       {suggestions !== undefined && (
         <Suggestions box={box} input={input} label={label} options={box.options} />
       )}
-    </View>
+    </FieldFrame>
   );
 }
