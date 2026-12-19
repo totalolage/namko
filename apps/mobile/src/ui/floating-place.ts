@@ -24,6 +24,8 @@ export type Placement =
       readonly kind: "below" | "above";
       readonly left: number;
       readonly width: number;
+      readonly minWidth: number;
+      readonly maxWidth: number;
       /** Distance from the host's top edge (below) or bottom edge (above). */
       readonly edge: number;
       readonly maxHeight: number;
@@ -42,6 +44,8 @@ export interface PlaceInput {
   readonly visibleBottom: number;
   /** The list's natural height, capped at the tallest it may grow. */
   readonly height: number;
+  /** The list's natural width, so it may outgrow a narrow anchor up to the host's edges. */
+  readonly width?: number;
 }
 
 /**
@@ -66,7 +70,9 @@ const measured = (input: PlaceInput, width: number): Platform => {
  * left, and hides once the anchor scrolls out of the visible area.
  */
 export function placeFloating(input: PlaceInput): Promise<Placement> {
-  const width = Math.min(input.anchor.width, input.host.width - 2 * floatingMargin);
+  const maxWidth = Math.max(0, input.host.width - 2 * floatingMargin);
+  const minWidth = Math.min(input.anchor.width, maxWidth);
+  const width = Math.min(maxWidth, Math.max(input.anchor.width, input.width ?? 0));
   let maxHeight = 0;
   return computePosition(
     {},
@@ -88,13 +94,15 @@ export function placeFloating(input: PlaceInput): Promise<Placement> {
       ],
     },
   ).then((placed): Placement => {
-    if (placed.middlewareData.hide?.referenceHidden === true || maxHeight <= 0)
+    if (placed.middlewareData.hide?.referenceHidden === true || maxHeight <= 0 || width <= 0)
       return { kind: "hidden" };
     const above = Str.startsWith("top")(placed.placement);
     return {
       kind: above ? "above" : "below",
       left: placed.x,
       width,
+      minWidth,
+      maxWidth,
       edge: above
         ? input.host.height - input.anchor.y + floatingGap
         : input.anchor.y + input.anchor.height + floatingGap,
@@ -116,6 +124,8 @@ export const samePlacement = ({
     : a.kind === b.kind &&
       a.left === b.left &&
       a.width === b.width &&
+      a.minWidth === b.minWidth &&
+      a.maxWidth === b.maxWidth &&
       a.edge === b.edge &&
       a.maxHeight === b.maxHeight;
 
