@@ -77,7 +77,7 @@ async function dragFlourBack(page: Page, row: Locator, potatoes: Locator): Promi
 test.describe("mobile recipe detail ingredient actions", () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
 
-  test("reorders ingredients by drag, edits pantry packs from swipe, edits inline drafts and uploads item photo on hold", async ({
+  test("reorders ingredients by drag, edits pantry name from swipe, edits inline drafts and uploads item photo on hold", async ({
     connectedPage: page,
     household,
     origin,

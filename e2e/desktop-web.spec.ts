@@ -212,6 +212,12 @@ test.describe("desktop web app", () => {
     await page.reload();
     await page.getByRole("button", { name: "Otevřít nákup", exact: true }).click();
     await buy.click();
+    const picker = page.getByRole("dialog", { name: "Koupeno: Молоко", exact: true });
+    await expect(picker).toBeVisible();
+    await picker.getByLabel("Obsah", { exact: true }).fill("1");
+    await picker.getByLabel("Jednotka", { exact: true }).fill("l");
+    await picker.getByRole("button", { name: "Zapsat nákup", exact: true }).click();
+    await expect(picker).toBeHidden();
     await page.waitForFunction(() => {
       const basket = document.querySelector('section[aria-label="V košíku"]');
       const list = document.querySelector('[aria-label="Nákupní seznam"]')?.firstElementChild;

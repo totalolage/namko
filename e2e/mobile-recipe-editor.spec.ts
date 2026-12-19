@@ -301,7 +301,7 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
 test.describe("mobile recipe editor", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("creates a recipe with photo generation, staged ingredients, common packs and distinct photo uploads", async ({
+  test("creates a recipe with photo generation, staged ingredients and distinct photo uploads", async ({
     connectedPage: page,
     origin,
   }) => {

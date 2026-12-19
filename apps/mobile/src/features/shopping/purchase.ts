@@ -32,7 +32,7 @@ function buy(
 }
 
 function sizeKey(size: Pick<Buy, "amount" | "unit" | "label">) {
-  return `${size.amount ?? ""}\u0000${size.unit}\u0000${size.label ?? ""}`;
+  return `${size.amount}\u0000${size.unit}\u0000${size.label ?? ""}`;
 }
 
 /** A purchase the shopper can record with one tap. */
@@ -137,7 +137,6 @@ function packDraftFromMatch(
   unit: string | undefined,
 ): Option.Option<PackageDraft> {
   if (
-    size.amount === null ||
     rawCount === undefined ||
     rawContents === undefined ||
     unit === undefined ||
@@ -159,7 +158,7 @@ function packDraftFromMatch(
 
 function parsePackLabel(size: Pick<Buy, "amount" | "unit" | "label">): Option.Option<PackageDraft> {
   const label = Str.trim(size.label ?? "");
-  if (label === "" || size.amount === null) return Option.none();
+  if (label === "") return Option.none();
   const withUnit = countedPackPattern.exec(label);
   if (withUnit !== null) {
     const [, rawCount, rawContents, unit] = withUnit;
