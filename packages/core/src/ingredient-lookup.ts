@@ -69,3 +69,43 @@ export const ingredientLookup =
       create: key !== "" && exact.length === 0 ? Str.trim(text) : null,
     };
   };
+
+const draftPrefix = "\u0000";
+
+/**
+ * Matches household items plus distinct new names typed on other rows of the same recipe.
+ * Catalog items keep their id; draft-only names return `item: ""`.
+ */
+export const recipeIngredientMatches =
+  ({
+    text,
+    locale,
+    aliases,
+    draftNames = [],
+  }: {
+    readonly text: string;
+    readonly locale: Locale;
+    readonly aliases?: Aliases | undefined;
+    readonly draftNames?: readonly string[];
+  }) =>
+  (catalog: Catalog): readonly Match[] => {
+    const combined = new Map<string, string>(catalog);
+    const seen = new Set<string>();
+    for (const [item, name] of catalog) {
+      for (const key of candidateKeys(name, aliases?.get(item))) seen.add(key);
+    }
+    for (const raw of draftNames) {
+      const trimmed = Str.trim(raw);
+      const key = searchKey(trimmed);
+      if (key === "" || seen.has(key)) continue;
+      seen.add(key);
+      combined.set(`${draftPrefix}${key}`, trimmed);
+    }
+    return Arr.map(
+      ingredientLookup({ text, locale, aliases })(combined).matches,
+      ({ item, name }) => ({
+        item: Str.startsWith(draftPrefix)(item) ? "" : item,
+        name,
+      }),
+    );
+  };

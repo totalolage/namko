@@ -14,8 +14,7 @@ import {
   photoOnlyIntent,
   recipeEditorPhoto,
 } from "./photo-target";
-import { emptyIngredient, queuedPhotos, recipeDraft, recipeIntent } from "./plan";
-import { chooseAll } from "./recipe-fixture";
+import { emptyIngredient, recipeDraft, recipeIntent } from "./plan";
 
 const photoA: Photo = { bytes: new Uint8Array([1, 2]), type: "image/jpeg" };
 const photoB: Photo = { bytes: new Uint8Array([3, 4]), type: "image/png" };
@@ -75,10 +74,10 @@ function createRecipe(
 ): Recipe {
   const result = recipeIntent({
     recipe: undefined,
-    draft: chooseAll({ catalog: home.list().catalog, id: ids(`${name}-item`) })({
+    draft: {
       name,
       ingredients: Arr.map(ingredients, (line) => ({ ...emptyIngredient, ...line })),
-    }),
+    },
     catalog: home.list().catalog,
     id: ids("r"),
   });
@@ -344,17 +343,6 @@ describe("immediate photo persistence for existing household items across editor
       ok: true,
       value: { kind: "add", item: "milk", name: "Mléko", amount: 2, unit: "l" },
     });
-
-    // Recipe editor with one existing item (no staged photo) and one created item (staged photo).
-    const draft = {
-      name: "Palačinky",
-      ingredients: [
-        { ...emptyIngredient, item: "milk", name: "Mléko", amount: "1", unit: "l" },
-        { ...emptyIngredient, item: "dill", name: "Kopr" },
-      ],
-      fresh: [{ item: "dill", name: "Kopr", photo: photoB, packs: [] }],
-    };
-    expect(queuedPhotos(draft)).toEqual([{ item: "dill", photo: photoB }]);
   });
 });
 

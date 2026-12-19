@@ -25,13 +25,12 @@ const PositiveAmount = Schema.Finite.check(
 const ItemPicture = { photo: Schema.String, preview: Schema.String };
 
 /**
- * One line of the recipe editor. `item` is "" until an existing household item or staged new item
- * is explicitly chosen; `fresh` distinguishes a staged item in `editor.fresh` from the catalog.
+ * One line of the recipe editor. `item` is "" until an existing household item is chosen or
+ * resolved on save.
  */
 export const DraftIngredient = Schema.Struct({
   replacing: Schema.optionalKey(Schema.Boolean),
   item: Schema.String,
-  fresh: Schema.Boolean,
   name: Schema.String,
   amount: Schema.String,
   unit: Schema.String,
@@ -40,29 +39,12 @@ export const DraftIngredient = Schema.Struct({
 });
 export type DraftIngredient = typeof DraftIngredient.Type;
 
-/** A new household item staged inside the recipe editor until the recipe saves. */
-export const FreshIngredient = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  ...ItemPicture,
-});
-export type FreshIngredient = typeof FreshIngredient.Type;
-
 /** An open unit lookup: highlighted option (-1 for none) and text typed since opening. */
 export const UnitLookup = Schema.Struct({
   active: Schema.Int,
   typed: Schema.NullOr(Schema.String),
 });
 export type UnitLookup = typeof UnitLookup.Type;
-
-/** The open modal creating a new household item for one recipe line. */
-export const NewIngredientDraft = Schema.Struct({
-  line: Schema.Int,
-  name: Schema.String,
-  ...ItemPicture,
-  error: Schema.NullOr(Schema.String),
-});
-export type NewIngredientDraft = typeof NewIngredientDraft.Type;
 
 const LookupField = Schema.Literals(["name", "unit"]);
 
@@ -84,10 +66,9 @@ const PhotoPanel = Schema.Literals(["closed", "choose", "camera", "consent"]);
 /** The live camera, starting until it shows a picture or is refused. */
 const CameraState = Schema.Union([Schema.Literals(["starting", "live"]), CameraRefusal]);
 
-/** What a photo is for: the open recipe, a new ingredient being created, the new item or the open row. */
+/** What a photo is for: the open recipe, the new item or the open row. */
 export const PhotoTarget = Schema.Union([
   Schema.TaggedStruct("Recipe", {}),
-  Schema.TaggedStruct("NewIngredient", {}),
   Schema.TaggedStruct("Draft", {}),
   Schema.TaggedStruct("Row", {}),
 ]);
@@ -114,14 +95,40 @@ export const RecipeDraft = Schema.Struct({
   photo: Schema.String,
   preview: Schema.String,
   ingredients: Schema.Array(DraftIngredient),
-  fresh: Schema.Array(FreshIngredient),
-  nextFresh: Schema.Int,
-  creating: Schema.NullOr(NewIngredientDraft),
   lookup: Schema.NullOr(IngredientLookup),
-  /** Line whose next focus event comes from closing the modal and must not reopen its listbox. */
-  suppressFocus: Schema.NullOr(Schema.Int),
 });
 export type RecipeDraft = typeof RecipeDraft.Type;
+
+/** One ingredient as resolved and sent by the recipe editor. */
+export const SavedIngredient = Schema.Struct({
+  item: Schema.String,
+  name: Schema.String,
+  unit: Schema.String,
+  amount: Amount,
+  toTaste: Schema.optionalKey(Schema.Boolean),
+});
+export type SavedIngredient = typeof SavedIngredient.Type;
+
+/** What this recipe editor opened from or last sent, per independently mergeable field. */
+export const RecipeBaseline = Schema.Struct({
+  recipe: Schema.String,
+  name: Schema.String,
+  nameBase: Schema.String,
+  ingredients: Schema.Array(SavedIngredient),
+  ingredientsBase: Schema.String,
+});
+export type RecipeBaseline = typeof RecipeBaseline.Type;
+
+/** The resolved identities and bases a recipe save just recorded in the household journal. */
+export const CommittedRecipe = Schema.Struct({
+  membership: Schema.String,
+  recipe: Schema.String,
+  name: Schema.optionalKey(Schema.String),
+  nameBase: Schema.optionalKey(Schema.String),
+  ingredients: SavedIngredient.pipe(Schema.Array, Schema.optionalKey),
+  ingredientsBase: Schema.optionalKey(Schema.String),
+});
+export type CommittedRecipe = typeof CommittedRecipe.Type;
 
 export const ItemDraft = Schema.Struct({
   active: Schema.NullOr(Schema.Int),
@@ -246,7 +253,7 @@ export type Action = typeof Action.Type;
 
 export const EditOrigin = Schema.Struct({
   membership: Schema.String,
-  previous: Schema.Union([RecipeDraft, RowDraft]),
+  previous: Schema.Union([RecipeBaseline, RowDraft]),
 });
 export type EditOrigin = typeof EditOrigin.Type;
 
@@ -266,7 +273,10 @@ export const AppMessage = UiSchema.TaggedEnum({
     entityId: Schema.String,
     detach: Schema.Boolean,
   },
-  SucceededAction: { action: Schema.String },
+  SucceededAction: {
+    action: Schema.String,
+    committed: Schema.optionalKey(CommittedRecipe),
+  },
   FailedEdit: { origin: EditOrigin },
   FailedAction: { action: Schema.String, reason: Refusal, detail: Schema.String },
   LoadedMembers: {
@@ -335,19 +345,12 @@ export const AppMessage = UiSchema.TaggedEnum({
     value: Schema.String,
   },
   OpenedIngredientLookup: { index: Schema.Int, field: LookupField, active: Schema.Int },
-  FocusedIngredientLookup: { index: Schema.Int },
   ClosedIngredientLookup: {},
   PickedIngredient: {
     index: Schema.Int,
     item: Schema.String,
     name: Schema.String,
-    fresh: Schema.Boolean,
   },
-  OpenedNewIngredient: { index: Schema.Int, name: Schema.String },
-  CancelledNewIngredient: {},
-  UpdatedNewIngredientName: { name: Schema.String },
-  PickedExistingFromNew: { item: Schema.String, name: Schema.String, fresh: Schema.Boolean },
-  SubmittedNewIngredient: {},
   PickedUnit: { index: Schema.Int, unit: Schema.String },
   ToggledToTaste: { index: Schema.Int },
   ClickedAddIngredient: {},

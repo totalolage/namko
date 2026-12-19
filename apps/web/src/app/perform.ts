@@ -4,12 +4,20 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
+import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
 import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
 import { fresh, Household, HouseholdError, type Intent } from "../household";
-import { projection } from "../present";
+import { projection, type Recipe } from "../present";
 import { activeState } from "./active-state";
-import { Action, AppMessage, EditOrigin } from "./messages";
-import { rebaseRecipe } from "./recipe-changes";
+import {
+  Action,
+  AppMessage,
+  type CommittedRecipe,
+  EditOrigin,
+  type SavedIngredient,
+} from "./messages";
+import { rebaseRecipe, sameIngredients, toSavedIngredient } from "./recipe-changes";
 
 const withLabel = (label: string | null) => (label === null ? {} : { label });
 const withName = (name: string | null) => (name === null ? {} : { name });
@@ -152,26 +160,119 @@ interface Request {
   readonly origin?: EditOrigin | undefined;
 }
 
+type MintedByRecipe = Map<string, Map<string, string>>;
+type SaveAction = Extract<Action, { _tag: "SaveRecipe" }>;
+type RecipeIntent = Extract<Intent, { kind: "recipe" }>;
+
+const mintedKey = (membership: string, recipe: string) => `${membership}\0${recipe}`;
+
+const rememberMinted = (
+  minted: MintedByRecipe,
+  membership: string,
+  action: SaveAction,
+  intent: RecipeIntent,
+) => {
+  const prefix = `${membership}\0`;
+  for (const key of minted.keys()) {
+    if (!Str.startsWith(prefix)(key)) minted.delete(key);
+  }
+  if (action.ingredients === null || intent.ingredients === undefined) return;
+  const key = mintedKey(membership, intent.recipe);
+  const entries = minted.get(key) ?? new Map<string, string>();
+  for (const [index, line] of action.ingredients.entries()) {
+    const saved = intent.ingredients[index];
+    if (line.item === "" && saved !== undefined && saved.item !== "") {
+      entries.set(searchKey(line.name), saved.item);
+    }
+  }
+  if (entries.size > 0) minted.set(key, entries);
+};
+
+const committedIngredientsOf = (action: SaveAction, intent: RecipeIntent) => {
+  if (intent.ingredients === undefined) return;
+  return Arr.map(intent.ingredients, (line, index) => {
+    const typed = action.ingredients?.[index];
+    const name = typed?.item === "" ? typed.name : line.name;
+    return toSavedIngredient({ ...line, name });
+  });
+};
+
+const committedName = (
+  name: string | undefined,
+  dish: { readonly name: string; readonly base: string } | undefined,
+) => (name !== undefined && dish?.name === name ? { name, nameBase: dish.base } : {});
+
+const committedLines = (
+  ingredients: readonly SavedIngredient[] | undefined,
+  dish: Recipe | undefined,
+) => {
+  if (ingredients === undefined) return {};
+  if (dish !== undefined && sameIngredients(ingredients)(dish.ingredients)) {
+    return { ingredients, ingredientsBase: dish.base };
+  }
+  return { ingredients };
+};
+
+const committedRecipeOf = Effect.fn("committedRecipeOf")(function* (
+  household: Household["Service"],
+  request: Request,
+  intent: Intent,
+  minted: MintedByRecipe,
+): Effect.fn.Return<CommittedRecipe | undefined> {
+  if (
+    intent.kind !== "recipe" ||
+    request.origin === undefined ||
+    request.action._tag !== "SaveRecipe"
+  )
+    return;
+  const { membership } = request.origin;
+  rememberMinted(minted, membership, request.action, intent);
+  const latest = yield* Stream.runHead(household.states);
+  const dish = latest.pipe(
+    Option.flatMap((state) =>
+      state.status === "ready" && state.membership === membership
+        ? Arr.findFirst(projection(state.operations).recipes, (r) => r.recipe === intent.recipe)
+        : Option.none(),
+    ),
+    Option.getOrUndefined,
+  );
+  return {
+    membership,
+    recipe: intent.recipe,
+    ...committedName(intent.name, dish),
+    ...committedLines(committedIngredientsOf(request.action, intent), dish),
+  };
+});
+
 const queuedAction = Effect.fn("queuedAction")(function* (
   household: Household["Service"],
   { action, origin }: Request,
+  minted: MintedByRecipe,
 ) {
   if (origin === undefined) return action;
   const state = yield* activeState(household, origin.membership);
   const previous = origin.previous;
+  const shop = projection(state.operations);
   if (!("recipe" in previous)) {
     const present = Arr.some(
-      projection(state.operations).rows,
+      shop.rows,
       (row) => row.item === previous.item && row.unit === previous.unit,
     );
     if (!present) return yield* HouseholdError.make({ reason: "stale", detail: "Row removed" });
     return action;
   }
   if (action._tag !== "SaveRecipe") return action;
+  const enrichment = yield* Stream.runHead(household.enrichments);
+  const aliases = enrichment.pipe(
+    Option.map(({ manifest }) => itemTranslationAliases({ manifest, catalog: shop.catalog })),
+    Option.getOrUndefined,
+  );
   const rebased = rebaseRecipe({
     action,
     previous,
-    shop: projection(state.operations),
+    shop,
+    aliases,
+    minted: minted.get(mintedKey(origin.membership, action.recipe)),
   });
   if (rebased === null)
     return yield* HouseholdError.make({ reason: "stale", detail: "Recipe removed" });
@@ -187,13 +288,17 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const household = yield* Household;
+      const minted: MintedByRecipe = new Map();
       return Effect.fn("Perform")(
         function* (request: Request) {
-          const action = yield* queuedAction(household, request);
+          const action = yield* queuedAction(household, request, minted);
           const intent = yield* intentOf(action);
           if (intent !== null) {
             yield* household.send(intent);
-            return AppMessage.SucceededAction({ action: action._tag });
+            const committed = yield* committedRecipeOf(household, request, intent, minted);
+            return committed === undefined
+              ? AppMessage.SucceededAction({ action: action._tag })
+              : AppMessage.SucceededAction({ action: action._tag, committed });
           }
           return yield* online(household, action);
         },

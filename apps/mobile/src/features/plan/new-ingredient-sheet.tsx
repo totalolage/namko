@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import { useCallback, useReducer, useRef, useState } from "react";
 import type { FreshNameCheck } from "../../../../../packages/core/src/ingredient-creation";
 import { t } from "../../locale";
-import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Note } from "../../ui/note";
 import { Sheet } from "../../ui/sheet";
@@ -16,16 +15,12 @@ import {
   changeSheet,
   editItemName,
   editSheetDraft,
-  type FreshItem,
-  freshName,
   freshNameMessage,
   type PantryItemBaseline,
   type PantryItemContext,
   pantryItemIntents,
   type SheetChange,
   type SheetDraft,
-  sheetDraft,
-  sheetItem,
 } from "./new-ingredient";
 import type { Photo } from "./photo";
 import { photoSheetOpen } from "./photo-choice";
@@ -34,19 +29,6 @@ import { ChoicePanel } from "./photo-field";
 import { choiceTitle, itemPhotoLabels, tileLabel } from "./photo-labels";
 import type { ItemTarget } from "./photo-target";
 import { useItemPhotoChoice } from "./use-item-photo-choice";
-
-export interface NewIngredientProps {
-  /** The search text the person chose to create. */
-  readonly query: string;
-  readonly catalog: ReadonlyMap<string, string>;
-  readonly fresh: readonly FreshItem[];
-  readonly id: () => string;
-  /** Closes without changing the row. */
-  readonly onCancel: () => void;
-  readonly onCreate: (fresh: FreshItem) => void;
-  /** Chooses the household or draft item the refined name turned out to be. */
-  readonly onExisting: (match: { readonly item: string; readonly name: string }) => void;
-}
 
 export interface PantryItemProps {
   readonly item: string;
@@ -61,7 +43,7 @@ interface Form {
   readonly choice: PhotoChoice;
   readonly check: FreshNameCheck;
   readonly current: string;
-  readonly flush?: (() => void) | undefined;
+  readonly flush: () => void;
   readonly submit: () => void;
 }
 
@@ -83,25 +65,6 @@ function useItemDraft<Initial>(
   const onPhoto = useCallback((photo: Photo) => change({ kind: "photo", photo }), []);
   const choice = useItemPhotoChoice({ target, name: draft.name, onPhoto, onBusy });
   return { draft, change, choice };
-}
-
-const newItem = { kind: "new" } as const;
-
-function useNewIngredient(props: NewIngredientProps): Form {
-  const { draft, change, choice } = useItemDraft(newItem, props.query, sheetDraft);
-  const submit = () => {
-    const item = sheetItem(props)(draft);
-    if (item.ok) props.onCreate({ ...item.value, item: props.id() });
-    else change({ kind: "error", error: item.error });
-  };
-  return {
-    draft,
-    change,
-    choice,
-    check: freshName(props)(draft.name),
-    current: "",
-    submit,
-  };
 }
 
 interface PantrySave {
@@ -171,34 +134,17 @@ function usePantryItem(props: PantryItemProps): Form {
   };
 }
 
-/** Offers the item the refined name already belongs to instead of a duplicate. */
-function Duplicate(props: {
-  readonly check: FreshNameCheck;
-  readonly onExisting?: NewIngredientProps["onExisting"] | undefined;
-}) {
-  const { check, onExisting } = props;
+/** Warns when the edited name already belongs to another household item. */
+function Duplicate({ check }: { readonly check: FreshNameCheck }) {
   if (check.kind !== "existing") return null;
-  return (
-    <Note title={freshNameMessage(check)} tone="warn">
-      {onExisting !== undefined && (
-        <Button
-          label={t(`Použít „${check.name}“`, `Використати «${check.name}»`)}
-          onPress={() => onExisting(check)}
-          size="fit"
-          variant="link"
-        />
-      )}
-    </Note>
-  );
+  return <Note title={freshNameMessage(check)} tone="warn" />;
 }
 
 interface ShellProps {
   readonly form: Form;
   readonly title: string;
   readonly hint: string;
-  readonly submitLabel?: string;
   readonly onCancel: () => void;
-  readonly onExisting?: NewIngredientProps["onExisting"];
 }
 
 function Details(props: ShellProps) {
@@ -223,19 +169,9 @@ function Details(props: ShellProps) {
           value={draft.name}
         />
       </ItemPhotoTile>
-      <Duplicate check={form.check} onExisting={props.onExisting} />
+      <Duplicate check={form.check} />
       <Text variant="small">{props.hint}</Text>
       {draft.error !== "" && <Note title={draft.error} tone="warn" />}
-      {props.submitLabel !== undefined && (
-        <>
-          <Button
-            disabled={form.check.kind !== "ok" || locked}
-            label={props.submitLabel}
-            onPress={form.submit}
-          />
-          <Button label={t("Zrušit", "Скасувати")} onPress={props.onCancel} variant="link" />
-        </>
-      )}
     </>
   );
 }
@@ -263,27 +199,6 @@ function ItemFormSheet(props: ShellProps) {
     >
       {choosing ? <ChoicePanel choice={choice} disabled={false} /> : <Details {...props} />}
     </Sheet>
-  );
-}
-
-/**
- * Creates an ingredient for one recipe row: a refined name and an optional photo.
- * Nothing reaches the household until the recipe saves; closing it changes nothing.
- */
-export function NewIngredientSheet(props: NewIngredientProps) {
-  const form = useNewIngredient(props);
-  return (
-    <ItemFormSheet
-      form={form}
-      hint={t(
-        "Surovina se přidá do domácnosti, až recept uložíte.",
-        "Інгредієнт додасться до домівки, коли збережете рецепт.",
-      )}
-      onCancel={props.onCancel}
-      onExisting={props.onExisting}
-      submitLabel={t("Přidat surovinu", "Додати інгредієнт")}
-      title={t("Nová surovina", "Новий інгредієнт")}
-    />
   );
 }
 

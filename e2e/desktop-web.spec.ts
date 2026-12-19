@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   expectBorderLabel,
@@ -49,41 +49,10 @@ async function exerciseDesktopPhotoGeneration(page: Page, origin: string): Promi
   await expect(button("Změnit fotku jídla")).toBeVisible();
 }
 
-async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator): Promise<void> {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await field.fill("Mořská");
-  await expectDialogEntrance(page, "Nová surovina", "translate", () =>
-    page.getByRole("option", { name: "+ Nová surovina „Mořská“" }).click(),
-  );
-  const dialog = page.getByRole("dialog", { name: "Nová surovina", exact: true });
-  const name = dialog.getByLabel("Název", { exact: true });
-  await expect(name).toHaveValue("Mořská");
-
-  await page.setViewportSize({ width: 390, height: 800 });
-  const phoneBox = await requireBox(dialog, "new ingredient dialog at 390px");
-  expect(phoneBox.x).toBe(0);
-  expect(phoneBox.width).toBe(390);
-  expect(Math.abs(phoneBox.y + phoneBox.height - 800)).toBeLessThanOrEqual(1);
-
-  for (const width of [820, 1280] as const) {
-    await page.setViewportSize({ width, height: 800 });
-    const box = await requireBox(dialog, `new ingredient dialog at ${width}px`);
-    expect(box.x).toBeGreaterThan(0);
-    expect(box.y).toBeGreaterThan(0);
-    expect(Math.abs(2 * box.x + box.width - width)).toBeLessThanOrEqual(1);
-  }
-
-  await name.fill("Sůl");
-  await expectBorderLabel(dialog, "Název", name);
-  await expect(dialog.getByLabel("Velikost balení", { exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Přidat surovinu" }).click();
-  await expect(dialog).toBeHidden();
-}
-
 test.describe("desktop web app", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("animates recipe & ingredient dialogs, generates recipe photo and keeps ingredient combobox unclipped", async ({
+  test("animates the recipe dialog, generates recipe photo and keeps ingredient combobox unclipped", async ({
     connectedPage: page,
     household,
     origin,
@@ -145,8 +114,10 @@ test.describe("desktop web app", () => {
     await unitField.press("Escape");
     await expect(unitList).toBeHidden();
 
-    await exerciseResponsiveNewIngredientDialog(page, field);
-    await expect(field, "Picking an ingredient must keep focus").toBeFocused();
+    await field.fill("Sůl");
+    await expect(page.getByRole("option", { name: "Nová surovina" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Nová surovina" })).toHaveCount(0);
+    await expect(field, "Typing an ingredient must keep focus").toBeFocused();
     await expect(field).toHaveValue("Sůl");
     await expect(page.getByRole("listbox")).toBeHidden();
 

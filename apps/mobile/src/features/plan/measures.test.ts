@@ -26,7 +26,6 @@ import {
   selectIntent,
   withNewUnits,
 } from "./plan";
-import { chooseAll } from "./recipe-fixture";
 
 const ok = <A>(
   result: { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: string },
@@ -40,7 +39,7 @@ const line = (change: Partial<RecipeDraft["ingredients"][number]>) => ({
   ...change,
 });
 
-const soup: RecipeDraft = chooseAll({ catalog: new Map(), id: ids("item") })({
+const soup: RecipeDraft = {
   name: "Polévka",
   ingredients: [
     line({ name: "Sůl", amount: "2", unit: "g", toTaste: true }),
@@ -48,7 +47,7 @@ const soup: RecipeDraft = chooseAll({ catalog: new Map(), id: ids("item") })({
     line({ name: "Rýže", amount: "1", unit: " hrnek " }),
     line({ name: "Voda", amount: "", unit: "hrnek" }),
   ],
-});
+};
 
 describe("recipe units and to-taste ingredients", () => {
   test("to taste drops amount and unit, and typed units resolve to household names", () => {
@@ -130,13 +129,13 @@ describe("kitchen stock at home (P5)", () => {
   const kitchen = () => {
     const home = household();
     home.send("f", { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 });
-    const draft = chooseAll({ catalog: home.list().catalog, id: ids("item") })({
+    const draft: RecipeDraft = {
       name: "Rýže",
       ingredients: [
         line({ name: "Mléko", amount: "2", unit: "l" }),
         line({ name: "Sůl", toTaste: true }),
       ],
-    });
+    };
     home.send(
       "f",
       Option.getOrThrow(

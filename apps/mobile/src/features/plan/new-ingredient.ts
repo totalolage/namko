@@ -1,100 +1,70 @@
 import * as Arr from "effect/Array";
-import * as Str from "effect/String";
 import {
   checkIngredientName,
   ingredientNameMessage,
 } from "../../../../../packages/core/src/ingredient-creation";
-import { ingredientLookup } from "../../../../../packages/core/src/ingredient-lookup";
+import {
+  recipeIngredientMatches,
+  searchKey,
+} from "../../../../../packages/core/src/ingredient-lookup";
 import { locale, t } from "../../locale";
 import type { MenuOption } from "../../ui/select";
 import type { Intent } from "../core";
 import type { Checked } from "../shopping/purchase";
 import type { Photo } from "./photo";
 
-/**
- * A household item created in the recipe editor. It stays in the draft, under an id chosen when
- * it was created, until the recipe saves; then its photo rides on its first line.
- */
-export interface FreshItem {
-  readonly item: string;
-  readonly name: string;
-  readonly photo: Photo | undefined;
-}
-
-/** An ingredient the search found: a household item, or one created in this draft. */
+/** An ingredient match: a household item, or a new name already typed on another row. */
 export interface IngredientMatch {
-  readonly item: string;
+  readonly item: string | undefined;
   readonly name: string;
-  readonly fresh: boolean;
 }
 
-/** Household items and items created in this draft, by id. */
-const known = (catalog: ReadonlyMap<string, string>, fresh: readonly FreshItem[]) =>
-  new Map([...catalog, ...Arr.map(fresh, (f) => [f.item, f.name] as const)]);
-
 /**
- * Up to five items matching a search, ignoring case and accents, and the typed name to create
- * only when no household or draft item already has it.
+ * Up to five items matching a search, ignoring case and accents: household items plus distinct
+ * new names already typed on other rows of the same recipe.
  */
 export const ingredientSuggestions = (input: {
   readonly query: string;
   readonly catalog: ReadonlyMap<string, string>;
-  readonly fresh: readonly FreshItem[];
+  readonly draftNames?: readonly string[];
   readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
-}) => {
-  const created = new Set(Arr.map(input.fresh, (f) => f.item));
-  const { matches, create } = ingredientLookup({
-    text: input.query,
-    locale: locale(),
-    aliases: input.aliases,
-  })(known(input.catalog, input.fresh));
-  return {
-    matches: Arr.map(
-      Arr.take(matches, 5),
-      ({ item, name }): IngredientMatch => ({ item, name, fresh: created.has(item) }),
+}): readonly IngredientMatch[] =>
+  Arr.map(
+    Arr.take(
+      recipeIngredientMatches({
+        text: input.query,
+        locale: locale(),
+        aliases: input.aliases,
+        draftNames: input.draftNames ?? [],
+      })(input.catalog),
+      5,
     ),
-    create: create ?? undefined,
-  };
-};
+    ({ item, name }): IngredientMatch => ({
+      item: item === "" ? undefined : item,
+      name,
+    }),
+  );
 
-/** Matching household and draft items, then creating the typed name in a sheet. */
+/** Matching household and draft items for the ingredient combobox. */
 export function nameSuggestions(input: {
   readonly matches: readonly IngredientMatch[];
-  readonly create: string | undefined;
   readonly choose: (match: IngredientMatch) => void;
-  readonly createNew: (name: string) => void;
 }): readonly MenuOption[] {
-  const found = Arr.map(
+  return Arr.map(
     input.matches,
     (match): MenuOption => ({
-      key: match.item,
+      key: match.item ?? `\u0000${searchKey(match.name)}`,
       title: match.name,
-      detail: match.fresh ? t("Nová", "Новий") : "",
+      detail: match.item === undefined ? t("Nová", "Новий") : "",
       onPress: () => input.choose(match),
     }),
   );
-  const { create } = input;
-  if (create === undefined) return found;
-  return [
-    ...found,
-    {
-      key: "\u0000add",
-      title: t(`+ Nová surovina „${create}“`, `+ Новий інгредієнт «${create}»`),
-      add: true,
-      onPress: () => input.createNew(create),
-    },
-  ];
 }
-
-export const freshName = (input: {
-  readonly catalog: ReadonlyMap<string, string>;
-  readonly fresh: readonly FreshItem[];
-}) => checkIngredientName(known(input.catalog, input.fresh));
 
 export const freshNameMessage = ingredientNameMessage(t);
 
 /**
- * Everything typed in the new ingredient sheet. It lives above the photo choices, which replace
+ * Everything typed in the pantry item sheet. It lives above the photo choices, which replace
  * the form while open, so nothing typed is lost by choosing a photo.
  */
 export interface SheetDraft {
@@ -104,13 +74,6 @@ export interface SheetDraft {
   /** A photo is being taken, picked or made for the current name. */
   readonly busy: boolean;
 }
-
-export const sheetDraft = (query: string): SheetDraft => ({
-  name: Str.trim(query),
-  photo: undefined,
-  error: "",
-  busy: false,
-});
 
 export const editSheetDraft = (initial: PantryItemBaseline): SheetDraft => ({
   name: initial.name,
@@ -126,7 +89,7 @@ const otherItems = (catalog: ReadonlyMap<string, string>, item: string) =>
 export const editItemName = (input: {
   readonly item: string;
   readonly catalog: ReadonlyMap<string, string>;
-}) => checkIngredientName(otherItems(input.catalog, input.item));
+}) => checkIngredientName({ catalog: otherItems(input.catalog, input.item) });
 
 export type SheetChange =
   | { readonly kind: "name"; readonly name: string }
@@ -148,23 +111,6 @@ export const changeSheet =
       case "error":
         return { ...draft, error: change.error };
     }
-  };
-
-/** The item Create stages, or why it cannot yet. */
-export const sheetItem =
-  (context: {
-    readonly catalog: ReadonlyMap<string, string>;
-    readonly fresh: readonly FreshItem[];
-  }) =>
-  (draft: SheetDraft): Checked<Omit<FreshItem, "item">> => {
-    if (draft.busy)
-      return {
-        ok: false,
-        error: t("Počkejte, než bude fotka hotová.", "Зачекайте, доки фото буде готове."),
-      };
-    const check = freshName(context)(draft.name);
-    if (check.kind !== "ok") return { ok: false, error: freshNameMessage(check) };
-    return { ok: true, value: { name: check.name, photo: draft.photo } };
   };
 
 export interface PantryItemBaseline {

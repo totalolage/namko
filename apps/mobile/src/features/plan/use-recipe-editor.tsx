@@ -1,4 +1,3 @@
-import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Fn from "effect/Function";
 import { useContext, useRef, useState } from "react";
@@ -6,26 +5,19 @@ import { type UnitSource, unitOptionsOf } from "../../../../../packages/core/src
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
 import type { Intent, Recipe } from "../core";
+import { useItemAliases } from "../enrichment/hooks";
 import { freshId } from "../ids";
 import { host } from "../session/app-session";
 import { useHousehold } from "../session/hooks";
 import { useAutosave } from "../use-autosave";
-import type { FreshItem } from "./new-ingredient";
 import { type Photo, photoUri, withPhoto } from "./photo";
 import { photoBusy } from "./photo-choice";
 import { PhotoField } from "./photo-field";
 import { generationRequest } from "./photo-generation";
 import { recipePhotoLabels } from "./photo-labels";
 import { ownerOfTarget, recipeEditorPhoto } from "./photo-target";
-import {
-  queuedPhotos,
-  type RecipeDraft,
-  recipeChanges,
-  recipeDraft,
-  recipeIntent,
-  withNewUnits,
-} from "./plan";
-import { clearPersistedFresh, makeRecipeAutosaver, recipeBaseline } from "./recipe-autosave";
+import { type RecipeDraft, recipeChanges, recipeDraft, recipeIntent, withNewUnits } from "./plan";
+import { makeRecipeAutosaver, recipeBaseline } from "./recipe-autosave";
 import type { createPhotoCache } from "./stored-photo";
 import { usePersistPhoto, usePhotoChoice } from "./use-photo-choice";
 import { PhotoCache } from "./use-stored-photo";
@@ -35,12 +27,13 @@ type Remember = (id: string, photo: Photo) => void;
 interface SaveInput {
   readonly draft: RecipeDraft;
   readonly catalog: ReadonlyMap<string, string>;
+  readonly aliases?: ReadonlyMap<string, readonly string[]> | undefined;
   readonly units: UnitSource;
   readonly photo: Photo | undefined;
   readonly remember: Remember;
 }
 
-/** Explicit create flow for a new recipe; stages its cover and created items until saved. */
+/** Explicit create flow for a new recipe; stages its cover until saved. */
 export function useRecipeCreate({
   draft,
   onSaved,
@@ -49,6 +42,7 @@ export function useRecipeCreate({
   readonly onSaved: () => void;
 }) {
   const { list, membership } = useHousehold();
+  const aliases = useItemAliases(list.catalog);
   const cache = useContext(PhotoCache);
   const [staged, setPhoto] = useState<Photo>();
   const [pending, setPending] = useState<boolean>(false);
@@ -64,6 +58,7 @@ export function useRecipeCreate({
       {
         draft,
         catalog: list.catalog,
+        aliases,
         units: unitOptionsOf(list.units),
         photo,
         remember: rememberIn(cache),
@@ -82,8 +77,8 @@ export function useRecipeCreate({
   return { save, error, pending: busy, picker };
 }
 
-/** How an edit waits: a pause, the field losing focus, or a photo finishing. */
-type EditTiming = "blur" | "photo";
+/** How an edit waits: a pause or the field losing focus. */
+type EditTiming = "blur";
 
 export type RecipeUpdate = (
   change: (draft: RecipeDraft) => RecipeDraft,
@@ -92,7 +87,7 @@ export type RecipeUpdate = (
 
 /**
  * Debounced autosave for an existing recipe, closing with `onClose` after flushing. The cover
- * photo persists immediately; items created in the editor reach the household with the recipe.
+ * photo persists immediately; new typed ingredients save after leaving the field or closing.
  */
 export function useRecipeAutosave({
   recipe,
@@ -101,11 +96,13 @@ export function useRecipeAutosave({
   readonly recipe: Recipe;
   readonly onClose: () => void;
 }) {
-  const { membership } = useHousehold();
-  const cache = useContext(PhotoCache);
+  const { membership, list } = useHousehold();
+  const aliases = useItemAliases(list.catalog);
+  const aliasesRef = useRef(aliases);
+  aliasesRef.current = aliases;
   const { draft, draftRef, apply, onPersisted } = useRecipeDraftState(recipe);
   const autosave = useAutosave((mounted) =>
-    buildRecipeAutosaver({ recipe, membership, cache, draftRef, onPersisted, mounted }),
+    buildRecipeAutosaver({ recipe, membership, aliasesRef, draftRef, onPersisted, mounted }),
   );
   const update: RecipeUpdate = (change, timing) => {
     const before = draftRef.current;
@@ -132,19 +129,17 @@ function useRecipeDraftState(recipe: Recipe) {
     setDraft(next);
     return next;
   };
-  const onPersisted = useRef((persisted: ReadonlySet<FreshItem>) =>
-    apply(clearPersistedFresh(persisted)),
-  );
-  onPersisted.current = (persisted) => apply(clearPersistedFresh(persisted));
+  const onPersisted = useRef(apply);
+  onPersisted.current = apply;
   return { draft, draftRef, apply, onPersisted };
 }
 
 function buildRecipeAutosaver(input: {
   readonly recipe: Recipe;
   readonly membership: string;
-  readonly cache: ReturnType<typeof createPhotoCache>;
+  readonly aliasesRef: { readonly current: ReadonlyMap<string, readonly string[]> };
   readonly draftRef: { readonly current: RecipeDraft };
-  readonly onPersisted: { readonly current: (persisted: ReadonlySet<FreshItem>) => void };
+  readonly onPersisted: { readonly current: (bind: (draft: RecipeDraft) => RecipeDraft) => void };
   readonly mounted: () => boolean;
 }) {
   const { recipe, draftRef, onPersisted, mounted } = input;
@@ -153,13 +148,12 @@ function buildRecipeAutosaver(input: {
     recipeId: recipe.recipe,
     initialBaseline: recipeBaseline(recipe),
     draft: () => draftRef.current,
+    aliases: () => input.aliasesRef.current,
     id: freshId,
     snapshot: host.snapshot,
-    photo: host.photo,
     record: host.record,
-    remember: rememberIn(input.cache),
-    onFreshPersisted: (persisted) => {
-      if (mounted()) onPersisted.current(persisted);
+    onItemsPersisted: (bind) => {
+      if (mounted()) onPersisted.current(bind);
     },
   });
 }
@@ -204,9 +198,7 @@ function saveDraft(
   },
 ) {
   if (state.busy) return;
-  // Checks the draft before any photo is queued; ids only fill in which items carry one.
-  const pending = new Map(Arr.map(queuedPhotos(input.draft), ({ item }) => [item, ""] as const));
-  const result = recipeIntent({ ...input, recipe: undefined, id: freshId, photos: pending });
+  const result = recipeIntent({ ...input, recipe: undefined, id: freshId });
   if (!result.ok) return state.setError(result.error);
   state.setPending(true);
   fork(
@@ -222,20 +214,10 @@ function saveDraft(
   );
 }
 
-/** Queues every new photo locally, then records the edits naming them, so saves work offline. */
+/** Queues the cover photo locally, then records the recipe edits, so saves work offline. */
 const record = Effect.fn("recipe.save")(function* (input: SaveInput) {
-  const queued = queuedPhotos(input.draft);
-  const ids = yield* Effect.forEach(queued, (line) => queueRemembered(line.photo, input.remember), {
-    concurrency: 1,
-  });
-  const photos = new Map(
-    Arr.zip(
-      Arr.map(queued, ({ item }) => item),
-      ids,
-    ),
-  );
   const result = withNewUnits(input.units)(
-    recipeChanges(recipeIntent({ ...input, recipe: undefined, id: freshId, photos })),
+    recipeChanges(recipeIntent({ ...input, recipe: undefined, id: freshId })),
   );
   const edits = result.ok ? result.value : [];
   if (input.photo === undefined) return yield* recordAll(edits);

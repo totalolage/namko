@@ -14,7 +14,11 @@ import {
   normalizeConceptKey,
   resolveEntityAsset,
 } from "../src/enrichment";
-import { ingredientLookup, ingredientNamed } from "../src/ingredient-lookup";
+import {
+  ingredientLookup,
+  ingredientNamed,
+  recipeIngredientMatches,
+} from "../src/ingredient-lookup";
 
 const shaProfile = Str.repeat(64)("a");
 const shaIcon = Str.repeat(64)("b");
@@ -146,6 +150,17 @@ test("ingredientLookup and ingredientNamed match across fresh localized aliases 
     matches: [{ item: "i-cream", name: "Smetana na vaření 12%" }],
     create: null,
   });
+  expect(
+    recipeIngredientMatches({
+      text: "верш",
+      locale: "uk",
+      aliases,
+      draftNames: ["Вершки для приготування", "Вершки густі", " вершки густі "],
+    })(catalog),
+  ).toEqual([
+    { item: "", name: "Вершки густі" },
+    { item: "i-cream", name: "Smetana na vaření 12%" },
+  ]);
   const renamedCatalog = new Map([["i-cream", "Mléko polotučné"]]);
   const staleAliases = itemTranslationAliases({
     manifest: sampleManifest,
