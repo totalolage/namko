@@ -78,11 +78,15 @@ function Editor({
     onUnitStart,
     onUnitDone,
   });
-  const edit = (next: ItemDraft) => {
-    const timing = itemSaveTiming({ before: draftRef.current, next });
+  const edit = (next: ItemDraft, timing?: "blur") => {
+    const wait = itemSaveTiming({
+      before: draftRef.current,
+      next,
+      unitPicked: draftRef.current.unit !== next.unit && timing !== "blur",
+    });
     draftRef.current = next;
     setDraft(next);
-    schedule(timing);
+    schedule(wait);
   };
   return (
     <ItemSheet

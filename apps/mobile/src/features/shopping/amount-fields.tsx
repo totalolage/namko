@@ -1,12 +1,13 @@
 import { t } from "../../locale";
 import { Field } from "../../ui/field";
 import { Pair } from "../../ui/layout";
+import { UnitField } from "../units/unit-field";
 import type { ItemDraft } from "./draft";
 
 /** The optional amount and unit of a list row (L2, L3). */
 export function AmountFields(props: {
   readonly draft: ItemDraft;
-  readonly onChange: (draft: ItemDraft) => void;
+  readonly onChange: (draft: ItemDraft, timing?: "blur") => void;
   readonly onFinish?: (() => void) | undefined;
   readonly unitHint: string;
 }) {
@@ -22,14 +23,13 @@ export function AmountFields(props: {
         placeholder={t("Volitelné", "Необов’язково")}
         value={draft.amount}
       />
-      <Field
+      <UnitField
+        amount={draft.amount}
         onBlur={props.onFinish}
+        onChange={(unit, timing) => onChange({ ...draft, unit }, timing)}
         onSubmit={props.onFinish}
-        keyboard="unit"
-        label={t("Jednotka", "Одиниця")}
-        onChangeText={(unit) => onChange({ ...draft, unit })}
         placeholder={props.unitHint}
-        value={draft.unit}
+        unit={draft.unit}
       />
     </Pair>
   );

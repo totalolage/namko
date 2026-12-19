@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { unitNames } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
@@ -14,6 +15,7 @@ import type { Row } from "../core";
 import { freshId } from "../ids";
 import { param } from "../params";
 import { useHousehold } from "../session/hooks";
+import { UnitField } from "../units/unit-field";
 import { useSubmit } from "../use-submit";
 import { findRow } from "./list-view";
 import {
@@ -142,11 +144,11 @@ function ContentsFields({
         />
       </View>
       <View className="min-w-0 flex-1">
-        <Field
-          keyboard="unit"
-          label={t("Jednotka", "Одиниця")}
-          onChangeText={(unit) => onChange({ ...draft, unit })}
-          value={draft.unit}
+        <UnitField
+          amount={draft.contents}
+          onChange={(unit) => onChange({ ...draft, unit })}
+          placeholder={t("Volitelná", "Необов’язково")}
+          unit={draft.unit}
         />
       </View>
     </View>
@@ -164,11 +166,13 @@ function ValidationMessage({ message }: { readonly message: string }) {
 
 /** L5: earlier packs, count stepper, editable contents, optional name and live total. */
 export function CustomPackForm({ row, size }: { readonly row: Row; readonly size: Size }) {
+  const { list } = useHousehold();
+  const units = unitNames(list.units);
   const [draft, setDraft] = useState(() => packageDraft(size)(row));
   const packs = earlierPacks(row);
   const { error, submit } = useSubmit(tactile(() => router.back()));
   const checked = packageTotal(draft);
-  const save = () => submit(customPurchase({ row, draft, id: freshId }));
+  const save = () => submit(customPurchase({ row, draft, id: freshId, units }));
   return (
     <View className="gap-4">
       <EarlierPackRow draft={draft} onPick={setDraft} packs={packs} />
@@ -182,7 +186,11 @@ export function CustomPackForm({ row, size }: { readonly row: Row; readonly size
         value={draft.label}
       />
       <ValidationMessage message={checked.ok ? error : checked.error} />
-      <Button disabled={!checked.ok} label={purchaseButtonLabel(draft)} onPress={save} />
+      <Button
+        disabled={!checked.ok}
+        label={purchaseButtonLabel({ ...draft, units })}
+        onPress={save}
+      />
     </View>
   );
 }

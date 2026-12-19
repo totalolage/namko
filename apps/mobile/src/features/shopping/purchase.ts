@@ -5,6 +5,7 @@ import { t } from "../../locale";
 import type { Buy, Intent, Row } from "../core";
 import { formatNumber, formatPurchase, formatQuantity, parseAmount } from "../format";
 import { param } from "../params";
+import { resolveUnit } from "../units/units";
 
 type BuyIntent = Extract<Intent, { kind: "buy" }>;
 
@@ -310,11 +311,16 @@ export function packageTotal(draft: PackageDraft): Checked<number | null> {
 }
 
 /** Live primary button copy showing the computed total when valid. */
-export function purchaseButtonLabel(draft: PackageDraft): string {
+export function purchaseButtonLabel(
+  draft: PackageDraft & { readonly units?: readonly string[] | undefined },
+): string {
   const base = t("Do košíku", "У кошик");
   const total = packageTotal(draft);
   if (!total.ok || total.value === null) return base;
-  const quantity = formatQuantity({ amount: total.value, unit: Str.trim(draft.unit) });
+  const quantity = formatQuantity({
+    amount: total.value,
+    unit: resolveUnit(draft.units ?? [])(draft.unit),
+  });
   return quantity === "" ? base : `${base} · ${quantity}`;
 }
 
@@ -323,13 +329,14 @@ export function customPurchase(input: {
   readonly row: Row;
   readonly draft: PackageDraft;
   readonly id: () => string;
+  readonly units?: readonly string[] | undefined;
 }): Checked<BuyIntent> {
-  const { row, draft, id } = input;
+  const { row, draft, id, units = [] } = input;
   const total = packageTotal(draft);
   if (!total.ok) return total;
   const count = Option.getOrElse(parseCount(draft.count), () => 1);
   const contents = Option.getOrNull(parseAmount(draft.contents));
-  const unit = total.value === null ? "" : Str.trim(draft.unit);
+  const unit = total.value === null ? "" : resolveUnit(units)(draft.unit);
   const label = packageLabel(draft, count, contents, unit);
   return {
     ok: true,

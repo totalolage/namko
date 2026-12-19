@@ -347,6 +347,27 @@ describe("earlier packs, stepper and custom pack prefill", () => {
         purchase: "k-1",
       },
     });
+    expect(
+      customPurchase({
+        row,
+        draft: { count: "2", contents: "1", unit: " LZICE ", label: "" },
+        id: ids("u"),
+        units: ["g", "l", "lžíce"],
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        kind: "buy",
+        item: "milk",
+        unit: "lžíce",
+        amount: 2,
+        label: "2 × 1 lžíce",
+        purchase: "u-1",
+      },
+    });
+    expect(
+      purchaseButtonLabel({ count: "2", contents: "1", unit: "PL", label: "", units: ["lžíce"] }),
+    ).toBe("Do košíku · 2 lžíce");
   });
 
   test("Ukrainian translations cover validation errors and live button copy", () => {

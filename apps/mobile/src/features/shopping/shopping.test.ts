@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { unitNames } from "../../../../../packages/core/src/unit-catalog";
 import { setLocale } from "../../locale";
 import type { Intent, Row } from "../core";
 import { household, ids } from "../operations-fixture";
@@ -392,6 +393,48 @@ describe("add and edit (L2, L3)", () => {
     const units = editIntents({ name: "Brambory", amount: "3", unit: "ks" })(potato);
     expect(units.ok && Arr.map(units.value, (i) => i.kind)).toEqual(["remove", "add"]);
     expect(editIntents({ name: "", amount: "x", unit: "" })(potato).ok).toBe(false);
+  });
+
+  test("resolves typed unit aliases and preserves new terms in the household catalog", () => {
+    const home = household();
+    const known = unitNames(home.list().units);
+    const added = addIntent({
+      draft: { name: "Olej", amount: "2", unit: " LZICE " },
+      catalog: home.list().catalog,
+      id: ids("oil"),
+      chosen: undefined,
+      units: known,
+    });
+    expect(added).toEqual({
+      ok: true,
+      value: { kind: "add", item: "oil-1", name: "Olej", amount: 2, unit: "lžíce" },
+    });
+    if (!added.ok) throw new Error(added.error);
+    home.send("f", added.value);
+
+    const custom = addIntent({
+      draft: { name: "Bobkový list", amount: "1", unit: " balení " },
+      catalog: home.list().catalog,
+      id: ids("bay"),
+      chosen: undefined,
+      units: known,
+    });
+    expect(custom).toEqual({
+      ok: true,
+      value: { kind: "add", item: "bay-1", name: "Bobkový list", amount: 1, unit: "balení" },
+    });
+    if (!custom.ok) throw new Error(custom.error);
+    home.send("f", custom.value);
+    expect(unitNames(home.list().units)).toContain("balení");
+
+    const oil = must(home.list().rows[0]);
+    const edited = editIntents({
+      ...draftOf(oil),
+      unit: "PL",
+      baseline: draftOf(oil),
+      units: unitNames(home.list().units),
+    })(oil);
+    expect(edited).toEqual({ ok: true, value: [] });
   });
 });
 

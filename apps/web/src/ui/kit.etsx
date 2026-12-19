@@ -186,17 +186,23 @@ export interface ComboboxProps<M> {
   readonly onFocus?: M;
   readonly onClose: M;
   readonly hint?: string | undefined;
-  readonly placeholder?: string;
-  /** `select` shows an arrow and opens a wide list below; `lookup` opens above. */
-  readonly kind?: "lookup" | "select";
-  readonly class?: string;
+  readonly placeholder?: string | undefined;
+  /** `select` shows an arrow and opens a wide list below; `select-up` opens above; `lookup` opens above full-width. */
+  readonly kind?: "lookup" | "select" | "select-up";
+  readonly class?: string | undefined;
 }
 
-const comboboxInputs = { lookup: "px-control", select: "ps-control control-arrow" } as const;
+const comboboxInputs = {
+  lookup: "px-control",
+  select: "ps-control control-arrow",
+  "select-up": "ps-control control-arrow",
+} as const;
 const comboboxLists = {
   lookup: "inset-x-0 bottom-full mb-1",
   // The list may be wider than its narrow field, growing towards the line's start.
   select: "end-0 top-full mt-1 w-72 max-w-[75vw]",
+  // Below sm, span the surrounding relative row so narrow viewports never clip on the left.
+  "select-up": "inset-x-0 bottom-full mb-1 sm:inset-x-auto sm:end-0 sm:w-72 sm:max-w-[75vw]",
 } as const;
 
 const cycle = (input: { readonly from: number; readonly by: number; readonly count: number }) =>
@@ -311,10 +317,15 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
   const list = `${props.id}-options`;
   const input = `${props.id}-input`;
   const kind = props.kind ?? "lookup";
+  const outer = kind === "select-up";
   const hint = props.hint === undefined ? undefined : `${props.id}-hint`;
   return (
     <div
-      class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}
+      class={Html.classNames(
+        "flex min-w-0 flex-col gap-1 text-sm",
+        outer && "sm:relative",
+        props.class,
+      )}
       on:focusout={({ within }: Html.FocusOutPayload) =>
         props.open && !within ? props.onClose : undefined
       }
@@ -354,21 +365,19 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
           on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
         />
         <NotchedBorder label={props.label} open={shown} />
-        {shown && (
-          <div
-            id={list}
-            mount={RevealOption({ key: list })}
-            role="listbox"
-            aria-label={props.listLabel}
-            class={Html.classNames(
-              "absolute z-10 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg",
-              comboboxLists[kind],
-            )}
-          >
-            {renderOptions(props, options)}
-          </div>
+        {!outer && (
+          <ComboboxListbox
+            combobox={props}
+            options={options}
+            list={list}
+            kind={kind}
+            show={shown}
+          />
         )}
       </div>
+      {outer && (
+        <ComboboxListbox combobox={props} options={options} list={list} kind={kind} show={shown} />
+      )}
       {hint !== undefined && (
         <span id={hint} class="text-muted">
           {props.hint}
@@ -377,6 +386,28 @@ export const Combobox = <M = never>(props: ComboboxProps<M>) => {
     </div>
   );
 };
+
+const ComboboxListbox = <M,>(props: {
+  readonly combobox: ComboboxProps<M>;
+  readonly options: ReadonlyArray<ComboboxOption<M>>;
+  readonly list: string;
+  readonly kind: keyof typeof comboboxLists;
+  readonly show: boolean;
+}) =>
+  props.show ? (
+    <div
+      id={props.list}
+      mount={RevealOption({ key: props.list })}
+      role="listbox"
+      aria-label={props.combobox.listLabel}
+      class={Html.classNames(
+        "absolute z-10 flex max-h-60 flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-lg",
+        comboboxLists[props.kind],
+      )}
+    >
+      {renderOptions(props.combobox, props.options)}
+    </div>
+  ) : undefined;
 
 interface SelectOption {
   readonly value: string;

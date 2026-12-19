@@ -14,6 +14,7 @@ import { Text } from "../../ui/text";
 import type { AutosaveOutcome } from "../autosave";
 import { host } from "../session/app-session";
 import { useHousehold } from "../session/hooks";
+import { UnitField } from "../units/unit-field";
 import { quantityText } from "../units/units";
 import { useAutosave } from "../use-autosave";
 import { ItemPhotoTile } from "./item-photo-field";
@@ -38,7 +39,6 @@ import type { PhotoChoice } from "./photo-controller";
 import { ChoicePanel } from "./photo-field";
 import { choiceTitle, itemPhotoLabels, tileLabel } from "./photo-labels";
 import type { ItemTarget } from "./photo-target";
-import { UnitField } from "./unit-field";
 import { useItemPhotoChoice } from "./use-item-photo-choice";
 
 export interface NewIngredientProps {

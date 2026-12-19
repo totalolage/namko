@@ -15,6 +15,7 @@ import {
 } from "./helpers";
 
 const unitLabel = /^Jednotka$/;
+const literOption = /^litr\b/u;
 
 async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
   const visible = await page.getByRole("option").evaluateAll(
@@ -240,12 +241,47 @@ test.describe("desktop web app", () => {
     await page.goto(`${origin}/?desktop=1`);
     await page.getByRole("button", { name: "Seznam", exact: true }).click();
     const addForm = page.getByRole("form", { name: "Přidat položku" });
+    const input = addForm.getByPlaceholder("Co je potřeba?");
+    const shoppingAmount = addForm.getByLabel("Množství", { exact: true });
+    const shoppingUnit = addForm.getByRole("combobox", { name: "Jednotka", exact: true });
     await expectBorderLabel(addForm, "Položka", addForm.getByRole("combobox", { name: "Položka" }));
-    await expectBorderLabel(addForm, "Množství", addForm.getByLabel("Množství", { exact: true }));
-    await expectBorderLabel(addForm, "Jednotka", addForm.getByLabel("Jednotka", { exact: true }));
-    const input = page.getByPlaceholder("Co je potřeba?");
+    await expectBorderLabel(addForm, "Množství", shoppingAmount);
+    await expectBorderLabel(addForm, "Jednotka", shoppingUnit);
     await input.fill("Молоко");
-    await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+    await shoppingAmount.fill("2");
+    for (const width of [320, 390] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await shoppingUnit.click();
+      const option = addForm.getByRole("option", { name: literOption });
+      await expect(option).toBeVisible();
+      const [listBox, amountBox, unitBox, submitBox] = await Promise.all([
+        requireBox(addForm.getByRole("listbox"), `shopping unit listbox at ${width}px`),
+        requireBox(shoppingAmount, `shopping amount at ${width}px`),
+        requireBox(shoppingUnit, `shopping unit at ${width}px`),
+        requireBox(
+          addForm.getByRole("button", { name: "Přidat položku", exact: true }),
+          `shopping submit at ${width}px`,
+        ),
+      ]);
+      expect(listBox.x, `Unit listbox clipped left at ${width}px`).toBeGreaterThanOrEqual(0);
+      expect(
+        listBox.x + listBox.width,
+        `Unit listbox clipped right at ${width}px`,
+      ).toBeLessThanOrEqual(width);
+      expect(Math.abs(amountBox.y - unitBox.y)).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(unitBox.y - submitBox.y),
+        `Submit wrapped onto a third line at ${width}px`,
+      ).toBeLessThanOrEqual(2);
+      await shoppingUnit.press("Escape");
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await shoppingUnit.click();
+    await addForm.getByRole("option", { name: literOption }).click();
+    await expect(shoppingUnit).toHaveValue("l");
+    await shoppingAmount.fill("");
+    await shoppingUnit.fill("");
+    await addForm.getByRole("button", { name: "Přidat položku", exact: true }).click();
     const buy = page.getByLabel("Koupit Молоко", { exact: true });
     await expect(buy).toBeVisible();
     await expectNoHorizontalOverflow(page);
