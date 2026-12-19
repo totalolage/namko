@@ -184,10 +184,10 @@ export interface ComboboxProps<M> {
   readonly onFocus?: M;
   readonly onClose: M;
   readonly hint?: string | undefined;
-  readonly placeholder?: string;
+  readonly placeholder?: string | undefined;
   /** `select` shows an arrow and opens a wide list below; `select-up` opens above; `lookup` opens above full-width. */
   readonly kind?: "lookup" | "select" | "select-up";
-  readonly class?: string;
+  readonly class?: string | undefined;
 }
 
 const comboboxInputs = {

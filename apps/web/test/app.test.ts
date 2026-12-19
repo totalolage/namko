@@ -230,6 +230,18 @@ describe("shared list (L0–L3, S1)", () => {
             unit: "lžíce",
             amount: 2,
           });
+          s.type(combobox("Položka"), "Petržel")
+            .type(textbox("Množství"), "1")
+            .type(unit, " svazek ");
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.click(button("Přidat položku"));
+          performed(s, {
+            _tag: "AddItem",
+            item: null,
+            name: "Petržel",
+            unit: "svazek",
+            amount: 1,
+          });
         }),
       ),
     ).resolves.toBeUndefined());
