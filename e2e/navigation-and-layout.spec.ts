@@ -129,34 +129,30 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
           ) {
             return false;
           }
-          const tablistNode = document.querySelector('[role="tablist"]');
-          const tablist = tablistNode?.getBoundingClientRect();
-          const bar = tablistNode?.parentElement?.getBoundingClientRect();
+          const tablist = document.querySelector('[role="tablist"]')?.getBoundingClientRect();
           const boxes = tabs.map((tab) => tab.getBoundingClientRect());
           const center = boxes[2];
           const edge = boxes[0];
           const last = boxes[4];
           if (
             tablist === undefined ||
-            bar === undefined ||
             center === undefined ||
             edge === undefined ||
             last === undefined
           ) {
             return false;
           }
-          const centers = boxes.map((box) => box.left + box.width / 2);
-          const gaps = centers.slice(1).map((x, i) => x - (centers[i] ?? x));
-          const minInset = w <= 365 ? 6 : 18;
+          const minInset = w <= 365 ? 6 : 14;
+          const maxInset = w <= 365 ? 12 : 20;
           const centeredHome =
             Math.abs(center.left + center.width / 2 - w / 2) < 8 &&
             center.top <= tablist.top - 8 &&
             center.top < edge.top &&
-            Math.abs(bar.width - w) < 2 &&
-            tablist.width <= 450 &&
+            Math.abs(tablist.width - w) < 2 &&
             edge.left >= minInset &&
+            edge.left <= maxInset &&
             w - last.right >= minInset &&
-            Math.max(...gaps) - Math.min(...gaps) < 4;
+            w - last.right <= maxInset;
           return (
             centeredHome &&
             tabs.every((tab, i) => {

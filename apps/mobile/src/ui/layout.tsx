@@ -251,19 +251,17 @@ function PhoneNav({
 }) {
   const layout = phoneNavLayout(width);
   return (
-    <View className="overflow-visible border-t border-line bg-white">
-      <View accessibilityRole="tablist" className={layout.row}>
-        {Arr.map(phoneTabs, (item) => (
-          <PhoneTab
-            key={item.key}
-            item={item}
-            selected={current === item.key}
-            compact={layout.compact}
-            homeSlot={layout.homeSlot}
-            onPress={() => onNavigate(item.key)}
-          />
-        ))}
-      </View>
+    <View accessibilityRole="tablist" className={layout.row}>
+      {Arr.map(phoneTabs, (item) => (
+        <PhoneTab
+          key={item.key}
+          item={item}
+          selected={current === item.key}
+          compact={layout.compact}
+          homeSlot={layout.homeSlot}
+          onPress={() => onNavigate(item.key)}
+        />
+      ))}
     </View>
   );
 }
