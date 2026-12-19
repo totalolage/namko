@@ -187,9 +187,7 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
   return shouldLoad ? next.run(loadMembers) : next;
 });
 
-export const appUpdates = {
-  EditPaused: editPaused,
-  ChangedClient: changedClient,
+const aiUpdates = {
   ChangedEnrichment: AppDef.update("ChangedEnrichment", ($, { manifest, blobs }) =>
     $.evolve({ enrichment: manifest, enrichmentBlobs: blobs ?? {} }),
   ),
@@ -232,6 +230,12 @@ export const appUpdates = {
     ($, { entityKind, entityId, detach }) =>
       $.run(perform({ _tag: "RegenerateVisual", entityKind, entityId, detach })),
   ),
+} as const;
+
+export const appUpdates = {
+  EditPaused: editPaused,
+  ChangedClient: changedClient,
+  ...aiUpdates,
   SucceededAction: succeededAction,
   FailedEdit: failedEdit,
   FailedAction: failedAction,

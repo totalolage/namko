@@ -33,63 +33,21 @@ async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
   expect(visible, "Recipe dialog clipped the ingredient choices").toBe(true);
 }
 
-async function exerciseDesktopCameraAndUpload(page: Page): Promise<void> {
+async function exerciseDesktopPhotoGeneration(page: Page, origin: string): Promise<void> {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  // Headless Chromium has no capture device. Supply a real video track from a test canvas.
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = (constraints) => {
-      const video = constraints?.video;
-      const audio = constraints?.audio;
-      if (video === false || video === undefined || (audio !== false && audio !== undefined)) {
-        throw new Error("Expected camera only");
-      }
-      const canvas = document.createElement("canvas");
-      const stream = canvas.captureStream(10);
-      const context = canvas.getContext("2d");
-      const draw = () => {
-        if (!stream.active) return;
-        context?.fillRect(0, 0, canvas.width, canvas.height);
-        requestAnimationFrame(draw);
-      };
-      draw();
-      return Promise.resolve(stream);
-    };
-  });
-
+  await page.getByLabel("Název jídla", { exact: true }).fill("Polévka");
   await button("Přidat fotku jídla").click();
   await expect(button("Vygenerovat obrázek")).toBeVisible();
-  await button("Vyfotit").click();
-  await page.waitForFunction(() => {
-    const video = document.querySelector("video");
-    return video !== null && video.videoWidth > 0;
-  });
-  const track = await page.locator("video").evaluateHandle((video) => {
-    if (!(video instanceof HTMLVideoElement) || !(video.srcObject instanceof MediaStream)) {
-      throw new Error("Expected MediaStream on video element");
-    }
-    return video.srcObject.getVideoTracks()[0];
-  });
-  await button("Vyfotit").click();
-  const tile = button("Změnit fotku jídla");
-  await expect(tile).toBeVisible();
-  expect(await track.evaluate((t) => t?.readyState), "Camera track must end after capture").toBe(
-    "ended",
+  await expect(button("Vyfotit"), "Retired camera button must not appear").toHaveCount(0);
+  await expect(button("Nahrát obrázek"), "Retired upload button must not appear").toHaveCount(0);
+  await button("Vygenerovat obrázek").click();
+  await page.route(
+    `${origin}/api/photos/generate`,
+    (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
+    { times: 1 },
   );
-
-  const captured = await tile.locator("img").getAttribute("src");
-  await tile.click();
-  const chooserPromise = page.waitForEvent("filechooser");
-  await button("Nahrát obrázek").click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: "test.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from(tinyJpegBytes),
-  });
-  await page.waitForFunction((previous) => {
-    const image = document.querySelector<HTMLImageElement>('[aria-label="Změnit fotku jídla"] img');
-    return image !== null && image.src !== previous && image.naturalWidth > 0;
-  }, captured);
+  await button("Odeslat a vygenerovat").click();
+  await expect(button("Změnit fotku jídla")).toBeVisible();
 }
 
 async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator): Promise<void> {
@@ -133,7 +91,7 @@ async function exerciseResponsiveNewIngredientDialog(page: Page, field: Locator)
 test.describe("desktop web app", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("animates recipe & ingredient dialogs, captures camera photo and keeps ingredient combobox unclipped", async ({
+  test("animates recipe & ingredient dialogs, generates recipe photo and keeps ingredient combobox unclipped", async ({
     connectedPage: page,
     household,
     origin,
@@ -156,7 +114,7 @@ test.describe("desktop web app", () => {
       page.getByRole("button", { name: "+ Nový recept" }).click(),
     );
 
-    await exerciseDesktopCameraAndUpload(page);
+    await exerciseDesktopPhotoGeneration(page, origin);
 
     const field = page.getByRole("combobox", { name: "Surovina" });
     await field.click();

@@ -3,10 +3,10 @@ import { expect, test } from "./fixtures";
 import {
   dragRow,
   gramOption,
+  regenerateVisualByHolding,
   requireBox,
   revealSwipeActions,
   sleep,
-  uploadPhotoByHolding,
   waitForSyncPush,
 } from "./helpers";
 
@@ -205,8 +205,10 @@ test.describe("mobile recipe detail ingredient actions", () => {
       await expect(page.getByText(`${after} ks`, { exact: true })).toBeVisible();
     }
 
-    // Long-press ingredient avatar to upload an item photo directly.
-    await uploadPhotoByHolding(page, page.getByRole("button", { name: "Upravit surovinu: Vejce" }));
-    await expect(page.getByLabel("Fotka: Vejce", { exact: true })).toBeVisible();
+    // Long-press ingredient avatar to queue server regeneration directly.
+    await regenerateVisualByHolding(
+      page,
+      page.getByRole("button", { name: "Upravit surovinu: Vejce" }),
+    );
   });
 });

@@ -1,8 +1,12 @@
 import type { View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import * as Arr from "effect/Array";
+import {
+  type EnrichmentManifest,
+  localizedEntityName,
+} from "../../../../packages/core/src/enrichment";
 import type { StripRecommendation } from "../../../../packages/core/src/home";
-import { t } from "../locale";
+import { locale, t } from "../locale";
 import { numberText, type Projection } from "../present";
 import { Button, Photo } from "../ui/kit.etsx";
 import {
@@ -21,7 +25,7 @@ import {
 } from "./home";
 import { type AppMessage, Msg } from "./messages";
 import type { AppModel } from "./model";
-import { photoUrl } from "./photo-chooser.etsx";
+import { entityAssetUrl } from "./photo-chooser.etsx";
 
 type Out = View.Content<AppMessage>;
 
@@ -96,9 +100,28 @@ const HeroCard = (props: { readonly card: HeroPresentation }) => {
   );
 };
 
-const CookingTile = (props: { readonly item: CookingCardItem }) => {
+const CookingTile = (props: {
+  readonly item: CookingCardItem;
+  readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
+}) => {
   const { item } = props;
   const meta = cookingTileMeta(item);
+  const name = localizedEntityName(
+    props.enrichment,
+    "recipe",
+    item.batch.recipe,
+    item.batch.name,
+    locale,
+  );
+  const src = entityAssetUrl({
+    manifest: props.enrichment,
+    blobs: props.blobs,
+    kind: "recipe",
+    id: item.batch.recipe,
+    variant: "icon",
+    legacy: item.photo,
+  });
   return (
     <li
       key={item.batch.batch}
@@ -108,13 +131,13 @@ const CookingTile = (props: { readonly item: CookingCardItem }) => {
       )}
     >
       <div class="flex items-center gap-2">
-        {item.photo === "" ? (
+        {src === "" ? (
           <Glyph
             name="pot"
             class={item.canQuickCook ? "size-7 text-leaf" : "size-7 text-warn-ink"}
           />
         ) : (
-          <Photo src={photoUrl(item.photo)} alt="" size="icon" />
+          <Photo src={src} alt="" size="icon" />
         )}
         <div class="min-w-0 grow">
           <Button
@@ -123,7 +146,7 @@ const CookingTile = (props: { readonly item: CookingCardItem }) => {
             onClick={Msg.ClickedHomeOpenBatch({ batch: item.batch.batch })}
             class="justify-start"
           >
-            <span class="truncate">{item.batch.name}</span>
+            <span class="truncate">{name}</span>
           </Button>
           <p
             class={Html.classNames(
@@ -160,22 +183,36 @@ const CookingTile = (props: { readonly item: CookingCardItem }) => {
   );
 };
 
-const PantryTile = (props: { readonly item: PantryCardItem; readonly shop: Projection }) => {
+const PantryTile = (props: {
+  readonly item: PantryCardItem;
+  readonly shop: Projection;
+  readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
+}) => {
   const { item } = props;
   const { row } = item;
+  const name = localizedEntityName(props.enrichment, "ingredient", row.item, row.name, locale);
+  const src = entityAssetUrl({
+    manifest: props.enrichment,
+    blobs: props.blobs,
+    kind: "ingredient",
+    id: row.item,
+    variant: "icon",
+    legacy: item.photo,
+  });
   return (
     <li
       key={`${row.item}/${row.unit}`}
       class="flex w-40 shrink-0 flex-col gap-2.5 rounded-2xl bg-white p-3"
     >
       <div class="flex items-center gap-2">
-        {item.photo === "" ? (
+        {src === "" ? (
           <Glyph name="shelves" class="size-7 text-tomato" />
         ) : (
-          <Photo src={photoUrl(item.photo)} alt="" size="icon" />
+          <Photo src={src} alt="" size="icon" />
         )}
         <div class="min-w-0 grow">
-          <p class="truncate text-sm font-bold leading-tight">{row.name}</p>
+          <p class="truncate text-sm font-bold leading-tight">{name}</p>
           <p class="truncate text-xs tabular-nums text-muted">{pantryTileMeta(props.shop)(item)}</p>
         </div>
       </div>
@@ -206,7 +243,12 @@ const PantryTile = (props: { readonly item: PantryCardItem; readonly shop: Proje
   );
 };
 
-const StripBlock = (props: { readonly strip: StripRecommendation; readonly shop: Projection }) => {
+const StripBlock = (props: {
+  readonly strip: StripRecommendation;
+  readonly shop: Projection;
+  readonly enrichment: EnrichmentManifest;
+  readonly blobs: Readonly<Record<string, string>>;
+}) => {
   const { strip } = props;
   if (strip.kind === "cooking") {
     return (
@@ -228,7 +270,7 @@ const StripBlock = (props: { readonly strip: StripRecommendation; readonly shop:
         </div>
         <ul class="flex gap-2.5 overflow-x-auto pb-1">
           {Arr.map(strip.batches, (item) => (
-            <CookingTile item={item} />
+            <CookingTile item={item} enrichment={props.enrichment} blobs={props.blobs} />
           ))}
         </ul>
       </section>
@@ -253,7 +295,12 @@ const StripBlock = (props: { readonly strip: StripRecommendation; readonly shop:
       </div>
       <ul class="flex gap-2.5 overflow-x-auto pb-1">
         {Arr.map(strip.items, (item) => (
-          <PantryTile item={item} shop={props.shop} />
+          <PantryTile
+            item={item}
+            shop={props.shop}
+            enrichment={props.enrichment}
+            blobs={props.blobs}
+          />
         ))}
       </ul>
     </section>
@@ -418,7 +465,12 @@ export const HomeScreen = (props: { readonly model: AppModel; readonly shop: Pro
         {dashboard.strips.length > 0 && (
           <div class="flex flex-col-reverse gap-4 lg:flex-col">
             {Arr.map(dashboard.strips, (strip) => (
-              <StripBlock strip={strip} shop={props.shop} />
+              <StripBlock
+                strip={strip}
+                shop={props.shop}
+                enrichment={props.model.enrichment}
+                blobs={props.model.enrichmentBlobs}
+              />
             ))}
           </div>
         )}
