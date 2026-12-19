@@ -30,6 +30,7 @@ import {
   emptyIngredient,
   formatMultiplier,
   ingredientRows,
+  nextFocusTarget,
   planChange,
   queuedPhotos,
   type RecipeDraft,
@@ -37,6 +38,7 @@ import {
   recipeDraft,
   recipeIntent,
   recipeTitle,
+  removeIngredientLabel,
   rowExtraUnits,
   rowQuery,
   scaled,
@@ -47,6 +49,7 @@ import {
   withIngredient,
   withNewRow,
   withNewUnits,
+  withoutRow,
   withRow,
 } from "./plan";
 import { makePlanWriter } from "./plan-writer";
@@ -327,12 +330,23 @@ describe("choosing and creating ingredients", () => {
     });
   });
 
-  test("rows are edited through the latest draft and a vanished row stays vanished", () => {
+  test("rows are edited and removed through the latest draft and out-of-range indexes are ignored", () => {
     const draft = withNewRow({ name: "Chléb", ingredients: [] });
     expect(draft.ingredients).toEqual([emptyIngredient]);
     const named = withRow({ index: 0, edit: searched("mouka") })(draft);
     expect(named.ingredients[0]?.name).toBe("mouka");
     expect(withRow({ index: 2, edit: searched("x") })(named)).toBe(named);
+    expect(withoutRow(2)(named)).toBe(named);
+    expect(withoutRow(-1)(named)).toBe(named);
+    const two = withRow({ index: 1, edit: searched("sůl") })(withNewRow(named));
+    expect(Arr.map(withoutRow(0)(two).ingredients, (row) => row.name)).toEqual(["sůl"]);
+    expect(withoutRow(0)(named).ingredients).toEqual([]);
+    expect(removeIngredientLabel("")).toBe("Odebrat surovinu");
+    expect(removeIngredientLabel("  Brambory  ")).toBe("Odebrat surovinu Brambory");
+    expect(nextFocusTarget({ keys: ["0", "1", "2"], index: 0 })).toBe("1");
+    expect(nextFocusTarget({ keys: ["0", "1", "2"], index: 1 })).toBe("2");
+    expect(nextFocusTarget({ keys: ["0", "1", "2"], index: 2 })).toBe("1");
+    expect(nextFocusTarget({ keys: ["0"], index: 0 })).toBe("add");
   });
 
   test("a created item is chosen on its row and staged only in the draft", () => {
@@ -434,6 +448,11 @@ describe("choosing and creating ingredients", () => {
     expect(
       ok(recipeIntent({ recipe: undefined, draft: blanked, catalog: new Map(), id: ids() })),
     ).toMatchObject(Option.some({ ingredients: [] }));
+    const removed = withoutRow(0)(draft);
+    expect(queuedPhotos(removed)).toEqual([]);
+    expect(
+      ok(recipeIntent({ recipe: undefined, draft: removed, catalog: new Map(), id: ids() })),
+    ).toMatchObject(Option.some({ ingredients: [] }));
   });
 
   test("an edit choosing an existing item sends the lines without touching the item", () => {
@@ -467,6 +486,8 @@ describe("Ukrainian copy", () => {
   test("recipe and kitchen errors name the household's ingredient untranslated", () => {
     setLocale("uk");
     expect(recipeTitle(undefined)).toBe("Новий рецепт");
+    expect(removeIngredientLabel("  ")).toBe("Прибрати інгредієнт");
+    expect(removeIngredientLabel("Mléko")).toBe("Прибрати інгредієнт Mléko");
     const home = household();
     home.send("f", { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 });
     const recipe = saveRecipe(home, "Mléčná rýže", [{ name: "Mléko", amount: "2", unit: "l" }]);

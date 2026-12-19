@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Str from "effect/String";
 import { locale, setLocale } from "../locale";
 import {
   entryDirection,
   hasRail,
   isSectionRoot,
   pageMetrics,
+  phoneNavLayout,
   phoneTabs,
   sectionEntry,
   sectionFor,
@@ -107,4 +109,26 @@ test("page metrics adapt spacing across phone, rail and desktop widths", () => {
   expect(pageMetrics(390).gap).toBe(17);
   expect(pageMetrics(820).gap).toBe(22);
   expect(pageMetrics(1280).padding).toBe(34);
+});
+
+test("phone nav layout centers a bounded row and gives Home an equal slot across phone widths", () => {
+  const tokens = Str.split(" ");
+
+  const compact = phoneNavLayout(365);
+  expect(compact.compact).toBeTrue();
+  expect(tokens(compact.row)).toEqual(
+    expect.arrayContaining(["max-w-112", "self-center", "px-2", "overflow-visible"]),
+  );
+  expect(tokens(compact.homeSlot)).toEqual(
+    expect.arrayContaining(["flex-1", "min-w-12.5", "-mt-4", "overflow-visible"]),
+  );
+
+  const regular = phoneNavLayout(366);
+  expect(regular.compact).toBeFalse();
+  expect(tokens(regular.row)).toEqual(
+    expect.arrayContaining(["max-w-112", "self-center", "px-5", "overflow-visible"]),
+  );
+  expect(tokens(regular.homeSlot)).toEqual(
+    expect.arrayContaining(["flex-1", "min-w-13.5", "-mt-4.5", "overflow-visible"]),
+  );
 });

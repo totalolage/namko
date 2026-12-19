@@ -14,6 +14,7 @@ import {
   recipeIntent,
   searched,
   withFresh,
+  withoutRow,
 } from "./plan";
 import {
   clearPersistedFresh,
@@ -214,15 +215,32 @@ describe("recipe autosave", () => {
     expect(Arr.filter(h.recorded, (i) => i.kind === "unit")).toHaveLength(1);
   });
 
-  test("clearing an ingredient search preserves the selected row on close", async () => {
+  test("clearing an ingredient search preserves the selected row on close, while explicit removal deletes it", async () => {
     const home = household();
-    const initial = createRecipe(home, "Polévka", [{ name: "Mrkev", amount: "2", unit: "ks" }]);
+    const initial = createRecipe(home, "Polévka", [
+      { name: "Mrkev", amount: "2", unit: "ks" },
+      { name: "Cibule", amount: "1", unit: "ks" },
+    ]);
     const h = makeHarness(initial, home);
     const line = must(h.draft.ingredients[0]);
-    h.setDraft({ ...h.draft, ingredients: [searched("")(searched("M")(line))] });
+    h.setDraft({
+      ...h.draft,
+      ingredients: [searched("")(searched("M")(line)), must(h.draft.ingredients[1])],
+    });
     expect((await h.save()).kind).toBe("invalid");
     expect(h.recorded).toEqual([]);
     expect(h.recipe().ingredients).toEqual(initial.ingredients);
+
+    // Explicitly removing the row clears the invalid replacement and persists the remaining line.
+    h.setDraft(withoutRow(0)(h.draft));
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(Arr.map(h.recipe().ingredients, (i) => i.name)).toEqual(["Cibule"]);
+
+    // Removing the last row leaves an empty ingredient list while keeping the household catalog.
+    h.setDraft(withoutRow(0)(h.draft));
+    expect(await h.save()).toEqual({ kind: "saved" });
+    expect(h.recipe().ingredients).toEqual([]);
+    expect([...home.list().catalog.values()]).toEqual(["Mrkev", "Cibule"]);
   });
 
   test("invalid intermediate input keeps last valid recipe and saves once fixed", async () => {

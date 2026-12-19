@@ -357,6 +357,35 @@ export const withRow =
 export const withNewRow = (draft: RecipeDraft): RecipeDraft =>
   withIngredient({ index: draft.ingredients.length, next: emptyIngredient })(draft);
 
+/** Removes the row at `index`; an out-of-range index leaves the draft unchanged. */
+export const withoutRow =
+  (index: number) =>
+  (draft: RecipeDraft): RecipeDraft =>
+    draft.ingredients[index] === undefined
+      ? draft
+      : { ...draft, ingredients: Arr.remove(draft.ingredients, index) };
+
+/** Accessible label for removing an ingredient row in the recipe editor. */
+export function removeIngredientLabel(name: string) {
+  const trimmed = Str.trim(name);
+  if (trimmed === "") return t("Odebrat surovinu", "Прибрати інгредієнт");
+  return t(`Odebrat surovinu ${trimmed}`, `Прибрати інгредієнт ${trimmed}`);
+}
+
+/** Minimum interval between row removals so a double tap cannot also delete the shifted row. */
+export const removeCooldownMs = 350;
+
+/** Which control should receive keyboard focus after removing the row at `index`. */
+export function nextFocusTarget({
+  keys,
+  index,
+}: {
+  readonly keys: readonly string[];
+  readonly index: number;
+}): string {
+  return keys[index + 1] ?? keys[index - 1] ?? "add";
+}
+
 export const recipeTitle = (recipe: Recipe | undefined) =>
   recipe === undefined
     ? t("Nový recept", "Новий рецепт")
