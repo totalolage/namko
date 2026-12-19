@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "8d4f373",
+      "syncCommit": "ab75353",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -242,11 +242,11 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "27a76c10c14417f34e06e343c2c7ebf8c9aaf33219492fa8dfe95feafc916f37"
+          "sha256": "04473d16d28b2014c9b69c13c122b54fb8f54453d97213dbe99b88ec8e42864c"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "79ff0de087874a7b1ae25ecd80fe3b1b11e2a693215c5ff475d90464e983fc42"
+          "sha256": "ff7f16cd5d23cdc7dba6c923b2e926e603f5befb4d466a2a3249bb27154ca334"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "0a90caf2e12a2a35955a4c26875f381e984b810e91c7050f0fc04cf2a0cfc13b"
+          "sha256": "da0e74f6f94ef1dc7a1706d3fb4679f21986f7047c2c48f740cd79b0edd7ffb2"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -278,7 +278,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "f05104eb639b2bd1ff9e4511e38a8d64aa74d04c8994e827501ccfbbf9626ff1"
+          "sha256": "b48761ba06c7ff1424951311c0637dbc59b2bfb8256d2cde7e33ce04ae814c35"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -295,22 +295,22 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "8d4f373",
+      "syncCommit": "ab75353",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "d0df05dbd6277facb02c8ee559b5cc2c12b958ccb562eeb8de8eb4ad0849cac2"
+          "sha256": "fb8d74ad74c03534c6e66133c74e021ffef1dc9cc5ca7f250c64ae85969dbec6"
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "27a76c10c14417f34e06e343c2c7ebf8c9aaf33219492fa8dfe95feafc916f37"
+          "sha256": "04473d16d28b2014c9b69c13c122b54fb8f54453d97213dbe99b88ec8e42864c"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "79ff0de087874a7b1ae25ecd80fe3b1b11e2a693215c5ff475d90464e983fc42"
+          "sha256": "ff7f16cd5d23cdc7dba6c923b2e926e603f5befb4d466a2a3249bb27154ca334"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -318,7 +318,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "0a90caf2e12a2a35955a4c26875f381e984b810e91c7050f0fc04cf2a0cfc13b"
+          "sha256": "da0e74f6f94ef1dc7a1706d3fb4679f21986f7047c2c48f740cd79b0edd7ffb2"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -342,7 +342,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "f05104eb639b2bd1ff9e4511e38a8d64aa74d04c8994e827501ccfbbf9626ff1"
+          "sha256": "b48761ba06c7ff1424951311c0637dbc59b2bfb8256d2cde7e33ce04ae814c35"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",
@@ -587,7 +587,7 @@
       "skill": ".agents/skills/verify-protocol/SKILL.md",
       "bounds": "Fixed crash, stream error during upload retry, access and promotion scenarios in the replay suites.",
       "assumptions": ["In-memory stores and disposable release files."],
-      "syncCommit": "f606052",
+      "syncCommit": "ab75353",
       "coveredFiles": [
         {
           "path": "formal/protocol/boundaries.replay.test.ts",
@@ -595,7 +595,7 @@
         },
         {
           "path": "packages/core/test/client.test.ts",
-          "sha256": "d1466ed927ad2f23307fcff10462f24fc7a3a3f735d832317ad258e87184acba"
+          "sha256": "c24e6859e575b098558c2b2b4950ab4956b26589aa89d50d4c01392d8cec319e"
         },
         {
           "path": "apps/server/test/release-set.test.ts",
