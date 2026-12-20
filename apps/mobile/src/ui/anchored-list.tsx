@@ -43,7 +43,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
   const [todoHeight, setTodoHeight] = useState(0);
   const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
   const reorder = useFollow(list, todoHeight);
-  useAnchor(list, anchorOffset({ todo: todoHeight, viewport }), purchaseCount);
+  useAnchor(list, reorder.scroll, anchorOffset({ todo: todoHeight, viewport }), purchaseCount);
   useSettleAfterDrop(reorder);
   return (
     <ReorderContext value={reorder}>
@@ -120,12 +120,21 @@ function useFollow(list: AnimatedRef<NativeScrollView>, todoHeight: number) {
   return reorder;
 }
 
-/** A purchase or undo can leave the target offset unchanged on a short list. */
-function useAnchor(list: AnimatedRef<NativeScrollView>, y: number, purchaseCount: number) {
+/** A tick updates the basket before layout reports the shorter list. */
+function useAnchor(
+  list: AnimatedRef<NativeScrollView>,
+  scroll: ReorderList["scroll"],
+  y: number,
+  purchaseCount: number,
+) {
   const previous = useRef<{ y: number; purchaseCount: number } | null>(null);
   useLayoutEffect(() => {
-    if (previous.current?.y === y && previous.current.purchaseCount === purchaseCount) return;
+    const last = previous.current;
+    if (last?.y === y && last.purchaseCount === purchaseCount) return;
     previous.current = { y, purchaseCount };
+    // Only move back far enough to keep the basket below the fold.
+    if (last !== null && purchaseCount >= last.purchaseCount && y <= last.y && scroll.value <= y)
+      return;
     list.current?.scrollTo({ y, animated: false });
   });
 }
