@@ -219,7 +219,22 @@ describe("flight store", () => {
     store.prepared(overlay, false);
     store.prepared(overlay, true);
     expect(events).toEqual(["navigate"]);
+    expect(arrivingPhoto({ flight: store.arrival(), role: "hero", key: overlay.key })).toBe(
+      overlay.photo,
+    );
     expect(store.overlay()).toBeUndefined();
+  });
+
+  test("navigation without motion carries the image only until its own deadline", () => {
+    const timers: Array<() => void> = [];
+    const store = createFlightStore((clear) => timers.push(clear));
+    store.navigate(flight, () => expect(store.arrival()).toBe(flight));
+    const next = { ...flight, key: "next" };
+    store.navigate(next, () => expect(store.arrival()).toBe(next));
+    timers[0]?.();
+    expect(store.arrival()).toBe(next);
+    timers[1]?.();
+    expect(store.arrival()).toBeUndefined();
   });
 
   test("leaving during decode cancels navigation and placeholders start immediately", () => {

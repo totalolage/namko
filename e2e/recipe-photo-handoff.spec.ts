@@ -35,7 +35,7 @@ async function serveIllustration(page: Page) {
 }
 
 declare global {
-  var photoFrames: { moving: boolean; arrived: boolean; missing: boolean };
+  var photoFrames: { prepared?: boolean; moving: boolean; arrived: boolean; missing: boolean };
 }
 
 async function observeHandoff(page: Page, destination: string) {
@@ -85,4 +85,43 @@ test("a generated recipe picture is visible throughout both flights and on the f
   await observeHandoff(page, '[aria-label="Bramboráky"]');
   await page.getByRole("link", { name: "Zpět" }).click();
   await expectHandoff(page);
+});
+
+test("a slow overlay decode skips motion without showing dots on the recipe screen", async ({
+  connectedPage: page,
+  household,
+  origin,
+}) => {
+  await household.seedBramboraky({ recipePhoto: false, potatoPhoto: false });
+  await serveIllustration(page);
+  await page.goto(`${origin}/app/`);
+  await page.getByRole("tab", { name: "Kuchařka" }).click();
+  const card = page.getByRole("link", { name: "Bramboráky", exact: true });
+  await expect(card.locator('img[alt="Fotka receptu"]')).toBeVisible();
+  await page.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = async function delayedDecode() {
+      await new Promise<void>((resolve) => setTimeout(resolve, 600));
+      return decode.call(this);
+    };
+    globalThis.photoFrames = { moving: false, arrived: false, missing: false };
+    const observer = new MutationObserver(() => {
+      const overlay = document.querySelector('[data-testid="recipe-flight-photo"]');
+      if (overlay !== null) globalThis.photoFrames.prepared = true;
+      if (overlay?.parentElement && getComputedStyle(overlay.parentElement).opacity === "1") {
+        globalThis.photoFrames.moving = true;
+      }
+      const hero = document.querySelector('[data-testid="recipe-hero"]');
+      if (hero === null) return;
+      globalThis.photoFrames.missing = hero.querySelector("img") === null;
+      globalThis.photoFrames.arrived = true;
+      observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true });
+  });
+  await card.click();
+  await expectHandoff(page);
+  expect(await page.evaluate(() => globalThis.photoFrames.prepared)).toBe(true);
+  expect(await page.evaluate(() => globalThis.photoFrames.moving)).toBe(false);
+  await expect(page.getByTestId("recipe-hero").locator("img")).toBeVisible();
 });

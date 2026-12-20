@@ -44,13 +44,15 @@ export const landingMillis = 600;
 export const ingredientsOffset = 28;
 
 export const destination = (direction: Direction): Role => (direction === "open" ? "hero" : "card");
+type PhotoHandoff = Pick<Flight, "direction" | "photo" | "key">;
+
 /** Seed a newly mounted destination with the exact picture the source displayed. */
 export function arrivingPhoto({
   flight,
   role,
   key,
 }: {
-  readonly flight: Flight | undefined;
+  readonly flight: PhotoHandoff | undefined;
   readonly role: Role;
   readonly key: string;
 }) {
@@ -229,7 +231,8 @@ export const endpointOf = ({
 const endpointKey = (role: Role, key: string) => `${role}:${key}`;
 
 /** One flight at a time, and the card and hero endpoints that may take part. */
-export function createFlightStore() {
+export function createFlightStore(expire?: (clear: () => void) => void) {
+  let handoff: PhotoHandoff | undefined;
   let flight: Flight | undefined;
   let pending: { readonly overlay: Flight; readonly start: (ready: boolean) => void } | undefined;
   const endpoints = new Map<string, Endpoint>();
@@ -239,6 +242,15 @@ export function createFlightStore() {
   };
   return {
     flight: () => flight,
+    arrival: () => handoff,
+    // Navigation can skip motion even when the source has a ready picture.
+    navigate: (next: PhotoHandoff, go: () => void) => {
+      handoff = next;
+      expire?.(() => {
+        if (handoff === next) handoff = undefined;
+      });
+      go();
+    },
     overlay: () => pending?.overlay ?? flight,
     // Keep the source visible while the overlay decodes the same picture.
     prepare: (overlay: Flight, start: (ready: boolean) => void) => {
@@ -310,7 +322,7 @@ export function beginFlight({
       activate();
       store.launch(overlay);
     }
-    go();
+    store.navigate(overlay, go);
   };
   if (overlay.photo.kind !== "ready") return start(true);
   store.prepare(overlay, start);

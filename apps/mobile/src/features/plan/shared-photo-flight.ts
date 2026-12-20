@@ -40,7 +40,9 @@ import {
 } from "./shared-photo";
 import { useResolvedSurfaceSource } from "./use-resolved-surface-source";
 
-export const flights = createFlightStore();
+export const flights = createFlightStore((clear) => {
+  fork(Effect.sleep(`${landingMillis} millis`).pipe(Effect.map(clear)));
+});
 /** 0 at the card, 1 at the hero. */
 export const progress = makeMutable(0);
 /** 1 while a flight is waiting or flying, so faded screens stay fully opaque otherwise. */
@@ -78,7 +80,7 @@ function useEndpointSource(role: Role, key: string, photoId: string) {
   });
   // The destination may still be reading its illustration after the overlay unmounts.
   const [arrival, setArrival] = useState(() =>
-    arrivingPhoto({ flight: flights.flight(), role, key }),
+    arrivingPhoto({ flight: flights.arrival(), role, key }),
   );
   useEffect(() => {
     if (resolved.kind !== "loading") setArrival(undefined);
@@ -247,10 +249,11 @@ export function launchFlight({
 }) {
   const photo = endpoint.source;
   if (flights.overlay() !== flights.flight()) return;
-  if (reduced || flights.flight() !== undefined || photo.kind === "loading") return go();
+  const skipMotion = () => flights.navigate({ ...flight, photo }, go);
+  if (reduced || flights.flight() !== undefined || photo.kind === "loading") return skipMotion();
   endpoint.measure((from) => {
     if (flights.overlay() !== undefined) return;
-    if (from === undefined) return go();
+    if (from === undefined) return skipMotion();
     progress.set(startProgress(flight.direction));
     beginFlight({
       store: flights,
