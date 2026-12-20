@@ -26,7 +26,9 @@ export function useResolvedSurfaceSource(props: {
   const { manifest } = useEnrichment();
   const { sha256, pending } = lookupEntityState(manifest, props.entity, props.variant);
   const enriched = useEnrichmentBlob(sha256);
-  const legacy = useStoredPhoto(sha256 === undefined ? props.id : "");
+  const legacy = useStoredPhoto(enriched.kind === "ready" ? "" : props.id);
+  if (enriched.kind === "ready") return enriched;
+  if (legacy.kind === "ready" || legacy.kind === "loading") return legacy;
   if (sha256 !== undefined) return enriched;
   return pending ? ({ kind: "loading" } as const) : legacy;
 }

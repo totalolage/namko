@@ -290,6 +290,7 @@ const IngredientLookup = (props: {
   return (
     <Combobox
       id={`ingredient-${index}`}
+      kind={index === 0 ? "lookup-down" : "lookup"}
       label={t("Surovina", "Інгредієнт")}
       listLabel={t("Položky domácnosti", "Товари домівки")}
       placeholder={t("Vyhledat nebo přidat", "Знайти або додати")}

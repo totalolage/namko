@@ -95,56 +95,69 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
 test.describe("mobile shopping interactions", () => {
   test.use({ viewport: { width: 320, height: 740 } });
 
-  test("Tuňák shows its automatic icon in both the row and read-only editor", async ({
-    connectedPage: page,
-    household,
-    origin,
-  }) => {
-    await household.seedShoppingItem({ item: "tuna", name: "Tuňák" });
-    const sha256 = "a".repeat(64);
-    await page.route("**/api/enrichment?*", (route) =>
-      route.fulfill({
-        json: {
-          revision: 1,
-          locales: ["cs", "uk"],
-          translations: {},
-          entities: {
-            "ingredient:tuna": {
-              conceptId: "fish",
-              source: "auto",
-              status: "ready",
-              sharedCount: 1,
+  for (const scenario of ["generated", "pending", "unavailable"] as const) {
+    test(`Tuňák shows the same image in the row and read-only editor when the icon is ${scenario}`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      const tuna = { item: "tuna", name: "Tuňák" };
+      await household.seedShoppingItem(
+        scenario === "generated" ? tuna : { ...tuna, photoId: "tuna-legacy" },
+      );
+      const sha256 = "a".repeat(64);
+      await page.route("**/api/enrichment?*", (route) =>
+        route.fulfill({
+          json: {
+            revision: 1,
+            locales: ["cs", "uk"],
+            translations: {},
+            entities: {
+              "ingredient:tuna": {
+                conceptId: "fish",
+                source: "auto",
+                status: scenario === "pending" ? "pending" : "ready",
+                sharedCount: 1,
+              },
+            },
+            concepts: {
+              fish: {
+                id: "fish",
+                kind: "ingredient",
+                slug: "fish",
+                variants:
+                  scenario === "pending"
+                    ? {}
+                    : { icon: { sha256, contentType: "image/jpeg", width: 1, height: 1 } },
+              },
             },
           },
-          concepts: {
-            fish: {
-              id: "fish",
-              kind: "ingredient",
-              slug: "fish",
-              variants: { icon: { sha256, contentType: "image/jpeg", width: 1, height: 1 } },
-            },
-          },
-        },
-      }),
-    );
-    await page.route(`**/api/enrichment/blobs/${sha256}`, (route) =>
-      route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
-    );
-    await page.goto(`${origin}/app/list`);
-    const icon = page.locator('img[alt="Fotka: Tuňák"]');
-    await expect(icon).toBeVisible();
-    const src = await icon.getAttribute("src");
-    if (!src) throw new Error("Missing tuna image");
-    await revealSwipeActions(page, page.getByText("Tuňák", { exact: true }), "Tuňák");
-    await page.locator('[aria-label^="Upravit"][aria-label*="Tuňák"]').click();
-    const dialog = page.getByRole("dialog");
-    const preview = dialog.locator("img");
-    await expect(preview).toHaveAttribute("src", src);
-    await preview.click({ delay: 750 });
-    await expect(dialog.getByLabel("Název", { exact: true })).toHaveValue("Tuňák");
-    await expect(dialog.getByRole("button", { name: manualImageAction })).toHaveCount(0);
-  });
-
+        }),
+      );
+      await page.route(`**/api/enrichment/blobs/${sha256}`, (route) =>
+        scenario === "unavailable"
+          ? route.fulfill({ status: 404 })
+          : route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
+      );
+      const manifest = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/enrichment",
+      );
+      await page.goto(`${origin}/app/list`);
+      await manifest;
+      const icon = page.locator('img[alt="Fotka: Tuňák"]');
+      await expect(icon).toBeVisible();
+      const src = await icon.getAttribute("src");
+      if (!src) throw new Error("Missing tuna image");
+      await revealSwipeActions(page, page.getByText("Tuňák", { exact: true }), "Tuňák");
+      await page.locator('[aria-label^="Upravit"][aria-label*="Tuňák"]').click();
+      const dialog = page.getByRole("dialog");
+      const preview = dialog.locator("img");
+      await expect(preview).toHaveAttribute("src", src);
+      await preview.click({ delay: 750 });
+      await expect(dialog.getByLabel("Název", { exact: true })).toHaveValue("Tuňák");
+      await expect(dialog.getByRole("button", { name: manualImageAction })).toHaveCount(0);
+    });
+  }
   test("adds an item, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
     connectedPage: page,
     household,
