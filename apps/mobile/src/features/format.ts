@@ -15,12 +15,23 @@ export function formatQuantity(quantity: {
   return Str.trim(`${formatNumber(quantity.amount)} ${quantity.unit}`);
 }
 
-/** The package label a household chose, or the amount it stands for. */
+/** A pack count with the contents of one pack, such as "2 × 500 g". */
+export function formatPacks(packs: {
+  readonly count: number;
+  readonly pack: { readonly amount: number; readonly unit: string };
+}) {
+  return `${formatNumber(packs.count)} × ${formatQuantity(packs.pack)}`;
+}
+
+/** The package label a household chose, the packs it counted, or the amount it stands for. */
 export function formatPurchase(purchase: {
   readonly amount: number | null;
   readonly unit: string;
   readonly label?: string | undefined;
+  readonly pack?: { readonly amount: number; readonly unit: string } | undefined;
 }) {
+  if (purchase.pack !== undefined && purchase.amount !== null)
+    return formatPacks({ count: purchase.amount, pack: purchase.pack });
   const quantity = formatQuantity(purchase);
   if (purchase.label === undefined || purchase.label === quantity) return quantity;
   return quantity === "" ? purchase.label : `${purchase.label} · ${quantity}`;

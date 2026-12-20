@@ -25,7 +25,18 @@ const seeded = buildUnits([], []);
 
 describe("seeded units", () => {
   test("lists SI and kitchen units by name", () => {
-    expect(unitNames(seeded)).toEqual(["dl", "g", "kg", "ks", "l", "lžíce", "lžička", "mg", "ml"]);
+    expect(unitNames(seeded)).toEqual([
+      "balení",
+      "dl",
+      "g",
+      "kg",
+      "ks",
+      "l",
+      "lžíce",
+      "lžička",
+      "mg",
+      "ml",
+    ]);
   });
 
   test("measures mass and volume against g and ml", () => {
@@ -57,6 +68,7 @@ describe("seeded units", () => {
       (u) => `${unitLabel(seeded, u, null)}: ${unitDetail(seeded, u)}`,
     );
     expect(rows).toEqual([
+      "balení: ",
       "decilitr: dl · 100 ml",
       "gram: g · 1\u00a0000 mg",
       "kilogram: kg · 1\u00a0000 g",

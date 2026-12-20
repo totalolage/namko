@@ -34,14 +34,15 @@ import {
 
 type Size = Parameters<typeof packageDraft>[0];
 
-function PackChip({
+/** A selectable pack size. */
+export function SizeChip({
   active,
-  pack,
+  label,
   onPick,
 }: {
   readonly active: boolean;
-  readonly pack: EarlierPack;
-  readonly onPick: (draft: PackageDraft) => void;
+  readonly label: string;
+  readonly onPick: () => void;
 }) {
   return (
     <Pressable
@@ -52,9 +53,9 @@ function PackChip({
         "min-h-12 min-w-24 flex-1 items-center justify-center rounded-control border px-2.5 py-2 active:bg-mint",
         active ? "border-leaf bg-sage" : "border-transparent bg-soft",
       )}
-      onPress={tactile(() => onPick(pack.draft))}
+      onPress={tactile(onPick)}
     >
-      <Text className="text-center text-base font-bold text-leaf">{pack.label}</Text>
+      <Text className="text-center text-base font-bold text-leaf">{label}</Text>
     </Pressable>
   );
 }
@@ -72,18 +73,18 @@ function EarlierPackRow({
   return (
     <View className="flex-row flex-wrap gap-2.5">
       {Arr.map(packs, (pack) => (
-        <PackChip
+        <SizeChip
           active={packSelected(pack.draft)(draft)}
           key={pack.key}
-          onPick={onPick}
-          pack={pack}
+          label={pack.label}
+          onPick={() => onPick(pack.draft)}
         />
       ))}
     </View>
   );
 }
 
-function CountStepper({
+export function CountStepper({
   value,
   onChange,
 }: {
@@ -126,12 +127,15 @@ function CountStepper({
   );
 }
 
-function ContentsFields({
+/** What one pack holds: an amount and its unit. */
+export function ContentsFields<Draft extends { readonly contents: string; readonly unit: string }>({
   draft,
+  item,
   onChange,
 }: {
-  readonly draft: PackageDraft;
-  readonly onChange: (draft: PackageDraft) => void;
+  readonly draft: Draft;
+  readonly item?: string | undefined;
+  readonly onChange: (draft: Draft) => void;
 }) {
   return (
     <View className="flex-row gap-2.5">
@@ -146,6 +150,7 @@ function ContentsFields({
       <View className="min-w-0 flex-1">
         <UnitField
           amount={draft.contents}
+          item={item}
           onChange={(unit) => onChange({ ...draft, unit })}
           placeholder={t("Volitelná", "Необов’язково")}
           unit={draft.unit}
@@ -155,7 +160,7 @@ function ContentsFields({
   );
 }
 
-function ValidationMessage({ message }: { readonly message: string }) {
+export function ValidationMessage({ message }: { readonly message: string }) {
   if (message === "") return null;
   return (
     <Text accessibilityRole="alert" className="text-sm font-medium text-mild-ink">

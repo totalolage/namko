@@ -243,7 +243,7 @@ describe("shopping item read-only images", () => {
             "blob:milk-icon",
           );
           s.expect(button("Změnit fotku položky Mléko")).toBeAbsent();
-          s.type(textbox("Množství (l)"), "5").click(button("Zavřít"));
+          s.type(Locator.inside(rowDialog, textbox("Množství")), "5").click(button("Zavřít"));
           performed(s, {
             _tag: "Record",
             intent: { kind: "set", item: "milk", unit: "l", amount: 5 },

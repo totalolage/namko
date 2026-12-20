@@ -20,6 +20,7 @@ import {
 import { rebaseRecipe, sameIngredients, toSavedIngredient } from "./recipe-changes";
 
 const withLabel = (label: string | null) => (label === null ? {} : { label });
+const withPack = <A>(pack: A | undefined) => (pack === undefined ? {} : { pack });
 const withName = (name: string | null) => (name === null ? {} : { name });
 const withIngredients = <A>(ingredients: A | null) => (ingredients === null ? {} : { ingredients });
 
@@ -70,6 +71,7 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
         amount: action.amount,
         purchase,
         ...withLabel(action.label),
+        ...withPack(action.pack),
       };
       return intent;
     }

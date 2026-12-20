@@ -35,6 +35,7 @@ test("selectable units collapse seeded aliases, 1 : 1 links, case/dot variants a
     Arr.map(unitOptionsOf(catalog), (option) => option.unit);
   const historical = buildUnits(["konzervy", "ks."], []);
   expect(namesOf(historical)).toEqual([
+    "balení",
     "dl",
     "g",
     "kg",
@@ -68,6 +69,7 @@ test("selectable units collapse seeded aliases, 1 : 1 links, case/dot variants a
     [],
   );
   expect(namesOf(noisy)).toEqual([
+    "balení",
     "dl",
     "g",
     "hrnek",

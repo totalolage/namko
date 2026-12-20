@@ -3,9 +3,10 @@ import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
+import { pieceUnit } from "../../../packages/core/src/item-units";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
-import type { Operation } from "../../../packages/core/src/operations";
+import { type Operation, packUnit } from "../../../packages/core/src/operations";
 import { baseAmount } from "../../../packages/core/src/stock";
 import { measure, type UnitCatalog, unitLabel } from "../../../packages/core/src/unit-catalog";
 import { locale, t } from "./locale";
@@ -69,11 +70,32 @@ export const amountText = (units: UnitCatalog) => (quantity: Quantity) => {
 
 export const tasteText = () => t("Podle chuti", "За смаком");
 
-export const sizeText = (units: UnitCatalog) => (buy: Pick<Buy, "amount" | "unit" | "label">) => {
-  const total = amountText(units)(buy);
-  if (buy.label === undefined) return total;
-  return total === "" ? buy.label : `${buy.label} · ${total}`;
-};
+/** Plain countable things: the count alone reads on the list. */
+export { packUnit, pieceUnit };
+
+/** One pack's contents, as a shopper picks it. */
+export interface PackSize {
+  readonly amount: number;
+  readonly unit: string;
+}
+
+/** "2 × 1 l" for packs with known contents, otherwise the amount itself. */
+const boughtText =
+  (units: UnitCatalog) =>
+  (buy: Quantity & { readonly pack?: PackSize | undefined }): string =>
+    buy.pack === undefined || buy.amount === null
+      ? amountText(units)(buy)
+      : `${numberText(buy.amount)} × ${amountText(units)(buy.pack)}`;
+
+export const sizeText =
+  (units: UnitCatalog) =>
+  (
+    buy: Pick<Buy, "amount" | "unit" | "label"> & { readonly pack?: PackSize | undefined },
+  ): string => {
+    const total = boughtText(units)(buy);
+    if (buy.label === undefined) return total;
+    return total === "" ? buy.label : `${buy.label} · ${total}`;
+  };
 
 /** What a normal tap on a row's checkbox records. */
 export type Tap =
@@ -83,10 +105,13 @@ export type Tap =
       readonly unit: string;
       readonly label: string | null;
     }
-  | { readonly kind: "picker" };
+  | { readonly kind: "picker" | "pack" };
 
+/** Packs ask for their contents; pieces and single usual sizes record at once. */
 export const tap = (row: Row): Tap => {
+  if (row.unit === packUnit) return { kind: "pack" };
   if (row.due === null || row.due <= 0) return { kind: "picker" };
+  if (row.unit === pieceUnit) return { kind: "buy", amount: row.due, unit: row.unit, label: null };
   const [first, second] = row.usual;
   if (second !== undefined) return { kind: "picker" };
   if (first !== undefined)
@@ -94,9 +119,17 @@ export const tap = (row: Row): Tap => {
   return { kind: "buy", amount: row.due, unit: row.unit, label: null };
 };
 
+/** Pieces read as a bare count, and a single piece needs no count at all. */
+const needText = (units: UnitCatalog) => (row: Pick<Row, "due" | "unit">) => {
+  if (row.unit !== pieceUnit || row.due === null)
+    return amountText(units)({ ...row, amount: row.due });
+  return row.due === 1 ? "" : numberText(row.due);
+};
+
 /** "1 l zbývá · 12-pack · 12 l obvykle" when a single usual size differs from the need. */
 export const rowDetail = (units: UnitCatalog) => (row: Row) => {
-  const need = amountText(units)({ amount: row.due, unit: row.unit });
+  const need = needText(units)(row);
+  if (row.unit === pieceUnit || row.unit === packUnit) return need;
   const [usual, competing] = row.usual;
   if (usual === undefined || competing !== undefined || usual.amount === row.due) return need;
   const size = sizeText(units)(usual);

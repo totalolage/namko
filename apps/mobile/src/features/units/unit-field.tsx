@@ -1,6 +1,6 @@
 import * as Arr from "effect/Array";
 import { useState } from "react";
-import { itemUnitGroups } from "../../../../../packages/core/src/item-units";
+import { itemUnitGroups, shoppingUnitGroups } from "../../../../../packages/core/src/item-units";
 import { unitDetail, unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
@@ -9,33 +9,76 @@ import type { MenuOption } from "../../ui/select";
 import type { List } from "../core";
 import { amountValue } from "../format";
 import { useHousehold } from "../session/hooks";
-import { resolveUnit, sectionedCatalogUnitChoices, unitFieldText } from "./units";
+import {
+  resolveUnit,
+  sectionedCatalogUnitChoices,
+  shoppingUnitChoices,
+  type UnitChoice,
+  unitFieldText,
+} from "./units";
+
+interface SuggestionInput {
+  readonly list: List;
+  readonly item: string | undefined;
+  readonly extraUnits: readonly string[] | undefined;
+  /** Shopping fields start from a shortlist; `more` is whether the rest was asked for. */
+  readonly shortlist: { readonly more: boolean; readonly showMore: () => void } | undefined;
+}
+
+function unitChoicesFor(input: SuggestionInput, query: string): readonly UnitChoice[] {
+  const { list, shortlist } = input;
+  const source = { source: list, item: input.item, extraUnits: input.extraUnits };
+  if (shortlist === undefined)
+    return sectionedCatalogUnitChoices({ units: list.units, groups: itemUnitGroups(source) })(
+      query,
+    );
+  return shoppingUnitChoices({
+    units: list.units,
+    groups: shoppingUnitGroups(source),
+    more: shortlist.more,
+  })(query);
+}
 
 /** Household units matching a search (ingredient units first), then the typed term to add. */
 const unitSuggestions =
-  (input: {
-    readonly list: List;
-    readonly item: string | undefined;
-    readonly extraUnits: readonly string[] | undefined;
-  }) =>
-  (query: string, choose: (unit: string) => void): readonly MenuOption[] => {
-    const groups = itemUnitGroups({
-      source: input.list,
-      item: input.item,
-      extraUnits: input.extraUnits,
-    });
-    return Arr.map(
-      sectionedCatalogUnitChoices({ units: input.list.units, groups })(query),
-      (choice) => ({
+  (input: SuggestionInput) =>
+  (query: string, choose: (unit: string) => void): readonly MenuOption[] =>
+    Arr.map(unitChoicesFor(input, query), (choice) => {
+      const plain = !choice.add && choice.more !== true;
+      return {
         key: choice.key,
         title: choice.title,
-        add: choice.add,
+        add: !plain,
+        keepOpen: choice.more === true,
         section: choice.section,
-        detail: choice.add ? "" : unitDetail(input.list.units, choice.unit),
-        onPress: () => choose(choice.unit),
-      }),
-    );
+        detail: plain ? unitDetail(input.list.units, choice.unit) : "",
+        onPress:
+          choice.more === true ? () => input.shortlist?.showMore() : () => choose(choice.unit),
+      };
+    });
+
+/**
+ * The field's search: the typed query, whether it is being edited, and whether a shopping field
+ * was asked for more than its shortlist. Focus starts all three over.
+ */
+function useUnitSearch(shortlisted: boolean | undefined) {
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
+  return {
+    query,
+    editing,
+    shortlist: shortlisted === true ? { more, showMore: () => setMore(true) } : undefined,
+    type: setQuery,
+    clear: () => setQuery(""),
+    blur: () => setEditing(false),
+    focus: () => {
+      setQuery("");
+      setMore(false);
+      setEditing(true);
+    },
   };
+}
 
 /**
  * A searchable unit dropdown. It shows the raw term while focused and its form for the amount
@@ -48,42 +91,41 @@ export function UnitField(props: {
   readonly unit: string;
   readonly amount: string;
   readonly placeholder?: string;
+  /** Shopping rows offer a contextual shortlist first; search and "more" still reach every unit. */
+  readonly shortlist?: boolean;
   /** Typing marks the edit "blur": a partial term waits for the field to finish. */
   readonly onChange: (unit: string, timing?: "blur") => void;
   readonly onBlur?: (() => void) | undefined;
   readonly onSubmit?: (() => void) | undefined;
 }) {
   const { list } = useHousehold();
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState(false);
+  const search = useUnitSearch(props.shortlist);
   const options = unitOptionsOf(list.units);
   const text = unitFieldText({
-    editing,
+    editing: search.editing,
     unit: props.unit,
     label: (unit) => unitLabel(list.units, resolveUnit(options)(unit), amountValue(props.amount)),
   });
+  const source = { list, item: props.item, extraUnits: props.extraUnits };
   return (
     <Field
       dropdown
       keyboard="unit"
       label={props.label ?? t("Jednotka", "Одиниця")}
       onBlur={() => {
-        setEditing(false);
+        search.blur();
         props.onBlur?.();
       }}
       onChangeText={(unit) => {
-        setQuery(unit);
+        search.type(unit);
         props.onChange(unit, "blur");
       }}
-      onFocus={() => {
-        setQuery("");
-        setEditing(true);
-      }}
+      onFocus={search.focus}
       onSubmit={props.onSubmit}
       placeholder={props.placeholder ?? t("Volitelná", "Необов’язково")}
       suggestions={() =>
-        unitSuggestions({ list, item: props.item, extraUnits: props.extraUnits })(query, (unit) => {
-          setQuery("");
+        unitSuggestions({ ...source, shortlist: search.shortlist })(search.query, (unit) => {
+          search.clear();
           props.onChange(unit);
         })
       }

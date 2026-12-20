@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Fn from "effect/Function";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
+import { packUnit } from "./operations";
 import { formsOf, hasForm, inflect, lemmas } from "./unit-forms";
 import {
   type Edge,
@@ -207,7 +208,7 @@ const seeded: Measures = new Map(
 );
 
 const start = (names: readonly string[]): Graphs => ({
-  global: register(seeded, names),
+  global: register(seeded, [packUnit, ...names]),
   items: new Map(),
 });
 

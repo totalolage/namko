@@ -5,6 +5,7 @@ import {
   emptyEnrichmentManifest,
 } from "../../../../packages/core/src/enrichment";
 import { ClientState, Members } from "../household";
+import { pieceUnit } from "../present";
 import {
   Finishing,
   ItemDraft,
@@ -58,8 +59,8 @@ export const emptyDraft = {
   active: null,
   item: null,
   name: "",
-  amount: "",
-  unit: "",
+  amount: "1",
+  unit: pieceUnit,
   unitLookup: null,
 } as const;
 

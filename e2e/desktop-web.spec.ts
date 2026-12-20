@@ -13,6 +13,8 @@ import {
 
 const unitLabel = /^Jednotka$/;
 const literOption = /^litr\b/u;
+const tablespoonOption = /^lžíce\b/u;
+const twoLitrePacks = /2 × 1 l/u;
 const photoButtonLabel = /fotku/i;
 
 async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
@@ -276,6 +278,61 @@ test.describe("desktop web app", () => {
 
     await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
     await expect(page).toHaveURL(`${origin}/?install=android`);
+  });
+
+  test("starts items at one piece, keeps every unit reachable and records pack contents", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.seedShoppingItem({ item: "milk", name: "Mléko", amount: 2, unit: "balení" });
+    await household.seedShoppingItem({ item: "card", name: "Přání", amount: 1, unit: "ks" });
+    await household.seedShoppingItem({ item: "books", name: "Omalovánky", amount: 3, unit: "ks" });
+
+    await page.goto(`${origin}/?desktop=1`);
+    await page.getByRole("button", { name: "Seznam", exact: true }).click();
+    const outstanding = page.getByRole("list", { name: "Zbývá koupit" });
+    const card = outstanding.getByRole("listitem").filter({ hasText: "Přání" });
+    const books = outstanding.getByRole("listitem").filter({ hasText: "Omalovánky" });
+    await expect(card).not.toContainText("ks");
+    await expect(card).not.toContainText("1");
+    await expect(books).toContainText("3");
+    await expect(books).not.toContainText("ks");
+
+    const addForm = page.getByRole("form", { name: "Přidat položku" });
+    const shoppingUnit = addForm.getByRole("combobox", { name: "Jednotka", exact: true });
+    await expect(addForm.getByLabel("Množství", { exact: true })).toHaveValue("1");
+    await expect(shoppingUnit).toHaveValue("ks");
+    await shoppingUnit.click();
+    await expect(addForm.getByRole("option", { name: literOption })).toBeVisible();
+    await expect(addForm.getByRole("option", { name: tablespoonOption })).toHaveCount(0);
+    await addForm.getByRole("option", { name: "Další jednotky…" }).click();
+    await expect(addForm.getByRole("option", { name: tablespoonOption })).toBeVisible();
+    await shoppingUnit.press("Escape");
+
+    const piecesBought = waitForSyncPush(page, "buy", '"unit":"ks"');
+    await page.getByLabel("Koupit Omalovánky", { exact: true }).click();
+    await piecesBought;
+
+    await page.getByLabel("Koupit Mléko", { exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "Koupeno: Mléko", exact: true });
+    await expect(picker.getByLabel("Počet balení", { exact: true })).toHaveValue("2");
+    await picker.getByLabel("Obsah balení", { exact: true }).fill("1");
+    await picker.getByRole("combobox", { name: "Jednotka", exact: true }).fill("l");
+    await picker.getByRole("option", { name: literOption }).click();
+    const packBought = waitForSyncPush(page, "buy", '"pack":');
+    await picker.getByRole("button", { name: "Zapsat nákup", exact: true }).click();
+    await packBought;
+    await expect(picker).toBeHidden();
+    const basket = page.getByRole("region", { name: "V košíku" });
+    const milkBought = basket.getByRole("listitem").filter({ hasText: "Mléko" });
+    await expect(milkBought).toHaveText(twoLitrePacks);
+
+    const undone = waitForSyncPush(page, "undo");
+    await milkBought.getByRole("button", { name: "Vrátit", exact: true }).click();
+    await undone;
+    await page.getByLabel("Koupit Mléko", { exact: true }).click();
+    await expect(picker.getByRole("button", { name: "1 l", exact: true })).toHaveCount(0);
   });
 
   test("displays existing ingredient and recipe photos read-only across shopping and recipe editors", async ({

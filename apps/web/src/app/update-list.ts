@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
+import { knownPackSizes } from "../../../../packages/core/src/pack-sizes";
 import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
@@ -9,6 +10,8 @@ import {
   amountInput,
   itemNamed,
   moveIndex,
+  type PackSize,
+  packUnit,
   parseAmount,
   projection,
   type Row,
@@ -17,7 +20,7 @@ import {
 import { canonicalUnitNamed } from "../units";
 import { EditDelay, stopEditing } from "./autosave";
 import { AppDef } from "./def";
-import type { Action } from "./messages";
+import type { Action, PackDraft, UnitLookup } from "./messages";
 import { type AppModel, emptyDraft } from "./model";
 import { Perform } from "./perform";
 import { invalidAmount } from "./recipe-changes";
@@ -36,6 +39,19 @@ const findRow = (input: {
 
 const resolvedUnit = (operations: AppModel["client"]["operations"], value: string) =>
   canonicalUnitNamed(projection(operations).units)(value) ?? value;
+
+/** Reopening or moving the highlight keeps typed text and an expanded catalogue. */
+const reopened = (lookup: UnitLookup | null | undefined, active: number): UnitLookup => ({
+  active,
+  typed: lookup?.typed ?? null,
+  more: lookup?.more === true,
+});
+
+const showingMore = (lookup: UnitLookup | null | undefined): UnitLookup => ({
+  active: lookup?.active ?? -1,
+  typed: lookup?.typed ?? null,
+  more: true,
+});
 
 const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
   const { draft, client } = $.model;
@@ -76,27 +92,54 @@ const openedRow = AppDef.update("OpenedRow", ($, { item, unit }) => {
           initial: amountInput(row.amount),
           error: null,
           amount: amountInput(row.amount),
+          nextUnit: row.unit,
+          unitLookup: null,
         },
       });
 });
 
+/** The unit a measured row moves to once its unit field is finished, or null to stay. */
+const movedUnit = (row: NonNullable<AppModel["row"]>, amount: number | null) => {
+  const next = Str.trim(row.nextUnit ?? row.unit);
+  const typing = (row.unitLookup?.typed ?? null) !== null;
+  return amount === null || typing || next === row.unit || unitKey(next) === "" ? null : next;
+};
+
 export const rowEdit = (model: AppModel) => {
   const row = model.row;
-  if (
-    row === null ||
-    findRow({ rows: projection(model.client.operations).rows, item: row.item, unit: row.unit }) ===
-      null
-  )
-    return { row: null, commands: [] };
+  const current =
+    row === null
+      ? null
+      : findRow({ rows: projection(model.client.operations).rows, item: row.item, unit: row.unit });
+  if (row === null || current === null) return { row: null, commands: [] };
   const amount = parseAmount(row.amount);
   if (amount === "invalid") return { row: { ...row, error: invalidAmount() }, commands: [] };
+  const origin = { membership: model.client.membership, previous: row };
+  const unit = movedUnit(row, amount);
+  if (unit !== null && amount !== null)
+    return {
+      row: { ...row, unit, nextUnit: unit, initial: row.amount, error: null },
+      commands: [
+        Perform.make({
+          action: { _tag: "Record", intent: { kind: "remove", item: row.item, unit: row.unit } },
+          origin,
+        }),
+        Perform.make({
+          action: {
+            _tag: "Record",
+            intent: { kind: "add", item: row.item, name: current.name, unit, amount },
+          },
+          origin,
+        }),
+      ],
+    };
   if (amount === parseAmount(row.initial)) return { row, commands: [] };
   return {
     row: { ...row, initial: row.amount, error: null },
     commands: [
       Perform.make({
         action: { _tag: "Record", intent: { kind: "set", item: row.item, unit: row.unit, amount } },
-        origin: { membership: model.client.membership, previous: row },
+        origin,
       }),
     ],
   };
@@ -109,7 +152,23 @@ const clickedMoveRow = AppDef.update("ClickedMoveRow", ($, { step }) => {
   return index === null ? $.model : $.run(record({ kind: "move", item: row.item, index }));
 });
 
-const pickerFor = (row: Row) => {
+/** A pack picker starts at the outstanding count with the latest known contents' unit. */
+const packDraftFor = (row: Row, known: readonly PackSize[]): PackDraft => ({
+  count: amountInput(Math.max(1, Math.ceil(row.due ?? 1))),
+  size: "",
+  unit: known[0]?.unit ?? "",
+  unitLookup: null,
+});
+
+const pickerFor = (shop: ReturnType<typeof projection>, row: Row) => {
+  if (row.unit === packUnit)
+    return {
+      item: row.item,
+      unit: row.unit,
+      custom: null,
+      older: false,
+      pack: packDraftFor(row, knownPackSizes(shop.purchases, row.item)),
+    };
   const hasChoices =
     (row.due !== null && row.due > 0) || row.usual.length > 0 || row.sizes.length > 0;
   return {
@@ -123,10 +182,11 @@ const pickerFor = (row: Row) => {
 };
 
 const tappedCheckbox = AppDef.update("TappedCheckbox", ($, { item, unit }) => {
-  const row = findRow({ rows: projection($.model.client.operations).rows, item, unit });
+  const shop = projection($.model.client.operations);
+  const row = findRow({ rows: shop.rows, item, unit });
   if (row === null || row.done) return $.model;
   const choice = tap(row);
-  if (choice.kind === "picker") return $.evolve({ picker: pickerFor(row), pickerError: null });
+  if (choice.kind !== "buy") return $.evolve({ picker: pickerFor(shop, row), pickerError: null });
   return $.run(
     perform({ _tag: "Buy", item, unit: choice.unit, amount: choice.amount, label: choice.label }),
   );
@@ -185,6 +245,51 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   );
 });
 
+const editingRow =
+  (change: (row: NonNullable<AppModel["row"]>) => NonNullable<AppModel["row"]>) =>
+  (row: AppModel["row"]) =>
+    row === null ? null : change(row);
+
+/** Finishing the unit field moves the row at once; typing alone waits. */
+const finishedRowUnit = (model: AppModel, unit: string | undefined) => {
+  const row = model.row;
+  if (row === null) return { row: null, commands: [] };
+  const finished = { ...row, unitLookup: null, nextUnit: unit ?? row.nextUnit ?? row.unit };
+  return rowEdit({ ...model, row: finished });
+};
+
+/** Leaving the editor finishes every field, including a unit still being typed. */
+export const closingRowEdit = (model: AppModel) => finishedRowUnit(model, undefined);
+
+const rowUnitUpdates = {
+  UpdatedRowUnit: AppDef.update("UpdatedRowUnit", ($, { value }) =>
+    $.evolve({
+      row: editingRow((row) => ({
+        ...row,
+        nextUnit: resolvedUnit($.model.client.operations, value),
+        unitLookup: { active: -1, typed: value },
+        error: null,
+      })),
+    }),
+  ),
+  OpenedRowUnitLookup: AppDef.update("OpenedRowUnitLookup", ($, { active }) =>
+    $.evolve({
+      row: editingRow((row) => ({ ...row, unitLookup: reopened(row.unitLookup, active) })),
+    }),
+  ),
+  ShowedMoreRowUnits: AppDef.update("ShowedMoreRowUnits", ($) =>
+    $.evolve({ row: editingRow((row) => ({ ...row, unitLookup: showingMore(row.unitLookup) })) }),
+  ),
+  ClosedRowUnitLookup: AppDef.update("ClosedRowUnitLookup", ($) => {
+    const edit = finishedRowUnit($.model, undefined);
+    return $.evolve({ row: edit.row }).run(...edit.commands);
+  }),
+  PickedRowUnit: AppDef.update("PickedRowUnit", ($, { unit }) => {
+    const edit = finishedRowUnit($.model, unit);
+    return $.evolve({ row: edit.row }).run(stopEditing(), ...edit.commands);
+  }),
+};
+
 const rowUpdates = {
   UpdatedRowAmount: AppDef.update("UpdatedRowAmount", ($, { amount }) =>
     $.evolve({ row: (row) => (row === null ? null : { ...row, amount, error: null }) }).run(
@@ -199,8 +304,9 @@ const rowUpdates = {
       record({ kind: "remove", item: row.item, unit: row.unit }),
     );
   }),
+  ...rowUnitUpdates,
   ClosedRow: AppDef.update("ClosedRow", ($) => {
-    const edit = rowEdit($.model);
+    const edit = closingRowEdit($.model);
     return $.evolve({
       row: null,
       notice: edit.row?.error ?? $.model.notice,
@@ -251,9 +357,12 @@ const draftUpdates = {
       draft: {
         ...$.model.draft,
         active: null,
-        unitLookup: { active, typed: $.model.draft.unitLookup?.typed ?? null },
+        unitLookup: reopened($.model.draft.unitLookup, active),
       },
     }),
+  ),
+  ShowedMoreDraftUnits: AppDef.update("ShowedMoreDraftUnits", ($) =>
+    $.evolve({ draft: { ...$.model.draft, unitLookup: showingMore($.model.draft.unitLookup) } }),
   ),
   ClosedDraftUnitLookup: AppDef.update("ClosedDraftUnitLookup", ($) =>
     $.evolve({ draft: { ...$.model.draft, unitLookup: null } }),
@@ -319,6 +428,124 @@ const customUpdates = {
   SubmittedCustomSize: submittedCustomSize,
 };
 
+const editingPack =
+  (change: (pack: PackDraft) => PackDraft) =>
+  (picker: AppModel["picker"]): AppModel["picker"] =>
+    picker === null || picker.pack === undefined || picker.pack === null
+      ? picker
+      : { ...picker, pack: change(picker.pack) };
+
+const packError = () => ({
+  count: t(
+    "Počet balení musí být kladné celé číslo.",
+    "Кількість упаковок має бути додатним цілим числом.",
+  ),
+  size: t(
+    "Zadejte obsah jednoho balení a jednotku, nebo velikost přeskočte.",
+    "Введіть вміст однієї упаковки й одиницю або пропустіть розмір.",
+  ),
+});
+
+/** A positive count of packs, or null. */
+const packCount = (pack: PackDraft) => {
+  const count = parseAmount(pack.count);
+  if (count === "invalid" || count === null || count === 0) return null;
+  return Number.isInteger(count) ? count : null;
+};
+
+/** Records `count` packs, with one pack's contents when known, or explains what is missing. */
+const packOutcome = (model: AppModel, pack: PackSize | null) => {
+  const picker = model.picker;
+  const draft = picker?.pack ?? null;
+  const count = draft === null ? null : packCount(draft);
+  if (picker === null || count === null)
+    return { picker, pickerError: packError().count, commands: [] };
+  const action: Action = {
+    _tag: "Buy",
+    item: picker.item,
+    unit: picker.unit,
+    amount: count,
+    label: null,
+  };
+  const buy = pack === null ? action : { ...action, pack };
+  return { picker: null, pickerError: null, commands: [perform(buy)] };
+};
+
+/** A new size needs positive contents in a named unit. */
+const typedPackSize = (model: AppModel, pack: PackDraft | null): PackSize | null => {
+  if (pack === null) return null;
+  const size = parseAmount(pack.size);
+  const unit = Str.trim(resolvedUnit(model.client.operations, Str.trim(pack.unit)));
+  if (unit === packUnit || unit.length > 256 || unitKey(unit) === "") return null;
+  if (size === "invalid" || size === null || size === 0) return null;
+  return { amount: size, unit };
+};
+
+const submittedPackOutcome = (model: AppModel) => {
+  const size = typedPackSize(model, model.picker?.pack ?? null);
+  return size === null
+    ? { picker: model.picker, pickerError: packError().size, commands: [] }
+    : packOutcome(model, size);
+};
+
+const typedPackField = (
+  model: AppModel,
+  input: { readonly field: "count" | "size" | "unit"; readonly value: string },
+) =>
+  editingPack((pack) =>
+    input.field === "unit"
+      ? {
+          ...pack,
+          unit: resolvedUnit(model.client.operations, input.value),
+          unitLookup: { active: -1, typed: input.value },
+        }
+      : { ...pack, [input.field]: input.value, unitLookup: null },
+  );
+
+const updatedPack = AppDef.update("UpdatedPack", ($, input) =>
+  $.evolve({ picker: typedPackField($.model, input), pickerError: null }),
+);
+
+const openedPackUnitLookup = AppDef.update("OpenedPackUnitLookup", ($, { active }) =>
+  $.evolve({
+    picker: editingPack((pack) => ({ ...pack, unitLookup: reopened(pack.unitLookup, active) })),
+  }),
+);
+
+const pickedPackUnit = AppDef.update("PickedPackUnit", ($, { unit }) =>
+  $.evolve({
+    picker: editingPack((pack) => ({ ...pack, unit, unitLookup: null })),
+    pickerError: null,
+  }),
+);
+
+const pickedPackSize = AppDef.update("PickedPackSize", ($, { amount, unit }) => {
+  const { commands, ...next } = packOutcome($.model, { amount, unit });
+  return $.evolve(next).run(...commands);
+});
+
+const submittedPackSize = AppDef.update("SubmittedPackSize", ($) => {
+  const { commands, ...next } = submittedPackOutcome($.model);
+  return $.evolve(next).run(...commands);
+});
+
+const skippedPackSize = AppDef.update("SkippedPackSize", ($) => {
+  const { commands, ...next } = packOutcome($.model, null);
+  return $.evolve(next).run(...commands);
+});
+
+const packUpdates = {
+  UpdatedPack: updatedPack,
+  OpenedPackUnitLookup: openedPackUnitLookup,
+  ClosedPackUnitLookup: AppDef.update("ClosedPackUnitLookup", ($) =>
+    $.evolve({ picker: editingPack((pack) => ({ ...pack, unitLookup: null })) }),
+  ),
+  PickedPackUnit: pickedPackUnit,
+  PickedPackSize: pickedPackSize,
+  SubmittedPackSize: submittedPackSize,
+  SkippedPackSize: skippedPackSize,
+};
+
 export const listUpdates = {
   ...draftUpdates,
   OpenedRow: openedRow,
@@ -326,14 +553,16 @@ export const listUpdates = {
   ClickedMoveRow: clickedMoveRow,
   TappedCheckbox: tappedCheckbox,
   HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) => {
-    const row = findRow({ rows: projection($.model.client.operations).rows, item, unit });
-    return row === null ? $.model : $.evolve({ picker: pickerFor(row), pickerError: null });
+    const shop = projection($.model.client.operations);
+    const row = findRow({ rows: shop.rows, item, unit });
+    return row === null ? $.model : $.evolve({ picker: pickerFor(shop, row), pickerError: null });
   }),
   PickedSize: pickedSize,
   ClickedOlderSizes: AppDef.update("ClickedOlderSizes", ($) =>
     $.evolve({ picker: (picker) => (picker === null ? null : { ...picker, older: true }) }),
   ),
   ...customUpdates,
+  ...packUpdates,
   ClosedPicker: AppDef.update("ClosedPicker", ($) => $.evolve({ picker: null, pickerError: null })),
   ClickedUndo: AppDef.update("ClickedUndo", ($, { purchase }) =>
     $.run(record({ kind: "undo", purchase })),

@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Order from "effect/Order";
 import type { ItemUnitGroups } from "../../../../packages/core/src/item-units";
 import { t } from "../locale";
 import { type Projection, parseAmount, unitText } from "../present";
@@ -8,10 +9,13 @@ import type { AppMessage, UnitLookup } from "./messages";
 
 type Units = Projection["units"];
 
-const unitSectionLabels = () => ({
-  existing: t("Pro tuto surovinu", "Для цього інгредієнта"),
-  other: t("Ostatní jednotky", "Інші одиниці"),
-});
+const unitSectionLabels = (shortlist: boolean) =>
+  shortlist
+    ? { existing: t("Navrhované", "Пропоновані"), other: t("Další jednotky", "Інші одиниці") }
+    : {
+        existing: t("Pro tuto surovinu", "Для цього інгредієнта"),
+        other: t("Ostatní jednotky", "Інші одиниці"),
+      };
 
 const toChoiceOption =
   (onPick: (unit: string) => AppMessage, section: string | undefined) =>
@@ -45,12 +49,35 @@ const withCreateOption = <T,>(
         },
       ];
 
+/** The shortlist alone, then one option that reveals every household unit. */
+const shortlistChoices = (props: {
+  readonly units: Units;
+  readonly groups: ItemUnitGroups;
+  readonly onPick: (unit: string) => AppMessage;
+  readonly onMore: AppMessage;
+}) => {
+  const { existing } = sectionedUnitLookup({ units: props.units, groups: props.groups })("");
+  return [
+    ...Arr.map(
+      Arr.sort(
+        existing,
+        Order.mapInput(Order.Number, (match: (typeof existing)[number]) =>
+          props.groups.existing.indexOf(match.unit),
+        ),
+      ),
+      toChoiceOption(props.onPick, undefined),
+    ),
+    { key: "\u0000more", label: t("Další jednotky…", "Більше одиниць…"), onPick: props.onMore },
+  ];
+};
+
 /** Household units for any unit combobox (ingredient units first when `groups` is given), plus the typed word as a new unit. */
 const unitChoices = (props: {
   readonly text: string;
   readonly units: Units;
   readonly groups: ItemUnitGroups | undefined;
   readonly onPick: (unit: string) => AppMessage;
+  readonly shortlist: boolean;
 }) => {
   if (props.groups === undefined) {
     const { matches, create } = unitLookup(props.units)(props.text);
@@ -64,7 +91,7 @@ const unitChoices = (props: {
     units: props.units,
     groups: props.groups,
   })(props.text);
-  const labels = unitSectionLabels();
+  const labels = unitSectionLabels(props.shortlist);
   const sectioned = existing.length > 0;
   const known = [
     ...Arr.map(existing, toChoiceOption(props.onPick, sectioned ? labels.existing : undefined)),
@@ -84,6 +111,8 @@ export const UnitCombobox = (props: {
   readonly lookup: UnitLookup | null;
   readonly units: Units;
   readonly groups?: (() => ItemUnitGroups) | undefined;
+  /** Given, `groups.existing` is a shortlist until this asks for every unit or the shopper types. */
+  readonly onMore?: AppMessage | undefined;
   readonly onInput: (value: string) => AppMessage;
   readonly onPick: (unit: string) => AppMessage;
   readonly onOpen: (active: number) => AppMessage;
@@ -107,14 +136,19 @@ export const UnitCombobox = (props: {
       }
       open={open}
       active={open ? shown.active : -1}
-      options={() =>
-        unitChoices({
-          text: typed ?? "",
-          units,
-          groups: props.groups?.(),
-          onPick: props.onPick,
-        })
-      }
+      options={() => {
+        const groups = props.groups?.();
+        const text = typed ?? "";
+        const shortlist = props.onMore !== undefined;
+        if (
+          groups !== undefined &&
+          props.onMore !== undefined &&
+          text === "" &&
+          shown?.more !== true
+        )
+          return shortlistChoices({ units, groups, onPick: props.onPick, onMore: props.onMore });
+        return unitChoices({ text, units, groups, onPick: props.onPick, shortlist });
+      }}
       onInput={props.onInput}
       onOpen={props.onOpen}
       onClose={props.onClose}

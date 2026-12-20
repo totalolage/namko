@@ -70,6 +70,7 @@ function Form(props: FormProps) {
         <Text variant="title">{t("Jen pro tento nákup", "Лише для цієї покупки")}</Text>
       </View>
       <AmountFields
+        item={props.item}
         draft={draft}
         onChange={setDraft}
         onFinish={adding ? undefined : props.onSubmit}

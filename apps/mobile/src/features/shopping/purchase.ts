@@ -1,10 +1,12 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { packUnit } from "../../../../../packages/core/src/operations";
+import type { PackSize } from "../../../../../packages/core/src/pack-sizes";
 import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { Buy, Intent, Row } from "../core";
-import { formatNumber, formatPurchase, formatQuantity, parseAmount } from "../format";
+import { formatNumber, formatPacks, formatPurchase, formatQuantity, parseAmount } from "../format";
 import { param } from "../params";
 import { resolveUnit } from "../units/units";
 
@@ -41,11 +43,17 @@ export interface PurchaseChoice {
   readonly intent: BuyIntent;
 }
 
-/** A normal tap records the listed outstanding amount, or returns undefined when unmeasured. */
+/** A need counted in packs. Ticking it asks how many packs and how much one holds. */
+export const isPackRow = (row: Pick<Row, "unit">) => row.unit === packUnit;
+
+/**
+ * A normal tap records the listed outstanding amount. It returns undefined when the row needs
+ * the picker first: an unmeasured need, or packs whose count and size are asked.
+ */
 export const tap =
   (id: () => string) =>
   (row: Row): BuyIntent | undefined =>
-    row.due === null || row.due <= 0
+    row.due === null || row.due <= 0 || isPackRow(row)
       ? undefined
       : buy(row, { amount: row.due, unit: row.unit }, id());
 
@@ -336,6 +344,155 @@ export function customPurchase(input: {
   return {
     ok: true,
     value: buy(row, { amount: total.value, unit, label: label === "" ? undefined : label }, id()),
+  };
+}
+
+/** The pack sheet: how many packs, and optionally what one pack holds. */
+export interface PackDraft {
+  readonly count: string;
+  readonly contents: string;
+  readonly unit: string;
+}
+
+const wholePacks = (amount: number | null) =>
+  amount === null ? 1 : Math.min(MAX_AMOUNT, Math.max(1, Math.ceil(amount)));
+
+/** Starts from the packs still needed and the size bought most recently, if any. */
+export const packDraft =
+  (sizes: readonly PackSize[]) =>
+  (row: Pick<Row, "due" | "amount">): PackDraft => {
+    const [latest] = sizes;
+    return {
+      count: String(wholePacks(positiveAmount(row.due) ?? positiveAmount(row.amount))),
+      contents: latest === undefined ? "" : formatNumber(latest.amount),
+      unit: latest?.unit ?? "",
+    };
+  };
+
+/** A known pack size offered as a one-tap chip. */
+export interface PackChoice {
+  readonly key: string;
+  readonly label: string;
+  readonly size: PackSize;
+}
+
+export const packChoices = (sizes: readonly PackSize[]): readonly PackChoice[] =>
+  Arr.map(sizes, (size) => ({
+    key: `${size.amount}\u0000${size.unit}`,
+    label: formatQuantity(size),
+    size,
+  }));
+
+/** Fills the size fields from a known pack size, keeping the count. */
+export const withPackSize =
+  (size: PackSize) =>
+  (draft: PackDraft): PackDraft => ({
+    ...draft,
+    contents: formatNumber(size.amount),
+    unit: size.unit,
+  });
+
+/** Whether the typed size is this known pack size. */
+export const packSizeSelected =
+  (size: PackSize) =>
+  (draft: Pick<PackDraft, "contents" | "unit">): boolean =>
+    Option.getOrNull(parseAmount(draft.contents)) === size.amount &&
+    Str.trim(draft.unit) === size.unit;
+
+/** No size typed yet, so only skipping it is possible. */
+export const packSizeBlank = (draft: Pick<PackDraft, "contents" | "unit">) =>
+  Str.trim(draft.contents) === "" && Str.trim(draft.unit) === "";
+
+function checkedContents(text: string): Checked<number> {
+  const contents = parseAmount(text);
+  if (Option.isNone(contents))
+    return { ok: false, error: t("Obsah musí být číslo.", "Вміст має бути числом.") };
+  if (contents.value === null)
+    return { ok: false, error: t("Zadejte obsah balení.", "Введіть вміст упаковки.") };
+  if (contents.value === 0)
+    return {
+      ok: false,
+      error: t("Obsah musí být větší než nula.", "Вміст має бути більшим за нуль."),
+    };
+  return { ok: true, value: contents.value };
+}
+
+/** What one pack holds, or why the typed size cannot be recorded. */
+export function packSize(
+  draft: Pick<PackDraft, "contents" | "unit"> & { readonly units?: UnitSource | undefined },
+): Checked<PackSize> {
+  const { units } = draft;
+  const amount = checkedContents(draft.contents);
+  if (!amount.ok) return amount;
+  const unit = units === undefined ? Str.trim(draft.unit) : resolveUnit(units)(draft.unit);
+  if (unit === "")
+    return { ok: false, error: t("Zadejte jednotku obsahu.", "Введіть одиницю вмісту.") };
+  if (unit === packUnit)
+    return {
+      ok: false,
+      error: t("Obsah balení potřebuje jinou jednotku.", "Вміст упаковки потребує іншої одиниці."),
+    };
+  if (unit.length > MAX_LABEL)
+    return { ok: false, error: t("Název jednotky je příliš dlouhý.", "Назва одиниці задовга.") };
+  return { ok: true, value: { amount: amount.value, unit } };
+}
+
+function checkedCount(draft: Pick<PackDraft, "count">): Checked<number> {
+  const count = parseCount(draft.count);
+  return Option.isSome(count)
+    ? { ok: true, value: count.value }
+    : { ok: false, error: t("Počet musí být celé číslo.", "Кількість має бути цілим числом.") };
+}
+
+/**
+ * Records packs for a pack need. The count is the purchase amount in packs; the size of one
+ * pack rides along when `sized` and is left out when the shopper skips it.
+ */
+export function packPurchase(input: {
+  readonly row: Pick<Row, "item">;
+  readonly draft: PackDraft;
+  readonly sized: boolean;
+  readonly id: () => string;
+  readonly units?: UnitSource | undefined;
+}): Checked<BuyIntent> {
+  const { row, draft } = input;
+  const count = checkedCount(draft);
+  if (!count.ok) return count;
+  if (!input.sized)
+    return { ok: true, value: buy(row, { amount: count.value, unit: packUnit }, input.id()) };
+  const size = packSize({ ...draft, units: input.units });
+  if (!size.ok) return size;
+  return {
+    ok: true,
+    value: { ...buy(row, { amount: count.value, unit: packUnit }, input.id()), pack: size.value },
+  };
+}
+
+/** The pack sheet's primary button, showing count × size once both are valid. */
+export function packButtonLabel(
+  draft: PackDraft & { readonly units?: UnitSource | undefined },
+): string {
+  const base = t("Do košíku", "У кошик");
+  const count = checkedCount(draft);
+  const size = packSize(draft);
+  return count.ok && size.ok
+    ? `${base} · ${formatPacks({ count: count.value, pack: size.value })}`
+    : base;
+}
+
+/** What the pack sheet shows for a draft: its message, button label and which actions are open. */
+export function packFormState(
+  input: PackDraft & { readonly units?: UnitSource | undefined; readonly error: string },
+) {
+  const count = checkedCount(input);
+  const size = packSize(input);
+  // A blank size is a choice to skip, not a mistake to report.
+  const sizeFault = size.ok || packSizeBlank(input) ? input.error : size.error;
+  return {
+    fault: count.ok ? sizeFault : count.error,
+    label: packButtonLabel(input),
+    canBuy: count.ok && size.ok,
+    canSkip: count.ok,
   };
 }
 

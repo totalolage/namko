@@ -245,13 +245,25 @@ test.describe("mobile shopping interactions", () => {
       "autocapitalize",
       "none",
     );
+    // A new item starts as one piece, with a shortlist ahead of the full unit list.
+    const amount = page.getByLabel("Množství", { exact: true });
+    await expect(amount).toHaveValue("1");
+    await expect(unit).toHaveValue("ks");
     await unit.click();
     await expect(page.getByRole("option", { name: "kilogram" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "lžíce" })).toHaveCount(0);
+    await page.getByRole("option", { name: "Další jednotky", exact: true }).click();
+    await expect(page.getByRole("option", { name: "lžíce" })).toBeVisible();
     await unit.fill("balení");
-    await page.getByRole("option", { name: "+ Přidat „balení“", exact: true }).click();
+    await expect(page.getByRole("option", { name: "+ Přidat „balení“", exact: true })).toHaveCount(
+      0,
+    );
+    await page.getByRole("option", { name: "balení", exact: true }).click();
     await expect(unit).toHaveValue("balení");
+    // Clearing both fields still records a need without an amount.
     await unit.fill("");
     await page.keyboard.press("Escape");
+    await amount.fill("");
     const placeholderColor = await field.evaluate(
       (element) => getComputedStyle(element, "::placeholder").color,
     );
@@ -317,6 +329,86 @@ test.describe("mobile shopping interactions", () => {
     await expect(toast).toBeHidden({ timeout: 8000 });
     expect(Date.now() - start, "Undo toast expired too early").toBeGreaterThanOrEqual(4000);
     await expect(renamed).toBeHidden();
+  });
+
+  test("a piece ticks at once and a pack need asks for count and size", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([{ kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const dialog = page.getByRole("dialog");
+    const list = page.getByLabel("Položky", { exact: true });
+    const addItem = async (name: string, fill: () => Promise<void>) => {
+      await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+      await page.getByPlaceholder("Např. jogurt").fill(name);
+      await fill();
+      const saved = waitForSyncPush(page, "add", name);
+      await page.getByRole("button", { name: "Přidat na seznam" }).click();
+      await saved;
+      await expect(dialog).toBeHidden();
+    };
+    const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
+
+    await addItem("Mouka", async () => {
+      await page.getByLabel("Množství", { exact: true }).fill("2");
+      await unit.click();
+      await page.getByRole("option", { name: "balení", exact: true }).click();
+      await expect(unit).toHaveValue("balení");
+    });
+    await addItem("Rohlík", () => Promise.resolve());
+
+    // One piece shows no amount and ticks without a sheet.
+    const roll = list.getByLabel("Koupeno Rohlík", { exact: true });
+    await expect(roll).not.toContainText("ks");
+    await expect(roll).not.toContainText("1");
+    const bought = waitForSyncPush(page, "buy");
+    await roll.click();
+    await bought;
+    await expect(dialog).toBeHidden();
+    await expect(list.getByLabel("Vrátit Rohlík", { exact: true })).toBeVisible();
+
+    const flour = list.getByLabel("Koupeno Mouka", { exact: true });
+    await expect(flour).toContainText("2 balení");
+    await flour.click();
+    await expect(dialog.getByText("Kolik balení berete?", { exact: true })).toBeVisible();
+    const count = dialog.getByLabel("Počet balení", { exact: true });
+    await expect(count).toHaveValue("2");
+    const skip = dialog.getByRole("button", { name: "Přeskočit velikost", exact: true });
+    await expect(skip).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Do košíku", exact: true })).toBeDisabled();
+    await dialog.getByLabel("Ubrat balení", { exact: true }).click();
+    await expect(count).toHaveValue("1");
+    await dialog.getByLabel("Obsah balení", { exact: true }).fill("500");
+    await dialog.getByRole("combobox", { name: "Jednotka", exact: true }).fill("g");
+    await page.keyboard.press("Escape");
+    const sized = waitForSyncPush(page, "buy");
+    await dialog.getByRole("button", { name: "Do košíku · 1 × 500 g", exact: true }).click();
+    await sized;
+    await expect(dialog).toBeHidden();
+    await expect(list.getByLabel("Vrátit Mouka", { exact: true })).toContainText("1 × 500 g");
+
+    // The remaining pack offers the size just bought and can go without one.
+    await expect(flour).toContainText("1 balení");
+    await flour.click();
+    await expect(count).toHaveValue("1");
+    const known = dialog.getByRole("button", { name: "500 g", exact: true });
+    await expect(known).toHaveAttribute("aria-selected", "true");
+    await expect(
+      dialog.getByRole("button", { name: "Do košíku · 1 × 500 g", exact: true }),
+    ).toBeEnabled();
+    const skipped = waitForSyncPush(page, "buy");
+    await skip.click();
+    await skipped;
+    await expect(dialog).toBeHidden();
+    const basket = list.getByLabel("Vrátit Mouka", { exact: true });
+    await expect(basket).toHaveCount(2);
+    await expect(basket.first()).toContainText("1 balení");
+
+    // Undo returns the pack to the list.
+    await basket.first().click();
+    await expect(flour).toContainText("1 balení");
   });
 
   test("preserves scroll position when swiping a wrapped item in a scrolled list", async ({
@@ -432,6 +524,9 @@ test.describe("mobile shopping touch unit picker", () => {
 
     // First tap: open full list, scroll to "konzervy", and survive blur-to-null before click.
     await unit.tap();
+    await expect(listbox).toBeVisible();
+    await expect(page.getByRole("option", { name: "konzervy", exact: true })).toHaveCount(0);
+    await page.getByRole("option", { name: "Další jednotky", exact: true }).tap();
     await expect(listbox).toBeVisible();
     const first = await tapOptionWithPrematureBlur(page, "konzervy", "null");
     expect(first.pointerDownPrevented).toBe(true);

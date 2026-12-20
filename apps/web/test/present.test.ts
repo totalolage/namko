@@ -140,6 +140,52 @@ describe("taps follow the household's purchase sizes", () => {
     expect(row?.usual).toMatchObject([{ amount: 1, unit: "ks" }]);
     expect(row && tap(row)).toEqual({ kind: "picker" });
   });
+
+  const eggs = (unit: string, amount: number) => [
+    op({ kind: "add", item: "eggs", name: "Vejce", unit, amount: 6 }),
+    op({ kind: "buy", item: "eggs", unit, amount: 6, purchase: "pe", label: "karton" }),
+    op({ kind: "finish", everyone: false }),
+    by({ membership: "me", trip: 1 })({ kind: "add", item: "eggs", name: "Vejce", unit, amount }),
+  ];
+
+  test("pieces record their count at once and read without a unit", () => {
+    const shop = projection(eggs("ks", 3));
+    const row = shop.rows[0];
+    expect(row?.usual).toMatchObject([{ amount: 6, unit: "ks", label: "karton" }]);
+    expect(row && tap(row)).toEqual({ kind: "buy", amount: 3, unit: "ks", label: null });
+    expect(row && rowDetail(shop.units)(row)).toBe("3");
+  });
+
+  test("a single piece needs no count on the row", () => {
+    const shop = projection([
+      op({ kind: "add", item: "card", name: "Přání", unit: "ks", amount: 1 }),
+    ]);
+    const row = shop.rows[0];
+    expect(row && rowDetail(shop.units)(row)).toBe("");
+  });
+
+  test("packs always ask for their contents", () => {
+    const shop = projection(eggs("balení", 2));
+    const row = shop.rows[0];
+    expect(row && tap(row)).toEqual({ kind: "pack" });
+    expect(row && rowDetail(shop.units)(row)).toBe(
+      amountText(shop.units)({ amount: 2, unit: "balení" }),
+    );
+  });
+
+  test("pack purchases read as count × contents", () => {
+    expect(sizeText(units)({ amount: 2, unit: "balení", pack: { amount: 1, unit: "l" } })).toBe(
+      "2 × 1 l",
+    );
+    expect(
+      sizeText(units)({
+        amount: 1,
+        unit: "balení",
+        label: "Akce",
+        pack: { amount: 500, unit: "g" },
+      }),
+    ).toBe("Akce · 1 × 500 g");
+  });
 });
 
 describe("list order", () => {

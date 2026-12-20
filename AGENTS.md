@@ -4,7 +4,7 @@ Read PRODUCT.md for behavior and TECHNICAL.md for the architecture. Follow the e
 
 ## Verification router
 
-Before editing packages/core/src/{purchases,list,history,meals,units,unit-catalog,unit-forms,unit-graph,unit-seeds,operations}.ts, packages/core/test/eventlog.test.ts or formal/shopping, read .agents/skills/verify-shopping/SKILL.md and run its checks after the change. The precise coverage record for model and replay is formal/manifest.json. Keep new verification skills and this router aligned with guarded paths.
+Before editing packages/core/src/{purchases,list,history,meals,units,unit-catalog,unit-forms,unit-graph,unit-seeds,operations,pack-sizes}.ts, packages/core/test/eventlog.test.ts or formal/shopping, read .agents/skills/verify-shopping/SKILL.md and run its checks after the change. The precise coverage record for model and replay is formal/manifest.json. Keep new verification skills and this router aligned with guarded paths.
 
 Before changing client journal commits, sync delivery, household admission or release promotion and selection, read .agents/skills/verify-protocol/SKILL.md. The sync, access and release entries in formal/manifest.json list guarded files.
 

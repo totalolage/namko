@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import type { Buy, Intent, List, Row } from "../core";
-import { formatQuantity } from "../format";
+import { formatNumber, formatPurchase, formatQuantity } from "../format";
+import { pieceUnit } from "../units/units";
 
 /** A stable key for a list row. The same item can be listed once per unit. */
 export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
@@ -48,8 +49,18 @@ export const listView =
     };
   };
 
-/** The outstanding amount, or blank for a name-only need. */
-export const rowAmount = (row: Row) => formatQuantity({ amount: row.due, unit: row.unit });
+/** Pieces read as a bare count and a single piece as nothing; other units keep their name. */
+function shoppingQuantity(quantity: { readonly amount: number | null; readonly unit: string }) {
+  if (quantity.unit !== pieceUnit) return formatQuantity(quantity);
+  return quantity.amount === null || quantity.amount === 1 ? "" : formatNumber(quantity.amount);
+}
+
+/** The outstanding amount, or blank for a name-only need or a single piece. */
+export const rowAmount = (row: Row) => shoppingQuantity({ amount: row.due, unit: row.unit });
+
+/** A basket row's amount: counted packs with their size, a named package, or the quantity. */
+export const basketAmount = (buy: Pick<Buy, "amount" | "unit" | "label" | "pack">) =>
+  buy.pack === undefined && buy.label === undefined ? shoppingQuantity(buy) : formatPurchase(buy);
 
 /** Progress as a fraction for the track. */
 export const progress = (view: Pick<ListView, "done" | "total">) =>

@@ -126,6 +126,10 @@ A server-sent event stream that prompts pulls. PostgreSQL `NOTIFY` drives it.
 
 A comment line is sent every 20 seconds to keep proxies open. On any error, fall back to polling the pull route.
 
+## Pack sizes
+
+Deploy the server before clients start writing pack sizes. Clients send `packSizes=1` on pulls alongside the existing capabilities. A `buy` in `balení` counts packs in `amount` and may include `pack` with the amount and unit inside one pack. Without the flag, a page containing `buy.pack` returns HTTP 426 with `minSupportedJsApiVersion: 8` before an older client can discard the contents. Upgrade or reload and retry from the same cursor. Purchases without contents do not require this flag.
+
 ## Recipe units
 
 Clients supporting shopping edits send `shoppingEdits=1` alongside `recipeUnits=1` and `itemPhotos=1` on pulls. A page containing `set.name` (household rename) or `move.unit` (trip-only move, including an empty unit) requires this capability. Otherwise the server returns HTTP 426 with `minSupportedJsApiVersion: 4`. Deploy the server first. Upgrade or reload the client and retry from the same cursor.

@@ -9,15 +9,25 @@ import {
   canDecrement,
   customPurchase,
   earlierPacks,
+  isPackRow,
   packageDraft,
   packageTotal,
+  packButtonLabel,
+  packChoices,
+  packDraft,
+  packFormState,
+  packPurchase,
   packSelected,
+  packSize,
+  packSizeBlank,
+  packSizeSelected,
   parseCount,
   purchaseButtonLabel,
   purchaseOptions,
   sizeFromParams,
   stepCount,
   tap,
+  withPackSize,
 } from "./purchase";
 
 const makeBuy = (overrides: Partial<Row["sizes"][number]> & Partial<Buy> = {}) => ({
@@ -374,5 +384,166 @@ describe("earlier packs, stepper and custom pack prefill", () => {
     expect(purchaseButtonLabel({ count: "12", contents: "1", unit: "l", label: "" })).toBe(
       "У кошик · 12 l",
     );
+  });
+});
+
+describe("pack needs", () => {
+  afterEach(() => setLocale("cs"));
+  const packs = (overrides: Partial<Row> = {}) =>
+    milkRow({ unit: "balení", amount: 2, due: 2, ...overrides });
+
+  test("only rows counted in packs ask before ticking", () => {
+    expect(isPackRow(packs())).toBe(true);
+    expect(isPackRow(milkRow())).toBe(false);
+    expect(isPackRow(milkRow({ unit: "ks" }))).toBe(false);
+    expect(tap(ids("p"))(packs())).toBeUndefined();
+    expect(tap(ids("p"))(milkRow({ unit: "ks", due: 4 }))).toMatchObject({ amount: 4, unit: "ks" });
+  });
+
+  test("the draft starts from whole packs still needed and the latest known size", () => {
+    expect(packDraft([])(packs())).toEqual({ count: "2", contents: "", unit: "" });
+    expect(packDraft([])(packs({ due: 0.4 }))).toEqual({ count: "1", contents: "", unit: "" });
+    expect(packDraft([])(packs({ due: 2.2 })).count).toBe("3");
+    expect(packDraft([])(packs({ due: 0, amount: 4 })).count).toBe("4");
+    expect(packDraft([])(packs({ due: null, amount: null })).count).toBe("1");
+    expect(packDraft([])(packs({ due: 5e9, amount: 5e9 })).count).toBe("1");
+    const sizes = [
+      { amount: 0.5, unit: "kg" },
+      { amount: 1, unit: "kg" },
+    ];
+    expect(packDraft(sizes)(packs())).toEqual({ count: "2", contents: "0,5", unit: "kg" });
+  });
+
+  test("known sizes fill the size fields and show which one is typed", () => {
+    const sizes = [
+      { amount: 0.5, unit: "kg" },
+      { amount: 400, unit: "g" },
+    ];
+    const choices = packChoices(sizes);
+    expect(Arr.map(choices, (choice) => choice.label)).toEqual(["0,5 kg", "400 g"]);
+    expect(new Set(Arr.map(choices, (choice) => choice.key)).size).toBe(2);
+    const draft = withPackSize({ amount: 400, unit: "g" })({ count: "3", contents: "", unit: "" });
+    expect(draft).toEqual({ count: "3", contents: "400", unit: "g" });
+    expect(packSizeSelected({ amount: 400, unit: "g" })(draft)).toBe(true);
+    expect(packSizeSelected({ amount: 0.5, unit: "kg" })(draft)).toBe(false);
+    expect(packSizeSelected({ amount: 400, unit: "g" })({ contents: "400", unit: "ml" })).toBe(
+      false,
+    );
+    expect(packSizeSelected({ amount: 400, unit: "g" })({ contents: "x", unit: "g" })).toBe(false);
+    expect(packSizeBlank({ contents: " ", unit: "" })).toBe(true);
+    expect(packSizeBlank({ contents: "", unit: "g" })).toBe(false);
+    expect(packSizeBlank(draft)).toBe(false);
+  });
+
+  test("a size needs a positive amount and a unit other than packs", () => {
+    const fail = (contents: string, unit: string) => {
+      const checked = packSize({ contents, unit });
+      return checked.ok ? "" : checked.error;
+    };
+    expect(packSize({ contents: " 0,5 ", unit: " kg " })).toEqual({
+      ok: true,
+      value: { amount: 0.5, unit: "kg" },
+    });
+    expect(packSize({ contents: "500", unit: "G", units: ["g", "kg"] })).toEqual({
+      ok: true,
+      value: { amount: 500, unit: "g" },
+    });
+    expect(fail("hodně", "g")).toBe("Obsah musí být číslo.");
+    expect(fail("", "g")).toBe("Zadejte obsah balení.");
+    expect(fail("0", "g")).toBe("Obsah musí být větší než nula.");
+    expect(fail("1", " ")).toBe("Zadejte jednotku obsahu.");
+    expect(fail("1", "balení")).toBe("Obsah balení potřebuje jinou jednotku.");
+    expect(fail("1", Str.repeat(257)("x"))).toBe("Název jednotky je příliš dlouhý.");
+    setLocale("uk");
+    expect(fail("hodně", "g")).toBe("Вміст має бути числом.");
+    expect(fail("", "g")).toBe("Введіть вміст упаковки.");
+    expect(fail("0", "g")).toBe("Вміст має бути більшим за нуль.");
+    expect(fail("1", "")).toBe("Введіть одиницю вмісту.");
+    expect(fail("1", "balení")).toBe("Вміст упаковки потребує іншої одиниці.");
+    expect(fail("1", Str.repeat(257)("x"))).toBe("Назва одиниці задовга.");
+  });
+
+  test("the purchase is the count in packs, with the size only when it is kept", () => {
+    const draft = { count: "3", contents: "400", unit: "g" };
+    expect(packPurchase({ row: packs(), draft, sized: true, id: ids("p") })).toEqual({
+      ok: true,
+      value: {
+        kind: "buy",
+        item: "milk",
+        unit: "balení",
+        amount: 3,
+        purchase: "p-1",
+        pack: { amount: 400, unit: "g" },
+      },
+    });
+    // Skipping ignores whatever was typed as the size, even when it is invalid.
+    for (const skipped of [draft, { count: "3", contents: "x", unit: "" }])
+      expect(packPurchase({ row: packs(), draft: skipped, sized: false, id: ids("p") })).toEqual({
+        ok: true,
+        value: { kind: "buy", item: "milk", unit: "balení", amount: 3, purchase: "p-1" },
+      });
+    for (const sized of [true, false])
+      expect(
+        packPurchase({ row: packs(), draft: { ...draft, count: "1,5" }, sized, id: ids("p") }),
+      ).toEqual({ ok: false, error: "Počet musí být celé číslo." });
+    expect(
+      packPurchase({ row: packs(), draft: { ...draft, unit: "" }, sized: true, id: ids("p") }),
+    ).toEqual({ ok: false, error: "Zadejte jednotku obsahu." });
+    expect(
+      packPurchase({
+        row: packs(),
+        draft: { ...draft, unit: "gramy" },
+        sized: true,
+        id: ids("p"),
+        units: ["g"],
+      }),
+    ).toMatchObject({ ok: true, value: { pack: { amount: 400, unit: "g" } } });
+    setLocale("uk");
+    expect(
+      packPurchase({ row: packs(), draft: { ...draft, count: "0" }, sized: false, id: ids("p") }),
+    ).toEqual({ ok: false, error: "Кількість має бути цілим числом." });
+  });
+
+  test("the button shows count × size only once both are valid", () => {
+    expect(packButtonLabel({ count: "2", contents: "0,5", unit: "kg" })).toBe(
+      "Do košíku · 2 × 0,5 kg",
+    );
+    expect(packButtonLabel({ count: "2", contents: "", unit: "" })).toBe("Do košíku");
+    expect(packButtonLabel({ count: "x", contents: "1", unit: "kg" })).toBe("Do košíku");
+    expect(packButtonLabel({ count: "2", contents: "500", unit: "gramy", units: ["g"] })).toBe(
+      "Do košíku · 2 × 500 g",
+    );
+    setLocale("uk");
+    expect(packButtonLabel({ count: "1", contents: "1", unit: "l" })).toBe("У кошик · 1 × 1 l");
+  });
+
+  test("the sheet reports a typed mistake but not a size left blank", () => {
+    const blank = { count: "2", contents: "", unit: "", error: "" };
+    expect(packFormState(blank)).toEqual({
+      fault: "",
+      label: "Do košíku",
+      canBuy: false,
+      canSkip: true,
+    });
+    expect(packFormState({ ...blank, error: "Nepodařilo se uložit." }).fault).toBe(
+      "Nepodařilo se uložit.",
+    );
+    expect(packFormState({ ...blank, contents: "500" })).toMatchObject({
+      fault: "Zadejte jednotku obsahu.",
+      canBuy: false,
+      canSkip: true,
+    });
+    expect(packFormState({ ...blank, contents: "500", unit: "gramy", units: ["g"] })).toEqual({
+      fault: "",
+      label: "Do košíku · 2 × 500 g",
+      canBuy: true,
+      canSkip: true,
+    });
+    expect(packFormState({ ...blank, count: "", contents: "500", unit: "g" })).toEqual({
+      fault: "Počet musí být celé číslo.",
+      label: "Do košíku",
+      canBuy: false,
+      canSkip: false,
+    });
   });
 });

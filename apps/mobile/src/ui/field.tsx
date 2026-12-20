@@ -136,8 +136,9 @@ function picker(input: {
 }) {
   return (index: number) => {
     input.guard.pick(() => {
-      input.setState(hideCombobox);
-      input.options[index]?.onPress();
+      const option = input.options[index];
+      input.setState(option?.keepOpen === true ? showCombobox(-1) : hideCombobox);
+      option?.onPress();
     });
   };
 }

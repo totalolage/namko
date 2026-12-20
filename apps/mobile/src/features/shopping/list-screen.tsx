@@ -13,7 +13,6 @@ import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
 import { useLocalizedName } from "../enrichment/hooks";
-import { formatPurchase } from "../format";
 import { freshId } from "../ids";
 import { ItemIcon } from "../plan/photo-surface";
 import { useHousehold, useSend } from "../session/hooks";
@@ -21,7 +20,15 @@ import { useTabNavigation } from "../session/tab-navigation";
 import { type SyncView, syncView } from "../sync/sync";
 import { Completion } from "./completion";
 import { joinIntent } from "./finish";
-import { type ListView, listView, moveIntent, progress, rowAmount, rowKey } from "./list-view";
+import {
+  basketAmount,
+  type ListView,
+  listView,
+  moveIntent,
+  progress,
+  rowAmount,
+  rowKey,
+} from "./list-view";
 import { tap, undo } from "./purchase";
 import { ShoppingRow } from "./shopping-row";
 import { useRemove } from "./use-remove";
@@ -238,7 +245,7 @@ function BasketRow({
   });
   return (
     <GroceryRow
-      amount={formatPurchase(buy)}
+      amount={basketAmount(buy)}
       checked
       name={name}
       next={false}
