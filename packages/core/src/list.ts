@@ -331,7 +331,7 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
     ...shop,
-    units: q.units,
+    units: timeline.catalogFor(shop.trips.values()),
     catalog,
     itemPhotos: photosOf(ops, root),
     purchases,
