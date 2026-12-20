@@ -95,6 +95,38 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
 test.describe("mobile shopping interactions", () => {
   test.use({ viewport: { width: 320, height: 740 } });
 
+  test("a budget-paused illustration without a photo stays idle in the list and editor", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.seedShoppingItem({ item: "chickpeas", name: "Chickpeas" });
+    const key = "ingredient:chickpeas";
+    await page.route("**/api/enrichment?*", (route) =>
+      route.fulfill({
+        json: {
+          revision: 1,
+          locales: ["cs", "uk"],
+          translations: { [key]: { cs: "Cizrna" } },
+          entities: {
+            [key]: { conceptId: "peas", source: "auto", status: "pending", sharedCount: 1 },
+          },
+          concepts: { peas: { id: "peas", kind: "ingredient", slug: "peas", variants: {} } },
+        },
+      }),
+    );
+    await page.goto(`${origin}/app/list`);
+    // The translated name proves the pending manifest has reached the row.
+    const row = page.getByText("Cizrna", { exact: true });
+    await expect(row).toBeVisible();
+    const loading = page.getByLabel("Načítám fotku…", { exact: true });
+    await expect(loading).toHaveCount(0);
+    await revealSwipeActions(page, row, "Cizrna");
+    await page.getByLabel("Upravit Cizrna", { exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(loading).toHaveCount(0);
+  });
+
   for (const scenario of ["generated", "pending", "unavailable"] as const) {
     test(`Tuňák shows the same image in the row and read-only editor when the icon is ${scenario}`, async ({
       connectedPage: page,

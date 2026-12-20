@@ -13,9 +13,14 @@ export type AssetVariantName = typeof AssetVariantName.Type;
 
 export const allVariants: readonly AssetVariantName[] = ["profile", "hero", "icon", "texture"];
 
-/** Recipes get all four variants; ingredients generate hero lazily only if requested. */
+/**
+ * Variants generated without a request: recipes add hero; ingredients skip it.
+ * Texture is deferred for both kinds; existing ready textures stay served.
+ * To re-enable, append "texture" to both lists; the server's concept cost
+ * estimate (apps/server/src/enrichment/prompts.ts) derives from this list.
+ */
 export const eagerVariantsFor = (kind: EntityKind): readonly AssetVariantName[] =>
-  kind === "recipe" ? ["profile", "hero", "icon", "texture"] : ["profile", "icon", "texture"];
+  kind === "recipe" ? ["profile", "hero", "icon"] : ["profile", "icon"];
 
 const LocaleCode = Schema.NonEmptyString.check(
   Schema.isTrimmed(),
@@ -256,15 +261,6 @@ export function itemTranslationAliases(input: {
   }
   return new Map(entries);
 }
-
-/** True when the entity is currently waiting on server enrichment to produce its visual. */
-export const isEntityPending: {
-  (kind: EntityKind, id: string): (manifest: EnrichmentManifest) => boolean;
-  (manifest: EnrichmentManifest, kind: EntityKind, id: string): boolean;
-} = Fn.dual(3, (manifest: EnrichmentManifest, kind: EntityKind, id: string): boolean => {
-  const binding = manifest.entities[entityKey(kind, id)];
-  return binding?.status === "pending";
-});
 
 /** Formats micro-USD (1e-6 USD) into a compact currency string like "$2.45". */
 export const formatMicrousd = (microusd: number): string =>

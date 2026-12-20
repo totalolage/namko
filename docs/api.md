@@ -166,7 +166,7 @@ Requires an active membership. Returns the bytes with their content type and `ca
 
 ## AI enrichment (multi-asset illustrations and auto-translations)
 
-Server-derived visual packs (`profile`, `hero`, `icon`, `texture`) and row-per-locale auto-translations live outside `sync_operation` so offline human edits never conflict with background AI work. Clients cache the manifest and immutable WebP blobs locally per membership and clear them on revocation.
+Server-derived visual packs (`profile`, `hero`, `icon`, optional legacy `texture`) and row-per-locale auto-translations live outside `sync_operation` so offline human edits never conflict with background AI work. Clients cache the manifest and immutable WebP blobs locally per membership and clear them on revocation.
 
 ### `GET /api/enrichment?membership=&since=`
 
