@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { durations } from "../../ui/motion";
 import {
   abandon,
+  arrivingPhoto,
   awaitLanding,
+  beginFlight,
   cardFrames,
   createFlightStore,
   destination,
@@ -138,7 +140,7 @@ describe("shared recipe photo", () => {
   test("ingredients entrance waits for landing, staggers on open, runs at once directly and respects reduced motion", () => {
     const opening = {
       key: "r1",
-      photo: "p1",
+      photo: { kind: "ready" as const, uri: "p1" },
       title: "Chili",
       direction: "open" as const,
       from: card,
@@ -172,12 +174,103 @@ describe("shared recipe photo", () => {
 describe("flight store", () => {
   const flight = {
     key: "r1",
-    photo: "p1",
+    photo: { kind: "ready" as const, uri: "p1" },
     title: "Chili",
     direction: "open" as const,
     from: card,
   };
   const endpoint: Endpoint = { measure: (done) => done(hero) };
+
+  test("the original stays visible until the matching overlay decodes in either direction", () => {
+    for (const direction of ["open", "close"] as const) {
+      const store = createFlightStore();
+      const overlay = { ...flight, direction, to: undefined };
+      const events: string[] = [];
+      beginFlight({
+        store,
+        overlay,
+        focused: () => true,
+        activate: () => events.push("activate"),
+        go: () => events.push("navigate"),
+      });
+      expect(events).toEqual([]);
+      store.prepared({ ...overlay }, true);
+      expect(store.overlay()).toBe(overlay);
+      expect(hiddenBy(overlay.key)(store.flight())).toBe(false);
+      store.prepared(overlay, true);
+      store.prepared(overlay, false);
+      expect(events).toEqual(["activate", "navigate"]);
+      expect(store.flight()?.photo).toBe(overlay.photo);
+      expect(hiddenBy(overlay.key)(store.flight())).toBe(true);
+    }
+  });
+
+  test("a failed or timed out decode skips motion and ignores late completion", () => {
+    const store = createFlightStore();
+    const overlay = { ...flight, to: undefined };
+    const events: string[] = [];
+    beginFlight({
+      store,
+      overlay,
+      focused: () => true,
+      activate: () => events.push("activate"),
+      go: () => events.push("navigate"),
+    });
+    store.prepared(overlay, false);
+    store.prepared(overlay, true);
+    expect(events).toEqual(["navigate"]);
+    expect(arrivingPhoto({ flight: store.arrival(), role: "hero", key: overlay.key })).toBe(
+      overlay.photo,
+    );
+    expect(store.overlay()).toBeUndefined();
+  });
+
+  test("navigation without motion carries the image only until its own deadline", () => {
+    const timers: Array<() => void> = [];
+    const store = createFlightStore((clear) => timers.push(clear));
+    store.navigate(flight, () => expect(store.arrival()).toBe(flight));
+    const next = { ...flight, key: "next" };
+    store.navigate(next, () => expect(store.arrival()).toBe(next));
+    timers[0]?.();
+    expect(store.arrival()).toBe(next);
+    timers[1]?.();
+    expect(store.arrival()).toBeUndefined();
+  });
+
+  test("leaving during decode cancels navigation and placeholders start immediately", () => {
+    const store = createFlightStore();
+    const overlay = { ...flight, to: undefined };
+    const events: string[] = [];
+    const actions = {
+      store,
+      activate: () => events.push("activate"),
+      go: () => events.push("navigate"),
+    };
+    beginFlight({ ...actions, overlay, focused: () => false });
+    store.prepared(overlay, true);
+    expect(events).toEqual([]);
+    expect(store.overlay()).toBeUndefined();
+    beginFlight({
+      ...actions,
+      overlay: { ...overlay, photo: { kind: "empty" } },
+      focused: () => true,
+    });
+    expect(events).toEqual(["activate", "navigate"]);
+  });
+
+  test("only the matching destination inherits the ready image during its initial read", () => {
+    const opening = { ...flight, to: hero };
+    const target = { flight: opening, role: "hero" as const, key: flight.key };
+    expect(arrivingPhoto(target)).toBe(flight.photo);
+    expect(arrivingPhoto({ ...target, role: "card" })).toBeUndefined();
+    expect(arrivingPhoto({ ...target, key: "other" })).toBeUndefined();
+    expect(
+      arrivingPhoto({ ...target, flight: { ...opening, photo: { kind: "empty" } } }),
+    ).toBeUndefined();
+    expect(
+      arrivingPhoto({ ...target, flight: { ...opening, direction: "close" }, role: "card" }),
+    ).toBe(flight.photo);
+  });
 
   test("one flight at a time, landing only for the recipe in the air", () => {
     const store = createFlightStore();
@@ -291,7 +384,7 @@ describe("endpoint measurement", () => {
 describe("landing", () => {
   const opening = {
     key: "r1",
-    photo: "p1",
+    photo: { kind: "ready" as const, uri: "p1" },
     title: "Chili",
     direction: "open" as const,
     from: card,

@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { fork } from "../../runtime/request-intent";
@@ -14,6 +14,7 @@ import { StaticSurface } from "./photo-surface";
 import {
   abandon,
   awaitLanding,
+  decodeMillis,
   endProgress,
   type Flight,
   type Frames,
@@ -24,9 +25,8 @@ import {
   titleFrame,
 } from "./shared-photo";
 import { flights, progress } from "./shared-photo-flight";
-import { useResolvedSurfaceSource } from "./use-resolved-surface-source";
 
-const current = () => flights.flight();
+const current = () => flights.overlay();
 
 /** Lands the waiting flight, or abandons it after `landingMillis`; reduced motion never flies. */
 function useLanding(flight: Flight | undefined, reduced: boolean) {
@@ -47,7 +47,16 @@ function useLanding(flight: Flight | undefined, reduced: boolean) {
 /** Mount once near the root, above every screen; it draws the recipe photo and title in flight. */
 export function SharedPhotoHost() {
   const flight = useSyncExternalStore(flights.subscribe, current, current);
-  useLanding(flight, useReducedMotion());
+  const pending = flight !== flights.flight();
+  useEffect(() => {
+    if (!pending || flight === undefined) return;
+    return fork(
+      Effect.sleep(`${decodeMillis} millis`).pipe(
+        Effect.map(() => flights.prepared(flight, false)),
+      ),
+    );
+  }, [pending, flight]);
+  useLanding(pending ? undefined : flight, useReducedMotion());
   if (flight === undefined) return null;
   // Hold the source in place while the destination mounts and reports its bounds.
   const roles = rolesOf(flight) ?? { card: flight.from, hero: flight.from };
@@ -74,13 +83,19 @@ function useFlightMotion(flight: Flight) {
 
 /** Blend the two placeholder layouts without loading the same photo twice. */
 function FlightPhoto({ flight, counter }: { readonly flight: Flight; readonly counter: boolean }) {
-  const source = useResolvedSurfaceSource({
-    id: flight.photo,
-    entity: { kind: "recipe", id: flight.key },
-    variant: "hero",
-  });
+  const source = flight.photo;
   const hero = photoSurfaceView({ source });
   const fade = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  if (source.kind === "ready")
+    return (
+      <Image
+        className="size-full"
+        source={{ uri: source.uri }}
+        fadeDuration={0}
+        onLoad={() => flights.prepared(flight, true)}
+        onError={() => flights.prepared(flight, false)}
+      />
+    );
   const full = <StaticSurface view={hero} label={undefined} dish />;
   if (!counter || hero.kind !== "placeholder") return full;
   const card = photoSurfaceView({ source, compact: true });
@@ -111,7 +126,11 @@ function Overlay({
     titleFrame({ card, hero, role: "hero", p: progress.get() }),
   );
   return (
-    <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View
+      aria-hidden
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { opacity: flight === flights.flight() ? 1 : 0 }]}
+    >
       <Animated.View testID="recipe-flight-photo" style={[styles.photo, photo]}>
         <FlightPhoto flight={flight} counter={card.counter === true} />
       </Animated.View>

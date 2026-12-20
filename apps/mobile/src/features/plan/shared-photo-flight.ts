@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { useNavigation } from "expo-router";
 import {
   type RefObject,
   useEffect,
@@ -21,9 +22,10 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fork } from "../../runtime/request-intent";
 import { curves, durations } from "../../ui/motion";
 import {
+  arrivingPhoto,
+  beginFlight,
   createFlightStore,
   type Direction,
-  type Endpoint,
   endpointOf,
   type Frames,
   fade,
@@ -36,8 +38,11 @@ import {
   type Role,
   startProgress,
 } from "./shared-photo";
+import { useResolvedSurfaceSource } from "./use-resolved-surface-source";
 
-export const flights = createFlightStore();
+export const flights = createFlightStore((clear) => {
+  fork(Effect.sleep(`${landingMillis} millis`).pipe(Effect.map(clear)));
+});
 /** 0 at the card, 1 at the hero. */
 export const progress = makeMutable(0);
 /** 1 while a flight is waiting or flying, so faded screens stay fully opaque otherwise. */
@@ -67,19 +72,38 @@ function readRect(view: HostInstance | null, done: (rect: Rect | undefined) => v
   view.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
 }
 
+function useEndpointSource(role: Role, key: string, photoId: string) {
+  const resolved = useResolvedSurfaceSource({
+    id: photoId,
+    entity: { kind: "recipe", id: key },
+    variant: "hero",
+  });
+  // The destination may still be reading its illustration after the overlay unmounts.
+  const [arrival, setArrival] = useState(() =>
+    arrivingPhoto({ flight: flights.arrival(), role, key }),
+  );
+  useEffect(() => {
+    if (resolved.kind !== "loading") setArrival(undefined);
+  }, [resolved.kind]);
+  return resolved.kind === "loading" && arrival !== undefined ? arrival : resolved;
+}
+
 /**
  * Registers a card or hero once it has laid out. `frames` turns its measured photo and title
  * rects into flight frames.
  */
 export function useFlightEndpoint({
   role,
+  photoId,
   key,
   frames,
 }: {
   readonly role: Role;
+  readonly photoId: string;
   readonly key: string;
   readonly frames: (pair: Pair) => Frames;
 }) {
+  const navigation = useNavigation();
   const photo = useRef<HostInstance>(null);
   const title = useRef<HostInstance>(null);
   const build = useRef(frames);
@@ -90,16 +114,18 @@ export function useFlightEndpoint({
       frames: () => build.current,
     }),
   );
-  const [laidOut, setLaidOut] = useState(false);
+  const [laidOut, setLaidOut] = useState<boolean>(false);
   useEffect(
     () => (laidOut === true ? flights.register(role, key, endpoint) : undefined),
     [laidOut, role, key, endpoint],
   );
   return {
+    source: useEndpointSource(role, key, photoId),
     photo: photo satisfies RefObject<HostInstance | null>,
     title: title satisfies RefObject<HostInstance | null>,
     onLayout: () => setLaidOut(true),
     measure: endpoint.measure,
+    focused: () => navigation.isFocused(),
   };
 }
 
@@ -209,26 +235,32 @@ function runIngredientsEnter(
  * the air or an unmeasurable source navigate without motion.
  */
 export function launchFlight({
-  measure,
+  endpoint,
   reduced,
   go,
   ...flight
 }: {
   readonly key: string;
-  readonly photo: string;
+  readonly endpoint: ReturnType<typeof useFlightEndpoint>;
   readonly title: string;
   readonly direction: Direction;
-  readonly measure: Endpoint["measure"];
   readonly reduced: boolean;
   readonly go: () => void;
 }) {
-  if (reduced || flights.flight() !== undefined) return go();
-  measure((from) => {
-    if (from !== undefined) {
-      progress.set(startProgress(flight.direction));
-      active.set(1);
-      flights.launch({ ...flight, from });
-    }
-    go();
+  const photo = endpoint.source;
+  if (flights.overlay() !== flights.flight()) return;
+  const skipMotion = () => flights.navigate({ ...flight, photo }, go);
+  if (reduced || flights.flight() !== undefined || photo.kind === "loading") return skipMotion();
+  endpoint.measure((from) => {
+    if (flights.overlay() !== undefined) return;
+    if (from === undefined) return skipMotion();
+    progress.set(startProgress(flight.direction));
+    beginFlight({
+      store: flights,
+      overlay: { ...flight, photo, from, to: undefined },
+      focused: endpoint.focused,
+      activate: () => active.set(1),
+      go,
+    });
   });
 }

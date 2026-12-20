@@ -1,6 +1,7 @@
 /** The photo and title one recipe shares between its cookbook card and its recipe screen. */
 
 import { durations } from "../../ui/motion";
+import type { StoredPhoto } from "./stored-photo";
 
 export interface Rect {
   readonly x: number;
@@ -26,7 +27,7 @@ export type Direction = "open" | "close";
 
 export interface Flight {
   readonly key: string;
-  readonly photo: string;
+  readonly photo: StoredPhoto;
   readonly title: string;
   readonly direction: Direction;
   readonly from: Frames;
@@ -35,12 +36,30 @@ export interface Flight {
 
 export const flightDuration = (direction: Direction) =>
   direction === "open" ? durations.flightOpen : durations.flightClose;
+/** Maximum time to wait for the overlay image before navigating without motion. */
+export const decodeMillis = 200;
 /** A destination that has not laid out by then is abandoned without motion. */
 export const landingMillis = 600;
 /** Distance the ingredients list glides downward from below the hero image. */
 export const ingredientsOffset = 28;
 
 export const destination = (direction: Direction): Role => (direction === "open" ? "hero" : "card");
+type PhotoHandoff = Pick<Flight, "direction" | "photo" | "key">;
+
+/** Seed a newly mounted destination with the exact picture the source displayed. */
+export function arrivingPhoto({
+  flight,
+  role,
+  key,
+}: {
+  readonly flight: PhotoHandoff | undefined;
+  readonly role: Role;
+  readonly key: string;
+}) {
+  if (flight?.key !== key || destination(flight.direction) !== role) return;
+  return flight.photo.kind === "ready" ? flight.photo : undefined;
+}
+
 export const startProgress = (direction: Direction) => (direction === "open" ? 0 : 1);
 export const endProgress = (direction: Direction) => 1 - startProgress(direction);
 
@@ -212,8 +231,10 @@ export const endpointOf = ({
 const endpointKey = (role: Role, key: string) => `${role}:${key}`;
 
 /** One flight at a time, and the card and hero endpoints that may take part. */
-export function createFlightStore() {
+export function createFlightStore(expire?: (clear: () => void) => void) {
+  let handoff: PhotoHandoff | undefined;
   let flight: Flight | undefined;
+  let pending: { readonly overlay: Flight; readonly start: (ready: boolean) => void } | undefined;
   const endpoints = new Map<string, Endpoint>();
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -221,6 +242,28 @@ export function createFlightStore() {
   };
   return {
     flight: () => flight,
+    arrival: () => handoff,
+    // Navigation can skip motion even when the source has a ready picture.
+    navigate: (next: PhotoHandoff, go: () => void) => {
+      handoff = next;
+      expire?.(() => {
+        if (handoff === next) handoff = undefined;
+      });
+      go();
+    },
+    overlay: () => pending?.overlay ?? flight,
+    // Keep the source visible while the overlay decodes the same picture.
+    prepare: (overlay: Flight, start: (ready: boolean) => void) => {
+      pending = { overlay, start };
+      notify();
+    },
+    prepared: (overlay: Flight, ready: boolean) => {
+      if (pending?.overlay !== overlay) return;
+      const { start } = pending;
+      pending = undefined;
+      start(ready);
+      notify();
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -258,6 +301,32 @@ export function createFlightStore() {
 }
 
 type FlightStore = ReturnType<typeof createFlightStore>;
+
+/** Decode before hiding the origin. A failed decode still navigates without motion. */
+export function beginFlight({
+  store,
+  overlay,
+  focused,
+  activate,
+  go,
+}: {
+  readonly store: FlightStore;
+  readonly overlay: Flight;
+  readonly focused: () => boolean;
+  readonly activate: () => void;
+  readonly go: () => void;
+}) {
+  const start = (ready: boolean) => {
+    if (!focused()) return;
+    if (ready) {
+      activate();
+      store.launch(overlay);
+    }
+    store.navigate(overlay, go);
+  };
+  if (overlay.photo.kind !== "ready") return start(true);
+  store.prepare(overlay, start);
+}
 
 /**
  * Lands a waiting flight once its destination registers: one measurement, run by `frame` after
