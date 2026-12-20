@@ -140,6 +140,7 @@ function Placeholder({ state }: { readonly state: PlaceholderPresentation }) {
 }
 
 function Picture(props: {
+  readonly dish: boolean;
   readonly uri: string;
   readonly label: string | undefined;
   readonly compact: boolean;
@@ -154,7 +155,7 @@ function Picture(props: {
       accessible={props.label !== undefined}
       accessibilityLabel={props.label}
       className="size-full"
-      fadeDuration={0}
+      fadeDuration={props.dish ? 0 : undefined}
       source={{ uri: props.uri }}
       onError={() => setFailed(true)}
     />
@@ -172,7 +173,9 @@ export function StaticSurface({
 }) {
   const counter = usePhotoCounter();
   if (view.kind === "ready")
-    return <Picture key={view.uri} uri={view.uri} label={label} compact={view.compact} />;
+    return (
+      <Picture dish={dish} key={view.uri} uri={view.uri} label={label} compact={view.compact} />
+    );
   if (view.kind === "slot") return <View className="size-full bg-placeholder" />;
   if (dish && view.state.indicator === "empty")
     return (

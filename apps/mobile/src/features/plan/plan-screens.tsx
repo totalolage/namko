@@ -285,7 +285,7 @@ function useHeroFlight(dish: Recipe) {
   const endpoint = useFlightEndpoint({
     role: "hero",
     key,
-    id: dish.photo,
+    photoId: dish.photo,
     frames: heroFrames(width),
   });
   const reduced = useReducedMotion();

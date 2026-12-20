@@ -22,6 +22,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fork } from "../../runtime/request-intent";
 import { curves, durations } from "../../ui/motion";
 import {
+  arrivingPhoto,
   beginFlight,
   createFlightStore,
   type Direction,
@@ -69,18 +70,34 @@ function readRect(view: HostInstance | null, done: (rect: Rect | undefined) => v
   view.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
 }
 
+function useEndpointSource(role: Role, key: string, photoId: string) {
+  const resolved = useResolvedSurfaceSource({
+    id: photoId,
+    entity: { kind: "recipe", id: key },
+    variant: "hero",
+  });
+  // The destination may still be reading its illustration after the overlay unmounts.
+  const [arrival, setArrival] = useState(() =>
+    arrivingPhoto({ flight: flights.flight(), role, key }),
+  );
+  useEffect(() => {
+    if (resolved.kind !== "loading") setArrival(undefined);
+  }, [resolved.kind]);
+  return resolved.kind === "loading" && arrival !== undefined ? arrival : resolved;
+}
+
 /**
  * Registers a card or hero once it has laid out. `frames` turns its measured photo and title
  * rects into flight frames.
  */
 export function useFlightEndpoint({
   role,
-  id,
+  photoId,
   key,
   frames,
 }: {
   readonly role: Role;
-  readonly id: string;
+  readonly photoId: string;
   readonly key: string;
   readonly frames: (pair: Pair) => Frames;
 }) {
@@ -95,13 +112,13 @@ export function useFlightEndpoint({
       frames: () => build.current,
     }),
   );
-  const [laidOut, setLaidOut] = useState(false);
+  const [laidOut, setLaidOut] = useState<boolean>(false);
   useEffect(
     () => (laidOut === true ? flights.register(role, key, endpoint) : undefined),
     [laidOut, role, key, endpoint],
   );
   return {
-    source: useResolvedSurfaceSource({ id, entity: { kind: "recipe", id: key }, variant: "hero" }),
+    source: useEndpointSource(role, key, photoId),
     photo: photo satisfies RefObject<HostInstance | null>,
     title: title satisfies RefObject<HostInstance | null>,
     onLayout: () => setLaidOut(true),

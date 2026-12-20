@@ -1,0 +1,88 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { tinyJpegBytes } from "./helpers";
+
+async function serveIllustration(page: Page) {
+  const sha256 = "b".repeat(64);
+  await page.route("**/api/enrichment?*", (route) =>
+    route.fulfill({
+      json: {
+        revision: 1,
+        locales: ["cs", "uk"],
+        translations: {},
+        entities: {
+          "recipe:recipe-bramboraky": {
+            conceptId: "potatoes",
+            source: "auto",
+            status: "ready",
+            sharedCount: 1,
+          },
+        },
+        concepts: {
+          potatoes: {
+            id: "potatoes",
+            kind: "recipe",
+            slug: "potatoes",
+            variants: { hero: { sha256, contentType: "image/jpeg", width: 1, height: 1 } },
+          },
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/enrichment/blobs/${sha256}`, (route) =>
+    route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
+  );
+}
+
+declare global {
+  var photoFrames: { moving: boolean; arrived: boolean; missing: boolean };
+}
+
+async function observeHandoff(page: Page, destination: string) {
+  await page.evaluate((target) => {
+    const frames = { moving: false, arrived: false, missing: false };
+    globalThis.photoFrames = frames;
+    const loaded = (element: Element | null) => {
+      const image = element?.querySelector("img");
+      return image?.complete === true && image.naturalWidth > 0;
+    };
+    const sample = () => {
+      const overlay = document.querySelector('[data-testid="recipe-flight-photo"]');
+      if (overlay?.parentElement && getComputedStyle(overlay.parentElement).opacity === "1") {
+        frames.moving = true;
+        if (!loaded(overlay)) frames.missing = true;
+      } else if (frames.moving === true) {
+        frames.arrived = true;
+        if (!loaded(document.querySelector(target))) frames.missing = true;
+        return;
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, destination);
+}
+
+async function expectHandoff(page: Page) {
+  await page.waitForFunction(() => globalThis.photoFrames.arrived);
+  expect(await page.evaluate(() => globalThis.photoFrames.missing)).toBe(false);
+}
+
+test("a generated recipe picture is visible throughout both flights and on the first frame after landing", async ({
+  connectedPage: page,
+  household,
+  origin,
+}) => {
+  await household.seedBramboraky({ recipePhoto: false, potatoPhoto: false });
+  await serveIllustration(page);
+  await page.setViewportSize({ width: 390, height: 810 });
+  await page.goto(`${origin}/app/`);
+  await page.getByRole("tab", { name: "Kuchařka" }).click();
+  const card = page.getByRole("link", { name: "Bramboráky", exact: true });
+  await expect(card.locator('img[alt="Fotka receptu"]')).toBeVisible();
+  await observeHandoff(page, '[data-testid="recipe-hero"]');
+  await card.click();
+  await expectHandoff(page);
+  await observeHandoff(page, '[aria-label="Bramboráky"]');
+  await page.getByRole("link", { name: "Zpět" }).click();
+  await expectHandoff(page);
+});

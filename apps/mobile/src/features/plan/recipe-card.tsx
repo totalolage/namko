@@ -19,7 +19,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const title = useLocalizedName({ kind: "recipe", id: key, fallbackName: recipe.name });
   const endpoint = useFlightEndpoint({
     role: "card",
-    id: recipe.photo,
+    photoId: recipe.photo,
     key,
     frames: (pair) => ({ ...cardFrames(pair), counter: batches.length > 0 }),
   });

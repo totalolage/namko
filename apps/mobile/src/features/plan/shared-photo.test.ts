@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { durations } from "../../ui/motion";
 import {
   abandon,
+  arrivingPhoto,
   awaitLanding,
   beginFlight,
   cardFrames,
@@ -240,6 +241,20 @@ describe("flight store", () => {
       focused: () => true,
     });
     expect(events).toEqual(["activate", "navigate"]);
+  });
+
+  test("only the matching destination inherits the ready image during its initial read", () => {
+    const opening = { ...flight, to: hero };
+    const target = { flight: opening, role: "hero" as const, key: flight.key };
+    expect(arrivingPhoto(target)).toBe(flight.photo);
+    expect(arrivingPhoto({ ...target, role: "card" })).toBeUndefined();
+    expect(arrivingPhoto({ ...target, key: "other" })).toBeUndefined();
+    expect(
+      arrivingPhoto({ ...target, flight: { ...opening, photo: { kind: "empty" } } }),
+    ).toBeUndefined();
+    expect(
+      arrivingPhoto({ ...target, flight: { ...opening, direction: "close" }, role: "card" }),
+    ).toBe(flight.photo);
   });
 
   test("one flight at a time, landing only for the recipe in the air", () => {

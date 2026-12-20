@@ -14,6 +14,7 @@ import { StaticSurface } from "./photo-surface";
 import {
   abandon,
   awaitLanding,
+  decodeMillis,
   endProgress,
   type Flight,
   type Frames,
@@ -49,7 +50,11 @@ export function SharedPhotoHost() {
   const pending = flight !== flights.flight();
   useEffect(() => {
     if (!pending || flight === undefined) return;
-    return fork(Effect.sleep("200 millis").pipe(Effect.map(() => flights.prepared(flight, false))));
+    return fork(
+      Effect.sleep(`${decodeMillis} millis`).pipe(
+        Effect.map(() => flights.prepared(flight, false)),
+      ),
+    );
   }, [pending, flight]);
   useLanding(pending ? undefined : flight, useReducedMotion());
   if (flight === undefined) return null;

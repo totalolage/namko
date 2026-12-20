@@ -36,12 +36,28 @@ export interface Flight {
 
 export const flightDuration = (direction: Direction) =>
   direction === "open" ? durations.flightOpen : durations.flightClose;
+/** Maximum time to wait for the overlay image before navigating without motion. */
+export const decodeMillis = 200;
 /** A destination that has not laid out by then is abandoned without motion. */
 export const landingMillis = 600;
 /** Distance the ingredients list glides downward from below the hero image. */
 export const ingredientsOffset = 28;
 
 export const destination = (direction: Direction): Role => (direction === "open" ? "hero" : "card");
+/** Seed a newly mounted destination with the exact picture the source displayed. */
+export function arrivingPhoto({
+  flight,
+  role,
+  key,
+}: {
+  readonly flight: Flight | undefined;
+  readonly role: Role;
+  readonly key: string;
+}) {
+  if (flight?.key !== key || destination(flight.direction) !== role) return;
+  return flight.photo.kind === "ready" ? flight.photo : undefined;
+}
+
 export const startProgress = (direction: Direction) => (direction === "open" ? 0 : 1);
 export const endProgress = (direction: Direction) => 1 - startProgress(direction);
 
