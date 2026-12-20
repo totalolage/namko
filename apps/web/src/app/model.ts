@@ -9,7 +9,6 @@ import {
   Finishing,
   ItemDraft,
   Kitchen,
-  PhotoDraft,
   Picker,
   RecipeBaseline,
   RecipeDraft,
@@ -27,7 +26,6 @@ export const AppModel = Schema.Struct({
   draft: ItemDraft,
   draftError: Schema.NullOr(Schema.String),
   row: Schema.NullOr(RowDraft),
-  picture: PhotoDraft,
   picker: Schema.NullOr(Picker),
   pickerError: Schema.NullOr(Schema.String),
   finishing: Finishing,
@@ -63,18 +61,7 @@ export const emptyDraft = {
   amount: "",
   unit: "",
   unitLookup: null,
-  photo: "",
-  preview: "",
 } as const;
-
-export const blankPicture: PhotoDraft = {
-  target: { _tag: "Recipe" },
-  panel: "closed",
-  camera: "starting",
-  shot: 0,
-  work: "idle",
-  error: null,
-};
 
 export const initial: AppModel = {
   client: { status: "loading", membership: "", operations: [], offline: false, pending: 0 },
@@ -84,7 +71,6 @@ export const initial: AppModel = {
   draft: emptyDraft,
   draftError: null,
   row: null,
-  picture: blankPicture,
   picker: null,
   pickerError: null,
   finishing: "closed",

@@ -34,7 +34,6 @@ const paths = {
   up: "M6 14l6-6 6 6",
   open: "M6 9l6 6 6-6",
   more: "M5 10v3m7-3v3m7-3v3",
-  camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   gallery:
     "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M21 16l-5-5-9 9",
   sparkles:
@@ -81,10 +80,6 @@ export const TrashMark = () => <Icon name="trash" size={24} color={tomato} />;
 /** The recipe editor row's remove mark: a muted cross. */
 export const RemoveMark = () => <Icon name="close" size={20} color={muted} />;
 
-/** The empty photo tile's mark: a gray camera outline. */
-export const CameraMark = ({ size }: { readonly size: number }) => (
-  <PlaceholderIcon name="camera" size={size} />
-);
 // The Czech "ňam" and the Ukrainian "Ням" share the closing "ko" and its sprout.
 function WordmarkStart() {
   if (locale() === "uk")

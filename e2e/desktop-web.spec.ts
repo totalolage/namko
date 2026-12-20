@@ -3,18 +3,17 @@ import { expect, test } from "./fixtures";
 import {
   expectBorderLabel,
   expectDialogEntrance,
-  expectIngredientGenerateRequest,
   expectNoHorizontalOverflow,
   expectQuietSync,
   householdUnits,
   pieceOption,
   requireBox,
-  tinyJpegBytes,
   waitForSyncPush,
 } from "./helpers";
 
 const unitLabel = /^Jednotka$/;
 const literOption = /^litr\b/u;
+const photoButtonLabel = /fotku/i;
 
 async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
   const visible = await page.getByRole("option").evaluateAll(
@@ -32,27 +31,26 @@ async function expectUnclippedIngredientChoices(page: Page): Promise<void> {
   expect(visible, "Recipe dialog clipped the ingredient choices").toBe(true);
 }
 
-async function exerciseDesktopPhotoGeneration(page: Page, origin: string): Promise<void> {
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await page.getByLabel("Název jídla", { exact: true }).fill("Polévka");
-  await button("Přidat fotku jídla").click();
-  await expect(button("Vygenerovat obrázek")).toBeVisible();
-  await expect(button("Vyfotit"), "Retired camera button must not appear").toHaveCount(0);
-  await expect(button("Nahrát obrázek"), "Retired upload button must not appear").toHaveCount(0);
-  await button("Vygenerovat obrázek").click();
-  await page.route(
-    `${origin}/api/photos/generate`,
-    (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
-    { times: 1 },
-  );
-  await button("Odeslat a vygenerovat").click();
-  await expect(button("Změnit fotku jídla")).toBeVisible();
+async function expectNoManualPhotoControls(page: Page): Promise<void> {
+  for (const label of [
+    "Přidat fotku jídla",
+    "Změnit fotku jídla",
+    "Vygenerovat obrázek",
+    "Vyfotit",
+    "Nahrát obrázek",
+    "Přegenerovat ilustraci",
+  ]) {
+    await expect(
+      page.getByRole("button", { name: label, exact: true }),
+      `Retired manual photo control must not appear: ${label}`,
+    ).toHaveCount(0);
+  }
 }
 
 test.describe("desktop web app", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("animates the recipe dialog, generates recipe photo and keeps ingredient combobox unclipped", async ({
+  test("animates the recipe dialog, keeps ingredient combobox unclipped and exposes no manual photo controls", async ({
     connectedPage: page,
     household,
     origin,
@@ -75,7 +73,8 @@ test.describe("desktop web app", () => {
       page.getByRole("button", { name: "+ Nový recept" }).click(),
     );
 
-    await exerciseDesktopPhotoGeneration(page, origin);
+    await page.getByLabel("Název jídla", { exact: true }).fill("Polévka");
+    await expectNoManualPhotoControls(page);
 
     const field = page.getByRole("combobox", { name: "Surovina" });
     await field.click();
@@ -279,21 +278,25 @@ test.describe("desktop web app", () => {
     await expect(page).toHaveURL(`${origin}/?install=android`);
   });
 
-  test("reuses ingredient photos in shopping drafts and requires AI consent before generation", async ({
+  test("displays existing ingredient and recipe photos read-only across shopping and recipe editors", async ({
     connectedPage: page,
     household,
     origin,
   }) => {
-    const { potatoPhotoId } = await household.seedBramboraky({ recipePhoto: false });
+    const { potatoPhotoId } = await household.seedBramboraky();
 
     await page.goto(`${origin}/?desktop=1`);
     await page.getByRole("button", { name: "Seznam", exact: true }).click();
+    const addForm = page.getByRole("form", { name: "Přidat položku" });
+    await expect(
+      addForm.getByRole("button", { name: photoButtonLabel }),
+      "Shopping draft must not offer a manual photo button",
+    ).toHaveCount(0);
+
     const input = page.getByPlaceholder("Co je potřeba?");
     await input.fill("bram");
     await page.getByRole("option", { name: "Brambory", exact: true }).click();
-
-    const tile = page.getByRole("button", { name: "Změnit fotku položky Brambory", exact: true });
-    await expect(tile.locator("img")).toHaveAttribute("src", `/api/photos/${potatoPhotoId}`);
+    await expect(addForm.locator("img")).toHaveAttribute("src", `/api/photos/${potatoPhotoId}`);
 
     const addedPromise = waitForSyncPush(page, "add", "Brambory");
     await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
@@ -307,28 +310,26 @@ test.describe("desktop web app", () => {
       potatoPhotoId,
     );
 
-    // Web consent names OpenAI first, then Google Gemini, and only then sends the request.
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("Upravit Brambory").click();
-    await button("Změnit fotku položky Brambory").click();
-    const drawer = page.getByRole("dialog", { name: "Fotka položky" });
-    let sent = 0;
-    page.on("request", (request) => {
-      if (request.url() === `${origin}/api/photos/generate`) sent += 1;
-    });
-    await drawer.getByRole("button", { name: "Vygenerovat obrázek", exact: true }).click();
-    await expect(drawer.getByText("pošle jen název položky, nejdřív službě OpenAI")).toBeVisible();
-    await expect(drawer.getByText("pošle stejný název službě Google Gemini")).toBeVisible();
-    expect(sent, "Nothing should be sent before confirmation").toBe(0);
+    const rowDialog = page.getByRole("dialog", { name: "Brambory" });
+    await expect(rowDialog.locator("img")).toHaveAttribute("src", `/api/photos/${potatoPhotoId}`);
+    await expect(
+      rowDialog.getByRole("button", { name: photoButtonLabel }),
+      "Row editor must not offer a manual photo button",
+    ).toHaveCount(0);
+    await rowDialog.getByRole("button", { name: "Zavřít", exact: true }).click();
 
-    await page.route(
-      `${origin}/api/photos/generate`,
-      (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
-      { times: 1 },
-    );
-    const requestPromise = page.waitForRequest(`${origin}/api/photos/generate`);
-    await drawer.getByRole("button", { name: "Odeslat a vygenerovat", exact: true }).click();
-    expectIngredientGenerateRequest(await requestPromise, "Brambory");
-    await expect(drawer).toBeHidden();
+    await button("Plán").click();
+    await button("Bramboráky").click();
+    const detail = page.getByRole("dialog", { name: "Bramboráky" });
+    await expect(detail.locator('img[src="/api/photos/photo-bramboraky"]')).toBeVisible();
+    await expectNoManualPhotoControls(page);
+
+    await detail.getByRole("button", { name: "Upravit", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "Upravit recept" });
+    await expect(editor.locator('img[src="/api/photos/photo-bramboraky"]')).toBeVisible();
+    await expect(editor.locator(`img[src="/api/photos/${potatoPhotoId}"]`)).toBeVisible();
+    await expectNoManualPhotoControls(page);
   });
 });

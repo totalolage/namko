@@ -1,5 +1,4 @@
-import { expect, type Locator, type Page, type Request, type Response } from "@playwright/test";
-import * as Schema from "effect/Schema";
+import { expect, type Locator, type Page, type Response } from "@playwright/test";
 
 interface DialogEntranceProbe {
   animated: boolean;
@@ -27,8 +26,8 @@ declare global {
   var namkoFirstBowl: RectJson | undefined;
 }
 
-// Valid 1x1 JPEG for photo upload and mocked image generation responses.
-export const tinyJpegBase64 =
+// Valid 1x1 JPEG for legacy photo fixtures and illustration responses.
+const tinyJpegBase64 =
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==";
 
 export const tinyJpegBytes: Uint8Array = Uint8Array.from(Buffer.from(tinyJpegBase64, "base64"));
@@ -41,21 +40,6 @@ export const seasoningNeed = /Majoránka.*Podle chuti/;
 export const finishButton = /^Dokončit/;
 export const householdUnits = /^Jednotky/;
 const pendingCount = /^Synchronizace, čeká/;
-
-const IngredientGenerateRequest = Schema.Struct({
-  membership: Schema.String,
-  subject: Schema.Literal("ingredient"),
-  name: Schema.String,
-  ingredients: Schema.Array(Schema.String),
-  fallback: Schema.Literal("gemini"),
-});
-const decodeIngredientGenerate = Schema.decodeUnknownSync(IngredientGenerateRequest);
-
-export function expectIngredientGenerateRequest(request: Request, expectedName: string): void {
-  const parsed = decodeIngredientGenerate(request.postDataJSON(), { onExcessProperty: "error" });
-  expect(parsed.name).toBe(expectedName);
-  expect(parsed.ingredients).toEqual([]);
-}
 
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflows = await page.evaluate(
@@ -262,17 +246,6 @@ export async function revealSwipeActions(
   expect(opened.x - box.x, "Contents must travel the same distance as card").toBe(
     card.x - closed.x,
   );
-}
-
-export async function regenerateVisualByHolding(page: Page, trigger: Locator): Promise<void> {
-  await trigger.click({ delay: 750 });
-  const sheet = page.getByRole("dialog");
-  const regen = sheet.getByRole("button", { name: "Přegenerovat ilustraci" });
-  await expect(regen).toBeVisible();
-  await regen.click();
-  await expect(sheet.getByText("Zařazeno do fronty na serveru.", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
 }
 
 export async function expectBowlPlaceholder(surface: Locator): Promise<void> {

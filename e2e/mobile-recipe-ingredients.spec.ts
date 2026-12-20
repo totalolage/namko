@@ -1,13 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import {
-  dragRow,
-  regenerateVisualByHolding,
-  requireBox,
-  revealSwipeActions,
-  sleep,
-  waitForSyncPush,
-} from "./helpers";
+import { dragRow, requireBox, revealSwipeActions, sleep, waitForSyncPush } from "./helpers";
+
+const manualImageAction = /fotku|obrázek|ilustraci/;
 
 async function expectLiftedIngredientPadding(page: Page): Promise<void> {
   await page.waitForFunction(() => {
@@ -77,7 +72,7 @@ async function dragFlourBack(page: Page, row: Locator, potatoes: Locator): Promi
 test.describe("mobile recipe detail ingredient actions", () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
 
-  test("reorders ingredients by drag, edits pantry name from swipe, edits inline drafts and uploads item photo on hold", async ({
+  test("reorders ingredients by drag, edits pantry name from swipe, edits inline drafts and keeps images read-only", async ({
     connectedPage: page,
     household,
     origin,
@@ -114,7 +109,7 @@ test.describe("mobile recipe detail ingredient actions", () => {
     const sheet = page.getByRole("dialog");
     const pantryName = sheet.getByLabel("Název", { exact: true });
     await expect(pantryName).toHaveValue("Brambory");
-    await expect(sheet.getByRole("button", { name: "Změnit fotku: Brambory" })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Změnit fotku: Brambory" })).toHaveCount(0);
     await expect(sheet.getByText("Běžná balení", { exact: true })).toHaveCount(0);
 
     const savedRename = waitForSyncPush(page, "set", "Brambory rané");
@@ -200,10 +195,7 @@ test.describe("mobile recipe detail ingredient actions", () => {
       await expect(page.getByText(`${after} ks`, { exact: true })).toBeVisible();
     }
 
-    // Long-press ingredient avatar to queue server regeneration directly.
-    await regenerateVisualByHolding(
-      page,
-      page.getByRole("button", { name: "Upravit surovinu: Vejce" }),
-    );
+    await eggPhoto.click({ delay: 750 });
+    await expect(sheet.getByRole("button", { name: manualImageAction })).toHaveCount(0);
   });
 });

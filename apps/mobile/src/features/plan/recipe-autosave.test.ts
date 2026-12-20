@@ -5,8 +5,6 @@ import * as Option from "effect/Option";
 import { createAutosave } from "../autosave";
 import type { Intent, Recipe } from "../core";
 import { household, ids } from "../operations-fixture";
-import type { Photo } from "./photo";
-import { makePhotoPersister, ownerOfTarget } from "./photo-target";
 import {
   emptyIngredient,
   type RecipeDraft,
@@ -22,9 +20,6 @@ import {
   recipeBaseline,
   recipeEditPlan,
 } from "./recipe-autosave";
-
-const photoA: Photo = { bytes: new Uint8Array([1, 2]), type: "image/jpeg" };
-const photoB: Photo = { bytes: new Uint8Array([3, 4]), type: "image/png" };
 
 const must = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("missing value");
@@ -60,10 +55,7 @@ function makeHarness(initial: Recipe, home: ReturnType<typeof household>) {
   let draft: RecipeDraft = recipeDraft(initial);
   let failRecord = false;
   const nextId = ids("item");
-  const nextPhoto = ids("photo");
   const recorded: Intent[] = [];
-  const queued: Photo[] = [];
-  const remembered: Array<{ readonly id: string; readonly photo: Photo }> = [];
 
   const save = makeRecipeAutosaver({
     membership,
@@ -84,23 +76,6 @@ function makeHarness(initial: Recipe, home: ReturnType<typeof household>) {
     },
   });
 
-  const persistPhoto = makePhotoPersister({
-    snapshot: () => ({ client: { membership, operations: home.operations } }),
-    photo: (photo) =>
-      Effect.suspend(() => {
-        queued.push(photo);
-        return Effect.succeed(nextPhoto());
-      }),
-    record: (intent) =>
-      Effect.sync(() => {
-        recorded.push(intent);
-        home.send(membership, intent);
-      }),
-    remember: (id, photo) => {
-      remembered.push({ id, photo });
-    },
-  });
-
   return {
     get draft() {
       return draft;
@@ -116,10 +91,7 @@ function makeHarness(initial: Recipe, home: ReturnType<typeof household>) {
     },
     save: () => Effect.runPromise(save),
     saveEffect: save,
-    persistPhoto,
     recorded,
-    queued,
-    remembered,
     recipe: () =>
       must(
         Arr.findFirst(home.list().recipes, (r) => r.recipe === initial.recipe).pipe(
@@ -249,26 +221,22 @@ describe("recipe autosave", () => {
     const carrot = must(initial.ingredients[0]);
     const h = makeHarness(initial, home);
 
-    // Immediate cover photo persists on its own.
-    expect(
-      await Effect.runPromise(
-        h.persistPhoto({
-          membership: "f",
-          owner: ownerOfTarget({ recipe: initial }),
-          photo: photoA,
-        }),
-      ),
-    ).toBe(true);
-    // Immediate existing item photo persists on its own.
-    expect(
-      await Effect.runPromise(
-        h.persistPhoto({ membership: "f", owner: { item: carrot.item }, photo: photoB }),
-      ),
-    ).toBe(true);
-
-    // No text/ingredient edits -> autosave does nothing.
+    home.send("f", {
+      kind: "recipe",
+      recipe: initial.recipe,
+      base: initial.base,
+      photo: "photo-1",
+    });
+    home.send("f", {
+      kind: "set",
+      item: carrot.item,
+      unit: "",
+      amount: null,
+      photoOnly: true,
+      itemPhoto: "photo-2",
+    });
     expect(await h.save()).toEqual({ kind: "noop" });
-    expect(h.recorded).toHaveLength(2);
+    expect(h.recorded).toHaveLength(0);
 
     // Later text edit advances cleanly on top of the cover photo without re-sending photo.
     h.setDraft({ ...h.draft, name: "Mrkvový salát" });
@@ -502,7 +470,6 @@ describe("recipe autosave", () => {
     // Membership change before save aborts as noop.
     h.setMembership("other");
     expect(await h.save()).toEqual({ kind: "noop" });
-    expect(h.queued).toEqual([]);
   });
 
   test("pausing in the ingredient and unit fields never adds partial catalog entries", async () => {

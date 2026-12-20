@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
+import * as Str from "effect/String";
 import {
   type EnrichmentManifest,
   itemTranslationAliases,
@@ -12,6 +13,7 @@ import {
   amountInput,
   amountText,
   boughtNow,
+  itemNamed,
   numberText,
   pendingClosure,
   plural,
@@ -23,11 +25,10 @@ import {
 } from "../present";
 import { Button, Checkbox, Combobox, Dialog, Field, Form, Notice, Photo } from "../ui/kit.etsx";
 import { RevealNext } from "../ui/reveal.etsx";
+import { entityAssetUrl } from "./media";
 import { Msg } from "./messages";
 import type { AppModel } from "./model";
-import { BriefPhotoNote, entityAssetUrl, ItemPhoto, PhotoDialog } from "./photo-chooser.etsx";
 import { UnitCombobox } from "./unit-combobox.etsx";
-import { isDraft, isRow } from "./update-photo";
 
 type Units = Projection["units"];
 interface ScreenProps {
@@ -146,6 +147,31 @@ const BoughtLine = (props: { readonly buy: Buy; readonly name: string; readonly 
   </li>
 );
 
+const itemIconSrc = (props: ScreenProps, item: string | null | undefined) =>
+  item === null || item === undefined
+    ? ""
+    : entityAssetUrl({
+        manifest: props.model.enrichment,
+        blobs: props.model.enrichmentBlobs,
+        kind: "ingredient",
+        id: item,
+        variant: "icon",
+        legacy: props.shop.itemPhotos.get(item) ?? "",
+      });
+
+const draftPhotoSrc = (
+  props: ScreenProps,
+  aliases: ReadonlyMap<string, readonly string[]>,
+): string => {
+  const { draft } = props.model;
+  const resolved =
+    draft.item ??
+    (Str.trim(draft.name) === ""
+      ? null
+      : itemNamed({ catalog: props.shop.catalog, name: draft.name, aliases }));
+  return itemIconSrc(props, resolved);
+};
+
 const AddItem = (props: ScreenProps) => {
   const { draft, draftError } = props.model;
   const aliases = itemTranslationAliases({
@@ -154,14 +180,11 @@ const AddItem = (props: ScreenProps) => {
   });
   const matches =
     draft.item === null ? suggest({ catalog: props.shop.catalog, text: draft.name, aliases }) : [];
+  const photoSrc = draftPhotoSrc(props, aliases);
   return (
     <Form label={addItem()} onSubmit={Msg.SubmittedDraft()} class="flex flex-col gap-2">
       <div class="relative flex flex-wrap items-end gap-2 sm:flex-nowrap">
-        <ItemPhoto
-          model={props.model}
-          target={{ _tag: "Draft" }}
-          saved={draft.item === null ? "" : (props.shop.itemPhotos.get(draft.item) ?? "")}
-        />
+        {photoSrc !== "" && <Photo src={photoSrc} alt="" size="icon" />}
         <Combobox
           id="shopping-item"
           label={t("Položka", "Товар")}
@@ -180,7 +203,11 @@ const AddItem = (props: ScreenProps) => {
           placeholder={t("Co je potřeba?", "Що потрібно?")}
           value={draft.name}
           onInput={(value) => Msg.UpdatedDraft({ field: "name", value })}
-          class="grow basis-[calc(100%-3.25rem)] sm:basis-0"
+          class={
+            photoSrc === ""
+              ? "grow basis-full sm:basis-0"
+              : "grow basis-[calc(100%-3.25rem)] sm:basis-0"
+          }
         />
         <Field
           label={amountLabel()}
@@ -207,33 +234,44 @@ const AddItem = (props: ScreenProps) => {
           {t("Přidat", "Додати")}
         </Button>
       </div>
-      <BriefPhotoNote picture={props.model.picture} owns={isDraft} />
       {draftError !== null && <Notice tone="error">{draftError}</Notice>}
-      <PhotoDialog model={props.model} owns={isDraft} />
     </Form>
   );
 };
 
+const editingRow = (props: ScreenProps) => {
+  const editing = props.model.row;
+  if (editing === null) return undefined;
+  return Option.getOrUndefined(
+    Arr.findFirst(props.shop.rows, (r) => r.item === editing.item && r.unit === editing.unit),
+  );
+};
+
+const rowDialogTitle = (enrichment: EnrichmentManifest, row: Row | undefined) =>
+  row === undefined
+    ? t("Položka", "Товар")
+    : localizedEntityName(enrichment, "ingredient", row.item, row.name, locale);
+
 const RowEditor = (props: ScreenProps) => {
   const editing = props.model.row;
-  const row =
-    editing === null
-      ? undefined
-      : Arr.findFirst(
-          props.shop.rows,
-          (r) => r.item === editing.item && r.unit === editing.unit,
-        ).pipe((found) => (found._tag === "Some" ? found.value : undefined));
+  const row = editingRow(props);
+  const photoSrc = itemIconSrc(props, row?.item);
   return (
     <Dialog
       open={editing !== null && row !== undefined}
-      title={row?.name ?? t("Položka", "Товар")}
+      title={rowDialogTitle(props.model.enrichment, row)}
       onClose={Msg.ClosedRow()}
     >
       <Form
         label={t("Upravit množství", "Змінити кількість")}
         onSubmit={Msg.ClosedRow()}
-        class="flex items-end gap-2"
+        class="flex items-start gap-2"
       >
+        {photoSrc !== "" && (
+          <div class="mt-2 shrink-0">
+            <Photo src={photoSrc} alt="" size="icon" />
+          </div>
+        )}
         <Field
           label={
             row === undefined || row.unit === ""
@@ -248,7 +286,6 @@ const RowEditor = (props: ScreenProps) => {
         />
       </Form>
       {editing !== null && editing.error !== null && <Notice tone="error">{editing.error}</Notice>}
-      {row !== undefined && <RowPhoto model={props.model} shop={props.shop} item={row.item} />}
       <div class="flex flex-wrap gap-2">
         <Button onClick={Msg.ClickedMoveRow({ step: -1 })}>
           {t("↑ Posunout výš", "↑ Перемістити вище")}
@@ -271,24 +308,6 @@ const RowEditor = (props: ScreenProps) => {
     </Dialog>
   );
 };
-
-/** The row item's photo, saved independently of the amount. */
-const RowPhoto = (props: ScreenProps & { readonly item: string }) => (
-  <div class="flex flex-col gap-1">
-    <div class="flex items-center gap-3">
-      <ItemPhoto
-        model={props.model}
-        target={{ _tag: "Row" }}
-        saved={props.shop.itemPhotos.get(props.item) ?? ""}
-      />
-      <span class="text-sm text-muted">
-        {t("Fotka položky (nepovinná)", "Фото товару (необов’язково)")}
-      </span>
-    </div>
-    <BriefPhotoNote picture={props.model.picture} owns={isRow} />
-    <PhotoDialog model={props.model} owns={isRow} />
-  </div>
-);
 
 type Size = Row["usual"][number];
 const sizeKey = (size: Size) => `${size.amount ?? ""}\u0000${size.unit}\u0000${size.label ?? ""}`;

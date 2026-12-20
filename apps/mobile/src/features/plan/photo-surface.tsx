@@ -5,28 +5,23 @@ import Svg, { Path } from "react-native-svg";
 import {
   type AssetVariantName,
   type EntityKind,
-  isEntityPending,
   resolveEntityAsset,
 } from "../../../../../packages/core/src/enrichment";
-import { CameraMark, Icon } from "../../ui/art";
+import { Icon } from "../../ui/art";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { useEnrichment, useEnrichmentBlob } from "../enrichment/hooks";
-import type { Photo } from "./photo";
 import { usePhotoCounter } from "./photo-counter";
 import {
   type LoadingDot,
   loadingMetrics,
   loadingMotion,
-  type PhotoProgressState,
   type PhotoSurfaceView,
   type PlaceholderPresentation,
   photoPlaceholder,
   photoPlaceholderTone,
   photoSurfaceView,
-  storedPhotoId,
 } from "./photo-placeholder";
-import { DraftPicture, PhotoProgress } from "./photo-progress";
-import { useStoredPhoto } from "./use-stored-photo";
+import { useResolvedSurfaceSource } from "./use-resolved-surface-source";
 
 /** Keep status marks above the 44px counter and its 8px bottom inset. */
 const counterSpace = { paddingBottom: 52 };
@@ -124,7 +119,7 @@ function PlaceholderMark({ state }: { readonly state: PlaceholderPresentation })
   if (state.indicator === "loading") return <LoadingDots compact={state.compact} />;
   if (state.indicator === "unavailable")
     return <Icon name="cloud" size={state.iconSize} color={photoPlaceholderTone.unavailable} />;
-  return <CameraMark size={state.iconSize} />;
+  return <Icon name="pot" size={state.iconSize} color={photoPlaceholderTone.loading} />;
 }
 
 function Placeholder({ state }: { readonly state: PlaceholderPresentation }) {
@@ -171,14 +166,14 @@ export function StaticSurface({
   dish,
 }: {
   readonly dish: boolean;
-  readonly view: Exclude<PhotoSurfaceView, { readonly kind: "progress" | "draft" }>;
+  readonly view: PhotoSurfaceView;
   readonly label: string | undefined;
 }) {
   const counter = usePhotoCounter();
   if (view.kind === "ready")
     return <Picture key={view.uri} uri={view.uri} label={label} compact={view.compact} />;
   if (view.kind === "slot") return <View className="size-full bg-placeholder" />;
-  if (dish && view.state.indicator === "camera")
+  if (dish && view.state.indicator === "empty")
     return (
       <View
         accessible
@@ -220,61 +215,40 @@ export function TextureBackdrop(props: { readonly kind: EntityKind; readonly id:
   );
 }
 
-function lookupEntityState(
-  manifest: ReturnType<typeof useEnrichment>["manifest"],
-  entity: { readonly kind: EntityKind; readonly id: string } | undefined,
-  variant: AssetVariantName | undefined,
-) {
-  if (entity === undefined) return { sha256: undefined, pending: false };
-  const asset = resolveEntityAsset(manifest, entity.kind, entity.id, variant ?? "profile");
-  const pending = asset === undefined && isEntityPending(manifest, entity.kind, entity.id);
-  return { sha256: asset?.sha256, pending };
-}
-
-function useResolvedSurfaceSource(props: {
-  readonly id: string;
-  readonly entity?: { readonly kind: EntityKind; readonly id: string } | undefined;
-  readonly variant?: AssetVariantName | undefined;
-  readonly photo?: Photo | undefined;
-  readonly progress?: PhotoProgressState;
-}) {
-  const { manifest } = useEnrichment();
-  const { sha256, pending } = lookupEntityState(manifest, props.entity, props.variant);
-  const enriched = useEnrichmentBlob(sha256);
-  const legacy = useStoredPhoto(sha256 === undefined ? storedPhotoId(props) : "");
-  if (sha256 !== undefined) return enriched;
-  return pending ? ({ kind: "loading" } as const) : legacy;
-}
-
 /** Fills the caller's frame. Prefers server enrichment variant, falling back to legacy photo ID. */
 export function PhotoSurface(props: {
   readonly id: string;
   readonly entity?: { readonly kind: EntityKind; readonly id: string } | undefined;
   readonly variant?: AssetVariantName | undefined;
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly compact?: boolean;
-  readonly hold?: boolean;
   readonly rowSlot?: boolean;
   readonly dish?: boolean;
-  readonly photo?: Photo | undefined;
-  readonly progress?: PhotoProgressState;
 }) {
   const source = useResolvedSurfaceSource(props);
   const counter = usePhotoCounter();
   const view = photoSurfaceView({
     source,
-    photo: props.photo,
-    progress: props.progress,
     compact: counter || props.compact,
-    hold: props.hold,
     rowSlot: props.rowSlot,
   });
-  if (view.kind === "progress")
-    return (
-      <View className="size-full bg-soft" style={counter ? counterSpace : undefined}>
-        <PhotoProgress compact={view.compact} label={view.label} generating={view.generating} />
-      </View>
-    );
-  if (view.kind === "draft") return <DraftPicture photo={view.photo} />;
   return <StaticSurface view={view} label={props.label} dish={props.dish ?? false} />;
+}
+
+/** Shopping rows and editors always request the same asset, including for items without a legacy photo. */
+export function ItemIcon(props: {
+  readonly item: string;
+  readonly photos: ReadonlyMap<string, string>;
+  readonly label?: string;
+}) {
+  return (
+    <PhotoSurface
+      compact
+      rowSlot
+      entity={{ kind: "ingredient", id: props.item }}
+      variant="icon"
+      id={props.photos.get(props.item) ?? ""}
+      label={props.label}
+    />
+  );
 }

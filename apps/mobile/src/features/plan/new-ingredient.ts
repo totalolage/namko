@@ -11,7 +11,6 @@ import { locale, t } from "../../locale";
 import type { MenuOption } from "../../ui/select";
 import type { Intent } from "../core";
 import type { Checked } from "../shopping/purchase";
-import type { Photo } from "./photo";
 
 /** An ingredient match: a household item, or a new name already typed on another row. */
 export interface IngredientMatch {
@@ -63,24 +62,9 @@ export function nameSuggestions(input: {
 
 export const freshNameMessage = ingredientNameMessage(t);
 
-/**
- * Everything typed in the pantry item sheet. It lives above the photo choices, which replace
- * the form while open, so nothing typed is lost by choosing a photo.
- */
 export interface SheetDraft {
   readonly name: string;
-  readonly photo: Photo | undefined;
-  readonly error: string;
-  /** A photo is being taken, picked or made for the current name. */
-  readonly busy: boolean;
 }
-
-export const editSheetDraft = (initial: PantryItemBaseline): SheetDraft => ({
-  name: initial.name,
-  photo: undefined,
-  error: "",
-  busy: false,
-});
 
 const otherItems = (catalog: ReadonlyMap<string, string>, item: string) =>
   new Map(Arr.filter([...catalog], ([id]) => id !== item));
@@ -90,28 +74,6 @@ export const editItemName = (input: {
   readonly item: string;
   readonly catalog: ReadonlyMap<string, string>;
 }) => checkIngredientName({ catalog: otherItems(input.catalog, input.item) });
-
-export type SheetChange =
-  | { readonly kind: "name"; readonly name: string }
-  | { readonly kind: "photo"; readonly photo: Photo }
-  | { readonly kind: "busy"; readonly busy: boolean }
-  | { readonly kind: "error"; readonly error: string };
-
-/** A photo being made belongs to the name it was asked for, so the name waits for it. */
-export const changeSheet =
-  (change: SheetChange) =>
-  (draft: SheetDraft): SheetDraft => {
-    switch (change.kind) {
-      case "name":
-        return draft.busy ? draft : { ...draft, name: change.name };
-      case "photo":
-        return { ...draft, photo: change.photo };
-      case "busy":
-        return draft.busy === change.busy ? draft : { ...draft, busy: change.busy };
-      case "error":
-        return { ...draft, error: change.error };
-    }
-  };
 
 export interface PantryItemBaseline {
   readonly name: string;
@@ -130,11 +92,6 @@ export interface PantryItemContext {
 export const pantryItemIntents =
   (context: PantryItemContext) =>
   (draft: SheetDraft): Checked<readonly Intent[]> => {
-    if (draft.busy)
-      return {
-        ok: false,
-        error: t("Počkejte, než bude fotka hotová.", "Зачекайте, доки фото буде готове."),
-      };
     const check = editItemName(context)(draft.name);
     if (check.kind !== "ok") return { ok: false, error: freshNameMessage(check) };
     if (check.name === context.baseline.name) return { ok: true, value: [] };

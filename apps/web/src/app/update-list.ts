@@ -2,7 +2,6 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
-import { sameName } from "../../../../packages/core/src/ingredient-lookup";
 import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import type { Intent } from "../household";
 import { t } from "../locale";
@@ -18,23 +17,13 @@ import {
 import { canonicalUnitNamed } from "../units";
 import { EditDelay, stopEditing } from "./autosave";
 import { AppDef } from "./def";
-import type { Action, ItemDraft } from "./messages";
+import type { Action } from "./messages";
 import { type AppModel, emptyDraft } from "./model";
 import { Perform } from "./perform";
-import { invalidAmount, withItemPhoto } from "./recipe-changes";
-import { busyFor, isDraft, isRow, releasing, settling, waitForPhoto } from "./update-photo";
+import { invalidAmount } from "./recipe-changes";
 
 export const perform = (action: Action) => Perform.make({ action });
 export const record = (intent: Intent) => perform({ _tag: "Record", intent });
-
-/** Frees the new item's local preview. */
-export const releasingDraft = (draft: ItemDraft) => releasing(draft.preview);
-
-/** Closes the open row: its photo task stops and its preview is freed. */
-export const closingRow = (model: AppModel) => {
-  const { picture, commands } = settling({ model, owns: isRow });
-  return { row: null, picture, commands: [...commands, ...releasing(model.row?.preview ?? "")] };
-};
 
 const findRow = (input: {
   readonly rows: readonly Row[];
@@ -55,7 +44,6 @@ const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
     return $.evolve({ draftError: t("Zadejte název položky.", "Введіть назву товару.") });
   const amount = parseAmount(draft.amount);
   if (amount === "invalid") return $.evolve({ draftError: invalidAmount() });
-  if (busyFor(isDraft)($.model.picture)) return $.evolve({ draftError: waitForPhoto() });
   const shop = projection(client.operations);
   const aliases = itemTranslationAliases({
     manifest: $.model.enrichment,
@@ -67,14 +55,12 @@ const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
       ? ""
       : (canonicalUnitNamed(shop.units)(draft.unit) ?? Str.trim(draft.unit));
   return $.evolve({ draft: emptyDraft, draftError: null }).run(
-    ...releasingDraft(draft),
     perform({
       _tag: "AddItem",
       item,
       name,
       unit,
       amount,
-      ...withItemPhoto(draft.photo),
     }),
   );
 });
@@ -90,8 +76,6 @@ const openedRow = AppDef.update("OpenedRow", ($, { item, unit }) => {
           initial: amountInput(row.amount),
           error: null,
           amount: amountInput(row.amount),
-          photo: "",
-          preview: "",
         },
       });
 });
@@ -201,32 +185,6 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   );
 });
 
-type DraftName = Pick<ItemDraft, "item" | "name">;
-
-/** A staged photo follows spelling corrections. A saved preview belongs to its catalog item. */
-const keepsPhoto = (model: AppModel, named: DraftName) => {
-  const { draft } = model;
-  if (!sameName({ before: draft.name, after: named.name })) return false;
-  if (draft.photo !== "") return true;
-  const catalog = projection(model.client.operations).catalog;
-  const aliases = itemTranslationAliases({ manifest: model.enrichment, catalog });
-  const owner = (entry: DraftName) =>
-    entry.item ?? itemNamed({ catalog, name: entry.name, aliases });
-  return owner(draft) === owner(named);
-};
-
-const renamingDraft = (model: AppModel, named: DraftName) => {
-  const { draft } = model;
-  if (keepsPhoto(model, named))
-    return { draft: { ...draft, ...named }, picture: model.picture, commands: [] };
-  const { picture, commands } = settling({ model, owns: isDraft });
-  return {
-    draft: { ...draft, ...named, photo: "", preview: "" },
-    picture,
-    commands: [...commands, ...releasingDraft(draft)],
-  };
-};
-
 const rowUpdates = {
   UpdatedRowAmount: AppDef.update("UpdatedRowAmount", ($, { amount }) =>
     $.evolve({ row: (row) => (row === null ? null : { ...row, amount, error: null }) }).run(
@@ -236,21 +194,17 @@ const rowUpdates = {
   ClickedRemoveRow: AppDef.update("ClickedRemoveRow", ($) => {
     const row = $.model.row;
     if (row === null) return $.model;
-    const closing = closingRow($.model);
-    return $.evolve({ row: null, picture: closing.picture }).run(
-      ...closing.commands,
+    return $.evolve({ row: null }).run(
       stopEditing(),
       record({ kind: "remove", item: row.item, unit: row.unit }),
     );
   }),
   ClosedRow: AppDef.update("ClosedRow", ($) => {
-    const closing = closingRow($.model);
     const edit = rowEdit($.model);
     return $.evolve({
       row: null,
-      picture: closing.picture,
       notice: edit.row?.error ?? $.model.notice,
-    }).run(stopEditing(), ...closing.commands, ...edit.commands);
+    }).run(stopEditing(), ...edit.commands);
   }),
 };
 
@@ -281,12 +235,10 @@ const updatedDraft = AppDef.update("UpdatedDraft", ($, { field, value }) => {
       draft: { ...$.model.draft, [field]: value, unitLookup: null },
       draftError: null,
     });
-  const next = renamingDraft($.model, { item: null, name: value });
   return $.evolve({
-    draft: { ...next.draft, active: -1, unitLookup: null },
-    picture: next.picture,
+    draft: { ...$.model.draft, item: null, name: value, active: -1, unitLookup: null },
     draftError: null,
-  }).run(...next.commands);
+  });
 });
 
 const draftUpdates = {
@@ -309,12 +261,9 @@ const draftUpdates = {
   PickedDraftUnit: AppDef.update("PickedDraftUnit", ($, { unit }) =>
     $.evolve({ draft: { ...$.model.draft, unit, unitLookup: null }, draftError: null }),
   ),
-  PickedSuggestion: AppDef.update("PickedSuggestion", ($, named) => {
-    const next = renamingDraft($.model, named);
-    return $.evolve({ draft: { ...next.draft, active: null }, picture: next.picture }).run(
-      ...next.commands,
-    );
-  }),
+  PickedSuggestion: AppDef.update("PickedSuggestion", ($, named) =>
+    $.evolve({ draft: { ...$.model.draft, ...named, active: null } }),
+  ),
   SubmittedDraft: submittedDraft,
 };
 

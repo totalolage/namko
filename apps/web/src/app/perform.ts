@@ -21,9 +21,6 @@ import { rebaseRecipe, sameIngredients, toSavedIngredient } from "./recipe-chang
 
 const withLabel = (label: string | null) => (label === null ? {} : { label });
 const withName = (name: string | null) => (name === null ? {} : { name });
-const withPhoto = (photo: string | null) => (photo === null ? {} : { photo });
-const withItemPhoto = (itemPhoto: string | undefined) =>
-  itemPhoto === undefined ? {} : { itemPhoto };
 const withIngredients = <A>(ingredients: A | null) => (ingredients === null ? {} : { ingredients });
 
 type Ingredients = Extract<Action, { _tag: "SaveRecipe" }>["ingredients"];
@@ -61,7 +58,6 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
         name: action.name,
         unit: action.unit,
         amount: action.amount,
-        ...withItemPhoto(action.itemPhoto),
       };
       return intent;
     }
@@ -90,7 +86,6 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
         recipe,
         base: action.base,
         ...withName(action.name),
-        ...withPhoto(action.photo),
         ...withIngredients(ingredients),
       };
       return intent;
@@ -139,16 +134,6 @@ const online = (
           monthlyCapMicrousd: action.monthlyCapMicrousd,
         }),
         (settings) => AppMessage.LoadedAiSettings({ settings }),
-      );
-    case "RegenerateVisual":
-      return Effect.as(
-        household.regenerateEnrichment({
-          entityKind: action.entityKind,
-          entityId: action.entityId,
-          instructions: action.instructions,
-          detach: action.detach,
-        }),
-        done,
       );
     default:
       return Effect.succeed(done);

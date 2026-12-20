@@ -41,6 +41,7 @@ import {
   SwitchBox,
 } from "../ui/kit.etsx";
 import { canonicalUnitNamed, unitName } from "../units";
+import { entityAssetUrl } from "./media";
 import {
   type AppMessage,
   type DraftIngredient,
@@ -48,9 +49,7 @@ import {
   Msg,
 } from "./messages";
 import type { AppModel } from "./model";
-import { entityAssetUrl, PhotoDialog, RecipePhoto } from "./photo-chooser.etsx";
 import { UnitCombobox } from "./unit-combobox.etsx";
-import { inEditor } from "./update-photo";
 
 type Out = View.Content<AppMessage>;
 type Units = Projection["units"];
@@ -236,16 +235,6 @@ const RecipeDetail = (props: ScreenProps) => {
       </ul>
       {recipe !== undefined && (
         <div class="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="quiet"
-            onClick={Msg.ClickedRegenerateVisual({
-              entityKind: "recipe",
-              entityId: recipe.recipe,
-              detach: false,
-            })}
-          >
-            {t("Přegenerovat ilustraci", "Перегенерувати ілюстрацію")}
-          </Button>
           <Button onClick={Msg.ClickedEditRecipe({ recipe: recipe.recipe })}>
             {t("Upravit", "Змінити")}
           </Button>
@@ -500,6 +489,23 @@ const IngredientEditor = (
 const otherRowNames = (lines: readonly DraftIngredient[], index: number) =>
   Arr.flatMap(lines, (line, at) => (at === index ? [] : [line.name]));
 
+const editorHeroSrc = (props: ScreenProps): string => {
+  const editor = props.model.editor;
+  if (editor === null || editor.recipe === "") return "";
+  const current = Option.getOrUndefined(
+    Arr.findFirst(props.shop.recipes, (r) => r.recipe === editor.recipe),
+  );
+  if (current === undefined) return "";
+  return entityAssetUrl({
+    manifest: props.model.enrichment,
+    blobs: props.model.enrichmentBlobs,
+    kind: "recipe",
+    id: current.recipe,
+    variant: "hero",
+    legacy: current.photo,
+  });
+};
+
 const RecipeEditor = (props: ScreenProps) => {
   const editor = props.model.editor;
   const lines = editor?.ingredients ?? [];
@@ -507,6 +513,7 @@ const RecipeEditor = (props: ScreenProps) => {
     manifest: props.model.enrichment,
     catalog: props.shop.catalog,
   });
+  const heroSrc = editorHeroSrc(props);
   return (
     <Dialog
       open={editor !== null}
@@ -522,12 +529,12 @@ const RecipeEditor = (props: ScreenProps) => {
         onSubmit={Msg.SubmittedRecipe()}
         class="flex flex-col gap-3"
       >
+        {heroSrc !== "" && <Photo src={heroSrc} alt="" size="banner" />}
         <Field
           label={t("Název jídla", "Назва страви")}
           value={editor?.name ?? ""}
           onInput={(name) => Msg.UpdatedRecipeName({ name })}
         />
-        <RecipePhoto model={props.model} />
         <fieldset class="flex min-w-0 flex-col gap-4">
           <legend class="font-bold">{ingredientsLabel()}</legend>
           {Arr.map(lines, (line, index) => (
@@ -940,7 +947,6 @@ export const PlanScreen = (props: ScreenProps): Out => (
     <Recipes model={props.model} shop={props.shop} />
     <RecipeDetail model={props.model} shop={props.shop} />
     <RecipeEditor model={props.model} shop={props.shop} />
-    <PhotoDialog model={props.model} owns={inEditor} />
     <KitchenCheck model={props.model} shop={props.shop} />
   </section>
 );

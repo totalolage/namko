@@ -59,8 +59,6 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-image-picker", { "microphonePermission": false }],
-      ["expo-camera", { "recordAudioAndroid": false, "barcodeScannerEnabled": false }],
       "expo-updates",
       "./plugins/with-android-apk-updater.cjs",
       "./plugins/with-android-haptics.cjs"

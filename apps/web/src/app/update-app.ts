@@ -7,9 +7,8 @@ import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import { restoreBaseline } from "./recipe-changes";
-import { closingRow, perform, record, rowEdit } from "./update-list";
-import { closingEditor, committedRecipe, recipeEdit } from "./update-meals";
-import { refreshCover } from "./update-photo";
+import { perform, record, rowEdit } from "./update-list";
+import { committedRecipe, recipeEdit } from "./update-meals";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
 
@@ -97,8 +96,6 @@ const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
     : $.model.section;
   const landedFor = state.status === "ready" ? state.membership : "";
   if (rejoined && ($.model.editor !== null || $.model.row !== null)) {
-    const closing = closingEditor($.model);
-    const row = closingRow({ ...$.model, picture: closing.picture });
     return $.evolve({
       client: state,
       section: target,
@@ -108,17 +105,14 @@ const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
       viewing: null,
       savedRecipe: null,
       row: null,
-      picture: row.picture,
-    }).run(stopEditing(), ...closing.commands, ...row.commands);
+    }).run(stopEditing());
   }
-  const { editor, commands } = refreshCover({ ...$.model, client: state });
   const next = $.evolve({
     client: state,
     section: target,
     landedFor,
-    editor,
     members: (members) => (rejoined ? null : members),
-  }).run(...commands);
+  });
   const reload = shouldReloadMembers({
     state,
     previous: $.model.client,
@@ -167,12 +161,10 @@ const editPaused = AppDef.update("EditPaused", ($) => {
   }).run(...recipe.commands, ...item.commands);
 });
 
-/** Leaving a screen closes its dialogs, stops their photo work and frees their previews. */
+/** Leaving a screen closes its dialogs and flushes pending edits. */
 const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
   const recipe = recipeEdit($.model);
   const item = rowEdit($.model);
-  const editor = closingEditor($.model);
-  const row = closingRow({ ...$.model, picture: editor.picture });
   const next = $.evolve({
     section,
     savedRecipe: null,
@@ -183,8 +175,7 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     row: null,
     picker: null,
     units: null,
-    picture: { ...row.picture, panel: "closed" },
-  }).run(stopEditing(), ...editor.commands, ...row.commands, ...recipe.commands, ...item.commands);
+  }).run(stopEditing(), ...recipe.commands, ...item.commands);
   const shouldLoad =
     $.model.client.status === "ready" &&
     (section === "household" ||
@@ -230,11 +221,6 @@ const aiUpdates = {
     if (cap === undefined) return $.model;
     return $.run(perform({ _tag: "UpdateAiSettings", monthlyCapMicrousd: cap }));
   }),
-  ClickedRegenerateVisual: AppDef.update(
-    "ClickedRegenerateVisual",
-    ($, { entityKind, entityId, detach }) =>
-      $.run(perform({ _tag: "RegenerateVisual", entityKind, entityId, detach })),
-  ),
 } as const;
 
 export const appUpdates = {

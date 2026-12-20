@@ -128,7 +128,6 @@ describe("direct new ingredient entry", () => {
             recipe: "",
             base: "",
             name: "Salát",
-            photo: null,
             ingredients: [
               { item: "", name: "Koriandr", unit: "g", amount: 10 },
               { item: "", name: "Koriandr", unit: "", amount: null },
@@ -158,7 +157,6 @@ describe("direct new ingredient entry", () => {
             recipe: "",
             base: "",
             name: "Kaše",
-            photo: null,
             ingredients: [{ item: "milk", name: "Mléko", unit: "", amount: null }],
           });
         }),
@@ -223,7 +221,6 @@ describe("direct new ingredient entry", () => {
             recipe: "",
             base: "",
             name: "Kaše",
-            photo: null,
             ingredients: [{ item: "milk", name: "Mléko", unit: "", amount: null }],
           });
         }),
@@ -259,7 +256,6 @@ describe("direct new ingredient entry", () => {
             recipe: "",
             base: "",
             name: "Salát",
-            photo: null,
             ingredients: [{ item: "remote-cor", name: "Koriandr", unit: "", amount: null }],
           });
         }),
@@ -282,7 +278,6 @@ describe("direct new ingredient entry", () => {
             recipe: "",
             base: "",
             name: "Kaše",
-            photo: null,
             ingredients: [],
           });
         }),

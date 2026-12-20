@@ -47,7 +47,7 @@ import {
   useFlightHidden,
   useIngredientsEntrance,
 } from "./shared-photo-flight";
-import { useExistingRecipePhoto, useRecipeAutosave, useRecipeCreate } from "./use-recipe-editor";
+import { useRecipeAutosave, useRecipeCreate } from "./use-recipe-editor";
 
 function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
   const [width, setWidth] = useState(0);
@@ -373,7 +373,7 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
 
 function CreateRecipeEditor() {
   const [draft, setDraft] = useState<RecipeDraft>(() => recipeDraft(undefined));
-  const { save, error, pending, picker } = useRecipeCreate({ draft, onSaved: router.back });
+  const { save, error, pending } = useRecipeCreate({ draft, onSaved: router.back });
   return (
     <Page
       footer={
@@ -388,7 +388,7 @@ function CreateRecipeEditor() {
         placeholder={t("Např. Bramboráky", "Напр., Деруни")}
         value={draft.name}
       />
-      {picker}
+
       <IngredientList draft={draft} update={setDraft} />
       <ErrorNote error={error} />
     </Page>
@@ -399,7 +399,6 @@ function CreateRecipeEditor() {
 function EditRecipeEditor({ recipe }: { readonly recipe: Recipe }) {
   const editor = useRecipeAutosave({ recipe, onClose: router.back });
   const { draft, update } = editor;
-  const picker = useExistingRecipePhoto({ recipe, draft });
   return (
     <Page onBack={editor.close} title={recipeTitle(recipe)}>
       <Field
@@ -408,7 +407,11 @@ function EditRecipeEditor({ recipe }: { readonly recipe: Recipe }) {
         placeholder={t("Např. Bramboráky", "Напр., Деруни")}
         value={draft.name}
       />
-      {picker}
+      <QuickPhoto
+        className="aspect-video overflow-hidden rounded-2xl"
+        target={{ recipe }}
+        id={recipe.photo}
+      />
       <IngredientList draft={draft} onFinish={editor.finishField} update={update} />
       <ErrorNote error={editor.error} />
     </Page>

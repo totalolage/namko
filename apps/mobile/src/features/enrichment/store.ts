@@ -4,7 +4,6 @@ import * as Option from "effect/Option";
 import {
   type EnrichmentManifest,
   emptyEnrichmentManifest,
-  type RegenerateRequest,
 } from "../../../../../packages/core/src/enrichment";
 import {
   createMemoryEnrichmentCache,
@@ -13,7 +12,6 @@ import {
 import {
   fetchEnrichmentBlob,
   fetchEnrichmentManifest,
-  requestRegenerate,
 } from "../../../../../packages/core/src/enrichment-http";
 import { openEnrichmentCache } from "../../enrichment-storage";
 import { fork } from "../../runtime/request-intent";
@@ -187,16 +185,4 @@ export const loadEnrichmentBlob = Effect.fn("EnrichmentClient.loadBlob")(functio
   const uri = `data:${fetched.value.contentType};base64,${Base64.encode(fetched.value.bytes)}`;
   rememberBlob(key, uri);
   return Option.some(uri);
-});
-
-export const triggerRegenerate = Effect.fn("EnrichmentClient.regenerate")(function* (
-  request: RegenerateRequest,
-) {
-  if (api.origin === "") return false;
-  const result = yield* requestRegenerate({ origin: api.origin, body: request }).pipe(
-    Effect.map((r) => r.queued),
-    Effect.orElseSucceed(() => false),
-  );
-  if (result) yield* refreshEnrichment(request.membership);
-  return result;
 });

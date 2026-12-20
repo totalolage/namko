@@ -11,7 +11,7 @@ import {
 import type { Operation } from "../../../packages/core/src/operations";
 import { AppMessage, type EditOrigin } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
-import { fresh, GenerationError, Household, HouseholdError, type Intent } from "../src/household";
+import { fresh, Household, HouseholdError, type Intent } from "../src/household";
 import { by, op, ready } from "./fixtures";
 
 const currentRecipe = op({
@@ -34,17 +34,9 @@ const fake = Layer.succeed(
             sent.push(intent);
           }),
     sync: Effect.void,
-    photo: (file) =>
-      file.size === 0
-        ? Effect.fail(
-            HouseholdError.make({ reason: "invalid", detail: "The photo could not be read" }),
-          )
-        : Effect.succeed("photo-1"),
-    generatePhoto: () => Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
     enrichmentSettings: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     updateEnrichmentSettings: () =>
       Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-    regenerateEnrichment: () => Effect.void,
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -91,12 +83,12 @@ test("recipes send only changed fields and give new ingredients item identities"
     recipe: "r1",
     base: "v1",
     name: null,
-    photo: "photo-1",
     ingredients: [{ item: "", name: "Brambory", unit: "kg", amount: 1 }],
   });
   const [recipe] = sent;
-  expect(recipe).toMatchObject({ kind: "recipe", recipe: "r1", base: "v1", photo: "photo-1" });
+  expect(recipe).toMatchObject({ kind: "recipe", recipe: "r1", base: "v1" });
   expect(recipe !== undefined && "name" in recipe).toBe(false);
+  expect(recipe !== undefined && "photo" in recipe).toBe(false);
   expect(recipe?.kind === "recipe" && recipe.ingredients?.[0]?.item).toMatch(uuid);
 });
 
@@ -107,7 +99,6 @@ test("new ingredients named alike share one fresh item", async () => {
     recipe: "r1",
     base: "v1",
     name: null,
-    photo: null,
     ingredients: [
       { item: "", name: "Koriandr", unit: "g", amount: 5 },
       { item: "milk", name: "Mléko", unit: "l", amount: 1 },
@@ -124,7 +115,7 @@ test("new ingredients named alike share one fresh item", async () => {
   expect(items[3]).not.toBe(items[0]);
 });
 
-test("item photos reach the recorded intent and stay out when none was chosen", async () => {
+test("shopping additions and recipes record no user-initiated photo fields", async () => {
   sent.length = 0;
   await perform({
     _tag: "AddItem",
@@ -132,22 +123,14 @@ test("item photos reach the recorded intent and stay out when none was chosen", 
     name: "Jogurt",
     unit: "",
     amount: null,
-    itemPhoto: "photo-2",
   });
   await perform({
     _tag: "SaveRecipe",
     recipe: "r1",
     base: "v1",
     name: null,
-    photo: null,
     ingredients: [
-      {
-        item: "",
-        name: "Vejce",
-        unit: "",
-        amount: null,
-        itemPhoto: "photo-3",
-      },
+      { item: "", name: "Vejce", unit: "", amount: null },
       { item: "milk", name: "Mléko", unit: "l", amount: 1 },
     ],
   });
@@ -158,20 +141,13 @@ test("item photos reach the recorded intent and stay out when none was chosen", 
     name: "Jogurt",
     unit: "",
     amount: null,
-    itemPhoto: "photo-2",
   });
   expect(recipe).toEqual({
     kind: "recipe",
     recipe: "r1",
     base: "v1",
     ingredients: [
-      {
-        item: expect.stringMatching(uuid),
-        name: "Vejce",
-        unit: "",
-        amount: null,
-        itemPhoto: "photo-3",
-      },
+      { item: expect.stringMatching(uuid), name: "Vejce", unit: "", amount: null },
       { item: "milk", name: "Mléko", unit: "l", amount: 1 },
     ],
   });
@@ -203,7 +179,6 @@ test("a queued edit reuses an ingredient created by the previous save", async ()
       recipe: "r1",
       base: "opening",
       name: null,
-      photo: null,
       ingredients: [{ item: "", name: "Sůl", unit: "g", amount: 2 }],
     },
     origin,
@@ -247,15 +222,11 @@ test("a queued edit resolves translated aliases from enrichments and refreshes r
               ops.push(op(intent));
             }),
           sync: Effect.void,
-          photo: () => Effect.succeed("p"),
-          generatePhoto: () =>
-            Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
           enrichmentSettings: Effect.fail(
             HouseholdError.make({ reason: "offline", detail: "offline" }),
           ),
           updateEnrichmentSettings: () =>
             Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-          regenerateEnrichment: () => Effect.void,
           signIn: Effect.void,
           signOut: Effect.void,
           members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -272,7 +243,6 @@ test("a queued edit resolves translated aliases from enrichments and refreshes r
       recipe: "r1",
       base: "opening",
       name: null,
-      photo: null,
       ingredients: [{ item: "", name: "Молоко", unit: "l", amount: 2 }],
     },
     origin: {
@@ -347,15 +317,11 @@ test("a competing rename keeps the earlier base for conflict detection and does 
               ops.push(op(intent));
             }),
           sync: Effect.void,
-          photo: () => Effect.succeed("p"),
-          generatePhoto: () =>
-            Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
           enrichmentSettings: Effect.fail(
             HouseholdError.make({ reason: "offline", detail: "offline" }),
           ),
           updateEnrichmentSettings: () =>
             Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-          regenerateEnrichment: () => Effect.void,
           signIn: Effect.void,
           signOut: Effect.void,
           members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -372,7 +338,6 @@ test("a competing rename keeps the earlier base for conflict detection and does 
       recipe: "r1",
       base: first.id,
       name: "Guláš",
-      photo: null,
       ingredients: null,
     },
     origin: {

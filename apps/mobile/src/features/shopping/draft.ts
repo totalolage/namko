@@ -1,10 +1,11 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { ingredientNamed } from "../../../../../packages/core/src/ingredient-lookup";
 import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import type { Intent, Row } from "../core";
-import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
+import { formatNumber, matchesQuery, parseAmount } from "../format";
 import { param } from "../params";
 import { resolveUnit } from "../units/units";
 import type { Checked } from "./purchase";
@@ -86,17 +87,20 @@ export function addIntent(input: {
   const name = named.value;
   const size = quantity(draft, units);
   if (!size.ok) return size;
-  const existing = Arr.findFirst(
-    Array.from(catalog),
-    ([, known]) => searchKey(known) === searchKey(name),
-  );
-  const item =
-    chosen ??
-    existing.pipe(
-      Option.map(([known]) => known),
-      Option.getOrElse(id),
-    );
+  const item = matchedItem({ catalog, chosen, name }) ?? id();
   return { ok: true, value: { kind: "add", item, name, ...size.value } };
+}
+
+export function matchedItem({
+  catalog,
+  chosen,
+  name,
+}: {
+  readonly catalog: ReadonlyMap<string, string>;
+  readonly chosen: string | undefined;
+  readonly name: string;
+}) {
+  return chosen ?? ingredientNamed(name)(catalog) ?? undefined;
 }
 
 /** The editor's starting values for a row. */
@@ -155,7 +159,7 @@ function moveQuantity(row: Row, change: SetChange, detached: boolean): readonly 
 }
 
 /**
- * Saves the editor. The name and photo change the household item everywhere; the amount and
+ * Saves the editor. The name changes the household item everywhere; the amount and
  * unit change only this trip's row.
  */
 export const editIntents =
@@ -180,17 +184,6 @@ export const editIntents =
           : moveQuantity(row, change, draft.detached === true),
     };
   };
-
-/**
- * Names a newly queued photo on the intents that add or set an item, so a photo saves with
- * the quantity it was chosen beside, even when the quantity is unchanged.
- */
-export const withItemPhoto =
-  (photo: string) =>
-  (intents: readonly Intent[]): readonly Intent[] =>
-    Arr.map(intents, (intent) =>
-      intent.kind === "add" || intent.kind === "set" ? { ...intent, itemPhoto: photo } : intent,
-    );
 
 export const removeIntent = (row: Pick<Row, "item" | "unit">): Intent => ({
   kind: "remove",

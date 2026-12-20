@@ -4,14 +4,11 @@ import * as Str from "effect/String";
 import { setLocale } from "../../locale";
 import { household } from "../operations-fixture";
 import {
-  changeSheet,
   editItemName,
-  editSheetDraft,
   freshNameMessage,
   ingredientSuggestions,
   nameSuggestions,
   pantryItemIntents,
-  type SheetChange,
 } from "./new-ingredient";
 
 afterEach(() => setLocale("cs"));
@@ -112,27 +109,6 @@ describe("name suggestions", () => {
   });
 });
 
-describe("pantry sheet draft changes", () => {
-  const photo = { bytes: new Uint8Array([1]), type: "image/png" };
-  const baseline = { name: "petržel" };
-  const apply = (changes: readonly SheetChange[]) =>
-    Arr.reduce(changes, editSheetDraft(baseline), (draft, change) => changeSheet(change)(draft));
-
-  test("keeps the name locked while a photo is being made", () => {
-    const busy = apply([{ kind: "busy", busy: true }]);
-    expect(changeSheet({ kind: "busy", busy: true })(busy)).toBe(busy);
-    expect(changeSheet({ kind: "name", name: "Celer" })(busy).name).toBe("petržel");
-    const done = apply([
-      { kind: "busy", busy: true },
-      { kind: "photo", photo },
-      { kind: "busy", busy: false },
-      { kind: "name", name: "Petržel kořen" },
-    ]);
-    expect(done).toMatchObject({ name: "Petržel kořen", photo, busy: false });
-    expect(changeSheet({ kind: "error", error: "x" })(done).error).toBe("x");
-  });
-});
-
 describe("pantry item editor", () => {
   const catalog = new Map([
     ["potato", "Brambory"],
@@ -140,8 +116,6 @@ describe("pantry item editor", () => {
   ]);
   const baseline = { name: "Brambory" };
   const context = { item: "potato", baseline, catalog };
-  const apply = (changes: readonly SheetChange[]) =>
-    Arr.reduce(changes, editSheetDraft(baseline), (draft, change) => changeSheet(change)(draft));
 
   test("allows keeping or recasing the item's own name while refusing another item's name", () => {
     const check = editItemName({ item: "potato", catalog });
@@ -153,13 +127,12 @@ describe("pantry item editor", () => {
   });
 
   test("emits no intents when nothing changed, and only changed metadata fields when saved", () => {
-    expect(pantryItemIntents(context)(editSheetDraft(baseline))).toEqual({ ok: true, value: [] });
-    expect(pantryItemIntents(context)(apply([{ kind: "name", name: " Brambory " }]))).toEqual({
+    expect(pantryItemIntents(context)({ name: " Brambory " })).toEqual({
       ok: true,
       value: [],
     });
 
-    expect(pantryItemIntents(context)(apply([{ kind: "name", name: "Brambory rané" }]))).toEqual({
+    expect(pantryItemIntents(context)({ name: "Brambory rané" })).toEqual({
       ok: true,
       value: [
         {
@@ -193,7 +166,7 @@ describe("pantry item editor", () => {
     });
     home.send("f", { kind: "add", item: "potato", name: "Brambory", amount: 6, unit: "ks" });
 
-    const edited = apply([{ kind: "name", name: "Brambory rané" }]);
+    const edited = { name: "Brambory rané" };
     const saved = pantryItemIntents({
       item: "potato",
       baseline,
@@ -233,15 +206,12 @@ describe("pantry item editor", () => {
     expect(home.list().rows[0]).toMatchObject({ name: "Brambory rané", amount: 6, due: 6 });
   });
 
-  test("refuses saving while photo is busy or on duplicate/blank names", () => {
-    const refusal = (changes: readonly SheetChange[]) => {
-      const result = pantryItemIntents(context)(apply(changes));
+  test("refuses saving on duplicate/blank names", () => {
+    const refusal = (name: string) => {
+      const result = pantryItemIntents(context)({ name });
       return result.ok ? "" : result.error;
     };
-    expect(refusal([{ kind: "busy", busy: true }])).toBe("Počkejte, než bude fotka hotová.");
-    expect(refusal([{ kind: "name", name: "MLEKO" }])).toBe("„Mléko“ už v domácnosti je.");
-    expect(refusal([{ kind: "name", name: "  " }])).toBe("Zadejte název suroviny.");
-    setLocale("uk");
-    expect(refusal([{ kind: "busy", busy: true }])).toBe("Зачекайте, доки фото буде готове.");
+    expect(refusal("MLEKO")).toBe("„Mléko“ už v domácnosti je.");
+    expect(refusal("  ")).toBe("Zadejte název suroviny.");
   });
 });

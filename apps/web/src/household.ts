@@ -9,7 +9,6 @@ import * as Tuple from "effect/Tuple";
 import type {
   EnrichmentManifest,
   EnrichmentSettingsResponse,
-  EntityKind,
 } from "../../../packages/core/src/enrichment";
 import { NewOperation, Operation } from "../../../packages/core/src/operations";
 
@@ -86,38 +85,6 @@ export class HouseholdError extends Schema.TaggedError<
   detail: Schema.String,
 }) {}
 
-/** Why the server did not generate a dish photo (docs/api.md, `POST /api/photos/generate`). */
-export const GenerationRefusal = Schema.Literals([
-  "offline",
-  "stale",
-  "invalid",
-  "unconfigured",
-  "quota",
-  "busy",
-  "failed",
-]);
-export type GenerationRefusal = typeof GenerationRefusal.Type;
-
-export class GenerationError extends Schema.TaggedError<
-  GenerationError,
-  { readonly brand: unique symbol }
->()("GenerationError", {
-  reason: GenerationRefusal,
-  detail: Schema.String,
-}) {}
-
-/**
- * What a photo generation sends to the server and, through it, to OpenAI and, when OpenAI
- * cannot draw it, to Google Gemini. Nothing else. A
- * household item is sent as its name alone, marked as an ingredient, with no ingredients.
- */
-export const Dish = Schema.Struct({
-  name: Schema.String,
-  ingredients: Schema.Array(Schema.String),
-  subject: Schema.optionalKey(Schema.Literal("ingredient")),
-});
-export type Dish = typeof Dish.Type;
-
 export const Decision = Schema.Literals(["approve", "decline"]);
 export type Decision = typeof Decision.Type;
 
@@ -126,13 +93,6 @@ export interface EnrichmentSettingsPatch {
   readonly geminiFallback?: boolean | undefined;
   readonly monthlyCapMicrousd?: number | undefined;
   readonly locales?: readonly string[] | undefined;
-}
-
-export interface RegenerateTarget {
-  readonly entityKind: EntityKind;
-  readonly entityId: string;
-  readonly instructions?: string | undefined;
-  readonly detach?: boolean | undefined;
 }
 
 export interface EnrichmentSnapshot {
@@ -148,14 +108,10 @@ export class Household extends Context.Service<
     readonly enrichments: Stream.Stream<EnrichmentSnapshot>;
     send: (intent: Intent) => Effect.Effect<void, HouseholdError>;
     readonly sync: Effect.Effect<void>;
-    photo: (file: File) => Effect.Effect<string, HouseholdError>;
-    /** Online only, as the active membership. Resolves to the generated JPEG bytes. */
-    generatePhoto: (dish: Dish) => Effect.Effect<Uint8Array<ArrayBuffer>, GenerationError>;
     readonly enrichmentSettings: Effect.Effect<EnrichmentSettingsResponse, HouseholdError>;
     updateEnrichmentSettings: (
       patch: EnrichmentSettingsPatch,
     ) => Effect.Effect<EnrichmentSettingsResponse, HouseholdError>;
-    regenerateEnrichment: (target: RegenerateTarget) => Effect.Effect<void, HouseholdError>;
     readonly signIn: Effect.Effect<void, HouseholdError>;
     readonly signOut: Effect.Effect<void, HouseholdError>;
     /** Household management is online-only and acts as the active membership. */

@@ -76,8 +76,6 @@ test("the browser adapter scopes member actions and closes the local session on 
     expect(refused.reason).toBe("forbidden");
     yield* home.send({ kind: "join" });
     yield* home.sync;
-    const id = yield* home.photo(new File([new Uint8Array([5])], "a.jpg", { type: "image/jpeg" }));
-    expect(id.length).toBeGreaterThan(0);
     yield* home.signIn;
     yield* home.signOut;
     expect(navigated).toEqual(["/google", "/"]);

@@ -17,7 +17,7 @@ import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { Operation } from "../../../packages/core/src/operations";
 import { Action, EditOrigin } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
-import { GenerationError, Household, HouseholdError, type Intent } from "../src/household";
+import { Household, HouseholdError, type Intent } from "../src/household";
 import { projection } from "../src/present";
 import { load } from "./etsx";
 import { by, op, ready } from "./fixtures";
@@ -79,12 +79,9 @@ function makeAutosaveHarness(input: {
         return Effect.void;
       }),
     sync: Effect.void,
-    photo: () => Effect.succeed("photo-1"),
-    generatePhoto: () => Effect.fail(GenerationError.make({ reason: "busy", detail: "busy" })),
     enrichmentSettings: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     updateEnrichmentSettings: () =>
       Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-    regenerateEnrichment: () => Effect.void,
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),

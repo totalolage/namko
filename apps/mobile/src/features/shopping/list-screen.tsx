@@ -15,7 +15,7 @@ import type { Buy, List, Row } from "../core";
 import { useLocalizedName } from "../enrichment/hooks";
 import { formatPurchase } from "../format";
 import { freshId } from "../ids";
-import { PhotoSurface } from "../plan/photo-surface";
+import { ItemIcon } from "../plan/photo-surface";
 import { useHousehold, useSend } from "../session/hooks";
 import { useTabNavigation } from "../session/tab-navigation";
 import { type SyncView, syncView } from "../sync/sync";
@@ -35,14 +35,7 @@ const openSizes = (row: Row) =>
 function photoOf(photos: List["itemPhotos"], item: string, name: string) {
   return (
     <View pointerEvents="none" className="size-10 overflow-hidden rounded-lg">
-      <PhotoSurface
-        compact
-        rowSlot
-        entity={{ kind: "ingredient", id: item }}
-        variant="icon"
-        id={photos.get(item) ?? ""}
-        label={t(`Fotka: ${name}`, `Фото: ${name}`)}
-      />
+      <ItemIcon item={item} photos={photos} label={t(`Fotka: ${name}`, `Фото: ${name}`)} />
     </View>
   );
 }

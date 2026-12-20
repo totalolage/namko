@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Perform } from "./app/perform";
-import { PhotoWork } from "./app/photo";
 import { CheckRelease } from "./install/Install.etsx";
 import { householdLayer, type Place } from "./local/household";
 import { releasesLayer } from "./local/release";
@@ -9,10 +8,7 @@ import { ChooseLanguage } from "./ui/language";
 
 /** The browser composition root: page commands run against the local household adapter. */
 export const services = (place: Place) =>
-  Layer.merge(
-    Perform.layer.pipe(Layer.merge(PhotoWork.layer), Layer.provideMerge(householdLayer(place))),
-    ChooseLanguage.layer,
-  );
+  Layer.merge(Perform.layer.pipe(Layer.provideMerge(householdLayer(place))), ChooseLanguage.layer);
 
 /** The install page needs only this origin's public release lookup, never a household session. */
 export const installServices = (origin: string) =>
