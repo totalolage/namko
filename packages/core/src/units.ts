@@ -30,7 +30,7 @@ function collectOp(
     return;
   }
   if (op.kind === "buy" && op.pack !== undefined) addName(names, op.pack.unit);
-  if (op.kind !== "move" && "unit" in op) addName(names, op.unit);
+  if (op.kind === "unit" || op.kind === "buy") addName(names, op.unit);
 }
 
 export function quantities({
@@ -43,15 +43,22 @@ export function quantities({
   const names = new Set<string>();
   const links: UnitLink[] = [];
   for (const op of ops) collectOp(op, root, names, links);
-  const all = [...names];
-  const current = measures(() => buildUnits(all, links));
+  const current = measures(() => buildUnits([...names], links));
+  // Only surviving shopping rows teach vocabulary. Replay still uses every edit.
+  function catalogFor(trips: Iterable<readonly Dimension[]>) {
+    const visible = new Set(names);
+    for (const rows of trips) {
+      for (const row of rows) addName(visible, row.unit);
+    }
+    return visible.size === names.size ? current.units : buildUnits([...visible], links);
+  }
   // A set/remove predating a link addressed only its original row.
   const replay = unitReplay(links);
   const advance = () => {
     const snapshot = replay();
     return snapshot === undefined ? current : measures(snapshot);
   };
-  return { current, initial: advance(), advance };
+  return { current, catalogFor, initial: advance(), advance };
 }
 function measures(build: () => ReturnType<typeof buildUnits>) {
   let cached: ReturnType<typeof buildUnits> | undefined;

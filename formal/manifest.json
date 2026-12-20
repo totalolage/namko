@@ -246,7 +246,7 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "2aff58fae882b6279d75a681c485c0b6289af02cfe139f833433e0f854e3f925"
+          "sha256": "5b499f4294972ba73514dc0ff1afeacde8487ef28c9d81bd5671a88fd125ae60"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -278,7 +278,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "ba6873bae1b8e14df70163a09f82aafb3d9495a184d8e511157cb2fa6faa633c"
+          "sha256": "96271a24f9cc81847b303621a55c708e6f9d702ea7f08ffbd35c626d93ec8331"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -310,7 +310,7 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "2aff58fae882b6279d75a681c485c0b6289af02cfe139f833433e0f854e3f925"
+          "sha256": "5b499f4294972ba73514dc0ff1afeacde8487ef28c9d81bd5671a88fd125ae60"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -346,7 +346,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "ba6873bae1b8e14df70163a09f82aafb3d9495a184d8e511157cb2fa6faa633c"
+          "sha256": "96271a24f9cc81847b303621a55c708e6f9d702ea7f08ffbd35c626d93ec8331"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",

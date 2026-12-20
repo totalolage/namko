@@ -343,3 +343,17 @@ test("a purchase for a measured row does not satisfy a separate unmeasured row o
   expect(measuredRow).toMatchObject({ due: 0, done: true });
   expect(unmeasuredRow).toMatchObject({ due: null, done: false });
 });
+
+test("discarded list rows do not teach units, but independent uses still count", () => {
+  const remove = event(8, { kind: "remove", item: can.item, unit: can.unit });
+  const names = (...other: Operation[]) => unitNames(project([remove, add, ...other]).units);
+  expect(names()).not.toContain(can.unit);
+  expect(names(extra, buy)).not.toContain(can.unit);
+  expect(names(event(9, { kind: "unit", unit: can.unit }))).toContain(can.unit);
+  expect(names(event(9, { kind: "add", ...can, item: "other" }))).toContain(can.unit);
+  expect(names(event(9, { kind: "buy", ...can, purchase: "p" }))).toContain(can.unit);
+  expect(names(dish)).toContain(can.unit);
+  expect(names(pack)).toContain(can.unit);
+  const close = event(6, { kind: "finish", everyone: true });
+  expect(unitNames(project([add, close, { ...remove, trip: 1 }]).units)).toContain(can.unit);
+});
