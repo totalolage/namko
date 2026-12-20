@@ -57,7 +57,7 @@ const needsShoppingEdits = Schema.is(
   ]),
 );
 const needsPackSizes = Schema.is(
-  Schema.Struct({ kind: Schema.Literal("buy"), pack: Schema.Struct({ amount: Schema.Number }) }),
+  Schema.Struct({ kind: Schema.Literal("buy"), pack: Schema.Struct({ amount: Schema.Finite }) }),
 );
 const PullQuery = Schema.Struct({
   packSizes: Schema.optional(Schema.Literal("1")),
