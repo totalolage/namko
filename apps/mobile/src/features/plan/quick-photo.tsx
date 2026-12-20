@@ -2,7 +2,11 @@ import { Pressable, View } from "react-native";
 import type { AssetVariantName, EntityKind } from "../../../../../packages/core/src/enrichment";
 import { t } from "../../locale";
 import type { Recipe } from "../core";
-import { PhotoSurface } from "./photo-surface";
+import { usePhotoCounter } from "./photo-counter";
+import { photoSurfaceView } from "./photo-placeholder";
+import { StaticSurface } from "./photo-surface";
+import type { StoredPhoto } from "./stored-photo";
+import { useResolvedSurfaceSource } from "./use-resolved-surface-source";
 
 type Target = { readonly recipe: Recipe } | { readonly item: string; readonly name: string };
 interface Props {
@@ -27,15 +31,24 @@ function quickPhotoLabel(target: Props["target"]): string {
 }
 
 export function QuickPhoto(props: Props) {
-  const { target, onPress, className } = props;
+  const source = useResolvedSurfaceSource({
+    id: props.id,
+    entity: entityOf(props.target),
+    variant: props.variant ?? defaultVariant(props.target),
+  });
+  return <ResolvedQuickPhoto {...props} source={source} />;
+}
+
+export function ResolvedQuickPhoto(
+  props: Omit<Props, "id" | "variant"> & { readonly source: StoredPhoto },
+) {
+  const { target, onPress, className, source } = props;
+  const compact = usePhotoCounter() || "item" in target;
   const image = (
-    <PhotoSurface
-      id={props.id}
-      entity={entityOf(target)}
-      variant={props.variant ?? defaultVariant(target)}
+    <StaticSurface
+      view={photoSurfaceView({ source, compact })}
       label={quickPhotoLabel(target)}
       dish={"recipe" in target}
-      compact={"item" in target}
     />
   );
   if (onPress === undefined) return <View className={className}>{image}</View>;

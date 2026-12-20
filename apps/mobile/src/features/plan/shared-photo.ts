@@ -1,6 +1,7 @@
 /** The photo and title one recipe shares between its cookbook card and its recipe screen. */
 
 import { durations } from "../../ui/motion";
+import type { StoredPhoto } from "./stored-photo";
 
 export interface Rect {
   readonly x: number;
@@ -26,7 +27,7 @@ export type Direction = "open" | "close";
 
 export interface Flight {
   readonly key: string;
-  readonly photo: string;
+  readonly photo: StoredPhoto;
   readonly title: string;
   readonly direction: Direction;
   readonly from: Frames;
@@ -214,6 +215,7 @@ const endpointKey = (role: Role, key: string) => `${role}:${key}`;
 /** One flight at a time, and the card and hero endpoints that may take part. */
 export function createFlightStore() {
   let flight: Flight | undefined;
+  let pending: { readonly overlay: Flight; readonly start: (ready: boolean) => void } | undefined;
   const endpoints = new Map<string, Endpoint>();
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -221,6 +223,19 @@ export function createFlightStore() {
   };
   return {
     flight: () => flight,
+    overlay: () => pending?.overlay ?? flight,
+    // Keep the source visible while the overlay decodes the same picture.
+    prepare: (overlay: Flight, start: (ready: boolean) => void) => {
+      pending = { overlay, start };
+      notify();
+    },
+    prepared: (overlay: Flight, ready: boolean) => {
+      if (pending?.overlay !== overlay) return;
+      const { start } = pending;
+      pending = undefined;
+      start(ready);
+      notify();
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {

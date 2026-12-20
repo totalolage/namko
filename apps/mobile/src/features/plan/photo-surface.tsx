@@ -154,6 +154,7 @@ function Picture(props: {
       accessible={props.label !== undefined}
       accessibilityLabel={props.label}
       className="size-full"
+      fadeDuration={0}
       source={{ uri: props.uri }}
       onError={() => setFailed(true)}
     />

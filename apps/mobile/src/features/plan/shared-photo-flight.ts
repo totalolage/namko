@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { useNavigation } from "expo-router";
 import {
   type RefObject,
   useEffect,
@@ -23,7 +24,6 @@ import { curves, durations } from "../../ui/motion";
 import {
   createFlightStore,
   type Direction,
-  type Endpoint,
   endpointOf,
   type Frames,
   fade,
@@ -36,6 +36,7 @@ import {
   type Role,
   startProgress,
 } from "./shared-photo";
+import { useResolvedSurfaceSource } from "./use-resolved-surface-source";
 
 export const flights = createFlightStore();
 /** 0 at the card, 1 at the hero. */
@@ -73,13 +74,16 @@ function readRect(view: HostInstance | null, done: (rect: Rect | undefined) => v
  */
 export function useFlightEndpoint({
   role,
+  id,
   key,
   frames,
 }: {
   readonly role: Role;
+  readonly id: string;
   readonly key: string;
   readonly frames: (pair: Pair) => Frames;
 }) {
+  const navigation = useNavigation();
   const photo = useRef<HostInstance>(null);
   const title = useRef<HostInstance>(null);
   const build = useRef(frames);
@@ -96,10 +100,12 @@ export function useFlightEndpoint({
     [laidOut, role, key, endpoint],
   );
   return {
+    source: useResolvedSurfaceSource({ id, entity: { kind: "recipe", id: key }, variant: "hero" }),
     photo: photo satisfies RefObject<HostInstance | null>,
     title: title satisfies RefObject<HostInstance | null>,
     onLayout: () => setLaidOut(true),
     measure: endpoint.measure,
+    focused: () => navigation.isFocused(),
   };
 }
 
@@ -209,26 +215,35 @@ function runIngredientsEnter(
  * the air or an unmeasurable source navigate without motion.
  */
 export function launchFlight({
-  measure,
+  endpoint,
   reduced,
   go,
   ...flight
 }: {
   readonly key: string;
-  readonly photo: string;
+  readonly endpoint: ReturnType<typeof useFlightEndpoint>;
   readonly title: string;
   readonly direction: Direction;
-  readonly measure: Endpoint["measure"];
   readonly reduced: boolean;
   readonly go: () => void;
 }) {
-  if (reduced || flights.flight() !== undefined) return go();
-  measure((from) => {
-    if (from !== undefined) {
-      progress.set(startProgress(flight.direction));
-      active.set(1);
-      flights.launch({ ...flight, from });
-    }
-    go();
+  const photo = endpoint.source;
+  if (flights.overlay() !== flights.flight()) return;
+  if (reduced || flights.flight() !== undefined || photo.kind === "loading") return go();
+  endpoint.measure((from) => {
+    if (flights.overlay() !== undefined) return;
+    if (from === undefined) return go();
+    progress.set(startProgress(flight.direction));
+    const overlay = { ...flight, photo, from, to: undefined };
+    const start = (ready: boolean) => {
+      if (!endpoint.focused()) return;
+      if (ready) {
+        active.set(1);
+        flights.launch(overlay);
+      }
+      go();
+    };
+    if (photo.kind !== "ready") return start(true);
+    flights.prepare(overlay, start);
   });
 }

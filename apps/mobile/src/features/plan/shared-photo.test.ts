@@ -138,7 +138,7 @@ describe("shared recipe photo", () => {
   test("ingredients entrance waits for landing, staggers on open, runs at once directly and respects reduced motion", () => {
     const opening = {
       key: "r1",
-      photo: "p1",
+      photo: { kind: "ready" as const, uri: "p1" },
       title: "Chili",
       direction: "open" as const,
       from: card,
@@ -172,12 +172,43 @@ describe("shared recipe photo", () => {
 describe("flight store", () => {
   const flight = {
     key: "r1",
-    photo: "p1",
+    photo: { kind: "ready" as const, uri: "p1" },
     title: "Chili",
     direction: "open" as const,
     from: card,
   };
   const endpoint: Endpoint = { measure: (done) => done(hero) };
+
+  test("the original stays visible until the matching overlay decodes in either direction", () => {
+    for (const direction of ["open", "close"] as const) {
+      const store = createFlightStore();
+      const overlay = { ...flight, direction, to: undefined };
+      const starts: boolean[] = [];
+      store.prepare(overlay, (ready) => {
+        starts.push(ready);
+        if (ready) store.launch(overlay);
+      });
+      store.prepared({ ...overlay }, true);
+      expect(store.overlay()).toBe(overlay);
+      expect(hiddenBy(overlay.key)(store.flight())).toBe(false);
+      store.prepared(overlay, true);
+      store.prepared(overlay, false);
+      expect(starts).toEqual([true]);
+      expect(store.flight()?.photo).toBe(overlay.photo);
+      expect(hiddenBy(overlay.key)(store.flight())).toBe(true);
+    }
+  });
+
+  test("a failed or timed out decode skips motion and ignores late completion", () => {
+    const store = createFlightStore();
+    const overlay = { ...flight, to: undefined };
+    const starts: boolean[] = [];
+    store.prepare(overlay, (ready) => starts.push(ready));
+    store.prepared(overlay, false);
+    store.prepared(overlay, true);
+    expect(starts).toEqual([false]);
+    expect(store.overlay()).toBeUndefined();
+  });
 
   test("one flight at a time, landing only for the recipe in the air", () => {
     const store = createFlightStore();
@@ -291,7 +322,7 @@ describe("endpoint measurement", () => {
 describe("landing", () => {
   const opening = {
     key: "r1",
-    photo: "p1",
+    photo: { kind: "ready" as const, uri: "p1" },
     title: "Chili",
     direction: "open" as const,
     from: card,

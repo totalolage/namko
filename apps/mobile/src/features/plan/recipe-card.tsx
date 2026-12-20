@@ -5,7 +5,7 @@ import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { useEnrichment, useLocalizedName } from "../enrichment/hooks";
 import type { Dish } from "./plan";
 import { CardControls } from "./plan-controls";
-import { QuickPhoto } from "./quick-photo";
+import { ResolvedQuickPhoto } from "./quick-photo";
 import { cardFrames } from "./shared-photo";
 import { launchFlight, useFlightEndpoint, useFlightHidden } from "./shared-photo-flight";
 
@@ -19,6 +19,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const title = useLocalizedName({ kind: "recipe", id: key, fallbackName: recipe.name });
   const endpoint = useFlightEndpoint({
     role: "card",
+    id: recipe.photo,
     key,
     frames: (pair) => ({ ...cardFrames(pair), counter: batches.length > 0 }),
   });
@@ -27,10 +28,9 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
   const open = () =>
     launchFlight({
       key,
-      photo: recipe.photo,
+      endpoint,
       title,
       direction: "open",
-      measure: endpoint.measure,
       reduced,
       go: () => router.push({ pathname: "/recipe", params: { recipe: key } }),
     });
@@ -41,10 +41,9 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
       onLayout={endpoint.onLayout}
       style={{ opacity: hidden ? 0 : 1 }}
     >
-      <QuickPhoto
+      <ResolvedQuickPhoto
         target={{ recipe }}
-        id={recipe.photo}
-        variant="hero"
+        source={endpoint.source}
         className="w-full overflow-hidden rounded-xl aspect-[8/5]"
         onPress={open}
       />

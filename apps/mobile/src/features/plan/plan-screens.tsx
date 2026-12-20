@@ -36,7 +36,7 @@ import {
   recipeTitle,
 } from "./plan";
 import { PlanControls } from "./plan-controls";
-import { QuickPhoto } from "./quick-photo";
+import { QuickPhoto, ResolvedQuickPhoto } from "./quick-photo";
 import { RecipeCard } from "./recipe-card";
 import { heroFrames } from "./shared-photo";
 import {
@@ -282,7 +282,12 @@ const skipReturnMotion = (reduced: boolean, key: string) =>
 function useHeroFlight(dish: Recipe) {
   const key = dish.recipe;
   const { width } = useWindowDimensions();
-  const endpoint = useFlightEndpoint({ role: "hero", key, frames: heroFrames(width) });
+  const endpoint = useFlightEndpoint({
+    role: "hero",
+    key,
+    id: dish.photo,
+    frames: heroFrames(width),
+  });
   const reduced = useReducedMotion();
   const [leaving, setLeaving] = useState(false);
   const leave = (go: () => void) => {
@@ -290,10 +295,9 @@ function useHeroFlight(dish: Recipe) {
     setLeaving(true);
     launchFlight({
       key,
-      photo: dish.photo,
+      endpoint,
       title: dish.name,
       direction: "close",
-      measure: endpoint.measure,
       reduced: skipReturnMotion(reduced, key),
       go,
     });
@@ -350,10 +354,9 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
             onLayout={endpoint.onLayout}
             style={{ opacity: hidden ? 0 : 1 }}
           >
-            <QuickPhoto
+            <ResolvedQuickPhoto
               className="h-48 w-full rounded-2xl overflow-hidden"
-              id={dish.photo}
-              variant="hero"
+              source={endpoint.source}
               target={{ recipe: dish }}
             />
           </View>
