@@ -93,6 +93,33 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
 test.describe("mobile shopping interactions", () => {
   test.use({ viewport: { width: 320, height: 740 } });
 
+  test("ticking above the bottom keeps the shopper's place", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([
+      ...Array.from({ length: 24 }, (_, index) => ({
+        kind: "add" as const,
+        item: `item-${index}`,
+        name: `Jablko ${index}`,
+        unit: "kg",
+        amount: 1,
+      })),
+      { kind: "join" },
+    ]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    const offset = () => list.evaluate((node) => node.scrollTop);
+    await expect.poll(offset).toBeGreaterThan(300);
+    await list.evaluate((node) => {
+      node.scrollTop = 100;
+    });
+    await list.getByLabel("Koupeno Jablko 4", { exact: true }).click();
+    await expect(list.getByLabel("Vrátit Jablko 4", { exact: true })).toBeVisible();
+    expect(await offset()).toBe(100);
+  });
+
   test("adds item photo draft, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
     connectedPage: page,
     household,
