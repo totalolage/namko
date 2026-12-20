@@ -3,7 +3,11 @@ import * as Fn from "effect/Function";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
-import type { AssetVariantName, EntityKind } from "../../../../packages/core/src/enrichment";
+import {
+  type AssetVariantName,
+  type EntityKind,
+  eagerVariantsFor,
+} from "../../../../packages/core/src/enrichment";
 
 export const promptVersion = 1;
 export const styleVersion = 1;
@@ -87,8 +91,24 @@ export const estimatedCostMicrousd: {
   (provider: ProviderName, operation: UsageOperation): number => costTable[provider][operation],
 );
 
+const variantOperations = {
+  profile: ["profile"],
+  hero: ["hero"],
+  icon: ["icon"],
+  texture: ["texture_base", "texture_seam"],
+} as const satisfies Record<AssetVariantName, readonly UsageOperation[]>;
+
+/** Priced at the costlier provider so the cap check stays conservative under fallback. */
+const conservativeCostMicrousd = (operation: UsageOperation): number =>
+  Math.max(costTable.openai[operation], costTable.gemini[operation]);
+
+/** Image spend for the eager variants only; deferred variants (texture) are not budgeted. */
 export const estimatedConceptCostMicrousd = (kind: EntityKind): number =>
-  kind === "recipe" ? 185_000 : 140_000;
+  Arr.reduce(
+    Arr.flatMap(eagerVariantsFor(kind), (variant) => variantOperations[variant]),
+    0,
+    (total, operation) => total + conservativeCostMicrousd(operation),
+  );
 
 const extraNote = (instructions: string | undefined): string => {
   const trimmed = instructions === undefined ? "" : Str.trim(instructions);

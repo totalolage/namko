@@ -18,7 +18,7 @@ import type {
   TranslationMeta,
   VariantAsset,
 } from "../../../../packages/core/src/enrichment";
-import { entityKey } from "../../../../packages/core/src/enrichment";
+import { eagerVariantsFor, entityKey } from "../../../../packages/core/src/enrichment";
 import { estimatedConceptCostMicrousd, estimatedCostMicrousd } from "./prompts";
 import type { ProviderUsage } from "./providers";
 
@@ -534,16 +534,25 @@ function readyAsset(row: VariantRow): VariantAsset | undefined {
   };
 }
 
+// Old pending textures must not hold up a complete pack. Ready textures remain readable.
+const generatedVariants = new Set([
+  ...eagerVariantsFor("ingredient"),
+  ...eagerVariantsFor("recipe"),
+]);
+
 function collectVariants(rows: readonly VariantRow[]) {
   const variantsByConcept = new Map<string, Partial<Record<AssetVariantName, VariantAsset>>>();
   const statusesByConcept = new Map<string, string[]>();
   for (const row of rows) {
-    const list = statusesByConcept.get(row.concept_id) ?? [];
-    list.push(row.status);
-    statusesByConcept.set(row.concept_id, list);
     const name = parseVariantName(row.variant);
+    if (name === undefined) continue;
+    if (generatedVariants.has(name)) {
+      const list = statusesByConcept.get(row.concept_id) ?? [];
+      list.push(row.status);
+      statusesByConcept.set(row.concept_id, list);
+    }
     const asset = readyAsset(row);
-    if (name === undefined || asset === undefined) continue;
+    if (asset === undefined) continue;
     const bag = variantsByConcept.get(row.concept_id) ?? {};
     bag[name] = asset;
     variantsByConcept.set(row.concept_id, bag);

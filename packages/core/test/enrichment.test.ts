@@ -8,7 +8,6 @@ import {
   emptyEnrichmentManifest,
   entityKey,
   formatMicrousd,
-  isEntityPending,
   itemTranslationAliases,
   localizedEntityName,
   normalizeConceptKey,
@@ -87,10 +86,10 @@ test("normalizeConceptKey strips diacritics, fat percentages, weights and noise 
   expect(normalizeConceptKey("Вершки 33%")).toBe("вершки");
 });
 
-test("eagerVariantsFor includes hero for recipes and skips it for ingredients", () => {
+test("eagerVariantsFor includes hero for recipes, skips it for ingredients and defers texture for both", () => {
   expect(allVariants).toEqual(["profile", "hero", "icon", "texture"]);
-  expect(eagerVariantsFor("recipe")).toEqual(["profile", "hero", "icon", "texture"]);
-  expect(eagerVariantsFor("ingredient")).toEqual(["profile", "icon", "texture"]);
+  expect(eagerVariantsFor("recipe")).toEqual(["profile", "hero", "icon"]);
+  expect(eagerVariantsFor("ingredient")).toEqual(["profile", "icon"]);
 });
 
 test("resolveEntityAsset returns requested variant, falls back to profile, never falls back for texture", () => {
@@ -131,8 +130,6 @@ test("localizedEntityName and allEntityNames resolve fresh translations and neve
     ["Smetana ke šlehání 33%"],
   );
   expect(allEntityNames(sampleManifest, "ingredient", "missing", "Mléko")).toEqual(["Mléko"]);
-  expect(isEntityPending(sampleManifest, "recipe", "r-pending")).toBe(true);
-  expect(isEntityPending(sampleManifest, "ingredient", "i-cream")).toBe(false);
   expect(formatMicrousd(2_450_000)).toBe("$2.45");
 });
 

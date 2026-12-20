@@ -16,12 +16,14 @@ import * as TestClock from "effect/testing/TestClock";
 import OpenAI from "openai";
 import { allVariants, entityKey, localizedEntityName } from "../../../packages/core/src/enrichment";
 import type { Viewer } from "../src/auth/identity";
+import { estimatedConceptCostMicrousd } from "../src/enrichment/prompts";
 import {
   EnrichmentProviders,
   makeEnrichmentProviders,
   type OpenAIEnrichmentClient,
 } from "../src/enrichment/providers";
 import { Enrichment } from "../src/enrichment/service";
+import { saveReadyVariant } from "../src/enrichment/store";
 import { encodePng } from "../src/enrichment/tiling";
 import { Household } from "../src/household/service";
 import { PhotoFiles } from "../src/photos/service";
@@ -233,9 +235,9 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
           Arr.filter(allVariants, (variant) => creamConcept?.variants[variant] !== undefined),
           Order.String,
         ),
-      ).toEqual(["icon", "profile", "texture"]);
+      ).toEqual(["icon", "profile"]);
 
-      // Recipe gets all 4 variants including hero.
+      // Recipe gets hero too; texture is deferred for both kinds.
       const recipeBinding = manifest.entities[entityKey("recipe", "r-goulash")];
       const recipeConcept = manifest.concepts[recipeBinding?.conceptId ?? ""];
       expect(
@@ -243,7 +245,7 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
           Arr.filter(allVariants, (variant) => recipeConcept?.variants[variant] !== undefined),
           Order.String,
         ),
-      ).toEqual(["hero", "icon", "profile", "texture"]);
+      ).toEqual(["hero", "icon", "profile"]);
 
       // Auto-translations populated for both cs and uk.
       expect(manifest.translations[entityKey("ingredient", "i-cook")]).toEqual({
@@ -260,6 +262,32 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
       // Unchanged check returns "unchanged".
       const unchanged = yield* enrichment.manifest(rootViewer, membership, manifest.revision);
       expect(unchanged).toBe("unchanged");
+
+      // A texture generated before deferral survives a forced regenerate and is not redrawn.
+      const creamId = cookBinding?.conceptId ?? "";
+      yield* saveReadyVariant({
+        conceptId: creamId,
+        variant: "texture",
+        sha256: profileSha,
+        contentType: "image/webp",
+        width: 512,
+        height: 512,
+        size: blob.bytes.length,
+        provider: "openai",
+        promptVersion: 1,
+      });
+      const imagesBeforeForce = fake.counts().imageCalls;
+      yield* enrichment.regenerate(rootViewer, {
+        membership,
+        entityKind: "ingredient",
+        entityId: "i-cook",
+      });
+      yield* drainWorker;
+      expect(fake.counts().imageCalls - imagesBeforeForce).toBe(2);
+      const afterForce = yield* enrichment.manifest(rootViewer, membership);
+      if (afterForce === "unchanged") return yield* Effect.die("expected regenerated manifest");
+      expect(afterForce.entities[entityKey("ingredient", "i-cook")]?.status).toBe("ready");
+      expect(afterForce.concepts[creamId]?.variants.texture?.sha256).toBe(profileSha);
 
       // Detach ("Own picture") splits i-whip onto its own concept.
       yield* enrichment.regenerate(rootViewer, {
@@ -365,6 +393,12 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
 
   await Effect.runPromise(program);
 }, 30000);
+
+test("concept cost estimate covers only eager variants, excluding deferred texture", () => {
+  // Conservative provider price: profile 35k + hero 45k + icon 35k; no texture base or seam pass.
+  expect(estimatedConceptCostMicrousd("recipe")).toBe(115_000);
+  expect(estimatedConceptCostMicrousd("ingredient")).toBe(70_000);
+});
 
 test("enrichment HTTP endpoints require membership and serve settings and manifest", async () => {
   const harness = await startHarness(rootEmail);
@@ -613,8 +647,8 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
       const [afterConcepts] = yield* sql<{ count: string }>`
         SELECT count(*)::text AS count FROM visual_concept WHERE kind = 'recipe'`;
       expect(afterConcepts?.count).toBe(beforeConcepts?.count);
-      // Only i-salt generated images (profile + icon + 2 texture passes = 4 calls); recipe did NOT re-image.
-      expect(imageCalls - imagesBeforeLocaleAdd).toBe(4);
+      // Only i-salt generated images (profile + icon, texture deferred); recipe did NOT re-image.
+      expect(imageCalls - imagesBeforeLocaleAdd).toBe(2);
 
       // R2: A job left `running` is reclaimed once its lease expires.
       yield* sync.push(rootViewer, {
@@ -788,12 +822,27 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
         SELECT status FROM enrichment_job WHERE entity_id = 'i-rollover'`;
       expect(pausedRow?.status).toBe("paused_budget");
 
+      // Allow only analysis. The old worker also queued a texture before the image budget ran out.
+      yield* enrichment.updateSettings(rootViewer, {
+        membership,
+        monthlyCapMicrousd: spendNow.spentMicrousd + 500,
+      });
+      const beforePause = imageCalls;
+      yield* drainWorker;
+      const [assets] = yield* sql<{ status: string }>`
+        SELECT status FROM enrichment_job WHERE entity_id = 'i-rollover' AND kind = 'concept_assets'`;
+      expect(assets?.status).toBe("paused_budget");
+      expect(imageCalls).toBe(beforePause);
+      yield* sql`INSERT INTO asset_variant (concept_id, variant, status)
+        SELECT concept_id, 'texture', 'pending' FROM entity_visual WHERE entity_id = 'i-rollover'`;
+
       // Roll TestClock into January 2027 (next UTC month) -> spend resets to 0 and paused job resumes automatically!
       yield* TestClock.setTime(Date.UTC(2027, 0, 2, 12, 0, 0));
       yield* drainWorker;
       const afterRollover = yield* enrichment.manifest(rootViewer, membership);
       if (afterRollover === "unchanged") return yield* Effect.die("expected rollover manifest");
       expect(afterRollover.entities[entityKey("ingredient", "i-rollover")]?.status).toBe("ready");
+      expect(imageCalls - beforePause).toBe(2);
       expect(analyzeCalls).toBeGreaterThan(0);
     }).pipe(
       Effect.provide(runtimeLayer),
