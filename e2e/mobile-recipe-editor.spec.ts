@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 import { expect, test } from "./fixtures";
 import {
@@ -8,23 +8,14 @@ import {
   pieceOption,
   requireBox,
   sleep,
-  tinyJpegBase64,
   waitForSyncPush,
 } from "./helpers";
+
+const manualImageAction = /fotku|obrázek|ilustraci/;
 
 const packOption = /^balení$/;
 const canOption = /^konzerva( |$)/;
 const kilogramOption = /^kilogram( |$)/;
-
-const GenerateRequest = Schema.Struct({
-  membership: Schema.String,
-  name: Schema.String,
-  ingredients: Schema.Array(Schema.String),
-  fallback: Schema.optional(Schema.String),
-  subject: Schema.optional(Schema.String),
-  instructions: Schema.optional(Schema.String),
-});
-const decodeGenerateRequest = Schema.decodeUnknownSync(GenerateRequest);
 
 const SyncPushBody = Schema.Struct({
   operations: Schema.Array(
@@ -47,151 +38,6 @@ const SyncPushBody = Schema.Struct({
   ),
 });
 const decodeSyncPush = Schema.decodeUnknownSync(SyncPushBody);
-
-async function expectGenerateLabelLayout(generate: Locator, expectedLines: 1 | 2): Promise<void> {
-  await generate.getByText("Vygenerovat obrázek", { exact: true }).evaluate((label, count) => {
-    const button = label.closest('[role="button"]');
-    if (button === null) throw new Error("Missing generate button container");
-    const box = button.getBoundingClientRect();
-    const style = getComputedStyle(button);
-    const svg = button.querySelector("svg");
-    if (svg === null) throw new Error("Missing generate button icon");
-    const icon = svg.getBoundingClientRect();
-    const textBox = label.getBoundingClientRect();
-    if (
-      Math.abs(icon.left - box.left - Number.parseFloat(style.paddingLeft)) > 1 ||
-      Math.abs(textBox.left - icon.right - 12) > 1 ||
-      Math.abs(textBox.right - box.right + Number.parseFloat(style.paddingRight)) > 1
-    ) {
-      throw new Error("Generate label must fill the remaining width after the icon and 12px gap");
-    }
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const lines = [range.getBoundingClientRect()];
-    if (count === 2) {
-      const text = label.firstChild;
-      if (text === null || text.textContent === null)
-        throw new Error("Missing generate label text");
-      const space = text.textContent.indexOf(" ");
-      range.setEnd(text, space);
-      const firstLine = range.getBoundingClientRect();
-      lines[0] = firstLine;
-      range.setStart(text, space + 1);
-      range.setEnd(text, text.textContent.length);
-      const secondLine = range.getBoundingClientRect();
-      lines.push(secondLine);
-      if (secondLine.top < firstLine.bottom) throw new Error("Generate label did not wrap");
-    }
-    for (const line of lines) {
-      if (
-        Math.abs(line.left - textBox.left) > 1 ||
-        line.right > textBox.right + 1 ||
-        line.top < box.top ||
-        line.bottom > box.bottom
-      ) {
-        throw new Error("Every Generate line must be left-aligned and visible");
-      }
-    }
-  }, expectedLines);
-}
-
-async function exerciseRecipePhotoOptions(page: Page, origin: string): Promise<void> {
-  const tile = page.getByRole("button", { name: "Přidat fotku receptu" });
-  await tile.click();
-  const drawer = page.getByRole("dialog");
-  const generate = drawer.getByRole("button", { name: "Vygenerovat obrázek" });
-  await expect(generate).toBeVisible();
-  await expect(
-    drawer.getByRole("button", { name: "Vyfotit" }),
-    "Retired camera button must not appear",
-  ).toHaveCount(0);
-  await expect(
-    drawer.getByRole("button", { name: "Nahrát obrázek" }),
-    "Retired upload button must not appear",
-  ).toHaveCount(0);
-  await expect(
-    drawer.getByRole("button", { name: "Zrušit" }),
-    "Initial photo options must not have a redundant cancel action",
-  ).toHaveCount(0);
-
-  const size = page.viewportSize();
-  expect(size).not.toBeNull();
-  const originalWidth = size?.width ?? 390;
-  const originalHeight = size?.height ?? 844;
-  await expectGenerateLabelLayout(generate, 1);
-  await page.setViewportSize({ width: 210, height: originalHeight });
-  await expectGenerateLabelLayout(generate, 2);
-  await page.setViewportSize({ width: originalWidth, height: originalHeight });
-
-  await page.mouse.click(10, 12);
-  await expect(drawer).toBeHidden();
-
-  await tile.click();
-  await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await expect(drawer.getByText("Vygenerovat obrázek?", { exact: true })).toBeVisible();
-  const instructions = drawer.getByRole("textbox", { name: "Další pokyny (volitelné)" });
-  expect(await drawer.textContent()).toBe(
-    "Vygenerovat obrázek?Další pokyny (volitelné)VygenerovatZrušit",
-  );
-
-  await instructions.fill("Bez omáčky");
-  await page.getByRole("button", { name: "Zrušit", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Vygenerovat", exact: true })).toBeHidden();
-
-  await tile.click();
-  await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await expect(instructions).toBeVisible();
-  await expect(instructions, "Cancelled instructions must not persist").toHaveValue("");
-
-  await instructions.fill("  S čerstvou bazalkou  ");
-  const unavailable = page.waitForResponse(
-    (response) => response.url().endsWith("/api/photos/generate") && response.status() === 200,
-  );
-  await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
-  const sentBody = decodeGenerateRequest((await unavailable).request().postDataJSON());
-  expect(sentBody.instructions).toBe("S čerstvou bazalkou");
-  expect(sentBody.fallback).toBe("gemini");
-  await expect(page.getByText("Vytváření obrázků teď není dostupné.")).toBeVisible();
-
-  await page.route(
-    `${origin}/api/photos/generate`,
-    (route) => route.fulfill({ status: 402, json: { error: "generation-quota" } }),
-    { times: 1 },
-  );
-  await tile.click();
-  await drawer.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await drawer.getByRole("button", { name: "Vygenerovat", exact: true }).click();
-  await expect(drawer).toBeHidden();
-  await expect(
-    page.getByText("Pro vytváření obrázků chybí kredit nebo placený přístup."),
-  ).toBeVisible();
-
-  const pending = Promise.withResolvers<void>();
-  await page.route(
-    `${origin}/api/photos/generate`,
-    async (route) => {
-      await pending.promise;
-      await route.fulfill({
-        contentType: "application/x-ndjson",
-        body: `{"type":"preview","image":"${tinyJpegBase64}"}\n{"type":"complete","image":"${tinyJpegBase64}"}\n`,
-      });
-    },
-    { times: 1 },
-  );
-  await tile.click();
-  await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-  await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
-  try {
-    const generating = page.getByRole("button", { name: "Vytvářím obrázek…" });
-    await expect(generating.getByText("Vytvářím obrázek…")).toBeVisible();
-    await expect(generating.locator("svg")).toBeVisible();
-    await expect(page.getByText("Přestat čekat")).toHaveCount(0);
-  } finally {
-    pending.resolve();
-  }
-  await expect(page.getByRole("button", { name: "Změnit fotku receptu" })).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-}
 
 async function fillDirectIngredient(page: Page, name: string): Promise<void> {
   const field = page.getByRole("combobox", { name: "Surovina", exact: true }).last();
@@ -268,7 +114,7 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
 test.describe("mobile recipe editor", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("creates a recipe with direct ingredient entry and a generated recipe photo", async ({
+  test("creates a recipe with direct ingredient entry without manual image actions", async ({
     connectedPage: page,
     origin,
   }) => {
@@ -289,7 +135,7 @@ test.describe("mobile recipe editor", () => {
     expect(back.x + back.width).toBeLessThanOrEqual(heading.x + 1);
 
     await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky");
-    await exerciseRecipePhotoOptions(page, origin);
+    await expect(page.getByRole("button", { name: manualImageAction })).toHaveCount(0);
     await fillDirectIngredient(page, "Brambory");
     await expectResponsiveIngredientRow(page);
 
@@ -343,18 +189,8 @@ test.describe("mobile recipe editor", () => {
     expect(potatoLine?.amount).toBe(4);
     expect(potatoLine?.unit).toBe("ks");
 
-    const recipePhotoId = recipe?.photo;
-    expect(recipePhotoId).toBeTruthy();
-
-    const url = `/api/photos/${recipePhotoId ?? ""}`;
-    if (!uploads.has(url)) {
-      await page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === url &&
-          response.request().method() === "PUT" &&
-          response.ok(),
-      );
-    }
+    expect(recipe?.photo).toBeUndefined();
+    expect(uploads.size).toBe(0);
   });
 
   test("edits an existing recipe with autosave, keyboard resize focus and ingredient lookup", async ({
@@ -383,7 +219,7 @@ test.describe("mobile recipe editor", () => {
     expect(Math.abs(title.x + title.width / 2 - viewportWidth / 2)).toBeLessThanOrEqual(2);
     await edit.click();
 
-    await expect(page.getByRole("button", { name: "Změnit fotku receptu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Změnit fotku receptu" })).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Změnit fotku: Brambory" }),
       "Recipe editor must not change a household item photo",

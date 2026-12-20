@@ -58,7 +58,6 @@ const signedOutState: ClientState = {
 test("web local enrichment client caches manifest and blobs per membership, wipes on revocation and maps errors", async () => {
   let settingsStatus = 200;
   let blobFetches = 0;
-  const regenerateBodies: string[] = [];
   const sampleBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01, 0x02]);
 
   const http = HttpClient.make((request, url) => {
@@ -102,12 +101,6 @@ test("web local enrichment client caches manifest and blobs per membership, wipe
             { status: 200 },
           ),
         ),
-      );
-    }
-    if (url.pathname === "/api/enrichment/regenerate") {
-      regenerateBodies.push(url.pathname);
-      return Effect.succeed(
-        HttpClientResponse.fromWeb(request, Response.json({ queued: true }, { status: 202 })),
       );
     }
     return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })));
@@ -158,14 +151,6 @@ test("web local enrichment client caches manifest and blobs per membership, wipe
       monthlyCapMicrousd: 5_000_000,
     });
     expect(updated.settings.enabled).toBe(true);
-
-    yield* service.regenerateEnrichment({
-      entityKind: "ingredient",
-      entityId: "i-1",
-      instructions: "Fresh bottle",
-      detach: true,
-    });
-    expect(regenerateBodies).toHaveLength(1);
 
     // HTTP error mapping covers 401/403 -> stale, 400 -> invalid, 500 -> rejected
     settingsStatus = 401;

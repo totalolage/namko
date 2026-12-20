@@ -19,7 +19,7 @@ import { useHousehold } from "../session/hooks";
 import { UnitField } from "../units/unit-field";
 import { toTaste } from "../units/units";
 import { ingredientSuggestions, nameSuggestions } from "./new-ingredient";
-import { PhotoSurface } from "./photo-surface";
+import { ItemIcon } from "./photo-surface";
 import {
   chosen,
   type IngredientDraft,
@@ -212,31 +212,18 @@ function useResolvedItem(draft: IngredientDraft): string | undefined {
 function IngredientPreview({ draft }: Pick<RowProps, "draft">) {
   const { list } = useHousehold();
   const item = useResolvedItem(draft);
-  const id = item === undefined ? "" : (list.itemPhotos.get(item) ?? "");
   return (
     <View
       testID="ingredient-preview"
       className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
     >
-      <PreviewContent id={id} item={item} />
-    </View>
-  );
-}
-
-function PreviewContent({ id, item }: { readonly id: string; readonly item: string | undefined }) {
-  if (item !== undefined)
-    return (
-      <PhotoSurface
-        compact
-        entity={{ kind: "ingredient", id: item }}
-        variant="profile"
-        id={id}
-        photo={undefined}
-      />
-    );
-  return (
-    <View className="flex-1 items-center justify-center bg-soft">
-      <Icon name="pot" size={28} />
+      {item === undefined ? (
+        <View className="flex-1 items-center justify-center bg-soft">
+          <Icon name="pot" size={28} />
+        </View>
+      ) : (
+        <ItemIcon item={item} photos={list.itemPhotos} />
+      )}
     </View>
   );
 }

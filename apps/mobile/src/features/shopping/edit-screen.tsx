@@ -1,4 +1,3 @@
-import * as Fn from "effect/Function";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { t } from "../../locale";
@@ -57,12 +56,10 @@ function useItemAutosave(input: ItemAutosaveInput) {
 
 function Editor({
   row,
-  current,
   onUnitStart,
   onUnitDone,
 }: {
   readonly row: Row;
-  readonly current: string;
   readonly onUnitStart: (unit: string) => void;
   readonly onUnitDone: (unit: string | undefined) => void;
 }) {
@@ -91,13 +88,10 @@ function Editor({
   return (
     <ItemSheet
       mode="edit"
-      target={{ kind: "fixed", item: row.item }}
-      current={current}
+      item={row.item}
       draft={draft}
       setDraft={edit}
       onName={(name) => edit({ ...draftRef.current, name })}
-      photo={undefined}
-      onPhoto={Fn.constVoid}
       error={error}
       onClose={() => closeEditor(flush)}
       onFlush={flush}
@@ -134,25 +128,18 @@ function useTrackedRow(item: string, initialUnit: string) {
     if (next !== undefined) setUnit(next);
     setPendingUnit(undefined);
   };
-  return { active, photos: list.itemPhotos, startUnit: setPendingUnit, finishUnit };
+  return { active, startUnit: setPendingUnit, finishUnit };
 }
 
 function EditRoute({ item, initialUnit }: { readonly item: string; readonly initialUnit: string }) {
   // Leaving the route hides the sheet; the draft stays for the return.
   const shown = useIsFocused();
-  const { active, photos, startUnit, finishUnit } = useTrackedRow(item, initialUnit);
+  const { active, startUnit, finishUnit } = useTrackedRow(item, initialUnit);
   if (active === undefined) return <MissingRow shown={shown} />;
-  return (
-    <Editor
-      current={photos.get(active.item) ?? ""}
-      onUnitDone={finishUnit}
-      onUnitStart={startUnit}
-      row={active}
-    />
-  );
+  return <Editor onUnitDone={finishUnit} onUnitStart={startUnit} row={active} />;
 }
 
-/** L3: rename the household item, change its photo or this trip's amount (autosaved). */
+/** L3: rename the household item, or change this trip's amount (autosaved). */
 export function EditScreen() {
   const params = useLocalSearchParams<{ item?: string; unit?: string }>();
   const item = param(params.item);

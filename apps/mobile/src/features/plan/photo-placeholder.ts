@@ -1,12 +1,9 @@
 import { t } from "../../locale";
 import { placeholderColor } from "../../ui/placeholder";
-import type { Photo } from "./photo";
-import { holdHint, type photoProgress } from "./photo-labels";
 import type { StoredPhoto } from "./stored-photo";
 
-type PlaceholderKind = "loading" | "unavailable" | "empty" | "hold";
-export type PhotoProgressState = ReturnType<typeof photoProgress>;
-type PlaceholderIndicator = "camera" | "loading" | "unavailable";
+type PlaceholderKind = "loading" | "unavailable" | "empty";
+type PlaceholderIndicator = "empty" | "loading" | "unavailable";
 
 export const photoPlaceholderTone = {
   loading: placeholderColor,
@@ -42,15 +39,13 @@ export const loadingMetrics = (compact: boolean) =>
 const status = {
   loading: () => t("Načítám fotku…", "Завантажую фото…"),
   unavailable: () => t("Fotka není dostupná", "Фото недоступне"),
-  empty: () => t("Přidat fotku", "Додати фото"),
-  hold: holdHint,
+  empty: () => t("Bez obrázku", "Без зображення"),
 } as const;
 
 const indicatorOf: Readonly<Record<PlaceholderKind, PlaceholderIndicator>> = {
   loading: "loading",
   unavailable: "unavailable",
-  empty: "camera",
-  hold: "camera",
+  empty: "empty",
 };
 
 export interface PlaceholderPresentation {
@@ -84,46 +79,18 @@ export function photoPlaceholder({
 }
 
 export type PhotoSurfaceView =
-  | {
-      readonly kind: "progress";
-      readonly label: string;
-      readonly generating: boolean;
-      readonly compact: boolean;
-    }
-  | { readonly kind: "draft"; readonly photo: Photo }
   | { readonly kind: "ready"; readonly uri: string; readonly compact: boolean }
   | { readonly kind: "slot" }
   | { readonly kind: "placeholder"; readonly state: PlaceholderPresentation };
 
-export const storedPhotoId = (input: {
-  readonly id: string;
-  readonly photo?: Photo | undefined;
-}) => (input.photo === undefined ? input.id : "");
-
-/** Resolves which visual state a photo frame should display without losing progress or error states. */
 export function photoSurfaceView(input: {
   readonly source: StoredPhoto;
-  readonly photo?: Photo | undefined;
-  readonly progress?: PhotoProgressState;
   readonly compact?: boolean | undefined;
-  readonly hold?: boolean | undefined;
   readonly rowSlot?: boolean | undefined;
 }): PhotoSurfaceView {
   const compact = input.compact === true;
-  const { progress } = input;
-  if (progress !== undefined && progress.preview === undefined) {
-    return {
-      kind: "progress",
-      label: progress.label,
-      generating: progress.generating,
-      compact,
-    };
-  }
-  const draft = progress?.preview ?? input.photo;
-  if (draft !== undefined) return { kind: "draft", photo: draft };
   if (input.source.kind === "ready") return { kind: "ready", uri: input.source.uri, compact };
-  const kind: PlaceholderKind =
-    input.source.kind === "empty" && input.hold === true ? "hold" : input.source.kind;
+  const kind = input.source.kind;
   if (kind === "empty" && input.rowSlot === true) return { kind: "slot" };
   return { kind: "placeholder", state: photoPlaceholder({ kind, compact }) };
 }

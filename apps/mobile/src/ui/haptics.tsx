@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import { useEffect, useState } from "react";
 import { NativeModules, Platform } from "react-native";
 import { fork } from "../runtime/request-intent";
 import { previewWindow, webCues } from "./haptic-cues";
@@ -73,25 +72,4 @@ export function holdPreview() {
     stop = fork(Effect.sleep(window.start).pipe(Effect.andThen(rumble)));
   }
   return { start, cancel };
-}
-
-/** Pressable owns recognition. A tap, scroll takeover or unmount interrupts the preview. */
-export function useHoldFeedback({
-  delayLongPress,
-  onHold,
-}: {
-  readonly delayLongPress: number;
-  readonly onHold: () => void;
-}) {
-  const [preview] = useState(holdPreview);
-  useEffect(() => preview.cancel, [preview]);
-  return {
-    delayLongPress,
-    onPressIn: () => preview.start(delayLongPress),
-    onPressOut: preview.cancel,
-    onLongPress: () => {
-      preview.cancel();
-      tactile(onHold)();
-    },
-  };
 }

@@ -13,6 +13,8 @@ import {
   waitForSyncPush,
 } from "./helpers";
 
+const manualImageAction = /fotku|obrázek|ilustraci/;
+
 async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
   const dialog = page.getByRole("dialog");
   await row.hover();
@@ -93,6 +95,69 @@ async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
 test.describe("mobile shopping interactions", () => {
   test.use({ viewport: { width: 320, height: 740 } });
 
+  for (const scenario of ["generated", "pending", "unavailable"] as const) {
+    test(`Tuňák shows the same image in the row and read-only editor when the icon is ${scenario}`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      const tuna = { item: "tuna", name: "Tuňák" };
+      await household.seedShoppingItem(
+        scenario === "generated" ? tuna : { ...tuna, photoId: "tuna-legacy" },
+      );
+      const sha256 = "a".repeat(64);
+      await page.route("**/api/enrichment?*", (route) =>
+        route.fulfill({
+          json: {
+            revision: 1,
+            locales: ["cs", "uk"],
+            translations: {},
+            entities: {
+              "ingredient:tuna": {
+                conceptId: "fish",
+                source: "auto",
+                status: scenario === "pending" ? "pending" : "ready",
+                sharedCount: 1,
+              },
+            },
+            concepts: {
+              fish: {
+                id: "fish",
+                kind: "ingredient",
+                slug: "fish",
+                variants:
+                  scenario === "pending"
+                    ? {}
+                    : { icon: { sha256, contentType: "image/jpeg", width: 1, height: 1 } },
+              },
+            },
+          },
+        }),
+      );
+      await page.route(`**/api/enrichment/blobs/${sha256}`, (route) =>
+        scenario === "unavailable"
+          ? route.fulfill({ status: 404 })
+          : route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
+      );
+      const manifest = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/enrichment",
+      );
+      await page.goto(`${origin}/app/list`);
+      await manifest;
+      const icon = page.locator('img[alt="Fotka: Tuňák"]');
+      await expect(icon).toBeVisible();
+      const src = await icon.getAttribute("src");
+      if (!src) throw new Error("Missing tuna image");
+      await revealSwipeActions(page, page.getByText("Tuňák", { exact: true }), "Tuňák");
+      await page.locator('[aria-label^="Upravit"][aria-label*="Tuňák"]').click();
+      const dialog = page.getByRole("dialog");
+      const preview = dialog.locator("img");
+      await expect(preview).toHaveAttribute("src", src);
+      await preview.click({ delay: 750 });
+      await expect(dialog.getByLabel("Název", { exact: true })).toHaveValue("Tuňák");
+      await expect(dialog.getByRole("button", { name: manualImageAction })).toHaveCount(0);
+    });
+  }
   test("ticking above the bottom keeps the shopper's place", async ({
     connectedPage: page,
     household,
@@ -120,7 +185,7 @@ test.describe("mobile shopping interactions", () => {
     expect(await offset()).toBe(100);
   });
 
-  test("adds item photo draft, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
+  test("adds an item, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
     connectedPage: page,
     household,
     origin,
@@ -161,23 +226,8 @@ test.describe("mobile shopping interactions", () => {
     expect(placeholderColor).toBe("rgb(89, 99, 88)");
 
     await field.fill("Hrušky");
-    await page.getByRole("button", { name: "Přidat fotku: Hrušky" }).click();
-    await page.route(
-      `${origin}/api/photos/generate`,
-      (route) => route.fulfill({ contentType: "image/jpeg", body: Buffer.from(tinyJpegBytes) }),
-      { times: 1 },
-    );
-    await page.getByRole("button", { name: "Vygenerovat obrázek" }).click();
-    await page.getByRole("button", { name: "Vygenerovat", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Změnit fotku: Hrušky" })).toBeVisible();
-
-    await field.fill("hrusky");
-    await expect(page.getByRole("button", { name: "Změnit fotku: hrusky" })).toBeVisible();
-    await field.fill("Jablka");
-    await expect(page.getByRole("button", { name: "Přidat fotku: Jablka" })).toBeVisible();
-    await field.fill("Hrušky");
-
-    const savedPromise = waitForSyncPush(page, "add", "itemPhoto");
+    await expect(page.getByRole("button", { name: manualImageAction })).toHaveCount(0);
+    const savedPromise = waitForSyncPush(page, "add", "Hrušky");
     await page.getByRole("button", { name: "Přidat na seznam" }).click();
     await savedPromise;
 
@@ -199,13 +249,7 @@ test.describe("mobile shopping interactions", () => {
     expect(scrollLeft, "Swiping must not horizontally shift the list").toBe(0);
 
     await nameInput.fill("Hrušky zelené");
-    await dialog.getByRole("button", { name: "Změnit fotku: Hrušky zelené" }).click();
-    await expect(dialog.getByRole("button", { name: "Vygenerovat obrázek" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(nameInput, "Closing photo choices must keep the draft").toHaveValue(
-      "Hrušky zelené",
-    );
-
+    await expect(dialog.getByRole("button", { name: manualImageAction })).toHaveCount(0);
     await page.mouse.click(10, 12);
     await expect(dialog).toBeHidden();
 
@@ -217,7 +261,7 @@ test.describe("mobile shopping interactions", () => {
     const toast = page.getByRole("button", { name: "Odebráno: Hrušky zelené. Vrátit" });
     await expect(renamed).toBeHidden();
     await toast.click();
-    await expect(page.getByLabel("Fotka: Hrušky zelené", { exact: true })).toBeVisible();
+    await expect(renamed).toBeVisible();
 
     const phone = page.viewportSize() ?? { width: 320, height: 740 };
     await page.setViewportSize({ width: 965, height: 810 });

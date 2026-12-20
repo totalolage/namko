@@ -3,10 +3,8 @@ import * as Schema from "effect/Schema";
 import {
   EnrichmentManifest,
   EnrichmentSettingsResponse,
-  EntityKind,
 } from "../../../../packages/core/src/enrichment";
-import { ClientState, Decision, GenerationRefusal, Intent, Members, Refusal } from "../household";
-import { CameraRefusal } from "../ui/camera";
+import { ClientState, Decision, Intent, Members, Refusal } from "../household";
 import { Language } from "../ui/language";
 
 export const Section = Schema.Literals(["home", "list", "plan", "restock", "cooking", "household"]);
@@ -17,12 +15,6 @@ const PositiveAmount = Schema.Finite.check(
   Schema.isBetween({ minimum: 0, maximum: 1e9 }),
   Schema.isGreaterThan(0),
 );
-
-/**
- * A photo chosen for a household item while editing: `photo` is the queued photo ID, "" for none,
- * and `preview` a local object URL showing it until the upload lands.
- */
-const ItemPicture = { photo: Schema.String, preview: Schema.String };
 
 /**
  * One line of the recipe editor. `item` is "" until an existing household item is chosen or
@@ -60,40 +52,10 @@ export const IngredientLookup = Schema.Struct({
 });
 export type IngredientLookup = typeof IngredientLookup.Type;
 
-/** What the photo dialog shows: choices, the live camera or the generation consent. */
-const PhotoPanel = Schema.Literals(["closed", "choose", "camera", "consent"]);
-
-/** The live camera, starting until it shows a picture or is refused. */
-const CameraState = Schema.Union([Schema.Literals(["starting", "live"]), CameraRefusal]);
-
-/** What a photo is for: the open recipe, the new item or the open row. */
-export const PhotoTarget = Schema.Union([
-  Schema.TaggedStruct("Recipe", {}),
-  Schema.TaggedStruct("Draft", {}),
-  Schema.TaggedStruct("Row", {}),
-]);
-export type PhotoTarget = typeof PhotoTarget.Type;
-
-/**
- * The photo being chosen, for one target at a time. `work` is the one photo task running and
- * `shot` counts capture requests to the live camera. The photo and preview live on the target.
- */
-export const PhotoDraft = Schema.Struct({
-  target: PhotoTarget,
-  panel: PhotoPanel,
-  camera: CameraState,
-  shot: Schema.Int,
-  work: Schema.Literals(["idle", "storing", "generating"]),
-  error: Schema.NullOr(Schema.String),
-});
-export type PhotoDraft = typeof PhotoDraft.Type;
-
 export const RecipeDraft = Schema.Struct({
   recipe: Schema.String,
   base: Schema.String,
   name: Schema.String,
-  photo: Schema.String,
-  preview: Schema.String,
   ingredients: Schema.Array(DraftIngredient),
   lookup: Schema.NullOr(IngredientLookup),
 });
@@ -137,17 +99,15 @@ export const ItemDraft = Schema.Struct({
   amount: Schema.String,
   unit: Schema.String,
   unitLookup: Schema.NullOr(UnitLookup),
-  ...ItemPicture,
 });
 
-/** The open list row: its amount being edited and a new photo for its item. */
+/** The open list row: its amount being edited. */
 export const RowDraft = Schema.Struct({
   error: Schema.NullOr(Schema.String),
   initial: Schema.String,
   item: Schema.String,
   unit: Schema.String,
   amount: Schema.String,
-  ...ItemPicture,
 });
 export type RowDraft = typeof RowDraft.Type;
 export type ItemDraft = typeof ItemDraft.Type;
@@ -207,7 +167,6 @@ export const Action = Schema.Union([
     name: Schema.NonEmptyString,
     unit: Schema.String,
     amount: Amount,
-    itemPhoto: Schema.optionalKey(Schema.String),
   }),
   Schema.TaggedStruct("Buy", {
     item: Schema.String,
@@ -220,14 +179,12 @@ export const Action = Schema.Union([
     recipe: Schema.String,
     base: Schema.String,
     name: Schema.NullOr(Schema.String),
-    photo: Schema.NullOr(Schema.String),
     ingredients: Schema.Struct({
       item: Schema.String,
       name: Schema.String,
       unit: Schema.String,
       amount: Amount,
       toTaste: Schema.optionalKey(Schema.Boolean),
-      itemPhoto: Schema.optionalKey(Schema.String),
     }).pipe(Schema.Array, Schema.NullOr),
   }),
   Schema.TaggedStruct("Sync", {}),
@@ -241,12 +198,6 @@ export const Action = Schema.Union([
     enabled: Schema.optionalKey(Schema.Boolean),
     geminiFallback: Schema.optionalKey(Schema.Boolean),
     monthlyCapMicrousd: Schema.optionalKey(Schema.Int),
-  }),
-  Schema.TaggedStruct("RegenerateVisual", {
-    entityKind: EntityKind,
-    entityId: Schema.String,
-    instructions: Schema.optionalKey(Schema.String),
-    detach: Schema.optionalKey(Schema.Boolean),
   }),
 ]);
 export type Action = typeof Action.Type;
@@ -268,11 +219,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedToggleAi: {},
   ClickedToggleGemini: {},
   SubmittedAiCap: {},
-  ClickedRegenerateVisual: {
-    entityKind: EntityKind,
-    entityId: Schema.String,
-    detach: Schema.Boolean,
-  },
   SucceededAction: {
     action: Schema.String,
     committed: Schema.optionalKey(CommittedRecipe),
@@ -283,9 +229,6 @@ export const AppMessage = UiSchema.TaggedEnum({
     members: Members,
     aiSettings: Schema.optionalKey(EnrichmentSettingsResponse),
   },
-  UploadedPhoto: { attached: Schema.Boolean, photo: Schema.String, preview: Schema.String },
-  FailedPhoto: { reason: Refusal },
-  FailedGeneratePhoto: { reason: GenerationRefusal },
   DismissedNotice: {},
   SelectedSection: { section: Section },
   ClickedRetry: {},
@@ -355,18 +298,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledToTaste: { index: Schema.Int },
   ClickedAddIngredient: {},
   ClickedRemoveIngredient: { index: Schema.Int },
-  PickedPhoto: { files: Schema.Array(Schema.instanceOf(File)) },
-  ClickedPhoto: { target: PhotoTarget },
-  ClosedPhotoPanel: {},
-  ClickedTakePhoto: {},
-  ClickedUploadPhoto: {},
-  ClickedCameraApp: {},
-  ClickedGeneratePhoto: {},
-  ConfirmedGeneratePhoto: {},
-  ClickedCapture: {},
-  StartedCamera: {},
-  RefusedCamera: { reason: CameraRefusal },
-  ClickedCancelPhotoWork: {},
   SubmittedRecipe: {},
   CancelledRecipe: {},
   ClickedPlanRecipe: { recipe: Schema.String },

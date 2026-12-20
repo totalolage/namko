@@ -1,11 +1,10 @@
-import { Mount, type View } from "@effect/ui";
+import type { View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { languages } from "../../../../packages/core/src/locale";
 import { locale, t } from "../locale";
-import { type CameraEvent, type CameraRefusal, ShowCamera } from "./camera";
 import type { Language } from "./language";
 import { RevealOption } from "./reveal.etsx";
 
@@ -186,17 +185,19 @@ export interface ComboboxProps<M> {
   readonly hint?: string | undefined;
   readonly placeholder?: string | undefined;
   /** `select` shows an arrow and opens a wide list below; `select-up` opens above; `lookup` opens above full-width. */
-  readonly kind?: "lookup" | "select" | "select-up";
+  readonly kind?: "lookup" | "lookup-down" | "select" | "select-up";
   readonly class?: string | undefined;
 }
 
 const comboboxInputs = {
   lookup: "px-control",
+  "lookup-down": "px-control",
   select: "ps-control control-arrow",
   "select-up": "ps-control control-arrow",
 } as const;
 const comboboxLists = {
   lookup: "inset-x-0 bottom-full mb-1",
+  "lookup-down": "inset-x-0 top-full mt-1",
   // The list may be wider than its narrow field, growing towards the line's start.
   select: "end-0 top-full mt-1 w-72 max-w-[75vw]",
   // Below sm, span the surrounding relative row so narrow viewports never clip on the left.
@@ -603,120 +604,6 @@ export const NavigationRow = <M = never>(props: NavigationRowProps<M>) => (
   </button>
 );
 
-export interface PhotoTileProps<M> {
-  /** The photo to show, or "" for the empty camera outline. */
-  readonly src: string;
-  readonly label: string;
-  /** What the photo is busy with, shown over the tile; the tile is disabled meanwhile. */
-  readonly status: string | null;
-  /** Another photo is busy elsewhere, so this one waits. */
-  readonly disabled?: boolean;
-  readonly onClick: M;
-  readonly class?: string;
-}
-
-/** A wide rounded tile that shows the photo or a camera outline and opens the photo choices. */
-export const PhotoTile = <M = never>(props: PhotoTileProps<M>) => (
-  <button
-    type="button"
-    aria-label={props.label}
-    aria-haspopup="dialog"
-    aria-busy={props.status === null ? undefined : "true"}
-    disabled={props.status !== null || props.disabled === true}
-    class={Html.classNames(
-      "relative grid aspect-[2/1] w-full place-items-center overflow-hidden rounded-3xl bg-white text-muted hover:bg-sage focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-progress",
-      props.src === "" ? "border-2 border-dashed border-line" : "border border-line",
-      props.class,
-    )}
-    on:click={props.onClick}
-  >
-    {props.src === "" ? (
-      <span aria-hidden="true" class="size-14 bg-camera bg-contain bg-center bg-no-repeat" />
-    ) : (
-      <picture class="absolute inset-0">
-        <img src={props.src} alt="" class="size-full object-cover" />
-      </picture>
-    )}
-    {props.status !== null && (
-      <span
-        aria-hidden="true"
-        class="absolute inset-x-0 bottom-0 bg-ink/70 px-3 py-2 text-sm font-semibold text-white"
-      >
-        {props.status}
-      </span>
-    )}
-  </button>
-);
-
-export interface PhotoButtonProps<M> {
-  /** The photo to show, or "" for the camera outline. */
-  readonly src: string;
-  readonly label: string;
-  /** A photo is being stored or generated for this button. */
-  readonly busy: boolean;
-  readonly disabled: boolean;
-  readonly onClick: M;
-  readonly class?: string | undefined;
-}
-
-/** A small square that shows an item's photo or a camera outline and opens the photo choices. */
-export const PhotoButton = <M = never>(props: PhotoButtonProps<M>) => (
-  <button
-    type="button"
-    aria-label={props.label}
-    aria-haspopup="dialog"
-    aria-busy={props.busy ? "true" : undefined}
-    disabled={props.busy || props.disabled}
-    class={Html.classNames(
-      "relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white hover:bg-sage focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
-      props.src === "" ? "border-2 border-dashed border-line" : "border border-line",
-      props.busy && "cursor-progress motion-safe:animate-pulse",
-      props.class,
-    )}
-    on:click={props.onClick}
-  >
-    {props.src === "" ? (
-      <span aria-hidden="true" class="size-6 bg-camera bg-contain bg-center bg-no-repeat" />
-    ) : (
-      <picture class="absolute inset-0">
-        <img src={props.src} alt="" class="size-full object-cover" />
-      </picture>
-    )}
-  </button>
-);
-
-export interface CameraViewProps<M> {
-  readonly label: string;
-  /** Grows by one for each capture the user asks for. */
-  readonly shot: number;
-  readonly onLive: M;
-  readonly onRefused: (reason: CameraRefusal) => M;
-  readonly onCaptured: (file: File) => M;
-}
-
-const cameraMessage =
-  <M,>(props: CameraViewProps<M>) =>
-  (event: CameraEvent): M => {
-    switch (event._tag) {
-      case "Live":
-        return props.onLive;
-      case "Refused":
-        return props.onRefused(event.reason);
-      default:
-        return props.onCaptured(event.file);
-    }
-  };
-
-/** The live rear camera. Its tracks stop as soon as the view leaves the page. */
-export const CameraView = <M = never>(props: CameraViewProps<M>) => (
-  <div
-    role="img"
-    aria-label={props.label}
-    mount={ShowCamera({ shot: props.shot }).pipe(Mount.map(cameraMessage(props)))}
-    class="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-ink [&>video]:size-full [&>video]:object-cover"
-  />
-);
-
 export interface CheckboxProps<M> {
   readonly checked: boolean;
   readonly label: string;
@@ -820,20 +707,6 @@ export const Dialog = <M = never>(props: DialogProps<M>) => {
     </dialog>
   );
 };
-
-export interface BottomDrawerProps<M> {
-  readonly open: boolean;
-  readonly title: string;
-  readonly onClose: M;
-  readonly children?: Child<M>;
-}
-
-/** A bottom-anchored modal drawer whose open state the Model owns. Escape and backdrop dismiss through onClose. */
-export const BottomDrawer = <M = never>(props: BottomDrawerProps<M>) => (
-  <Dialog open={props.open} title={props.title} onClose={props.onClose} variant="drawer">
-    {props.children}
-  </Dialog>
-);
 
 export interface NoticeProps<M> {
   readonly key?: string;

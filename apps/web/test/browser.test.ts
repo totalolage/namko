@@ -10,8 +10,7 @@ import * as Str from "effect/String";
 import { Window } from "happy-dom";
 import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { Perform } from "../src/app/perform";
-import { PhotoWork } from "../src/app/photo";
-import { GenerationError, Household, HouseholdError, type Intent } from "../src/household";
+import { Household, HouseholdError, type Intent } from "../src/household";
 import { ChooseLanguage } from "../src/ui/language";
 import { load } from "./etsx";
 import { op, ready } from "./fixtures";
@@ -53,15 +52,11 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
           sent.push(intent);
         }),
       sync: Effect.void,
-      photo: () => Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-      generatePhoto: () =>
-        Effect.fail(GenerationError.make({ reason: "offline", detail: "offline" })),
       enrichmentSettings: Effect.fail(
         HouseholdError.make({ reason: "offline", detail: "offline" }),
       ),
       updateEnrichmentSettings: () =>
         Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
-      regenerateEnrichment: () => Effect.void,
       signIn: Effect.void,
       signOut: Effect.void,
       members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -72,10 +67,7 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
   );
   return components.App.pipe(
     Component.provide(
-      Layer.merge(
-        Perform.layer.pipe(Layer.merge(PhotoWork.layer), Layer.provideMerge(layer)),
-        ChooseLanguage.layer,
-      ),
+      Layer.merge(Perform.layer.pipe(Layer.provideMerge(layer)), ChooseLanguage.layer),
     ),
   );
 };
@@ -178,7 +170,7 @@ test("the ingredient lookup stays open for a tapped option and closes when focus
   );
 });
 
-test("photo options open in a bottom drawer without changing centered dialogs", async () => {
+test("recipe editor opens as a centered modal with no manual photo controls", async () => {
   const body = document.body;
   body.replaceChildren();
   const dialogOf = (label: string) => {
@@ -207,51 +199,8 @@ test("photo options open in a bottom drawer without changing centered dialogs", 
         expect(editor?.hasAttribute("open")).toBe(true);
         expect(editor?.getAttribute("closedby")).toBeNull();
         expect(editor?.className).toContain("m-auto");
-        press("Přidat fotku jídla");
-      }),
-    ),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        const drawer = dialogOf("Fotka jídla");
-        expect(drawer?.hasAttribute("open")).toBe(true);
-        expect(drawer?.getAttribute("closedby")).toBe("any");
-        expect(drawer?.className).toContain("bottom-0");
-        expect(drawer?.className).toContain("top-auto");
-        expect(drawer?.className).toContain("rounded-t-3xl");
-        expect(drawer?.querySelector('[aria-hidden="true"]')).not.toBeNull();
-        press("Vygenerovat obrázek");
-      }),
-    ),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        const drawer = dialogOf("Fotka jídla");
-        expect(drawer?.textContent).toContain("Nejdřív pojmenujte jídlo.");
-        drawer?.dispatchEvent(new Event("cancel", { cancelable: true }));
-      }),
-    ),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        expect(dialogOf("Fotka jídla")?.hasAttribute("open")).toBe(false);
-        expect(dialogOf("Nový recept")?.hasAttribute("open")).toBe(true);
-        press("Přidat fotku jídla");
-      }),
-    ),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        const drawer = dialogOf("Fotka jídla");
-        expect(drawer?.hasAttribute("open")).toBe(true);
-        drawer?.dispatchEvent(new Event("close"));
-      }),
-    ),
-    Effect.andThen(settle),
-    Effect.andThen(
-      Effect.sync(() => {
-        expect(dialogOf("Fotka jídla")?.hasAttribute("open")).toBe(false);
-        expect(dialogOf("Nový recept")?.hasAttribute("open")).toBe(true);
+        expect(body.querySelector('button[aria-label="Přidat fotku jídla"]')).toBeNull();
+        expect(dialogOf("Fotka jídla")).toBeUndefined();
       }),
     ),
     Effect.scoped,

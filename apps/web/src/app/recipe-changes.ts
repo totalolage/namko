@@ -21,9 +21,6 @@ import type {
   SavedIngredient,
 } from "./messages";
 
-/** A queued item photo travels with the intent only when one was chosen. */
-export const withItemPhoto = (photo: string) => (photo === "" ? {} : { itemPhoto: photo });
-
 export const invalidAmount = () =>
   t("Množství musí být nezáporné číslo.", "Кількість має бути невід’ємним числом.");
 
@@ -303,7 +300,6 @@ const saveAction = (input: {
   recipe: input.recipe,
   base: input.base,
   name: input.name,
-  photo: null,
   ingredients: input.ingredients,
 });
 

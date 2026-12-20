@@ -20,16 +20,7 @@ import {
   parseIngredients,
   recipeChanges,
 } from "./recipe-changes";
-import { perform, record, releasingDraft } from "./update-list";
-import {
-  busyFor,
-  inEditor,
-  isDraft,
-  photoUpdates,
-  releasing,
-  settling,
-  waitForPhoto,
-} from "./update-photo";
+import { perform, record } from "./update-list";
 
 const blank: DraftIngredient = {
   item: "",
@@ -41,22 +32,10 @@ const blank: DraftIngredient = {
 
 const freshKitchen = { missing: [], stock: {}, shares: {} } as const;
 
-/** Local preview shown by the recipe editor. */
-const editorPreviews = (editor: RecipeDraft | null) =>
-  editor === null ? [] : releasing(editor.preview);
-
-/** Closes the editor: its photo task stops and its previews are freed. */
-export const closingEditor = (model: AppModel) => {
-  const { picture, commands } = settling({ model, owns: inEditor });
-  return { picture, commands: [...commands, ...editorPreviews(model.editor)] };
-};
-
 const draftOf = (recipe: Recipe): RecipeDraft => ({
   recipe: recipe.recipe,
   base: recipe.base,
   name: recipe.name,
-  photo: recipe.photo,
-  preview: "",
   lookup: null,
   ingredients: Arr.map(recipe.ingredients, (i) => ({
     item: i.item,
@@ -137,20 +116,16 @@ const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
   if (draft === null || draft.recipe !== "") return $.model;
   const name = Str.trim(draft.name);
   if (name === "") return $.evolve({ editorError: missingName() });
-  if (busyFor(inEditor)($.model.picture)) return $.evolve({ editorError: waitForPhoto() });
   const shop = projection($.model.client.operations);
   const aliases = itemTranslationAliases({ manifest: $.model.enrichment, catalog: shop.catalog });
   const parsed = parseIngredients(draft)({ ...shop, aliases });
   if (!parsed.ok) return $.evolve({ editorError: parsed.error });
-  const closing = closingEditor($.model);
-  return $.evolve({ editor: null, editorError: null, viewing: null, picture: closing.picture }).run(
-    ...closing.commands,
+  return $.evolve({ editor: null, editorError: null, viewing: null }).run(
     perform({
       _tag: "SaveRecipe",
       recipe: "",
       base: "",
       name,
-      photo: draft.photo || null,
       ingredients: parsed.value,
     }),
   );
@@ -367,18 +342,15 @@ export const mealUpdates = {
   ),
   UpdatedIngredient: updatedIngredient,
   ...lookupUpdates,
-  ...photoUpdates,
   SubmittedRecipe: submittedRecipe,
   CancelledRecipe: AppDef.update("CancelledRecipe", ($) => {
-    const { picture, commands } = closingEditor($.model);
     const edit = recipeEdit($.model);
     return $.evolve({
       editor: null,
       savedRecipe: null,
       editorError: null,
       notice: edit.editorError ?? $.model.notice,
-      picture,
-    }).run(stopEditing(), ...commands, ...edit.commands);
+    }).run(stopEditing(), ...edit.commands);
   }),
   ClickedPlanRecipe: AppDef.update("ClickedPlanRecipe", ($, { recipe }) =>
     $.run(perform({ _tag: "Plan", recipe })),
@@ -420,9 +392,8 @@ export const mealUpdates = {
   ClickedSkip: AppDef.update("ClickedSkip", ($, { item, forever }) =>
     $.run(record({ kind: "skip", item, forever })),
   ),
-  ClickedReAdd: AppDef.update("ClickedReAdd", ($, { item, name, unit, amount }) => {
-    const { picture, commands } = settling({ model: $.model, owns: isDraft });
-    return $.evolve({
+  ClickedReAdd: AppDef.update("ClickedReAdd", ($, { item, name, unit, amount }) =>
+    $.evolve({
       section: "list",
       draft: {
         active: null,
@@ -431,13 +402,10 @@ export const mealUpdates = {
         unit,
         unitLookup: null,
         amount: amountInput(amount),
-        photo: "",
-        preview: "",
       },
       draftError: null,
-      picture,
-    }).run(...commands, ...releasingDraft($.model.draft));
-  }),
+    }),
+  ),
   ClickedMerge: AppDef.update("ClickedMerge", ($) => $.evolve({ merge: { from: "", into: "" } })),
   PickedMerge: AppDef.update("PickedMerge", ($, { role, item }) =>
     $.evolve({ merge: (merge) => (merge === null ? null : { ...merge, [role]: item }) }),
@@ -451,8 +419,6 @@ function emptyRecipeDraft(): RecipeDraft {
     recipe: "",
     base: "",
     name: "",
-    photo: "",
-    preview: "",
     ingredients: [blank],
     lookup: null,
   };

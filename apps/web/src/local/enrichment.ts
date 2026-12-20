@@ -23,7 +23,6 @@ import {
   fetchEnrichmentBlob,
   fetchEnrichmentManifest,
   fetchEnrichmentSettings,
-  requestRegenerate,
   updateEnrichmentSettings,
 } from "../../../../packages/core/src/enrichment-http";
 import {
@@ -31,7 +30,6 @@ import {
   type EnrichmentSnapshot,
   HouseholdError,
   type Refusal,
-  type RegenerateTarget,
 } from "../household";
 
 interface EventSourceLike {
@@ -130,14 +128,6 @@ function mapHttpError(reason: "offline" | "login" | "stale" | "notFound" | "inva
   if (reason === "login" || reason === "stale") return refuse("stale", reason);
   if (reason === "invalid") return refuse("invalid", reason);
   return refuse("rejected", reason);
-}
-
-function regenerateBody(scope: string, target: RegenerateTarget) {
-  const base = { membership: scope, entityKind: target.entityKind, entityId: target.entityId };
-  const withDetach = target.detach === true ? { ...base, detach: true } : base;
-  return target.instructions !== undefined && target.instructions !== ""
-    ? { ...withDetach, instructions: target.instructions }
-    : withDetach;
 }
 
 const syncState = Effect.fn("Household.syncEnrichmentState")(function* (input: {
@@ -335,15 +325,6 @@ function enrichmentActions(input: {
       ).pipe(Effect.mapError((e) => mapHttpError(e.reason)));
       yield* Effect.ignore(input.refresh(scope));
       return updated;
-    }),
-    regenerateEnrichment: Effect.fn("Household.regenerateEnrichment")(function* (
-      target: RegenerateTarget,
-    ) {
-      const scope = yield* input.membership;
-      yield* provideHttp(
-        requestRegenerate({ origin: input.origin, body: regenerateBody(scope, target) }),
-      ).pipe(Effect.mapError((e) => mapHttpError(e.reason)));
-      yield* Effect.ignore(input.refresh(scope));
     }),
   };
 }

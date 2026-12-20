@@ -175,7 +175,6 @@ describe("recipe units", () => {
     recipe: "",
     base: "",
     name: "Salsa",
-    photo: null,
     ingredients,
   });
 
@@ -242,7 +241,6 @@ describe("recipe units", () => {
             recipe: "r-old",
             base: omelette.id,
             name: null,
-            photo: null,
             ingredients: [
               { item: "egg", name: "Vejce", amount: 3, unit: "ks." },
               { item: "onion", name: "Cibule", amount: 100, unit: "ks" },

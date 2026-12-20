@@ -23,9 +23,9 @@ import {
   type SecondaryPresentation,
   secondaryPresentation,
 } from "./home";
+import { entityAssetUrl } from "./media";
 import { type AppMessage, Msg } from "./messages";
 import type { AppModel } from "./model";
-import { entityAssetUrl } from "./photo-chooser.etsx";
 
 type Out = View.Content<AppMessage>;
 

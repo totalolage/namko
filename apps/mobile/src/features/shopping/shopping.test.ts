@@ -12,9 +12,9 @@ import {
   draftOf,
   editIntents,
   emptyDraft,
+  matchedItem,
   pendingMatches,
   suggestions,
-  withItemPhoto,
 } from "./draft";
 import { finishIntent, finishView, joinIntent } from "./finish";
 import { findRow, listView, progress, rowAmount } from "./list-view";
@@ -56,13 +56,18 @@ const must = <A>(value: A | undefined): A => {
 };
 
 describe("item photos", () => {
-  test("an added item names its queued photo and the list shows it by household item", () => {
-    const home = household();
-    for (const intent of withItemPhoto("p1")([add("Jogurt", "", "")])) home.send("f", intent);
-    const row = must(home.list().rows[0]);
-    expect(home.list().itemPhotos.get(row.item)).toBe("p1");
+  test("the preview and save resolve Tuňák to the same household item without a stored photo", () => {
+    const catalog = new Map([["tuna", "Tuňák"]]);
+    const draft = { name: " tunak ", amount: "3", unit: "" };
+    const item = matchedItem({ catalog, chosen: undefined, name: draft.name });
+    expect(item).toBe("tuna");
+    expect(addIntent({ draft, catalog, chosen: undefined, id: () => "new" })).toMatchObject({
+      ok: true,
+      value: { item },
+    });
+    expect(matchedItem({ catalog, chosen: "other", name: draft.name })).toBe("other");
+    expect(matchedItem({ catalog, chosen: undefined, name: "" })).toBeUndefined();
   });
-
   test("an unchanged edit sends no duplicate intent while changed edits keep unit and amount rules", () => {
     const home = household();
     home.send("f", add("Brambory", "1", "kg"));
@@ -75,9 +80,9 @@ describe("item photos", () => {
     expect(same).toEqual({ ok: true, value: [] });
     const units = editIntents({ name: "Brambory", amount: "3", unit: "ks" })(potato);
     if (!units.ok) throw new Error(units.error);
-    expect(withItemPhoto("p3")(units.value)).toEqual([
+    expect(units.value).toEqual([
       { kind: "remove", item: potato.item, unit: "kg" },
-      { kind: "add", item: potato.item, name: "Brambory", unit: "ks", amount: 3, itemPhoto: "p3" },
+      { kind: "add", item: potato.item, name: "Brambory", unit: "ks", amount: 3 },
     ]);
   });
 });
@@ -147,12 +152,12 @@ describe("item editor (L3)", () => {
     });
   });
 
-  test("a rename with a new photo keeps both on the metadata-only set", () => {
+  test("a rename leaves the photo untouched", () => {
     const row = milk();
     const initial = draftOf(row);
     const pictured = editIntents({ ...initial, name: "Kefír", baseline: initial })(row);
     if (!pictured.ok) throw new Error(pictured.error);
-    expect(withItemPhoto("p1")(pictured.value)).toEqual([
+    expect(pictured.value).toEqual([
       {
         kind: "set",
         item: row.item,
@@ -160,7 +165,6 @@ describe("item editor (L3)", () => {
         amount: 3,
         name: "Kefír",
         photoOnly: true,
-        itemPhoto: "p1",
       },
     ]);
   });

@@ -7,7 +7,6 @@ import {
   potatoNeed,
   potatoSlider,
   type RectJson,
-  regenerateVisualByHolding,
   requireBox,
   seasoningNeed,
 } from "./helpers";
@@ -217,7 +216,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expect(amount("½")).toBeVisible();
   });
 
-  test("aligns cookbook grid, animates shared-photo flights and ingredients slide-down, and uploads photo on hold", async ({
+  test("aligns cookbook grid, animates shared-photo flights and ingredients slide-down, and keeps covers read-only", async ({
     connectedPage: page,
     browser,
     household,
@@ -325,7 +324,9 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expectRecipeHero(page, "svg");
     await expectRecipeReturn(page, secondCover);
 
-    await regenerateVisualByHolding(page, placeholder);
+    await placeholder.click({ delay: 750 });
+    await expect(page.getByRole("heading", { name: "Rizoto", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeHidden();
   });
 
   test("preserves recipe title wrapping and alignment during open and close flights", async ({

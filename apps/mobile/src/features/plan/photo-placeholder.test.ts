@@ -1,60 +1,25 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "../../locale";
-import type { Photo } from "./photo";
-import { photoProgress } from "./photo-labels";
 import {
   loadingMetrics,
   loadingMotion,
   photoPlaceholder,
   photoPlaceholderTone,
   photoSurfaceView,
-  storedPhotoId,
 } from "./photo-placeholder";
-
-const draft: Photo = { bytes: new Uint8Array([255, 216, 255]), type: "image/jpeg" };
-const partial: Photo = { bytes: new Uint8Array([1, 2, 3]), type: "image/jpeg" };
 
 afterEach(() => setLocale("cs"));
 
 describe("photoPlaceholder", () => {
-  test("empty and hold states use the subtle camera mark without visible text while keeping accessible labels", () => {
-    expect(photoPlaceholder({ kind: "empty", compact: false })).toEqual({
-      kind: "empty",
-      indicator: "camera",
-      label: "Přidat fotku",
+  test("empty illustrations never offer an action", () => {
+    expect(photoPlaceholder({ kind: "empty", compact: true })).toMatchObject({
+      label: "Bez obrázku",
+      indicator: "empty",
       busy: false,
-      compact: false,
-      iconSize: 32,
-      caption: undefined,
     });
-
-    expect(photoPlaceholder({ kind: "hold", compact: false })).toEqual({
-      kind: "hold",
-      indicator: "camera",
-      label: "Podržením přidáte fotku",
-      busy: false,
-      compact: false,
-      iconSize: 32,
-      caption: undefined,
-    });
-
-    expect(photoPlaceholder({ kind: "hold", compact: true })).toEqual({
-      kind: "hold",
-      indicator: "camera",
-      label: "Podržením přidáte fotku",
-      busy: false,
-      compact: true,
-      iconSize: 22,
-      caption: undefined,
-    });
-
     setLocale("uk");
-    expect(photoPlaceholder({ kind: "empty", compact: false }).label).toBe("Додати фото");
-    expect(photoPlaceholder({ kind: "hold", compact: false }).label).toBe(
-      "Утримуйте, щоб додати фото",
-    );
+    expect(photoPlaceholder({ kind: "empty", compact: false }).label).toBe("Без зображення");
   });
-
   test("loading uses a distinct low-key indicator and keeps the busy accessible label", () => {
     expect(photoPlaceholderTone.loading).toBe("#a4aaa3");
 
@@ -131,43 +96,7 @@ describe("loading indicator motion and sizing", () => {
 });
 
 describe("photoSurfaceView", () => {
-  test("preserves active progress and partial previews ahead of stored photo states", () => {
-    expect(
-      photoSurfaceView({
-        source: { kind: "loading" },
-        progress: photoProgress({ kind: "generating" }),
-        compact: false,
-      }),
-    ).toEqual({
-      kind: "progress",
-      label: "Vytvářím obrázek…",
-      generating: true,
-      compact: false,
-    });
-
-    expect(
-      photoSurfaceView({
-        source: { kind: "empty" },
-        photo: draft,
-        progress: photoProgress({ kind: "generating", preview: partial }),
-        compact: true,
-      }),
-    ).toEqual({ kind: "draft", photo: partial });
-
-    expect(
-      photoSurfaceView({
-        source: { kind: "empty" },
-        photo: draft,
-      }),
-    ).toEqual({ kind: "draft", photo: draft });
-  });
-
-  test("suppresses stored fetches when a local draft photo is present", () => {
-    expect(storedPhotoId({ id: "p1", photo: undefined })).toBe("p1");
-    expect(storedPhotoId({ id: "p1", photo: draft })).toBe("");
-  });
-
-  test("distinguishes passive row slots, interactive empty tiles, loading, ready and unavailable states", () => {
+  test("distinguishes passive row slots, empty tiles, loading, ready and unavailable states", () => {
     expect(
       photoSurfaceView({
         source: { kind: "ready", uri: "data:image/jpeg;base64,AA==" },
@@ -208,12 +137,11 @@ describe("photoSurfaceView", () => {
     expect(
       photoSurfaceView({
         source: { kind: "empty" },
-        hold: true,
         compact: false,
       }),
     ).toEqual({
       kind: "placeholder",
-      state: photoPlaceholder({ kind: "hold", compact: false }),
+      state: photoPlaceholder({ kind: "empty", compact: false }),
     });
   });
 });

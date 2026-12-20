@@ -5,14 +5,10 @@ import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { createAutosave } from "../autosave";
 import type { Intent, Row } from "../core";
-import { household, ids } from "../operations-fixture";
-import type { Photo } from "../plan/photo";
-import { makePhotoPersister } from "../plan/photo-target";
+import { household } from "../operations-fixture";
 import { draftOf, type ItemDraft } from "./draft";
 import { activeEditRow, itemSaveTiming, makeItemAutosaver } from "./item-autosave";
 import { findRow } from "./list-view";
-
-const photoA: Photo = { bytes: new Uint8Array([1, 2]), type: "image/jpeg" };
 
 const must = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("missing value");
@@ -27,7 +23,6 @@ function makeHarness(initial: Row, home: ReturnType<typeof household>, duringAdd
   const recorded: Intent[] = [];
   const unitEvents: Array<string | undefined> = [];
   let activeUnit = initial.unit;
-  const nextPhoto = ids("photo");
 
   const save = makeItemAutosaver({
     membership,
@@ -57,16 +52,6 @@ function makeHarness(initial: Row, home: ReturnType<typeof household>, duringAdd
     },
   });
 
-  const persistPhoto = makePhotoPersister({
-    snapshot: () => ({ client: { membership, operations: home.operations } }),
-    photo: () => Effect.succeed(nextPhoto()),
-    record: (intent) =>
-      Effect.sync(() => {
-        recorded.push(intent);
-        home.send(membership, intent);
-      }),
-  });
-
   return {
     get draft() {
       return draft;
@@ -85,7 +70,6 @@ function makeHarness(initial: Row, home: ReturnType<typeof household>, duringAdd
     },
     save: () => Effect.runPromise(save),
     saveEffect: save,
-    persistPhoto,
     recorded,
     unitEvents,
     activeUnit: () => activeUnit,
@@ -182,12 +166,14 @@ describe("shopping item autosave", () => {
     home.send("f", { kind: "add", item: "milk", name: "Mléko", amount: 3, unit: "l" });
     const h = makeHarness(must(home.list().rows[0]), home);
 
-    // Immediate photo update does not interfere with text/quantity autosave.
-    expect(
-      await Effect.runPromise(
-        h.persistPhoto({ membership: "f", owner: { item: "milk" }, photo: photoA }),
-      ),
-    ).toBe(true);
+    home.send("f", {
+      kind: "set",
+      item: "milk",
+      unit: "",
+      amount: null,
+      photoOnly: true,
+      itemPhoto: "photo-1",
+    });
     expect(await h.save()).toEqual({ kind: "noop" });
     expect(home.list().itemPhotos.get("milk")).toBe("photo-1");
 
