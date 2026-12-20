@@ -37,6 +37,12 @@ Start with recipes, restock suggestions or a typed item. All feed the same live 
 - Let people choose what to replenish. Show the current quantity for items already listed and let people increase it.
 - Skip a suggestion for this trip and reconsider it next shop. **Never suggest** hides it across trips.
 
+### Choose a shopping quantity
+
+Use the same number and unit selector for every shopping item. Start a new item at one piece (ks). On the list, show just the count for pieces and omit a count of one. Keep recipes and older unmeasured entries unmeasured until edited.
+
+For an unfamiliar item, suggest pieces, packs (balení), g, kg, ml and l. For familiar items, put units already used by the household first, including units used for pack contents. Keep pieces, packs and related common measurements handy. More units and search always reach the full household catalogue and allow adding a unit. A previous choice never restricts future choices.
+
 ## Shop from the bottom up
 
 Start short lists directly below the progress count. On long lists keep the last unchecked item near the bottom of the screen. Keep the basket below the initial view, even when no unchecked items remain. Scroll down and tap a basket row to undo a tick. When everything is bought, keep the full progress bar and count, celebrate briefly and show one finish action next to Add.
@@ -51,7 +57,9 @@ Give recent trips more weight while keeping the usual route resilient to occasio
 
 ## Record what was bought
 
-Keep the amount needed separate from the amount bought. Every purchase requires a positive amount. Tap anywhere on an unchecked measured row to record its outstanding amount. Tapping an unmeasured row opens the purchase picker (or the custom amount form directly when there are no usual sizes) so the shopper specifies how much was bought. Hold still for half a second and release to choose an amount. Releasing after the drag threshold but before half a second cancels. Use a bottom drawer on phones and a centered dialog on wide screens. When entering a package, specify its contents and optionally name it. A household can define a milk shortcut as **12 × 1 L** and call it a **12-pack**. That definition applies to milk only.
+Keep the amount needed separate from the amount bought. Every purchase requires a positive amount. For a request in packs (balení), tapping opens the pack picker. Start with the outstanding pack count. Offer previously bought sizes for this item, a new amount and unit per pack, or the option to skip the size. Save the count and optional contents together. Two packs of 500 ml satisfy two packs and leave a record of the size without establishing a permanent conversion. Undo removes the purchase from learned sizes.
+
+Tap anywhere on any other unchecked measured row to record its outstanding amount. Tapping an unmeasured row opens the purchase picker (or the custom amount form directly when there are no usual sizes) so the shopper specifies how much was bought. Hold still for half a second and release to choose an amount. Releasing after the drag threshold but before half a second cancels. Use a bottom drawer on phones and a centered dialog on wide screens. When entering a package, specify its contents and optionally name it. A household can define a milk shortcut as **12 × 1 L** and call it a **12-pack**. That definition applies to milk only.
 
 - Record partial purchases and leave the outstanding amount unchecked. Buying 1 L against a 3 L requirement records 1 L and leaves 2 L to buy.
 

@@ -29,6 +29,7 @@ function collectOp(
     for (const line of op.ingredients ?? []) addName(names, line.unit);
     return;
   }
+  if (op.kind === "buy" && op.pack !== undefined) addName(names, op.pack.unit);
   if (op.kind !== "move" && "unit" in op) addName(names, op.unit);
 }
 

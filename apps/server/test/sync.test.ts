@@ -476,3 +476,23 @@ test(
     }),
   ),
 );
+
+test(
+  "another shopper receives pack count and contents intact after a retry",
+  run(
+    Effect.gen(function* () {
+      const purchase = op(root, {
+        kind: "buy",
+        item: "milk",
+        purchase: "two-bottles",
+        amount: 2,
+        unit: "balení",
+        pack: { amount: 750, unit: "ml" },
+      });
+      yield* push(rootEmail, root, [purchase]);
+      yield* push(rootEmail, root, [purchase]);
+      const result = yield* pull(anaEmail, ana, 0);
+      expect(result.body).toEqual({ operations: [purchase], cursor: 1, more: false });
+    }),
+  ),
+);

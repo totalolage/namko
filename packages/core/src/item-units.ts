@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import { packUnit } from "./operations";
 import { measure, type UnitCatalog, unitNames } from "./unit-catalog";
 import { lookup } from "./unit-graph";
 import { namedUnitOption, type UnitOption, unitOptionsOf } from "./unit-lookup";
@@ -11,7 +12,11 @@ export interface ItemUnitSource {
   }[];
   readonly rows: readonly { readonly item: string; readonly unit: string }[];
   readonly trips?: ReadonlyMap<number, readonly { readonly item: string; readonly unit: string }[]>;
-  readonly purchases: readonly { readonly item: string; readonly unit: string }[];
+  readonly purchases: readonly {
+    readonly item: string;
+    readonly unit: string;
+    readonly pack?: { readonly unit: string } | undefined;
+  }[];
 }
 
 /**
@@ -37,7 +42,7 @@ function sourceUnitsFor(source: ItemUnitSource, item: string): readonly string[]
     Arr.flatMap(rows, (row) => (row.item === item ? [row.unit] : [])),
   );
   const fromPurchases = Arr.flatMap(source.purchases, (buy) =>
-    buy.item === item ? [buy.unit] : [],
+    buy.item === item ? [buy.unit, buy.pack?.unit ?? ""] : [],
   );
   const fromItemLinks = source.units.items.get(item)?.packages ?? [];
   return [...fromRecipes, ...fromTrips, ...fromPurchases, ...fromItemLinks];
@@ -109,4 +114,22 @@ export function itemUnitGroups(input: {
   const existingSet = new Set(existing);
   const other = Arr.filter(names, (unit) => !existingSet.has(unit));
   return { direct, convertible, existing, other };
+}
+
+const countUnits = ["ks", packUnit];
+const commonMeasures = ["g", "kg", "ml", "l"];
+
+/** Shopping shortcuts never restrict the searchable household catalogue. */
+export function shoppingUnitGroups(input: Parameters<typeof itemUnitGroups>[0]): ItemUnitGroups {
+  const groups = itemUnitGroups(input);
+  const related =
+    groups.existing.length === 0
+      ? commonMeasures
+      : Arr.filter(groups.convertible, (unit) => commonMeasures.includes(unit));
+  const existing = Arr.dedupe([...groups.direct, ...countUnits, ...related]);
+  const other = Arr.filter(
+    [...groups.convertible, ...groups.other],
+    (unit) => !existing.includes(unit),
+  );
+  return { ...groups, existing, other };
 }

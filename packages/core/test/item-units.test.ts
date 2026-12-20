@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { itemUnitGroups } from "../src/item-units";
+import { itemUnitGroups, shoppingUnitGroups } from "../src/item-units";
 import { projectAt } from "../src/list";
 import type { Intent, Operation } from "../src/operations";
 import { unitNames } from "../src/unit-catalog";
@@ -68,7 +68,7 @@ describe("itemUnitGroups", () => {
     expect(milk.direct).toEqual(["l"]);
     expect(milk.convertible).toEqual(["dl", "lžíce", "lžička", "ml"]);
     expect(milk.existing).toEqual(["l", "dl", "lžíce", "lžička", "ml"]);
-    expect(milk.other).toEqual(["g", "kg", "ks", "mg"]);
+    expect(milk.other).toEqual(["balení", "g", "kg", "ks", "mg"]);
 
     const flour = itemUnitGroups({ source, item: "flour" });
     expect(flour.direct).toEqual(["g"]);
@@ -191,4 +191,52 @@ describe("itemUnitGroups", () => {
     };
     expect(itemUnitGroups({ source: withoutTrips, item: "onion" }).existing).toEqual(["ks"]);
   });
+});
+
+describe("shopping unit shortcuts", () => {
+  const source = project([
+    op({ kind: "unit", unit: "arch" }),
+    op({ kind: "add", item: "book", name: "Omalovánky", amount: 2, unit: "ks" }),
+    op({ kind: "add", item: "milk", name: "Mléko", amount: 1, unit: "l" }),
+    op({ kind: "add", item: "paper", name: "Papír", amount: 20, unit: "arch" }),
+  ]);
+  test("starts with pieces and packs, then common measurements", () => {
+    expect(shoppingUnitGroups({ source, item: undefined }).existing).toEqual([
+      "ks",
+      "balení",
+      "g",
+      "kg",
+      "ml",
+      "l",
+    ]);
+  });
+  test("keeps every unit reachable once even for count-only and custom items", () => {
+    for (const [item, expected] of [
+      ["book", ["ks", "balení"]],
+      ["milk", ["l", "ks", "balení", "ml"]],
+      ["paper", ["arch", "ks", "balení"]],
+    ] as const) {
+      const { existing, other } = shoppingUnitGroups({ source, item });
+      expect(existing).toEqual(expected);
+      expect(existing.length + other.length).toBe(unitNames(source.units).length);
+      expect(new Set([...existing, ...other])).toEqual(new Set(unitNames(source.units)));
+    }
+  });
+});
+
+test("pack contents suggest their own unit for that item without a permanent conversion", () => {
+  const source = project([
+    op({
+      kind: "buy",
+      purchase: "tea-1",
+      item: "tea",
+      unit: "balení",
+      amount: 2,
+      pack: { amount: 20, unit: "sáček" },
+    }),
+  ]);
+  const tea = shoppingUnitGroups({ source, item: "tea" });
+  expect(tea.direct).toContain("sáček");
+  expect(tea.existing).toContain("balení");
+  expect(shoppingUnitGroups({ source, item: "milk" }).other).toContain("sáček");
 });

@@ -50,7 +50,20 @@ export function storeContract(contract: Contract) {
         expect(v2).toEqual(Option.none());
         yield* store.remember("m1");
         yield* store.record(operation("a"));
-        yield* store.record(operation("b"));
+        const packed: Operation = {
+          v: 1,
+          id: "b",
+          membership: "m1",
+          trip: 0,
+          at: 2,
+          kind: "buy",
+          item: "milk",
+          purchase: "two-bottles",
+          amount: 2,
+          unit: "balení",
+          pack: { amount: 750, unit: "ml" },
+        };
+        yield* store.record(packed);
         yield* store.record(operation("a"));
         yield* store.apply({ membership: "m1", operations: [theirs("x")], cursor: 4 });
         yield* store.acknowledge([operation("a")]);
@@ -60,6 +73,7 @@ export function storeContract(contract: Contract) {
         expect(v3).toEqual(Option.some("m1"));
         const journal = yield* again.open("m1");
         expect(ids(journal.operations)).toEqual(["a", "x", "b"]);
+        expect(journal.operations[2]).toEqual(packed);
         expect(journal.pending).toEqual(["b"]);
         expect(journal.cursor).toBe(4);
         yield* again.close;
