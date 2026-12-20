@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "b812260bfd0f3da06ea0ab938031f2a0f58715898095a89c01b844d1a51b9bef"
+          "sha256": "32e744efc8c5f48c0e26a0883269a672fa87dd84df7fd0e34b34837e46b0070d"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -262,7 +262,7 @@
         },
         {
           "path": "packages/core/src/unit-catalog.ts",
-          "sha256": "41635c29be5d5ae2d24e4e8466d6a7346088cc389a482b3776507a11f5b2ac17"
+          "sha256": "dcf0d6f582073897f4bbe4b3b89921e17fafb2da24fb02758585962c4301f6e0"
         },
         {
           "path": "packages/core/src/unit-forms.ts",
@@ -278,7 +278,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "518eb82b9b22d9330fb219cd0ea13bf7339f9bdfd4c38d45297354944a3037c8"
+          "sha256": "ba6873bae1b8e14df70163a09f82aafb3d9495a184d8e511157cb2fa6faa633c"
         }
       ],
       "bounds": "2 purchase IDs, 4 wide. Arbitrary delivery order and retries.",
@@ -302,7 +302,7 @@
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "fb8d74ad74c03534c6e66133c74e021ffef1dc9cc5ca7f250c64ae85969dbec6"
+          "sha256": "99f4f545455576c6ce369374162815771192a172858998d03cff0a51b4cc9bb9"
         },
         {
           "path": "packages/core/src/history.ts",
@@ -318,7 +318,11 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "b812260bfd0f3da06ea0ab938031f2a0f58715898095a89c01b844d1a51b9bef"
+          "sha256": "32e744efc8c5f48c0e26a0883269a672fa87dd84df7fd0e34b34837e46b0070d"
+        },
+        {
+          "path": "packages/core/src/pack-sizes.ts",
+          "sha256": "fed6e318ba6a73726b639815e030fc243781eb4040c80a8460e725bdb4e802a9"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -326,7 +330,7 @@
         },
         {
           "path": "packages/core/src/unit-catalog.ts",
-          "sha256": "41635c29be5d5ae2d24e4e8466d6a7346088cc389a482b3776507a11f5b2ac17"
+          "sha256": "dcf0d6f582073897f4bbe4b3b89921e17fafb2da24fb02758585962c4301f6e0"
         },
         {
           "path": "packages/core/src/unit-forms.ts",
@@ -342,7 +346,7 @@
         },
         {
           "path": "packages/core/src/units.ts",
-          "sha256": "518eb82b9b22d9330fb219cd0ea13bf7339f9bdfd4c38d45297354944a3037c8"
+          "sha256": "ba6873bae1b8e14df70163a09f82aafb3d9495a184d8e511157cb2fa6faa633c"
         }
       ],
       "bounds": "All traces up to length five for two purchase IDs and one trip.",
