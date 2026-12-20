@@ -133,7 +133,8 @@ function useAnchor(
     if (last?.y === y && last.purchaseCount === purchaseCount) return;
     previous.current = { y, purchaseCount };
     // Only move back far enough to keep the basket below the fold.
-    if (last && purchaseCount >= last.purchaseCount && y <= last.y && scroll.value <= y) return;
+    if (last !== null && purchaseCount >= last.purchaseCount && y <= last.y && scroll.value <= y)
+      return;
     list.current?.scrollTo({ y, animated: false });
   });
 }

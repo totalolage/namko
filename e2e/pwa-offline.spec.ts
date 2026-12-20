@@ -33,6 +33,7 @@ test.describe("installed PWA and offline shopping", () => {
   }) => {
     await household.seedShoppingItem({ item: "milk", name: "Mléko", amount: 1, unit: "l" });
     await household.seedShoppingItem({ item: "pears", name: "Hrušky", amount: 1, unit: "kg" });
+    await household.push([{ kind: "join" }]);
     await page.goto(`${origin}/app/`);
     const list = page.getByLabel("Položky", { exact: true });
     await list.getByLabel("Koupeno Mléko", { exact: true }).click();
