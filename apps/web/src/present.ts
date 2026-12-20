@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
+import { pieceUnit } from "../../../packages/core/src/item-units";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
 import { type Operation, packUnit } from "../../../packages/core/src/operations";
@@ -70,8 +71,7 @@ export const amountText = (units: UnitCatalog) => (quantity: Quantity) => {
 export const tasteText = () => t("Podle chuti", "За смаком");
 
 /** Plain countable things: the count alone reads on the list. */
-export const pieceUnit = "ks";
-export { packUnit };
+export { packUnit, pieceUnit };
 
 /** One pack's contents, as a shopper picks it. */
 export interface PackSize {

@@ -519,8 +519,8 @@ const pickedPackUnit = AppDef.update("PickedPackUnit", ($, { unit }) =>
   }),
 );
 
-const pickedPackSize = AppDef.update("PickedPackSize", ($, size) => {
-  const { commands, ...next } = packOutcome($.model, size);
+const pickedPackSize = AppDef.update("PickedPackSize", ($, { amount, unit }) => {
+  const { commands, ...next } = packOutcome($.model, { amount, unit });
   return $.evolve(next).run(...commands);
 });
 

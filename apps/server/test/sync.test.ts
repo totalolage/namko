@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?packSizes=1&itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -481,6 +481,21 @@ test(
   "another shopper receives pack count and contents intact after a retry",
   run(
     Effect.gen(function* () {
+      const legacyPull = (cursor: number) =>
+        harness
+          .as(anaEmail)
+          .call(
+            "GET",
+            `/api/sync/pull?itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${ana}&cursor=${cursor}&limit=1`,
+          );
+      const ordinary = op(root, {
+        kind: "buy",
+        item: "tea",
+        unit: "balení",
+        amount: 1,
+        purchase: "unsized",
+      });
+      yield* push(rootEmail, root, [ordinary]);
       const purchase = op(root, {
         kind: "buy",
         item: "milk",
@@ -491,8 +506,15 @@ test(
       });
       yield* push(rootEmail, root, [purchase]);
       yield* push(rootEmail, root, [purchase]);
-      const result = yield* pull(anaEmail, ana, 0);
-      expect(result.body).toEqual({ operations: [purchase], cursor: 1, more: false });
+      const earlier = yield* legacyPull(0);
+      expect(earlier.body).toEqual({ operations: [ordinary], cursor: 1, more: true });
+      const blocked = yield* legacyPull(1);
+      expect(blocked).toEqual({
+        status: 426,
+        body: { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 8 },
+      });
+      const result = yield* pull(anaEmail, ana, 1);
+      expect(result.body).toEqual({ operations: [purchase], cursor: 2, more: false });
     }),
   ),
 );

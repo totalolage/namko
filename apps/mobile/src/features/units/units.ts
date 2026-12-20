@@ -63,7 +63,7 @@ const unitSectionLabels = () => ({
 });
 
 /** Pieces are the default shopping unit; shopping rows leave the unit out. */
-export const pieceUnit = "ks";
+export { pieceUnit } from "../../../../../packages/core/src/item-units";
 
 /** A unit dropdown option: a household unit, or the typed term to add. */
 export interface UnitChoice {

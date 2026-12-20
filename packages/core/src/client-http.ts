@@ -94,6 +94,7 @@ export const pull = Effect.fn("pull")(function* (request: PullRequest) {
       cursor: String(request.cursor),
       itemPhotos: "1",
       recipeUnits: "1",
+      packSizes: "1",
       shoppingEdits: "1",
     },
   });

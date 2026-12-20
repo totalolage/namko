@@ -116,7 +116,8 @@ export function itemUnitGroups(input: {
   return { direct, convertible, existing, other };
 }
 
-const countUnits = ["ks", packUnit];
+export const pieceUnit = "ks";
+const countUnits = [pieceUnit, packUnit];
 const commonMeasures = ["g", "kg", "ml", "l"];
 
 /** Shopping shortcuts never restrict the searchable household catalogue. */

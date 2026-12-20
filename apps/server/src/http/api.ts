@@ -56,7 +56,11 @@ const needsShoppingEdits = Schema.is(
     Schema.Struct({ kind: Schema.Literal("move"), unit: Schema.String }),
   ]),
 );
+const needsPackSizes = Schema.is(
+  Schema.Struct({ kind: Schema.Literal("buy"), pack: Schema.Struct({ amount: Schema.Number }) }),
+);
 const PullQuery = Schema.Struct({
+  packSizes: Schema.optional(Schema.Literal("1")),
   shoppingEdits: Schema.optional(Schema.Literal("1")),
   recipeUnits: Schema.optional(Schema.Literal("1")),
   itemPhotos: Schema.optional(Schema.Literal("1")),
@@ -296,6 +300,8 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.packSizes === undefined && Arr.some(page.operations, needsPackSizes))
+    return upgradeRequired(8);
   if (input.shoppingEdits === undefined && Arr.some(page.operations, needsShoppingEdits))
     return upgradeRequired(4);
   if (input.recipeUnits === undefined && Arr.some(page.operations, needsRecipeUnits))
