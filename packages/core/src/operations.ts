@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as Str from "effect/String";
 
 const text = Schema.NonEmptyString.check(Schema.isMaxLength(256));
 const number = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1e9 }));
@@ -63,10 +64,17 @@ const sharedOperations = [
 ] as const;
 /** Pack purchases count packs in this unit; contents describe one pack and never convert. */
 export const packUnit = "balení";
-const pack = Schema.optional(Schema.Struct({ amount: positive, unit: text }));
+const contentUnit = text.check(
+  Schema.makeFilter((unit) => Str.trim(unit) !== "" && Str.trim(unit) !== packUnit),
+);
+const pack = Schema.optional(Schema.Struct({ amount: positive, unit: contentUnit }));
 const packedInPacks = Schema.makeFilter(
-  (buy: { readonly unit: string; readonly pack?: unknown }) =>
-    buy.pack === undefined || buy.unit === packUnit,
+  (buy: { readonly amount: number | null; readonly unit: string; readonly pack?: unknown }) =>
+    buy.pack === undefined ||
+    (buy.unit === packUnit &&
+      buy.amount !== null &&
+      buy.amount > 0 &&
+      Number.isInteger(buy.amount)),
 );
 
 /** Journal schema for historical and synced operations, including legacy unmeasured buys. */

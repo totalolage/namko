@@ -33,6 +33,10 @@ test("pack contents must be positive and only accompany counts of packs", () => 
     { ...valid, pack: { amount: -1, unit: "l" } },
     { ...valid, pack: { amount: Number.NaN, unit: "l" } },
     { ...valid, pack: { amount: 1, unit: "" } },
+    { ...valid, pack: { amount: 1, unit: " " } },
+    { ...valid, pack: { amount: 1, unit: packUnit } },
+    { ...valid, amount: 0.5 },
+    { ...valid, amount: null },
     { ...valid, unit: "l" },
   ]) {
     expect(Schema.is(NewOperation)(op)).toBe(false);
