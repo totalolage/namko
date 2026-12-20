@@ -170,7 +170,7 @@ export function ActionRow(props: ActionRowProps) {
         </View>
         <Animated.View
           pointerEvents="none"
-          style={[styles.tint, next && styles.nextTint, style.tint]}
+          style={[styles.tint, inset && styles.rounded, next && styles.nextTint, style.tint]}
         />
       </Animated.View>
       <Actions name={props.name} next={next} swipe={swipe} />
@@ -569,12 +569,13 @@ const paper = "#fffefa";
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
-  row: { backgroundColor: paper, borderRadius: 14 },
-  insetRow: { marginHorizontal: -rowInset },
-  insetForeground: { paddingHorizontal: rowInset },
+  row: { backgroundColor: paper },
+  rounded: { borderRadius: 14 },
+  insetRow: { borderRadius: 14, marginHorizontal: -rowInset },
+  insetForeground: { borderRadius: 14, paddingHorizontal: rowInset },
   foreground: { zIndex: 1 },
-  nextTint: { top: 4, left: -8, right: -8, borderRadius: 16 },
-  tint: { position: "absolute", inset: 0, backgroundColor: leaf, borderRadius: 14 },
+  nextTint: { top: 4 },
+  tint: { position: "absolute", inset: 0, backgroundColor: leaf },
   panel: {
     position: "absolute",
     top: 0,
@@ -584,5 +585,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  nextPanel: { top: 4, right: -8 },
+  nextPanel: { top: 4 },
 });
