@@ -55,7 +55,7 @@ function Confetti() {
 export function Completion({ celebrate }: { readonly celebrate: boolean }) {
   const reduced = useReducedMotion();
   return (
-    <View className="items-center gap-2 pb-6 pt-3" accessibilityLiveRegion="polite">
+    <View className="items-center gap-2 px-5 pb-6 pt-3" accessibilityLiveRegion="polite">
       <View className="h-36 items-center justify-center">
         {celebrate && !reduced && <Confetti />}
         <View className="rounded-full bg-sage p-2.5">

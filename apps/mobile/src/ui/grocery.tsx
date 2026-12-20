@@ -26,7 +26,8 @@ export function GroceryFace({ name, photo, detail = "", amount, checked, next }:
   return (
     <View
       className={cn(
-        next ? "-mx-2 mt-1 min-h-18.5 rounded-2xl bg-sage px-2" : "min-h-15.5 border-b border-line",
+        next ? "mt-1 min-h-18.5 bg-sage px-5" : "min-h-15.5 border-b border-line",
+        !(checked || next) && "mx-5",
         "flex-row items-center gap-2.5 py-1.5",
       )}
     >

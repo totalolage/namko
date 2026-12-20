@@ -56,7 +56,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
         style={styles.fill}
       >
         <View style={{ minHeight }}>
-          <View className="px-5 pb-3" onLayout={height(setTodoHeight)}>
+          <View className="pb-3" onLayout={height(setTodoHeight)}>
             {todo}
           </View>
         </View>
