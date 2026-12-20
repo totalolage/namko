@@ -7,7 +7,7 @@ import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import { restoreBaseline } from "./recipe-changes";
-import { perform, record, rowEdit } from "./update-list";
+import { closingRowEdit, perform, record, rowEdit } from "./update-list";
 import { committedRecipe, recipeEdit } from "./update-meals";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
@@ -164,7 +164,7 @@ const editPaused = AppDef.update("EditPaused", ($) => {
 /** Leaving a screen closes its dialogs and flushes pending edits. */
 const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
   const recipe = recipeEdit($.model);
-  const item = rowEdit($.model);
+  const item = closingRowEdit($.model);
   const next = $.evolve({
     section,
     savedRecipe: null,

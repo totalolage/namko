@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { shoppingUnitGroups } from "../../../../../packages/core/src/item-units";
 import {
   buildUnits,
   linkError,
@@ -26,7 +28,9 @@ import {
   resolveUnit,
   sectionedCatalogUnitChoices,
   sectionedUnitChoices,
+  shoppingUnitChoices,
   toTaste,
+  type UnitChoice,
   unchanged,
   unitChoices,
   unitDirectory,
@@ -389,5 +393,80 @@ describe("linking units", () => {
     if (!sent.ok) throw new Error(sent.error);
     home.send("f", sent.value);
     expect(unitLabel(home.list().units, "konzerva", 2)).toBe("konzervy");
+  });
+});
+
+describe("shopping unit shortlist", () => {
+  const home = household();
+  home.send("f", { kind: "unit", unit: "konzerva" });
+  const { units } = home.list();
+  const groups = shoppingUnitGroups({ source: home.list(), item: undefined });
+  const choices = (more: boolean) => shoppingUnitChoices({ units, groups, more });
+  const unitsOf = (found: readonly UnitChoice[]) => Arr.map(found, (choice) => choice.unit);
+
+  test("an untouched field offers only the shortlist and a way to the rest", () => {
+    const short = choices(false)("");
+    expect(unitsOf(Arr.filter(short, (choice) => choice.more !== true))).toEqual([
+      ...groups.existing,
+    ]);
+    expect(groups.existing).toContain("ks");
+    expect(groups.existing).toContain("balení");
+    expect(groups.existing).not.toContain("konzerva");
+    expect(short.at(-1)).toEqual({
+      key: "\u0000more",
+      title: "Další jednotky",
+      unit: "",
+      add: false,
+      more: true,
+    });
+    expect(Arr.every(short, (choice) => choice.section === undefined)).toBe(true);
+    expect(choices(false)("")).toEqual(choices(false)("  "));
+    expect(
+      shoppingUnitChoices({ units, groups: { ...groups, other: [] }, more: false })(""),
+    ).toEqual(Arr.filter(short, (choice) => choice.more !== true));
+  });
+
+  test("asking for more lists every household unit after the shortlist", () => {
+    const all = choices(true)("");
+    expect(Arr.some(all, (choice) => choice.more === true)).toBe(false);
+    expect(Arr.take(unitsOf(all), groups.existing.length)).toEqual([...groups.existing]);
+    expect(unitsOf(all)).toContain("konzerva");
+    expect(Arr.findFirst(all, (choice) => choice.unit === "ks")).toEqual(
+      Option.some({ key: "ks", title: "kus", unit: "ks", add: false, section: "Nejčastější" }),
+    );
+    expect(Arr.findFirst(all, (choice) => choice.unit === "konzerva")).toEqual(
+      Option.some({
+        key: "konzerva",
+        title: "konzerva",
+        unit: "konzerva",
+        add: false,
+        section: "Ostatní jednotky",
+      }),
+    );
+    expect(new Set(unitsOf(all)).size).toBe(all.length);
+  });
+
+  test("search is never restricted to the shortlist and offers unknown terms", () => {
+    for (const more of [false, true]) {
+      expect(unitsOf(choices(more)("konzerva"))).toEqual(["konzerva"]);
+      expect(unitsOf(choices(more)("konz"))).toEqual(["konzerva", "konz"]);
+      expect(unitsOf(choices(more)("bal"))).toEqual(["balení", "bal"]);
+      // A shortlisted unit the household never recorded is chosen, not added again.
+      expect(choices(more)("balení")).toEqual([
+        { key: "balení", title: "balení", unit: "balení", add: false, section: "Nejčastější" },
+      ]);
+      expect(choices(more)("plato").at(-1)).toEqual({
+        key: "\u0000add",
+        title: "+ Přidat „plato“",
+        unit: "plato",
+        add: true,
+      });
+    }
+  });
+
+  test("labels follow the locale", () => {
+    setLocale("uk");
+    expect(choices(false)("").at(-1)?.title).toBe("Більше одиниць");
+    expect(choices(true)("")[0]?.section).toBe("Найчастіші");
   });
 });

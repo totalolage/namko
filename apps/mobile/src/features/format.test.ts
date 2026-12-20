@@ -2,7 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { setLocale } from "../locale";
-import { formatPurchase, formatQuantity, matchesQuery, parseAmount, searchKey } from "./format";
+import {
+  formatPacks,
+  formatPurchase,
+  formatQuantity,
+  matchesQuery,
+  parseAmount,
+  searchKey,
+} from "./format";
 
 describe("quantities", () => {
   test("format Czech decimals and leave unmeasured needs blank", () => {
@@ -18,6 +25,15 @@ describe("quantities", () => {
     expect(formatPurchase({ amount: 12, unit: "l", label: "12 × 1 l" })).toBe("12 × 1 l · 12 l");
     expect(formatPurchase({ amount: 1, unit: "l" })).toBe("1 l");
     expect(formatPurchase({ amount: null, unit: "", label: "Karton" })).toBe("Karton");
+  });
+
+  test("show counted packs with the size of one pack", () => {
+    const pack = { amount: 0.5, unit: "kg" };
+    expect(formatPacks({ count: 2, pack })).toBe("2 × 0,5 kg");
+    expect(formatPurchase({ amount: 2, unit: "balení", pack })).toBe("2 × 0,5 kg");
+    expect(formatPurchase({ amount: 2, unit: "balení" })).toBe("2 balení");
+    // A legacy unmeasured purchase has no count to multiply.
+    expect(formatPurchase({ amount: null, unit: "balení", pack })).toBe("");
   });
 
   test("parse typed amounts and keep invalid drafts", () => {

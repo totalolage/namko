@@ -34,6 +34,8 @@ export interface MenuOption {
   readonly detail?: string;
   readonly section?: string | undefined;
   readonly add?: boolean;
+  /** A combobox keeps its list open after this option, which only changes what the list offers. */
+  readonly keepOpen?: boolean;
   readonly onPress: () => void;
 }
 

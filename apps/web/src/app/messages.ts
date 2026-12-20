@@ -35,6 +35,8 @@ export type DraftIngredient = typeof DraftIngredient.Type;
 export const UnitLookup = Schema.Struct({
   active: Schema.Int,
   typed: Schema.NullOr(Schema.String),
+  /** The full catalogue was asked for instead of the shortlist. */
+  more: Schema.optionalKey(Schema.Boolean),
 });
 export type UnitLookup = typeof UnitLookup.Type;
 
@@ -101,13 +103,16 @@ export const ItemDraft = Schema.Struct({
   unitLookup: Schema.NullOr(UnitLookup),
 });
 
-/** The open list row: its amount being edited. */
+/** The open list row: its amount and unit being edited. `unit` is the row's current unit. */
 export const RowDraft = Schema.Struct({
   error: Schema.NullOr(Schema.String),
   initial: Schema.String,
   item: Schema.String,
   unit: Schema.String,
   amount: Schema.String,
+  /** The chosen unit; the row moves there once the unit field is finished. */
+  nextUnit: Schema.optionalKey(Schema.String),
+  unitLookup: UnitLookup.pipe(Schema.NullOr, Schema.optionalKey),
 });
 export type RowDraft = typeof RowDraft.Type;
 export type ItemDraft = typeof ItemDraft.Type;
@@ -120,11 +125,21 @@ const CustomSize = Schema.Struct({
   label: Schema.String,
 });
 
+/** A pack purchase being described: how many packs and, optionally, a new size per pack. */
+const PackDraft = Schema.Struct({
+  count: Schema.String,
+  size: Schema.String,
+  unit: Schema.String,
+  unitLookup: Schema.NullOr(UnitLookup),
+});
+export type PackDraft = typeof PackDraft.Type;
+
 export const Picker = Schema.Struct({
   item: Schema.String,
   unit: Schema.String,
   custom: Schema.NullOr(CustomSize),
   older: Schema.Boolean,
+  pack: PackDraft.pipe(Schema.NullOr, Schema.optionalKey),
 });
 export type Picker = typeof Picker.Type;
 
@@ -173,6 +188,9 @@ export const Action = Schema.Union([
     unit: Schema.String,
     amount: PositiveAmount,
     label: Schema.NullOr(Schema.String),
+    pack: Schema.optionalKey(
+      Schema.Struct({ amount: PositiveAmount, unit: Schema.NonEmptyString }),
+    ),
   }),
   Schema.TaggedStruct("Plan", { recipe: Schema.String }),
   Schema.TaggedStruct("SaveRecipe", {
@@ -241,10 +259,16 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedDraftUnitLookup: { active: Schema.Int },
   ClosedDraftUnitLookup: {},
   PickedDraftUnit: { unit: Schema.String },
+  ShowedMoreDraftUnits: {},
   PickedSuggestion: { item: Schema.String, name: Schema.String },
   SubmittedDraft: {},
   OpenedRow: { item: Schema.String, unit: Schema.String },
   UpdatedRowAmount: { amount: Schema.String },
+  UpdatedRowUnit: { value: Schema.String },
+  OpenedRowUnitLookup: { active: Schema.Int },
+  ClosedRowUnitLookup: {},
+  PickedRowUnit: { unit: Schema.String },
+  ShowedMoreRowUnits: {},
   EditPaused: {},
   ClickedRemoveRow: {},
   ClickedMoveRow: { step: Schema.Literals([-1, 1]) },
@@ -267,6 +291,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedCustomUnitLookup: {},
   PickedCustomUnit: { unit: Schema.String },
   SubmittedCustomSize: {},
+  UpdatedPack: { field: Schema.Literals(["count", "size", "unit"]), value: Schema.String },
+  OpenedPackUnitLookup: { active: Schema.Int },
+  ClosedPackUnitLookup: {},
+  PickedPackUnit: { unit: Schema.String },
+  PickedPackSize: { amount: PositiveAmount, unit: Schema.String },
+  SubmittedPackSize: {},
+  SkippedPackSize: {},
   ClosedPicker: {},
   ClickedUndo: { purchase: Schema.String },
   ClickedJoin: {},

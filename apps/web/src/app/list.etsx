@@ -6,9 +6,11 @@ import {
   itemTranslationAliases,
   localizedEntityName,
 } from "../../../../packages/core/src/enrichment";
+import { shoppingUnitGroups } from "../../../../packages/core/src/item-units";
 import { choiceLabel, conflictTitle } from "../../../../packages/core/src/locale";
+import { knownPackSizes } from "../../../../packages/core/src/pack-sizes";
 import { locale, t } from "../locale";
-import type { Buy, Projection, Row } from "../present";
+import type { Buy, PackSize, Projection, Row } from "../present";
 import {
   amountInput,
   amountText,
@@ -224,6 +226,16 @@ const AddItem = (props: ScreenProps) => {
           unit={draft.unit}
           lookup={draft.unitLookup}
           units={props.shop.units}
+          groups={() =>
+            shoppingUnitGroups({
+              source: props.shop,
+              item:
+                draft.item ??
+                itemNamed({ catalog: props.shop.catalog, name: draft.name, aliases }) ??
+                undefined,
+            })
+          }
+          onMore={Msg.ShowedMoreDraftUnits()}
           onInput={(value) => Msg.UpdatedDraft({ field: "unit", value })}
           onPick={(unit) => Msg.PickedDraftUnit({ unit })}
           onOpen={(active) => Msg.OpenedDraftUnitLookup({ active })}
@@ -273,16 +285,27 @@ const RowEditor = (props: ScreenProps) => {
           </div>
         )}
         <Field
-          label={
-            row === undefined || row.unit === ""
-              ? amountLabel()
-              : t(`Množství (${row.unit})`, `Кількість (${row.unit})`)
-          }
+          label={amountLabel()}
           mode="decimal"
           value={editing?.amount ?? ""}
           onInput={(amount) => Msg.UpdatedRowAmount({ amount })}
           hint={t("Prázdné pole znamená bez množství.", "Порожнє поле означає без кількості.")}
-          class="grow"
+          class="grow basis-0"
+        />
+        <UnitCombobox
+          id="row-unit"
+          label={unitLabel()}
+          amount={editing?.amount ?? ""}
+          unit={editing?.nextUnit ?? editing?.unit ?? ""}
+          lookup={editing?.unitLookup ?? null}
+          units={props.shop.units}
+          groups={() => shoppingUnitGroups({ source: props.shop, item: editing?.item })}
+          onMore={Msg.ShowedMoreRowUnits()}
+          onInput={(value) => Msg.UpdatedRowUnit({ value })}
+          onPick={(unit) => Msg.PickedRowUnit({ unit })}
+          onOpen={(active) => Msg.OpenedRowUnitLookup({ active })}
+          onClose={Msg.ClosedRowUnitLookup()}
+          class="grow basis-0"
         />
       </Form>
       {editing !== null && editing.error !== null && <Notice tone="error">{editing.error}</Notice>}
@@ -444,6 +467,82 @@ const CustomSize = (props: {
   </Form>
 );
 
+type Pack = NonNullable<NonNullable<AppModel["picker"]>["pack"]>;
+
+const KnownPackSize = (props: { readonly size: PackSize; readonly units: Units }) => (
+  <Button
+    key={`${props.size.amount}\u0000${props.size.unit}`}
+    variant="leaf"
+    onClick={Msg.PickedPackSize({ amount: props.size.amount, unit: props.size.unit })}
+  >
+    {amountText(props.units)(props.size)}
+  </Button>
+);
+
+/** How many packs, then one pack's contents: a known size, a new one, or none. */
+const PackChoices = (props: {
+  readonly pack: Pack;
+  readonly known: readonly PackSize[];
+  readonly units: Units;
+  readonly error: string | null;
+}) => (
+  <Form
+    label={t("Velikost balení", "Розмір упаковки")}
+    onSubmit={Msg.SubmittedPackSize()}
+    class="flex flex-col gap-3"
+  >
+    <Field
+      label={t("Počet balení", "Кількість упаковок")}
+      mode="decimal"
+      value={props.pack.count}
+      onInput={(value) => Msg.UpdatedPack({ field: "count", value })}
+    />
+    {props.known.length > 0 && (
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-2 text-sm font-semibold text-muted">
+          {t("Obsah jednoho balení", "Вміст однієї упаковки")}
+        </legend>
+        <div class="flex flex-wrap gap-2">
+          {Arr.map(props.known, (size) => (
+            <KnownPackSize size={size} units={props.units} />
+          ))}
+        </div>
+      </fieldset>
+    )}
+    <div class="grid grid-cols-2 gap-2">
+      <Field
+        label={
+          props.known.length > 0
+            ? t("Jiný obsah", "Інший вміст")
+            : t("Obsah balení", "Вміст упаковки")
+        }
+        mode="decimal"
+        value={props.pack.size}
+        onInput={(value) => Msg.UpdatedPack({ field: "size", value })}
+      />
+      <UnitCombobox
+        id="pack-size-unit"
+        label={unitLabel()}
+        amount={props.pack.size}
+        unit={props.pack.unit}
+        lookup={props.pack.unitLookup}
+        units={props.units}
+        onInput={(value) => Msg.UpdatedPack({ field: "unit", value })}
+        onPick={(unit) => Msg.PickedPackUnit({ unit })}
+        onOpen={(active) => Msg.OpenedPackUnitLookup({ active })}
+        onClose={Msg.ClosedPackUnitLookup()}
+      />
+    </div>
+    {props.error !== null && <Notice tone="error">{props.error}</Notice>}
+    <Button type="submit" variant="leaf">
+      {t("Zapsat nákup", "Записати покупку")}
+    </Button>
+    <Button variant="quiet" onClick={Msg.SkippedPackSize()}>
+      {t("Bez velikosti", "Без розміру")}
+    </Button>
+  </Form>
+);
+
 const pickerTitle = (row: Row | undefined) =>
   row === undefined ? t("Koupeno", "Куплено") : t(`Koupeno: ${row.name}`, `Куплено: ${row.name}`);
 
@@ -453,6 +552,7 @@ const SizePicker = (props: ScreenProps) => {
     Arr.findFirst(props.shop.rows, (r) => r.item === picker?.item && r.unit === picker.unit),
   );
   const custom = picker?.custom ?? null;
+  const pack = picker?.pack ?? null;
   return (
     <Dialog
       open={picker !== null && row !== undefined}
@@ -467,7 +567,15 @@ const SizePicker = (props: ScreenProps) => {
           )}
         </p>
       )}
-      {custom === null && (
+      {pack !== null && (
+        <PackChoices
+          pack={pack}
+          known={knownPackSizes(props.shop.purchases, picker?.item ?? "")}
+          units={props.shop.units}
+          error={props.model.pickerError}
+        />
+      )}
+      {pack === null && custom === null && (
         <SizeChoices row={row} showOlder={picker?.older === true} units={props.shop.units} />
       )}
       {custom !== null && (

@@ -7,7 +7,7 @@ import { t } from "../../locale";
 import type { Intent, Row } from "../core";
 import { formatNumber, matchesQuery, parseAmount } from "../format";
 import { param } from "../params";
-import { resolveUnit } from "../units/units";
+import { pieceUnit, resolveUnit } from "../units/units";
 import type { Checked } from "./purchase";
 
 /** A typed item (L2) or a row being edited (L3). Fields stay as typed until saved. */
@@ -18,6 +18,9 @@ export interface ItemDraft {
 }
 
 export const emptyDraft: ItemDraft = { name: "", amount: "", unit: "" };
+
+/** A new item starts as one piece. Clearing the amount still records an unmeasured need. */
+export const newItemDraft: ItemDraft = { name: "", amount: "1", unit: pieceUnit };
 
 /** A known household item offered while typing. */
 export interface Suggestion {
@@ -38,16 +41,18 @@ export const pendingMatches =
   (catalog: ReadonlyMap<string, string>) =>
     input.chosen === undefined ? suggestions(input.draft.name)(catalog) : [];
 
-/** A draft prefilled from route params, such as a past purchase re-added from history. */
+/**
+ * A draft prefilled from route params, such as a past purchase re-added from history. A route
+ * naming no quantity starts as one piece; a named one stays as given, even when unmeasured.
+ */
 export const draftFromParams = (params: {
   readonly name?: string | string[];
   readonly amount?: string | string[];
   readonly unit?: string | string[];
-}): ItemDraft => ({
-  name: param(params.name),
-  amount: param(params.amount),
-  unit: param(params.unit),
-});
+}): ItemDraft =>
+  params.amount === undefined && params.unit === undefined
+    ? { ...newItemDraft, name: param(params.name) }
+    : { name: param(params.name), amount: param(params.amount), unit: param(params.unit) };
 
 function quantity(
   draft: ItemDraft,

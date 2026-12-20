@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { knownPackSizes } from "../../../../../packages/core/src/pack-sizes";
 import { unitNames } from "../../../../../packages/core/src/unit-catalog";
 import { setLocale } from "../../locale";
 import type { Intent, Row } from "../core";
@@ -13,15 +14,18 @@ import {
   editIntents,
   emptyDraft,
   matchedItem,
+  newItemDraft,
   pendingMatches,
   suggestions,
 } from "./draft";
 import { finishIntent, finishView, joinIntent } from "./finish";
-import { findRow, listView, progress, rowAmount } from "./list-view";
+import { basketAmount, findRow, listView, progress, rowAmount } from "./list-view";
 import {
   customPurchase,
   packageDraft,
   packageTotal,
+  packDraft,
+  packPurchase,
   purchaseButtonLabel,
   purchaseOptions,
   tap,
@@ -202,7 +206,8 @@ describe("shared list (L0–L3, L7)", () => {
     home.send("o", buyOf(listView("o")(home.list()).next));
     const view = listView("f")(home.list());
     expect(view.next?.name).toBe("Vejce");
-    expect(rowAmount(must(view.next))).toBe("10 ks");
+    // Pieces drop their unit on shopping rows.
+    expect(rowAmount(must(view.next))).toBe("10");
     home.send("o", buyOf(listView("o")(home.list()).next));
     const after = listView("f")(home.list());
     expect(after.next?.name).toBe("Chléb");
@@ -341,6 +346,14 @@ describe("add and edit (L2, L3)", () => {
     expect(suggestions(" ")(catalog)).toEqual([]);
     const draft = draftFromParams({ name: ["mle", "x"], unit: "l" });
     expect(draft).toEqual({ name: "mle", amount: "", unit: "l" });
+    // A new item starts as one piece; a re-added unmeasured purchase stays unmeasured.
+    expect(draftFromParams({})).toEqual({ name: "", amount: "1", unit: "ks" });
+    expect(draftFromParams({ name: "Rohlík" })).toEqual({ ...newItemDraft, name: "Rohlík" });
+    expect(draftFromParams({ name: "Sůl", amount: "", unit: "" })).toEqual({
+      name: "Sůl",
+      amount: "",
+      unit: "",
+    });
     expect(pendingMatches({ chosen: undefined, draft })(catalog)).toHaveLength(1);
     expect(pendingMatches({ chosen: "milk", draft })(catalog)).toEqual([]);
     expect(
@@ -583,5 +596,88 @@ describe("Ukrainian copy", () => {
     expect(purchaseButtonLabel({ count: "12", contents: "1", unit: "l", label: "" })).toBe(
       "Do košíku · 12 l",
     );
+  });
+});
+
+describe("pieces and packs on the shopping list", () => {
+  test("a default piece ticks at once, hides its unit and a legacy unmeasured need stays unmeasured", () => {
+    const home = household();
+    home.send("f", add("Sůl", "", ""));
+    home.send("f", add("Vejce", "10", "ks"));
+    home.send("f", add("Rohlík", newItemDraft.amount, newItemDraft.unit));
+    const rows = home.list().rows;
+    const row = (name: string) =>
+      must(Arr.findFirst(rows, (r) => r.name === name).pipe(Option.getOrUndefined));
+    expect(rowAmount(row("Rohlík"))).toBe("");
+    expect(rowAmount(row("Vejce"))).toBe("10");
+    expect(rowAmount(row("Sůl"))).toBe("");
+    expect(row("Sůl")).toMatchObject({ amount: null, due: null, unit: "" });
+    expect(draftOf(row("Sůl"))).toEqual({ name: "Sůl", amount: "", unit: "" });
+    expect(
+      editIntents({ ...draftOf(row("Sůl")), baseline: draftOf(row("Sůl")) })(row("Sůl")),
+    ).toEqual({
+      ok: true,
+      value: [],
+    });
+    expect(tap(purchaseIds)(row("Sůl"))).toBeUndefined();
+    home.send("f", buyOf(row("Rohlík")));
+    home.send("f", buyOf(row("Vejce")));
+    const view = listView("f")(home.list());
+    expect(names(view.outstanding)).toEqual(["Sůl"]);
+    expect(Arr.map(view.basket, basketAmount)).toEqual(["10", ""]);
+    // A partly bought piece row keeps counting without the unit.
+    home.send("f", add("Vejce", "3", "ks"));
+    expect(rowAmount(must(listView("f")(home.list()).next))).toBe("3");
+  });
+
+  test("a pack need asks first, records the count with an optional size and undoes cleanly", () => {
+    const home = household();
+    home.send("f", add("Mouka", "2", "balení"));
+    home.send("f", add("Mléko", "3", "l"));
+    const flour = () =>
+      must(Arr.findFirst(home.list().rows, (r) => r.name === "Mouka").pipe(Option.getOrUndefined));
+    expect(rowAmount(flour())).toBe("2 balení");
+    expect(tap(purchaseIds)(flour())).toBeUndefined();
+    expect(knownPackSizes(home.list().purchases, flour().item)).toEqual([]);
+    const draft = packDraft([])(flour());
+    expect(draft).toEqual({ count: "2", contents: "", unit: "" });
+    const sized = packPurchase({
+      row: flour(),
+      draft: { count: "1", contents: "0,5", unit: "kg" },
+      sized: true,
+      id: purchaseIds,
+    });
+    if (!sized.ok) throw new Error(sized.error);
+    expect(sized.value).toMatchObject({
+      kind: "buy",
+      amount: 1,
+      unit: "balení",
+      pack: { amount: 0.5, unit: "kg" },
+    });
+    home.send("f", sized.value);
+    expect(flour()).toMatchObject({ due: 1, done: false });
+    expect(Arr.map(listView("f")(home.list()).basket, basketAmount)).toEqual(["1 × 0,5 kg"]);
+    const known = knownPackSizes(home.list().purchases, flour().item);
+    expect(known).toEqual([{ amount: 0.5, unit: "kg" }]);
+    expect(packDraft(known)(flour())).toEqual({ count: "1", contents: "0,5", unit: "kg" });
+    const skipped = packPurchase({
+      row: flour(),
+      draft: packDraft(known)(flour()),
+      sized: false,
+      id: purchaseIds,
+    });
+    if (!skipped.ok) throw new Error(skipped.error);
+    expect(skipped.value).not.toHaveProperty("pack");
+    home.send("f", skipped.value);
+    expect(flour().done).toBe(true);
+    expect(Arr.map(listView("f")(home.list()).basket, basketAmount)).toEqual([
+      "1 balení",
+      "1 × 0,5 kg",
+    ]);
+    // Measured rows beside it still tick with one tap.
+    expect(buyOf(listView("f")(home.list()).next)).toMatchObject({ amount: 3, unit: "l" });
+    home.send("f", undo(sized.value));
+    expect(flour()).toMatchObject({ due: 1, done: false });
+    expect(knownPackSizes(home.list().purchases, flour().item)).toEqual([]);
   });
 });

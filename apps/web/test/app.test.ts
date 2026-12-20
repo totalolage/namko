@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -32,6 +33,11 @@ const janaInvitation = /jana@example.com/;
 const needsConnection = /vyžaduje připojení/;
 const pendingClose = "Uzavření nákupu čeká na připojení.";
 const centeredDialogClass = /\bm-auto\b/;
+const twoLitrePacks = /2 × 1 l/;
+const tablespoon = /lžíce/;
+const moreUnits = /Další jednotky/;
+const packContents = /obsah jednoho balení/;
+const positivePacks = /Počet balení musí být kladné celé číslo/;
 
 const sameAction = Schema.toEquivalence(Action);
 const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
@@ -44,6 +50,7 @@ const textbox = (name: string) => HtmlLocator.role("textbox", { name });
 const combobox = (name: string) => HtmlLocator.role("combobox", { name });
 const option = (name: string) => HtmlLocator.role("option", { name });
 const dialog = (name: string) => HtmlLocator.role("dialog", { name });
+const rowAmount = (name: string) => Locator.inside(dialog(name), textbox("Množství"));
 const heading = (name: string) => HtmlLocator.role("heading", { name });
 const installLink = HtmlLocator.role("link", { name: "Nainstalovat aplikaci pro Android" });
 const language = (name: string) =>
@@ -90,6 +97,23 @@ const performed = (s: Scene, action: Action) => {
     throw new Error(`Expected ${action._tag} as sent, got ${sent?.action._tag ?? "nothing"}`);
   }
   s.resolve(Perform, Msg.SucceededAction({ action: action._tag }));
+};
+
+/** Acknowledges several Perform commands sent together, in order. */
+const performedAll = (s: Scene, actions: readonly Action[]) => {
+  const sent = Arr.flatMap(s.pending, (pending) => {
+    const decoded = Option.getOrUndefined(sentAction(pending.command.args));
+    return decoded === undefined ? [] : [decoded.action];
+  });
+  const matches =
+    sent.length === actions.length &&
+    Arr.every(sent, (action, i) => {
+      const expected = actions[i];
+      return expected !== undefined && sameAction(action, expected);
+    });
+  if (!matches)
+    throw new Error(`Expected ${actions.length} matching actions, received ${sent.length}`);
+  for (const action of actions) s.resolve(Perform, Msg.SucceededAction({ action: action._tag }));
 };
 
 const milk = op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 3 });
@@ -207,16 +231,16 @@ describe("shared list (L0–L3, S1)", () => {
           s.click(unit);
           s.expectMount(RevealOption({ key: "shopping-unit-options" }));
           s.keydown(unit, "Escape");
-          s.type(unit, "balení");
+          s.type(unit, "lístek");
           s.expectMount(RevealOption({ key: "shopping-unit-options" }));
-          s.click(option("+ Přidat „balení“"));
-          s.expect(unit).toHaveValue("balení");
+          s.click(option("+ Přidat „lístek“"));
+          s.expect(unit).toHaveValue("lístek");
           s.click(button("Přidat položku"));
           performed(s, {
             _tag: "AddItem",
             item: null,
             name: "Bobkový list",
-            unit: "balení",
+            unit: "lístek",
             amount: 1,
           });
           s.type(combobox("Položka"), "Olej").type(textbox("Množství"), "2").type(unit, "LZICE");
@@ -254,7 +278,8 @@ describe("shared list (L0–L3, S1)", () => {
           s.type(combobox("Položka"), "mlé");
           s.expectMount(RevealOption({ key: "shopping-item-options" }));
           s.click(option("Mléko")).click(button("Přidat položku"));
-          performed(s, { _tag: "AddItem", item: "milk", name: "Mléko", unit: "", amount: null });
+          // A new entry starts at one piece.
+          performed(s, { _tag: "AddItem", item: "milk", name: "Mléko", unit: "ks", amount: 1 });
         }),
       ),
     ).resolves.toBeUndefined());
@@ -324,7 +349,7 @@ describe("shared list (L0–L3, S1)", () => {
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
           s.click(button("Upravit Mléko"));
           s.expect(button("Uložit")).toBeAbsent();
-          const amount = textbox("Množství (l)");
+          const amount = rowAmount("Mléko");
           s.type(amount, "-1").resolve(EditDelay, Msg.EditPaused());
           s.expect(Locator.text("Množství musí být nezáporné číslo.")).toExist();
           s.expectNone();
@@ -346,7 +371,7 @@ describe("shared list (L0–L3, S1)", () => {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
           s.click(button("Upravit Mléko"))
-            .type(textbox("Množství (l)"), "4")
+            .type(rowAmount("Mléko"), "4")
             .resolve(EditDelay, Msg.EditPaused());
           const decoded = Schema.decodeUnknownOption(Schema.Struct({ origin: EditOrigin }))(
             s.pending.at(-1)?.command.args,
@@ -354,7 +379,7 @@ describe("shared list (L0–L3, S1)", () => {
           if (Option.isNone(decoded)) return yield* Effect.die("Missing edit origin");
           s.resolve(Perform, Msg.FailedEdit(decoded.value));
           s.expect(Locator.text("Změny se nepodařilo uložit.")).toExist();
-          s.expect(textbox("Množství (l)")).toHaveValue("4");
+          s.expect(rowAmount("Mléko")).toHaveValue("4");
           s.click(button("Zavřít"));
           performed(s, {
             _tag: "Record",
@@ -371,7 +396,7 @@ describe("shared list (L0–L3, S1)", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Upravit Mléko")).type(textbox("Množství (l)"), "4");
+          s.click(button("Upravit Mléko")).type(rowAmount("Mléko"), "4");
           const removed = op({ kind: "remove", item: "milk", unit: "l" });
           s.subscription("client", Msg.ChangedClient({ state: ready([milk, removed]) }));
           s.resolve(EditDelay, Msg.EditPaused()).expectNone();
@@ -386,7 +411,7 @@ describe("shared list (L0–L3, S1)", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Upravit Mléko")).type(textbox("Množství (l)"), "9");
+          s.click(button("Upravit Mléko")).type(rowAmount("Mléko"), "9");
           s.subscription(
             "client",
             Msg.ChangedClient({ state: { ...ready([]), membership: "new" } }),
@@ -405,8 +430,8 @@ describe("shared list (L0–L3, S1)", () => {
           s.expectMount(RevealNext({ key: "bread//2/0" }));
           s.click(button("Upravit Mléko"));
           s.expect(dialog("Mléko")).toExist();
-          s.expect(textbox("Množství (l)")).toHaveValue("3");
-          s.type(textbox("Množství (l)"), "2,5").click(button("Zavřít"));
+          s.expect(rowAmount("Mléko")).toHaveValue("3");
+          s.type(rowAmount("Mléko"), "2,5").click(button("Zavřít"));
           performed(s, {
             _tag: "Record",
             intent: { kind: "set", item: "milk", unit: "l", amount: 2.5 },
@@ -432,6 +457,200 @@ describe("shared list (L0–L3, S1)", () => {
           s.expect(button("Synchronizovat")).toBeAbsent();
           s.subscription("client", Msg.ChangedClient({ state: ready(operations) }));
           s.expect(Locator.text(pendingClose)).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+});
+
+describe("shopping quantities", () => {
+  const units = HtmlLocator.role("listbox", { name: "Jednotky domácnosti" });
+
+  test("a new item starts at one piece and lists every unit behind More units", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([]));
+          const unit = combobox("Jednotka");
+          s.expect(textbox("Množství")).toHaveValue("1");
+          s.expect(unit).toHaveValue("ks");
+          s.click(unit);
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.expect(option("Další jednotky…")).toExist();
+          s.expect(Locator.inside(units, Locator.text("lžíce", { exact: false }))).toBeAbsent();
+          s.click(option("Další jednotky…"));
+          s.expect(units).toHaveText(tablespoon);
+          s.expect(units).toHaveText(moreUnits);
+          s.keydown(unit, "Escape");
+          s.click(unit);
+          s.expectMount(RevealOption({ key: "shopping-unit-options" }));
+          s.expect(Locator.inside(units, Locator.text("lžíce", { exact: false }))).toBeAbsent();
+          s.type(unit, "lzi");
+          s.expect(units).toHaveText(tablespoon);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("pieces tick at once and read as a bare count, a single piece as just its name", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const card = op({ kind: "add", item: "card", name: "Přání", unit: "ks", amount: 1 });
+          const books = op({
+            kind: "add",
+            item: "books",
+            name: "Omalovánky",
+            unit: "ks",
+            amount: 2,
+          });
+          const s = yield* open(ready([card, books]));
+          s.expectMount(RevealNext({ key: "books/ks/2/0" }));
+          const list = HtmlLocator.role("list", { name: "Zbývá koupit" });
+          s.expect(Locator.inside(list, Locator.text("ks", { exact: false }))).toBeAbsent();
+          s.expect(Locator.inside(list, Locator.text("2"))).toExist();
+          s.click(HtmlLocator.role("checkbox", { name: "Koupit Omalovánky" }));
+          performed(s, { _tag: "Buy", item: "books", unit: "ks", amount: 2, label: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the row editor moves a row to the unit picked from its shortlist", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([milk]));
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Upravit Mléko"));
+          const unit = Locator.inside(dialog("Mléko"), combobox("Jednotka"));
+          s.expect(unit).toHaveValue("l");
+          s.type(rowAmount("Mléko"), "2").type(unit, "balení");
+          s.expectMount(RevealOption({ key: "row-unit-options" }));
+          s.click(option("balení"));
+          performedAll(s, [
+            { _tag: "Record", intent: { kind: "remove", item: "milk", unit: "l" } },
+            {
+              _tag: "Record",
+              intent: { kind: "add", item: "milk", name: "Mléko", unit: "balení", amount: 2 },
+            },
+          ]);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("an unmeasured legacy row stays unmeasured in the editor", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([bread]));
+          s.expectMount(RevealNext({ key: "bread//1/0" }));
+          s.click(button("Upravit Chléb"));
+          s.expect(rowAmount("Chléb")).toHaveValue("");
+          s.expect(Locator.inside(dialog("Chléb"), combobox("Jednotka"))).toHaveValue("");
+          s.click(button("Zavřít"));
+          s.expectNone();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  const packs = [
+    op({ kind: "add", item: "milk", name: "Mléko", unit: "balení", amount: 1 }),
+    op({
+      kind: "buy",
+      item: "milk",
+      unit: "balení",
+      amount: 1,
+      purchase: "old",
+      pack: { amount: 1, unit: "l" },
+    }),
+    op({ kind: "finish", everyone: false }),
+    by({ membership: "me", trip: 1 })({
+      kind: "add",
+      item: "milk",
+      name: "Mléko",
+      unit: "balení",
+      amount: 2,
+    }),
+  ];
+  const picker = dialog("Koupeno: Mléko");
+  const tapMilk = (s: Scene) => {
+    s.click(HtmlLocator.role("checkbox", { name: "Koupit Mléko" }));
+    s.expect(picker).toExist();
+  };
+
+  test("a pack row asks how many packs and offers sizes bought before", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready(packs));
+          s.expectMount(RevealNext({ key: "milk/balení/1/0" }));
+          tapMilk(s);
+          s.expect(Locator.inside(picker, textbox("Počet balení"))).toHaveValue("2");
+          s.click(Locator.inside(picker, button("1 l")));
+          performed(s, {
+            _tag: "Buy",
+            item: "milk",
+            unit: "balení",
+            amount: 2,
+            label: null,
+            pack: { amount: 1, unit: "l" },
+          });
+          tapMilk(s);
+          s.type(Locator.inside(picker, textbox("Počet balení")), "1")
+            .type(Locator.inside(picker, textbox("Jiný obsah")), "500")
+            .type(Locator.inside(picker, combobox("Jednotka")), "ml");
+          s.expectMount(RevealOption({ key: "pack-size-unit-options" }));
+          s.click(Locator.inside(picker, button("Zapsat nákup")));
+          performed(s, {
+            _tag: "Buy",
+            item: "milk",
+            unit: "balení",
+            amount: 1,
+            label: null,
+            pack: { amount: 500, unit: "ml" },
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a pack size can be skipped but the count must be positive", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready(packs));
+          s.expectMount(RevealNext({ key: "milk/balení/1/0" }));
+          tapMilk(s);
+          s.click(Locator.inside(picker, button("Zapsat nákup")));
+          s.expect(Locator.inside(picker, HtmlLocator.role("alert"))).toHaveText(packContents);
+          s.type(Locator.inside(picker, textbox("Počet balení")), "0");
+          s.click(Locator.inside(picker, button("Bez velikosti")));
+          s.expect(Locator.inside(picker, HtmlLocator.role("alert"))).toHaveText(positivePacks);
+          s.type(Locator.inside(picker, textbox("Počet balení")), "1,5");
+          s.click(Locator.inside(picker, button("1 l")));
+          s.expect(Locator.inside(picker, HtmlLocator.role("alert"))).toHaveText(positivePacks);
+          s.type(Locator.inside(picker, textbox("Počet balení")), "3");
+          s.click(Locator.inside(picker, button("Bez velikosti")));
+          performed(s, { _tag: "Buy", item: "milk", unit: "balení", amount: 3, label: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("the basket shows pack purchases as count × contents and undo still works", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const bought = by({ membership: "me", trip: 1 })({
+            kind: "buy",
+            item: "milk",
+            unit: "balení",
+            amount: 2,
+            purchase: "p2",
+            pack: { amount: 1, unit: "l" },
+          });
+          const s = yield* open(ready([...packs, bought]));
+          s.expectMount(RevealNext({ key: "done" }));
+          const basket = HtmlLocator.role("region", { name: "V košíku" });
+          s.expect(basket).toHaveText(twoLitrePacks);
+          s.click(Locator.inside(basket, button("Vrátit")));
+          performed(s, { _tag: "Record", intent: { kind: "undo", purchase: "p2" } });
         }),
       ),
     ).resolves.toBeUndefined());

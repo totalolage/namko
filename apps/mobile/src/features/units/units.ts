@@ -62,6 +62,9 @@ const unitSectionLabels = () => ({
   other: t("Ostatní jednotky", "Інші одиниці"),
 });
 
+/** Pieces are the default shopping unit; shopping rows leave the unit out. */
+export const pieceUnit = "ks";
+
 /** A unit dropdown option: a household unit, or the typed term to add. */
 export interface UnitChoice {
   readonly key: string;
@@ -69,6 +72,8 @@ export interface UnitChoice {
   readonly unit: string;
   readonly add: boolean;
   readonly section?: string | undefined;
+  /** Reveals every household unit instead of choosing one. */
+  readonly more?: true;
 }
 
 const toUnitChoice =
@@ -94,8 +99,9 @@ const sectionedChoices = (input: {
   readonly other: readonly string[];
   readonly titleOf: (unit: string) => string;
   readonly create: string | undefined;
+  readonly labels?: ReturnType<typeof unitSectionLabels>;
 }): UnitChoice[] => {
-  const labels = unitSectionLabels();
+  const labels = input.labels ?? unitSectionLabels();
   const sectioned = input.existing.length > 0;
   const found = [
     ...Arr.map(
@@ -172,6 +178,54 @@ export const sectionedCatalogUnitChoices =
     const existingSet = new Set(existing);
     const other = Arr.filter(matched, (unit) => !existingSet.has(unit));
     return sectionedChoices({ existing, other, titleOf, create });
+  };
+
+const shoppingSectionLabels = () => ({
+  existing: t("Nejčastější", "Найчастіші"),
+  other: t("Ostatní jednotky", "Інші одиниці"),
+});
+
+const moreUnits = (): UnitChoice => ({
+  key: "\u0000more",
+  title: t("Další jednotky", "Більше одиниць"),
+  unit: "",
+  add: false,
+  more: true,
+});
+
+/**
+ * A shopping row's unit options. An untouched field offers the shortlist and a way to the rest.
+ * Searching, or asking for more, covers every household unit and the typed term when new.
+ */
+export const shoppingUnitChoices =
+  (input: {
+    readonly units: UnitCatalog;
+    readonly groups: Pick<ItemUnitGroups, "existing" | "other">;
+    readonly more: boolean;
+  }) =>
+  (query: string): UnitChoice[] => {
+    const { groups } = input;
+    const { matched, create, titleOf } = matchedCatalogUnits(input.units, query);
+    if (unitKey(query) === "" && !input.more) {
+      const shortlist = Arr.map(groups.existing, toUnitChoice(titleOf, undefined));
+      return groups.other.length === 0 ? shortlist : [...shortlist, moreUnits()];
+    }
+    // The shortlist can name units the household has not recorded yet.
+    const matchedSet = new Set(matched);
+    const matches = matchesUnitTerms(Str.trim(query));
+    const existing = Arr.filter(
+      groups.existing,
+      (unit) => matchedSet.has(unit) || matches([unit, ...aliases(unit)]),
+    );
+    const other = Arr.filter(matched, (unit) => !existing.includes(unit));
+    const known = create !== undefined && namedUnit(groups.existing)(create) !== null;
+    return sectionedChoices({
+      existing,
+      other,
+      titleOf,
+      create: known ? undefined : create,
+      labels: shoppingSectionLabels(),
+    });
   };
 
 /** The unit field's text: the raw term while editing, its plural for the amount otherwise. */

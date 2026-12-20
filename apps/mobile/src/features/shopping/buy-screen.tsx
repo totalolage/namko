@@ -14,7 +14,8 @@ import { param } from "../params";
 import { useHousehold, useSend } from "../session/hooks";
 import { CustomPackForm } from "./custom-screen";
 import { findRow } from "./list-view";
-import { type PurchaseChoice, purchaseOptions } from "./purchase";
+import { PackNeedForm } from "./pack-form";
+import { isPackRow, type PurchaseChoice, purchaseOptions } from "./purchase";
 
 const leaf = "#14573b";
 
@@ -136,6 +137,15 @@ function SizesView({ row, onCustom }: { readonly row: Row; readonly onCustom: ()
   );
 }
 
+/** A need counted in packs asks how many were taken and what one holds. */
+function PackSheet({ row }: { readonly row: Row }) {
+  return (
+    <Sheet onClose={router.back} title={t("Kolik balení berete?", "Скільки упаковок берете?")}>
+      <PackNeedForm row={row} />
+    </Sheet>
+  );
+}
+
 function BuySheet({ row }: { readonly row: Row }) {
   const hasChoices = row.usual.length > 0 || (row.due !== null && row.due > 0);
   const [custom, setCustom] = useState<boolean>(() => !hasChoices);
@@ -154,7 +164,7 @@ function BuySheet({ row }: { readonly row: Row }) {
   );
 }
 
-/** L4: usual shortcuts, the planned amount and an in-place custom pack form. */
+/** L4: usual shortcuts, the planned amount and an in-place custom pack form, or the pack sheet. */
 export function BuyScreen() {
   const params = useLocalSearchParams<{ item?: string; unit?: string }>();
   const { list } = useHousehold();
@@ -168,5 +178,5 @@ export function BuyScreen() {
         {null}
       </Sheet>
     );
-  return <BuySheet row={row.value} />;
+  return isPackRow(row.value) ? <PackSheet row={row.value} /> : <BuySheet row={row.value} />;
 }
