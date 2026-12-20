@@ -274,6 +274,32 @@ export function createFlightStore() {
 
 type FlightStore = ReturnType<typeof createFlightStore>;
 
+/** Decode before hiding the origin. A failed decode still navigates without motion. */
+export function beginFlight({
+  store,
+  overlay,
+  focused,
+  activate,
+  go,
+}: {
+  readonly store: FlightStore;
+  readonly overlay: Flight;
+  readonly focused: () => boolean;
+  readonly activate: () => void;
+  readonly go: () => void;
+}) {
+  const start = (ready: boolean) => {
+    if (!focused()) return;
+    if (ready) {
+      activate();
+      store.launch(overlay);
+    }
+    go();
+  };
+  if (overlay.photo.kind !== "ready") return start(true);
+  store.prepare(overlay, start);
+}
+
 /**
  * Lands a waiting flight once its destination registers: one measurement, run by `frame` after
  * the next layout. An unmeasurable destination ends the flight. Returns the unsubscribe.

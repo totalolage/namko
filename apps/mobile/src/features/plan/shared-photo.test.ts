@@ -3,6 +3,7 @@ import { durations } from "../../ui/motion";
 import {
   abandon,
   awaitLanding,
+  beginFlight,
   cardFrames,
   createFlightStore,
   destination,
@@ -183,17 +184,21 @@ describe("flight store", () => {
     for (const direction of ["open", "close"] as const) {
       const store = createFlightStore();
       const overlay = { ...flight, direction, to: undefined };
-      const starts: boolean[] = [];
-      store.prepare(overlay, (ready) => {
-        starts.push(ready);
-        if (ready) store.launch(overlay);
+      const events: string[] = [];
+      beginFlight({
+        store,
+        overlay,
+        focused: () => true,
+        activate: () => events.push("activate"),
+        go: () => events.push("navigate"),
       });
+      expect(events).toEqual([]);
       store.prepared({ ...overlay }, true);
       expect(store.overlay()).toBe(overlay);
       expect(hiddenBy(overlay.key)(store.flight())).toBe(false);
       store.prepared(overlay, true);
       store.prepared(overlay, false);
-      expect(starts).toEqual([true]);
+      expect(events).toEqual(["activate", "navigate"]);
       expect(store.flight()?.photo).toBe(overlay.photo);
       expect(hiddenBy(overlay.key)(store.flight())).toBe(true);
     }
@@ -202,12 +207,39 @@ describe("flight store", () => {
   test("a failed or timed out decode skips motion and ignores late completion", () => {
     const store = createFlightStore();
     const overlay = { ...flight, to: undefined };
-    const starts: boolean[] = [];
-    store.prepare(overlay, (ready) => starts.push(ready));
+    const events: string[] = [];
+    beginFlight({
+      store,
+      overlay,
+      focused: () => true,
+      activate: () => events.push("activate"),
+      go: () => events.push("navigate"),
+    });
     store.prepared(overlay, false);
     store.prepared(overlay, true);
-    expect(starts).toEqual([false]);
+    expect(events).toEqual(["navigate"]);
     expect(store.overlay()).toBeUndefined();
+  });
+
+  test("leaving during decode cancels navigation and placeholders start immediately", () => {
+    const store = createFlightStore();
+    const overlay = { ...flight, to: undefined };
+    const events: string[] = [];
+    const actions = {
+      store,
+      activate: () => events.push("activate"),
+      go: () => events.push("navigate"),
+    };
+    beginFlight({ ...actions, overlay, focused: () => false });
+    store.prepared(overlay, true);
+    expect(events).toEqual([]);
+    expect(store.overlay()).toBeUndefined();
+    beginFlight({
+      ...actions,
+      overlay: { ...overlay, photo: { kind: "empty" } },
+      focused: () => true,
+    });
+    expect(events).toEqual(["activate", "navigate"]);
   });
 
   test("one flight at a time, landing only for the recipe in the air", () => {

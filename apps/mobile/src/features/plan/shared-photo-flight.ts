@@ -22,6 +22,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fork } from "../../runtime/request-intent";
 import { curves, durations } from "../../ui/motion";
 import {
+  beginFlight,
   createFlightStore,
   type Direction,
   endpointOf,
@@ -234,16 +235,12 @@ export function launchFlight({
     if (flights.overlay() !== undefined) return;
     if (from === undefined) return go();
     progress.set(startProgress(flight.direction));
-    const overlay = { ...flight, photo, from, to: undefined };
-    const start = (ready: boolean) => {
-      if (!endpoint.focused()) return;
-      if (ready) {
-        active.set(1);
-        flights.launch(overlay);
-      }
-      go();
-    };
-    if (photo.kind !== "ready") return start(true);
-    flights.prepare(overlay, start);
+    beginFlight({
+      store: flights,
+      overlay: { ...flight, photo, from, to: undefined },
+      focused: endpoint.focused,
+      activate: () => active.set(1),
+      go,
+    });
   });
 }
