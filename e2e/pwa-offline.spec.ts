@@ -6,6 +6,7 @@ import {
   expectQuietSync,
   finishButton,
   readHaptics,
+  requireBox,
   waitForSyncPush,
 } from "./helpers";
 
@@ -24,6 +25,30 @@ async function expectBasketBelowFold(page: Page): Promise<void> {
 
 test.describe("installed PWA and offline shopping", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test("ticking the final item hides a partially visible basket", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.seedShoppingItem({ item: "milk", name: "Mléko", amount: 1, unit: "l" });
+    await household.seedShoppingItem({ item: "pears", name: "Hrušky", amount: 1, unit: "kg" });
+    await household.push([{ kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    await list.getByLabel("Koupeno Mléko", { exact: true }).click();
+    await expect(list.getByLabel("Vrátit Mléko", { exact: true })).toBeVisible();
+    await expectBasketBelowFold(page);
+    await list.evaluate((node) => {
+      node.scrollTop = 16;
+    });
+    const row = list.getByLabel("Koupeno Hrušky", { exact: true });
+    const box = await requireBox(row, "last unchecked item");
+    expect(await list.evaluate((node) => node.scrollTop)).toBe(16);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByText("Vše je v košíku!", { exact: true })).toBeVisible();
+    await expectBasketBelowFold(page);
+  });
 
   test("catches up on reconnect, works offline with haptics and keeps API responses out of CacheStorage", async ({
     connectedPage: page,
