@@ -130,11 +130,10 @@ function useAnchor(
   const previous = useRef<{ y: number; purchaseCount: number } | null>(null);
   useLayoutEffect(() => {
     const last = previous.current;
+    if (last?.y === y && last.purchaseCount === purchaseCount) return;
     previous.current = { y, purchaseCount };
-    if (last !== null && purchaseCount >= last.purchaseCount) {
-      // Only move back far enough to keep the basket below the fold.
-      if (y === last.y || (y < last.y && scroll.value <= y)) return;
-    }
+    // Only move back far enough to keep the basket below the fold.
+    if (last && purchaseCount >= last.purchaseCount && y <= last.y && scroll.value <= y) return;
     list.current?.scrollTo({ y, animated: false });
   });
 }
