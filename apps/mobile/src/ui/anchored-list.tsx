@@ -40,10 +40,7 @@ export interface AnchoredListProps {
  */
 export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredListProps) {
   const list = useAnimatedRef<NativeScrollView>();
-  const [layout, setLayout] = useState({ count: purchaseCount, collapsed: false });
-  if (layout.count !== purchaseCount) {
-    setLayout({ count: purchaseCount, collapsed: purchaseCount > layout.count });
-  }
+  const basketLayout = useBasketLayout(purchaseCount);
   const [viewport, setViewport] = useState(0);
   const [todoHeight, setTodoHeight] = useState(0);
   const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
@@ -65,15 +62,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
             {todo}
           </View>
         </View>
-        {/* Let the scroll view clamp to the new unchecked height in the removal layout. */}
-        <View
-          style={layout.collapsed ? styles.collapsed : undefined}
-          onLayout={(event) => {
-            if (event.nativeEvent.layout.height === 0) {
-              setLayout((current) => ({ ...current, collapsed: false }));
-            }
-          }}
-        >
+        <View {...basketLayout}>
           <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
             {/* The list's edge casts a soft shadow onto the basket. */}
             <View pointerEvents="none" style={styles.edge} />
@@ -83,6 +72,20 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
       </ScrollView>
     </ReorderContext>
   );
+}
+
+/** Exclude the basket for one layout so the scroll view clamps as the row disappears. */
+function useBasketLayout(purchaseCount: number) {
+  const [layout, setLayout] = useState({ count: purchaseCount, collapsed: false });
+  if (layout.count !== purchaseCount) {
+    setLayout({ count: purchaseCount, collapsed: purchaseCount > layout.count });
+  }
+  const onLayout = (event: LayoutChangeEvent) => {
+    if (event.nativeEvent.layout.height === 0) {
+      setLayout((current) => ({ ...current, collapsed: false }));
+    }
+  };
+  return { onLayout, style: layout.collapsed ? styles.collapsed : undefined };
 }
 
 export function ReorderScrollView(props: ScrollViewProps) {
