@@ -15,6 +15,36 @@ import {
 
 const manualImageAction = /fotku|obrázek|ilustraci/;
 
+async function tickAndTrack(list: Locator, ticked: number, stationary: number) {
+  const next = list.getByLabel(`Koupeno Jablko ${stationary}`, { exact: true });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  const tracker = await next.evaluateHandle((row) => {
+    const positions = [row.getBoundingClientRect().top];
+    const sample = () => {
+      positions.push(row.getBoundingClientRect().top);
+      frame = requestAnimationFrame(sample);
+    };
+    let frame = requestAnimationFrame(sample);
+    return { positions, stop: () => cancelAnimationFrame(frame) };
+  });
+  await list.getByLabel(`Koupeno Jablko ${ticked}`, { exact: true }).click();
+  await expect(list.getByLabel(`Vrátit Jablko ${ticked}`, { exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      list.getByTestId("shopping-basket").evaluate((node) => node.parentElement?.clientHeight),
+    )
+    .toBeGreaterThan(0);
+  const positions = await tracker.evaluate(async (recording) => {
+    // Include the layout after the basket becomes scrollable again.
+    for (let i = 0; i < 12; i++)
+      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    recording.stop();
+    return recording.positions;
+  });
+  await tracker.dispose();
+  expect(Math.max(...positions) - Math.min(...positions)).toBeLessThanOrEqual(1);
+}
+
 async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
   const dialog = page.getByRole("dialog");
   await row.hover();
@@ -190,7 +220,8 @@ test.describe("mobile shopping interactions", () => {
       await expect(dialog.getByRole("button", { name: manualImageAction })).toHaveCount(0);
     });
   }
-  test("ticking above the bottom keeps the shopper's place", async ({
+
+  test("ticking keeps the adjacent row stable on every frame at the bottom and mid-list", async ({
     connectedPage: page,
     household,
     origin,
@@ -209,11 +240,11 @@ test.describe("mobile shopping interactions", () => {
     const list = page.getByLabel("Položky", { exact: true });
     const offset = () => list.evaluate((node) => node.scrollTop);
     await expect.poll(offset).toBeGreaterThan(300);
+    await tickAndTrack(list, 20, 21);
     await list.evaluate((node) => {
       node.scrollTop = 100;
     });
-    await list.getByLabel("Koupeno Jablko 4", { exact: true }).click();
-    await expect(list.getByLabel("Vrátit Jablko 4", { exact: true })).toBeVisible();
+    await tickAndTrack(list, 4, 3);
     expect(await offset()).toBe(100);
   });
 

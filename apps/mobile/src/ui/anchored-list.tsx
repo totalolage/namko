@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
+  Platform,
   type ScrollViewProps,
   StyleSheet,
   useWindowDimensions,
@@ -39,6 +40,7 @@ export interface AnchoredListProps {
  */
 export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredListProps) {
   const list = useAnimatedRef<NativeScrollView>();
+  const basketLayout = useBasketLayout(purchaseCount);
   const [viewport, setViewport] = useState(0);
   const [todoHeight, setTodoHeight] = useState(0);
   const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
@@ -60,14 +62,30 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
             {todo}
           </View>
         </View>
-        <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
-          {/* The list's edge casts a soft shadow onto the basket. */}
-          <View pointerEvents="none" style={styles.edge} />
-          <View className="gap-1">{basket}</View>
+        <View {...basketLayout}>
+          <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
+            {/* The list's edge casts a soft shadow onto the basket. */}
+            <View pointerEvents="none" style={styles.edge} />
+            <View className="gap-1">{basket}</View>
+          </View>
         </View>
       </ScrollView>
     </ReorderContext>
   );
+}
+
+/** Exclude the basket for one layout so the scroll view clamps as the row disappears. */
+function useBasketLayout(purchaseCount: number) {
+  const [layout, setLayout] = useState({ count: purchaseCount, collapsed: false });
+  if (layout.count !== purchaseCount) {
+    setLayout({ count: purchaseCount, collapsed: purchaseCount > layout.count });
+  }
+  const onLayout = (event: LayoutChangeEvent) => {
+    if (event.nativeEvent.layout.height === 0) {
+      setLayout((current) => ({ ...current, collapsed: false }));
+    }
+  };
+  return { onLayout, style: layout.collapsed ? styles.collapsed : undefined };
 }
 
 export function ReorderScrollView(props: ScrollViewProps) {
@@ -162,7 +180,12 @@ function height(set: (value: number) => void) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  collapsed: { height: 0, overflow: "hidden" },
+  fill: {
+    flex: 1,
+    // Browser scroll anchoring would undo the clamp when the basket expands.
+    ...(Platform.OS === "web" && { overflowAnchor: "none" }),
+  },
   content: { flexGrow: 1 },
   edge: {
     position: "absolute",
