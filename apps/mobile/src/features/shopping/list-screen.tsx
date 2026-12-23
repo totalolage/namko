@@ -315,6 +315,7 @@ export function ListScreen() {
         basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
         purchaseCount={view.basket.length}
+        rows={Arr.map(view.outstanding, rowKey)}
         todo={<Todo list={list} view={view} />}
       />
       <View

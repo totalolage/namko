@@ -15,34 +15,34 @@ import {
 
 const manualImageAction = /fotku|obrázek|ilustraci/;
 
-async function tickAndTrack(list: Locator, ticked: number, stationary: number) {
-  const next = list.getByLabel(`Koupeno Jablko ${stationary}`, { exact: true });
-  await expect(next).toBeInViewport({ ratio: 1 });
-  const tracker = await next.evaluateHandle((row) => {
-    const positions = [row.getBoundingClientRect().top];
+/** Records where every unchecked row sits on screen in each animation frame. */
+async function trackRows(list: Locator) {
+  const tracker = await list.evaluateHandle((node) => {
+    const frames: Record<string, number>[] = [];
     const sample = () => {
-      positions.push(row.getBoundingClientRect().top);
+      const top = node.getBoundingClientRect().top;
+      const rows = [...node.querySelectorAll('[aria-label^="Koupeno Jablko "]')];
+      frames.push(
+        Object.fromEntries(
+          rows.map((row) => [
+            (row.getAttribute("aria-label") ?? "").replace("Koupeno Jablko ", ""),
+            row.getBoundingClientRect().top - top,
+          ]),
+        ),
+      );
       frame = requestAnimationFrame(sample);
     };
     let frame = requestAnimationFrame(sample);
-    return { positions, stop: () => cancelAnimationFrame(frame) };
+    return { frames, stop: () => cancelAnimationFrame(frame) };
   });
-  await list.getByLabel(`Koupeno Jablko ${ticked}`, { exact: true }).click();
-  await expect(list.getByLabel(`Vrátit Jablko ${ticked}`, { exact: true })).toBeVisible();
-  await expect
-    .poll(() =>
-      list.getByTestId("shopping-basket").evaluate((node) => node.parentElement?.clientHeight),
-    )
-    .toBeGreaterThan(0);
-  const positions = await tracker.evaluate(async (recording) => {
-    // Include the layout after the basket becomes scrollable again.
-    for (let i = 0; i < 12; i++)
-      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-    recording.stop();
-    return recording.positions;
-  });
-  await tracker.dispose();
-  expect(Math.max(...positions) - Math.min(...positions)).toBeLessThanOrEqual(1);
+  return async () => {
+    const frames = await tracker.evaluate((running) => {
+      running.stop();
+      return running.frames;
+    });
+    await tracker.dispose();
+    return frames;
+  };
 }
 
 async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
@@ -221,32 +221,83 @@ test.describe("mobile shopping interactions", () => {
     });
   }
 
-  test("ticking keeps the adjacent row stable on every frame at the bottom and mid-list", async ({
-    connectedPage: page,
-    household,
-    origin,
-  }) => {
-    await household.push([
-      ...Array.from({ length: 24 }, (_, index) => ({
-        kind: "add" as const,
-        item: `item-${index}`,
-        name: `Jablko ${index}`,
-        unit: "kg",
-        amount: 1,
-      })),
-      { kind: "join" },
-    ]);
-    await page.goto(`${origin}/app/`);
-    const list = page.getByLabel("Položky", { exact: true });
-    const offset = () => list.evaluate((node) => node.scrollTop);
-    await expect.poll(offset).toBeGreaterThan(300);
-    await tickAndTrack(list, 20, 21);
-    await list.evaluate((node) => {
-      node.scrollTop = 100;
+  for (const { source, position, ticked, scroll } of [
+    { source: "local", position: "lower", ticked: 23, scroll: "bottom" },
+    { source: "local", position: "upper", ticked: 12, scroll: 600 },
+    { source: "local", position: "lower", ticked: 15, scroll: 600 },
+    { source: "remote", position: "upper", ticked: 12, scroll: 600 },
+    { source: "remote", position: "lower", ticked: 15, scroll: 600 },
+    { source: "remote", position: "above", ticked: 2, scroll: 600 },
+    { source: "remote", position: "below", ticked: 22, scroll: 600 },
+  ] as const) {
+    test(`a ${source} tick ${position} the middle at ${scroll} moves the fewest rows on every frame`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }, testInfo) => {
+      await household.push([
+        ...Array.from({ length: 24 }, (_, index) => ({
+          kind: "add" as const,
+          item: `item-${index}`,
+          name: `Jablko ${index}`,
+          unit: "kg",
+          amount: 1,
+        })),
+        { kind: "join" },
+      ]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      const offset = () => list.evaluate((node) => node.scrollTop);
+      await expect.poll(offset).toBeGreaterThan(600);
+      const start = scroll === "bottom" ? await offset() : scroll;
+      await list.evaluate((node, top) => {
+        node.scrollTop = top;
+      }, start);
+      await expect.poll(offset).toBe(start);
+      const row = list.getByLabel(`Koupeno Jablko ${ticked}`, { exact: true });
+      const box = await requireBox(row, "ticked row");
+      const viewport = await requireBox(list, "list");
+      const center = box.y + box.height / 2 - viewport.y;
+      const half = center < viewport.height / 2 ? "upper" : "lower";
+      expect(center < 0 ? "above" : center > viewport.height ? "below" : half).toBe(position);
+
+      const finish = await trackRows(list);
+      if (source === "local") await row.click();
+      else {
+        await household.push([
+          { kind: "buy", item: `item-${ticked}`, unit: "kg", amount: 1, purchase: "remote" },
+        ]);
+        // The harness has no live events, so reconnecting pulls the other shopper's tick.
+        await page.context().setOffline(true);
+        await page.context().setOffline(false);
+      }
+      await expect(list.getByLabel(`Vrátit Jablko ${ticked}`, { exact: true })).toBeAttached();
+      // Include the layout events that follow the tick.
+      await sleep(500);
+      const frames = await finish();
+      await testInfo.attach("frames.json", { body: JSON.stringify(frames) });
+
+      const first = frames[0] ?? {};
+      const gone = frames.findIndex((frame) => frame[ticked] === undefined);
+      expect(gone).toBeGreaterThan(0);
+      const height = (first[ticked] ?? 0) - (first[ticked - 1] ?? 0);
+      expect(height).toBeGreaterThan(40);
+      const upper = position === "upper" || position === "above";
+      const wrong = frames.flatMap((frame, index) =>
+        Object.entries(first).flatMap(([name, top]) => {
+          const number = Number(name);
+          if (number === ticked) return [];
+          const above = number < ticked;
+          const shift = index < gone || above !== upper ? 0 : upper ? height : -height;
+          const actual = (frame[name] ?? Number.NaN) - top;
+          // Ticking the last row gives the one before it the next row's taller top edge.
+          const slack = ticked === 23 && number === 22 ? 4.5 : 1;
+          return Math.abs(actual - shift) <= slack ? [] : [{ index, name, actual, shift }];
+        }),
+      );
+      expect(wrong).toEqual([]);
     });
-    await tickAndTrack(list, 4, 3);
-    expect(await offset()).toBe(100);
-  });
+  }
 
   test("adds an item, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
     connectedPage: page,

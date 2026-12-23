@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { anchorOffset, todoMinHeight } from "./anchor";
+import * as Arr from "effect/Array";
+import { type AnchorLayout, anchor, anchorOffset, todoMinHeight, unanchored } from "./anchor";
 
 describe("anchored list layout", () => {
   test("keeps short lists at the top and anchors long lists to the bottom", () => {
@@ -50,5 +51,89 @@ describe("anchored list layout", () => {
       expect(Math.max(todo, settledMin)).toBe(settledOffset + actualViewport);
       expect(settledOffset).toBe(Math.max(0, todo - actualViewport));
     }
+  });
+});
+
+describe("scroll after the list changes", () => {
+  const height = 60;
+  const keys = Arr.makeBy(20, (index) => `row-${index}`);
+  const slots = Arr.map(keys, (_, index) => ({ y: index * height, height }));
+  const base: AnchorLayout = { todo: 1200, viewport: 600, rows: keys, purchaseCount: 0 };
+  const without = (...gone: readonly number[]): AnchorLayout => ({
+    ...base,
+    rows: Arr.filter(keys, (_, index) => !gone.includes(index)),
+    purchaseCount: gone.length,
+  });
+  const move = (next: AnchorLayout, scroll: number, last: AnchorLayout | null = base) =>
+    anchor({ anchored: { layout: last, offset: undefined }, next, read: () => ({ scroll, slots }) })
+      .offset?.y;
+
+  test("moves only the rows between a ticked row and the nearer edge, wherever it is", () => {
+    for (const scroll of [60, 300, 330, 600]) {
+      for (const index of keys.keys()) {
+        const offset = move(without(index), scroll) ?? scroll;
+        const upper = index * height + height / 2 < scroll + base.viewport / 2;
+        const shift = (row: number) =>
+          (row > index ? row - 1 : row) * height - offset - (row * height - scroll);
+        for (const row of keys.keys()) {
+          if (row === index) continue;
+          const expected = upper ? (row < index ? height : 0) : row > index ? -height : 0;
+          expect(shift(row)).toBe(expected);
+        }
+      }
+    }
+  });
+
+  test("adds up several ticks and stops at the top", () => {
+    expect(move(without(0, 5, 6, 19), 300)).toBe(120);
+    expect(move(without(1), 20)).toBe(0);
+  });
+
+  test("starts the finished view at the top", () => {
+    expect(move({ ...base, rows: [], purchaseCount: 20 }, 16)).toBe(0);
+  });
+
+  test("stays put when nothing left or a row was renamed", () => {
+    expect(move(base, 300)).toBeUndefined();
+    expect(move({ ...base, todo: 1140 }, 600)).toBeUndefined();
+    expect(move({ ...base, rows: ["other", ...keys.slice(2)] }, 300)).toBeUndefined();
+  });
+
+  test("shows the next row on opening, growth and undo", () => {
+    expect(move(base, 0, null)).toBe(600);
+    expect(move(base, 0, { ...base, viewport: 0 })).toBe(600);
+    expect(move({ ...base, todo: 1260 }, 100)).toBe(660);
+    expect(move(base, 100, without(3))).toBe(600);
+  });
+
+  test("keeps its state until something that can move the list changes", () => {
+    const read = () => ({ scroll: 0, slots });
+    const anchored = anchor({ anchored: unanchored, next: base, read });
+    const change = (next: AnchorLayout) => anchor({ anchored, next, read });
+    expect(change({ ...base, rows: [...keys] })).toBe(anchored);
+    for (const next of [
+      { ...base, rows: ["other", ...keys.slice(1)] },
+      { ...base, purchaseCount: 1 },
+      { ...base, todo: 1 },
+      { ...base, viewport: 700 },
+    ]) {
+      expect(change(next)).toEqual({ layout: next, offset: anchored.offset });
+    }
+  });
+
+  test("changes a repeated offset by less than a pixel so native scrolls again", () => {
+    const read = () => ({ scroll: 0, slots });
+    const anchored = anchor({
+      anchored: { layout: without(3), offset: { x: 0, y: 600 } },
+      next: base,
+      read,
+    });
+    expect(anchored.offset?.y).toBeCloseTo(600, 1);
+    expect(anchored.offset?.y).not.toBe(600);
+  });
+
+  test("follows a shorter screen only from the bottom", () => {
+    expect(move({ ...base, viewport: 540 }, 600)).toBe(660);
+    expect(move({ ...base, viewport: 540 }, 300)).toBeUndefined();
   });
 });
