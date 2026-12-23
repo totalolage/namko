@@ -72,16 +72,7 @@ function EmptyList() {
   );
 }
 
-function Notices({
-  view,
-  sync,
-  failed,
-}: {
-  readonly view: ListView;
-  readonly sync: SyncView;
-  readonly failed: boolean;
-}) {
-  const send = useSend();
+function Notices({ sync, failed }: { readonly sync: SyncView; readonly failed: boolean }) {
   return (
     <>
       {sync.pendingClosure && (
@@ -105,24 +96,45 @@ function Notices({
           tone="warn"
         />
       )}
-      {view.othersShopping > 0 && !view.joined && !view.everythingBought && (
-        <Note
-          body={t(
-            "Přidejte se tlačítkem nebo označte první položku.",
-            "Приєднайтеся кнопкою або відмітьте перший товар.",
-          )}
-          title={t("Někdo už nakupuje", "Хтось уже купує")}
-          tone="good"
-        >
-          <Button
-            label={t("Přidat se k nákupu", "Приєднатися до покупки")}
-            onPress={() => send(joinIntent)}
-            size="fit"
-            variant="link"
-          />
-        </Note>
-      )}
     </>
+  );
+}
+
+/** Joining and finishing share one place, so a first tick never resizes the list. */
+function TripButton({ view }: { readonly view: ListView }) {
+  const send = useSend();
+  if (view.everythingBought) return null;
+  if (view.joined)
+    return (
+      <Button
+        label={t("Dokončit", "Завершити")}
+        onPress={() => router.push("/finish")}
+        size="fit"
+        variant="plain"
+      />
+    );
+  if (view.othersShopping === 0) return null;
+  return (
+    <Button
+      label={t("Přidat se k nákupu", "Приєднатися до покупки")}
+      onPress={() => send(joinIntent)}
+      size="fit"
+      variant="plain"
+    />
+  );
+}
+
+/** Stays on one line, so the list below keeps its size when someone starts shopping. */
+function TripStatus({ view }: { readonly view: ListView }) {
+  const counts = t(
+    `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
+    `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
+  );
+  const invited = view.othersShopping > 0 && !view.joined && !view.everythingBought;
+  return (
+    <Text lines={1} variant="small">
+      {invited ? `${counts} · ${t("Někdo už nakupuje", "Хтось уже купує")}` : counts}
+    </Text>
   );
 }
 
@@ -139,26 +151,14 @@ function ListTop({
     <View className="gap-2 px-5 pb-1 pt-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
-        {view.joined && !view.everythingBought && (
-          <Button
-            label={t("Dokončit", "Завершити")}
-            onPress={() => router.push("/finish")}
-            size="fit"
-            variant="plain"
-          />
-        )}
+        <TripButton view={view} />
       </View>
-      <Notices failed={failed} sync={sync} view={view} />
+      <Notices failed={failed} sync={sync} />
       <Progress
         label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
         value={progress(view)}
       />
-      <Text variant="small">
-        {t(
-          `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
-          `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
-        )}
-      </Text>
+      <TripStatus view={view} />
     </View>
   );
 }

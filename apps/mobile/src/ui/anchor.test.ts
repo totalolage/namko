@@ -136,4 +136,10 @@ describe("scroll after the list changes", () => {
     expect(move({ ...base, viewport: 540 }, 600)).toBe(660);
     expect(move({ ...base, viewport: 540 }, 300)).toBeUndefined();
   });
+
+  test("stays at the bottom while the opening layout settles", () => {
+    // Rounded down by native, then not applied yet.
+    expect(move({ ...base, viewport: 540 }, 599.4)).toBe(660);
+    expect(move({ ...base, viewport: 540 }, 0)).toBe(660);
+  });
 });

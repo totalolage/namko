@@ -15,18 +15,25 @@ import {
 
 const manualImageAction = /fotku|obrázek|ilustraci/;
 
+const apples = Array.from({ length: 24 }, (_, index) => ({
+  kind: "add" as const,
+  item: `item-${index}`,
+  name: `Jablko ${index}`,
+  unit: "kg",
+  amount: 1,
+}));
+
 /** Records where every unchecked row sits on screen in each animation frame. */
 async function trackRows(list: Locator) {
   const tracker = await list.evaluateHandle((node) => {
     const frames: Record<string, number>[] = [];
     const sample = () => {
-      const top = node.getBoundingClientRect().top;
       const rows = [...node.querySelectorAll('[aria-label^="Koupeno Jablko "]')];
       frames.push(
         Object.fromEntries(
           rows.map((row) => [
             (row.getAttribute("aria-label") ?? "").replace("Koupeno Jablko ", ""),
-            row.getBoundingClientRect().top - top,
+            row.getBoundingClientRect().top,
           ]),
         ),
       );
@@ -221,31 +228,32 @@ test.describe("mobile shopping interactions", () => {
     });
   }
 
-  for (const { source, position, ticked, scroll } of [
-    { source: "local", position: "lower", ticked: 23, scroll: "bottom" },
-    { source: "local", position: "upper", ticked: 12, scroll: 600 },
-    { source: "local", position: "lower", ticked: 15, scroll: 600 },
-    { source: "remote", position: "upper", ticked: 12, scroll: 600 },
-    { source: "remote", position: "lower", ticked: 15, scroll: 600 },
-    { source: "remote", position: "above", ticked: 2, scroll: 600 },
-    { source: "remote", position: "below", ticked: 22, scroll: 600 },
+  for (const { source, position, ticked, scroll, shopping } of [
+    { source: "local", position: "lower", ticked: 23, scroll: "bottom", shopping: "me" },
+    { source: "local", position: "upper", ticked: 12, scroll: 600, shopping: "me" },
+    { source: "local", position: "lower", ticked: 15, scroll: 600, shopping: "me" },
+    { source: "remote", position: "upper", ticked: 12, scroll: 600, shopping: "me" },
+    { source: "remote", position: "lower", ticked: 15, scroll: 600, shopping: "me" },
+    { source: "remote", position: "above", ticked: 2, scroll: 600, shopping: "me" },
+    { source: "remote", position: "below", ticked: 22, scroll: 600, shopping: "me" },
+    // The first tick of a trip also changes who is shopping, above the list.
+    { source: "local", position: "lower", ticked: 22, scroll: "bottom", shopping: "another" },
+    { source: "local", position: "upper", ticked: 12, scroll: 600, shopping: "another" },
+    { source: "local", position: "lower", ticked: 15, scroll: 600, shopping: "another" },
+    { source: "remote", position: "upper", ticked: 12, scroll: 600, shopping: "nobody" },
+    { source: "remote", position: "lower", ticked: 15, scroll: 600, shopping: "nobody" },
   ] as const) {
-    test(`a ${source} tick ${position} the middle at ${scroll} moves the fewest rows on every frame`, async ({
+    test(`a ${source} tick ${position} the middle at ${scroll} while ${shopping} shops moves the fewest rows on every frame`, async ({
       connectedPage: page,
       household,
       origin,
     }, testInfo) => {
-      await household.push([
-        ...Array.from({ length: 24 }, (_, index) => ({
-          kind: "add" as const,
-          item: `item-${index}`,
-          name: `Jablko ${index}`,
-          unit: "kg",
-          amount: 1,
-        })),
-        { kind: "join" },
-      ]);
+      await household.push(apples);
+      if (shopping === "me") await household.push([{ kind: "join" }]);
+      if (shopping === "another") await household.pushAsOther([{ kind: "join" }]);
       await page.goto(`${origin}/app/`);
+      // The app opens on the list only for someone already shopping.
+      if (shopping !== "me") await page.getByRole("tab", { name: "Nákup", exact: true }).click();
       const list = page.getByLabel("Položky", { exact: true });
       const offset = () => list.evaluate((node) => node.scrollTop);
       await expect.poll(offset).toBeGreaterThan(600);
@@ -264,7 +272,7 @@ test.describe("mobile shopping interactions", () => {
       const finish = await trackRows(list);
       if (source === "local") await row.click();
       else {
-        await household.push([
+        await household.pushAsOther([
           { kind: "buy", item: `item-${ticked}`, unit: "kg", amount: 1, purchase: "remote" },
         ]);
         // The harness has no live events, so reconnecting pulls the other shopper's tick.
@@ -298,6 +306,30 @@ test.describe("mobile shopping interactions", () => {
       expect(wrong).toEqual([]);
     });
   }
+
+  test("quick ticks in the upper half keep the rows below in place", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...apples, { kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    const offset = () => list.evaluate((node) => node.scrollTop);
+    await expect.poll(offset).toBeGreaterThan(600);
+    await list.evaluate((node) => {
+      node.scrollTop = 600;
+    });
+    await expect.poll(offset).toBe(600);
+    const tick = (index: number) => list.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
+    const before = await requireBox(tick(14), "row below the ticks");
+    await tick(12).click();
+    await tick(11).click();
+    await expect(list.getByLabel("Vrátit Jablko 11", { exact: true })).toBeAttached();
+    await sleep(500);
+    const after = await requireBox(tick(14), "row below the ticks");
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  });
 
   test("adds an item, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
     connectedPage: page,

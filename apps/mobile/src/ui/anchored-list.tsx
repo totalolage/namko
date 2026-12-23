@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
+  PixelRatio,
   Platform,
   type ScrollViewProps,
   StyleSheet,
@@ -141,8 +142,12 @@ function useAnchor(list: AnimatedRef<NativeScrollView>, reorder: ReorderList, ne
   const moved = anchor({ anchored, next, read: reader(reorder) });
   if (moved !== anchored) setAnchored(moved);
   useWebOffset(list, anchored.offset);
-  return anchored.offset;
+  return nativeOffset(anchored.offset);
 }
+
+/** Android cuts an offset down to whole pixels, so half a pixel more makes it round. */
+const nativeOffset = (offset: Anchored["offset"]) =>
+  offset && { x: offset.x, y: offset.y + 0.5 / PixelRatio.get() };
 
 function reader({ scroll, slots }: ReorderList) {
   const now = () => {

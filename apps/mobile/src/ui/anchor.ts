@@ -65,6 +65,13 @@ const reanchors = (last: AnchorLayout, next: AnchorLayout) =>
   next.todo > last.todo || next.purchaseCount < last.purchaseCount;
 
 /**
+ * Native rounds offsets to whole pixels. While the list opens, its height settles in
+ * steps and the offset can still read zero before the first scroll lands.
+ */
+const wasAtEdge = (scroll: number, last: AnchorLayout) =>
+  scroll === 0 || scroll >= anchorOffset(last) - 1;
+
+/**
  * The offset to scroll to after a render, if any. A row that leaves the upper half
  * pulls the rows above it down. One that leaves the lower half lets the rows below
  * it move up, which needs no scrolling.
@@ -81,7 +88,7 @@ function anchorMove({
   if (last === null || reanchors(last, next)) return anchorOffset(next);
   if (next.viewport < last.viewport || (last.viewport === 0 && next.viewport > 0)) {
     // A shorter screen keeps the next row at the edge only if it was there.
-    return read().scroll >= anchorOffset(last) ? anchorOffset(next) : undefined;
+    return wasAtEdge(read().scroll, last) ? anchorOffset(next) : undefined;
   }
   if (next.rows.length >= last.rows.length) return undefined;
   // The finished view always starts at the top, with the basket below the fold.
