@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
-import { AnchoredList, BasketRowFrame } from "../../ui/anchored-list";
+import { AnchoredList } from "../../ui/anchored-list";
 import { Icon, PlaceholderIcon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
@@ -255,16 +255,14 @@ function BasketRow({
     fallbackName,
   });
   return (
-    <BasketRowFrame row={rowKey(buy)}>
-      <GroceryRow
-        amount={basketAmount(buy)}
-        checked
-        name={name}
-        next={false}
-        onTick={onUndo}
-        photo={photoOf(photos, buy.item, name)}
-      />
-    </BasketRowFrame>
+    <GroceryRow
+      amount={basketAmount(buy)}
+      checked
+      name={name}
+      next={false}
+      onTick={onUndo}
+      photo={photoOf(photos, buy.item, name)}
+    />
   );
 }
 
@@ -291,9 +289,7 @@ function Basket({
     );
   return (
     <>
-      <View className="pb-1">
-        <Text variant="title">{t("V košíku", "У кошику")}</Text>
-      </View>
+      <Text variant="title">{t("V košíku", "У кошику")}</Text>
       {Arr.map(basket, (buy) => (
         <BasketRow
           key={buy.purchase}
@@ -356,7 +352,7 @@ export function ListScreen() {
       <AnchoredList
         basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
-        purchases={Arr.map(view.basket, (buy) => ({ purchase: buy.purchase, row: rowKey(buy) }))}
+        purchaseCount={view.basket.length}
         rows={Arr.map(view.outstanding, rowKey)}
         todo={<Todo list={list} view={view} />}
       />

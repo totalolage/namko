@@ -52,6 +52,7 @@ const movedRows = (frames: readonly Record<string, number>[], ignored: readonly 
 /** Takes three lines, which makes a row taller than usual. */
 const longName = "loupané a nakrájené ve vlastní šťávě bez přidané soli a cukru";
 
+const anyBought = /^Vrátit /;
 const boughtApple = /^Vrátit Jablko/;
 
 /** Records where every unchecked row sits on screen in each animation frame. */
@@ -371,6 +372,9 @@ test.describe("mobile shopping interactions", () => {
     { total: 20, bought: 14, scroll: 500, ticked: 1, wrapped: 0 },
     { total: 20, bought: 14, scroll: 500, ticked: 0, wrapped: 0 },
     { total: 20, bought: 14, scroll: 500, ticked: 8, wrapped: 8 },
+    // The highlight's larger font wraps the ticked row, or the row it passes to, sooner.
+    { total: 20, bought: 14, scroll: 500, ticked: 5, wrapped: 5 },
+    { total: 20, bought: 14, scroll: 500, ticked: 5, wrapped: 4 },
   ]) {
     test(`a remote tick keeps the basket still at ${scroll} with ${bought} of ${total} bought, ticking ${ticked} and wrapping ${wrapped ?? "none"}, on every frame`, async ({
       connectedPage: page,
@@ -403,6 +407,76 @@ test.describe("mobile shopping interactions", () => {
       await expect(list.getByRole("checkbox", { name: boughtApple })).toHaveCount(bought + 1);
       await sleep(500);
       expect(movedRows(await finish())).toEqual([]);
+    });
+  }
+
+  const rajcata = "Rajčata cherry loupaná v plechovce 400 g";
+  for (const { width, row, name, ticked, need, buy, how } of [
+    {
+      width: 320,
+      row: 0,
+      ticked: 0,
+      name: rajcata,
+      need: { unit: "", amount: null },
+      buy: { unit: "g", amount: 500 },
+      how: "a name bought as 500 g",
+    },
+    {
+      width: 320,
+      row: 0,
+      ticked: 0,
+      name: rajcata,
+      buy: { unit: "g", amount: 1000 },
+      how: "1 kg bought as 1000 g",
+    },
+    {
+      width: 320,
+      row: 0,
+      ticked: 0,
+      name: "Hladká pšeničná mouka na pečení",
+      buy: { label: "2 × 500 g" },
+      how: "1 kg bought as packs",
+    },
+    {
+      width: 412,
+      row: 0,
+      ticked: 0,
+      name: rajcata,
+      buy: { label: "2 × 500 g" },
+      how: "1 kg bought as packs",
+    },
+    { width: 320, row: 15, ticked: 15, name: rajcata, how: "the highlighted row bought" },
+    { width: 320, row: 14, ticked: 15, name: rajcata, how: "the highlight passed on" },
+  ]) {
+    test.describe(`at ${width} px`, () => {
+      test.use({ viewport: { width, height: 740 } });
+
+      test(`a remote tick keeps the basket still on every frame with ${how}`, async ({
+        connectedPage: page,
+        household,
+        origin,
+      }) => {
+        const items = appleList(30).map((apple, index) =>
+          index === row ? { ...apple, name, ...need } : apple,
+        );
+        const buys = Array.from({ length: 14 }, (_, index) => buyApple(29 - index));
+        await household.push([...items, { kind: "join" }, ...buys]);
+        await page.goto(`${origin}/app/`);
+        const list = page.getByLabel("Položky", { exact: true });
+        await expect(list.getByLabel("Vrátit Jablko 29", { exact: true })).toBeAttached();
+        const scroll = () =>
+          list.evaluate((node) => {
+            node.scrollTop = 1200;
+            return node.scrollTop;
+          });
+        await expect.poll(scroll).toBe(1200);
+        const finish = await trackRows(list, "Vrátit");
+        await household.pushAsOther([{ ...buyApple(ticked, "remote"), ...buy }]);
+        await reconnect(page);
+        await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(15);
+        await sleep(500);
+        expect(movedRows(await finish())).toEqual([]);
+      });
     });
   }
 
