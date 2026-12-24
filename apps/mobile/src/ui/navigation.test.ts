@@ -105,10 +105,10 @@ test("phone tab transitions follow phone bottom-bar order with Home centered", (
 });
 
 test("page metrics adapt spacing across phone, rail and desktop widths", () => {
-  expect(pageMetrics(320).gap).toBe(13);
-  expect(pageMetrics(390).gap).toBe(17);
-  expect(pageMetrics(820).gap).toBe(22);
-  expect(pageMetrics(1280).padding).toBe(34);
+  expect(pageMetrics(320)).toEqual({ padding: 14, gap: 13, footer: "px-3.5 pt-2 pb-6" });
+  expect(pageMetrics(390)).toEqual({ padding: 20, gap: 17, footer: "px-5 pt-3 pb-7" });
+  expect(pageMetrics(820)).toEqual({ padding: 28, gap: 22, footer: "px-7 py-3" });
+  expect(pageMetrics(1280)).toEqual({ padding: 34, gap: 22, footer: "px-8.5 py-3" });
 });
 
 test("phone nav layout keeps a full-width bar with gentle outer insets across phone widths", () => {
@@ -121,7 +121,7 @@ test("phone nav layout keeps a full-width bar with gentle outer insets across ph
   );
   expect(tokens(compact.row)).not.toContain("max-w-112");
   expect(tokens(compact.homeSlot)).toEqual(
-    expect.arrayContaining(["w-12.5", "-mt-4", "overflow-visible"]),
+    expect.arrayContaining(["w-16.5", "-mt-4", "self-start", "overflow-visible"]),
   );
   expect(tokens(compact.homeSlot)).not.toContain("flex-1");
 
@@ -132,7 +132,7 @@ test("phone nav layout keeps a full-width bar with gentle outer insets across ph
   );
   expect(tokens(regular.row)).not.toContain("max-w-112");
   expect(tokens(regular.homeSlot)).toEqual(
-    expect.arrayContaining(["w-13.5", "-mt-4.5", "overflow-visible"]),
+    expect.arrayContaining(["w-17.5", "-mt-4.5", "self-start", "overflow-visible"]),
   );
   expect(tokens(regular.homeSlot)).not.toContain("flex-1");
 });

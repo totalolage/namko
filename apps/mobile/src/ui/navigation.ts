@@ -6,8 +6,8 @@ export const hasRail = (width: number) => width >= 700;
 export function pageMetrics(width: number) {
   if (width >= 1050) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
   if (hasRail(width)) return { padding: 28, gap: 22, footer: "px-7 py-3" };
-  if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 py-2" };
-  return { padding: 20, gap: 17, footer: "px-5 py-3" };
+  if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 pt-2 pb-6" };
+  return { padding: 20, gap: 17, footer: "px-5 pt-3 pb-7" };
 }
 
 /** Pulls the outer phone tabs slightly inward from the screen edges. */
@@ -19,8 +19,8 @@ export function phoneNavLayout(width: number) {
       ? "flex-row items-end overflow-visible border-t border-line bg-white px-2 pb-1.5 pt-1"
       : "flex-row items-end overflow-visible border-t border-line bg-white px-4 pb-1.5 pt-1",
     homeSlot: compact
-      ? "-mt-4 w-12.5 self-start items-center justify-center overflow-visible"
-      : "-mt-4.5 w-13.5 self-start items-center justify-center overflow-visible",
+      ? "-mt-4 w-16.5 self-start items-center justify-center overflow-visible"
+      : "-mt-4.5 w-17.5 self-start items-center justify-center overflow-visible",
   };
 }
 

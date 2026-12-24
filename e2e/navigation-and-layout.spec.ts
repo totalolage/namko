@@ -124,7 +124,7 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
             heading.top < 40 ||
             heading.bottom > button.top ||
             button.height < 44 ||
-            button.bottom < h - 95 ||
+            button.bottom < h - 115 ||
             tabs.length !== 5
           ) {
             return false;
@@ -144,10 +144,14 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
           }
           const minInset = w <= 365 ? 6 : 14;
           const maxInset = w <= 365 ? 12 : 20;
+          const minHomeSize = w <= 365 ? 60 : 66;
           const centeredHome =
             Math.abs(center.left + center.width / 2 - w / 2) < 8 &&
             center.top <= tablist.top - 8 &&
+            center.top >= button.bottom + 8 &&
             center.top < edge.top &&
+            center.height >= minHomeSize &&
+            Math.abs(center.width - center.height) <= 2 &&
             Math.abs(tablist.width - w) < 2 &&
             edge.left >= minInset &&
             edge.left <= maxInset &&
@@ -165,9 +169,9 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
                 box.right <= w + 1 &&
                 (prev === undefined || prev.left < box.left) &&
                 box.bottom <= h &&
-                box.bottom > (i === 2 ? h - 36 : h - 18) &&
+                box.bottom > h - 18 &&
                 box.height >= 44 &&
-                (i === 2 || box.top >= button.bottom)
+                box.top >= button.bottom
               );
             })
           );
@@ -228,6 +232,46 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
 
     await page.reload();
     await expect(page.getByText("Vaše recepty", { exact: true })).toBeVisible();
+  });
+
+  test("keeps recipe detail and active shopping bottom CTAs clear of the larger home button", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.seedBramboraky({ recipePhoto: false, potatoPhoto: false });
+    await household.seedShoppingItem({ item: "milk", name: "Mléko", amount: 1, unit: "l" });
+    await page.goto(`${origin}/app/`);
+
+    const expectCtaClearsHome = async (button: ReturnType<Page["getByRole"]>, height: number) => {
+      await expect(button).toBeVisible();
+      await expect(async () => {
+        const cta = await requireBox(button, "bottom CTA");
+        const home = await requireBox(page.getByRole("tab", { name: "Domů", exact: true }), "home");
+        const tablist = await requireBox(page.getByRole("tablist"), "tablist");
+        expect(home.y).toBeLessThanOrEqual(tablist.y - 8);
+        expect(home.y).toBeGreaterThanOrEqual(cta.y + cta.height + 8);
+        expect(home.y + home.height).toBeGreaterThan(height - 18);
+        expect(home.y + home.height).toBeLessThanOrEqual(height);
+      }).toPass();
+    };
+
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByText("Bramboráky", { exact: true }).click();
+    const planButton = page.getByRole("button", { name: "Přidat Bramboráky do plánu" });
+    await expectCtaClearsHome(planButton, 844);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectCtaClearsHome(planButton, 640);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("tab", { name: "Nákup" }).click();
+    await expect(page.getByText("Mléko", { exact: true })).toBeVisible();
+    const addButton = page.getByRole("button", { name: "Přidat položku", exact: true });
+    await expectCtaClearsHome(addButton, 844);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectCtaClearsHome(addButton, 640);
   });
 });
 

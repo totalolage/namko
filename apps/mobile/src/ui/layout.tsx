@@ -370,11 +370,16 @@ function HomeTabButton({
         onPress={onPress}
         className={cn(
           "items-center justify-center rounded-full border-2 shadow-sm",
-          compact ? "size-12" : "size-13",
+          compact ? "size-16" : "size-17",
           selected ? "border-white bg-action" : "border-outline bg-cream",
         )}
       >
-        <Icon name="home" size={22} active={selected} color={selected ? "#ffffff" : leaf} />
+        <Icon
+          name="home"
+          size={compact ? 26 : 28}
+          active={selected}
+          color={selected ? "#ffffff" : leaf}
+        />
       </Pressable>
     </View>
   );

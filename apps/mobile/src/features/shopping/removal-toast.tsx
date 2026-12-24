@@ -1,10 +1,12 @@
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
+import { cn } from "../../ui/cn";
 import { tactile } from "../../ui/haptics";
+import { hasRail } from "../../ui/navigation";
 import type { Row } from "../core";
 import { host } from "../session/app-session";
 import { useHousehold, useSend } from "../session/hooks";
@@ -20,6 +22,7 @@ function Toast({
   readonly removal: Removal;
   readonly dismiss: (entry: Removal) => void;
 }) {
+  const { width } = useWindowDimensions();
   const send = useSend();
   useEffect(
     () => fork(Effect.sleep("5 seconds").pipe(Effect.map(() => dismiss(removal)))),
@@ -31,7 +34,10 @@ function Toast({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${message}. ${undo}`}
-      className="mx-3 mb-2 min-h-12 flex-row items-center gap-3 rounded-control bg-ink px-4 py-3"
+      className={cn(
+        "mx-3 min-h-12 flex-row items-center gap-3 rounded-control bg-ink px-4 py-3",
+        hasRail(width) ? "mb-2" : "mb-6",
+      )}
       onPress={tactile(() => {
         dismiss(removal);
         send(restoreIntent(removal.row));
