@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Fn from "effect/Function";
 import { type ComponentRef, type Ref, useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { ingredientNamed } from "../../../../../packages/core/src/ingredient-lookup";
 import { t } from "../../locale";
 import { fork } from "../../runtime/request-intent";
@@ -215,15 +215,18 @@ function IngredientPreview({ draft }: Pick<RowProps, "draft">) {
   return (
     <View
       testID="ingredient-preview"
-      className="w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
+      className="relative w-[30%] max-w-32 self-stretch overflow-hidden rounded-2xl"
     >
-      {item === undefined ? (
-        <View className="flex-1 items-center justify-center bg-soft">
-          <Icon name="pot" size={28} />
-        </View>
-      ) : (
-        <ItemIcon item={item} photos={list.itemPhotos} />
-      )}
+      {/* Keep fill content out of flow so size-full never inflates a stretched row in Yoga. */}
+      <View style={StyleSheet.absoluteFill}>
+        {item === undefined ? (
+          <View className="flex-1 items-center justify-center bg-soft">
+            <Icon name="pot" size={28} />
+          </View>
+        ) : (
+          <ItemIcon item={item} photos={list.itemPhotos} />
+        )}
+      </View>
     </View>
   );
 }
