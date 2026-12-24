@@ -31,9 +31,9 @@ import { Household } from "../household/service";
 import { invalid, membershipError, notFound } from "../http/errors";
 import { PhotoFiles } from "../photos/service";
 import {
+  conservativeCostMicrousd,
   type ExistingConceptSummary,
   estimatedConceptCostMicrousd,
-  estimatedCostMicrousd,
   promptVersion,
   styleVersion,
 } from "./prompts";
@@ -45,6 +45,7 @@ import {
   enqueueJob,
   ensureSettings,
   finishJob,
+  hasCurrentJob,
   loadManifest,
   markPendingVariantsFailed,
   markVariantFailed,
@@ -228,13 +229,17 @@ const queueEntityFromPlan = Effect.fn("Enrichment.queueEntityFromPlan")(function
   readonly debounceMs: number;
 }) {
   if (input.plan.kind === "up_to_date") return false;
+  const prefix = input.plan.kind === "backfill" ? "backfill" : "analyze";
+  const dedupeKey = `${prefix}:${entityKey(input.entity.kind, input.entity.id)}`;
+  // Every household edit replans all entities. Unchanged input must not restart a waiting job.
+  if (yield* hasCurrentJob(dedupeKey, input.fp)) return false;
   const random = yield* SecureRandom.SecureRandom;
   const id = yield* random.uuidV4();
   if (input.plan.kind === "backfill") {
     yield* enqueueJob({
       id,
       kind: "backfill_locale",
-      dedupeKey: `backfill:${entityKey(input.entity.kind, input.entity.id)}`,
+      dedupeKey,
       entityKind: input.entity.kind,
       entityId: input.entity.id,
       payload: {
@@ -251,7 +256,7 @@ const queueEntityFromPlan = Effect.fn("Enrichment.queueEntityFromPlan")(function
   yield* enqueueJob({
     id,
     kind: "analyze",
-    dedupeKey: `analyze:${entityKey(input.entity.kind, input.entity.id)}`,
+    dedupeKey,
     entityKind: input.entity.kind,
     entityId: input.entity.id,
     payload: {
@@ -546,7 +551,7 @@ const runAnalyzeJob = Effect.fn("Enrichment.runAnalyzeJob")(function* (
     return yield* finishJob(job.id, "failed", "missing-entity");
   }
   const spent = yield* readMonthSpend(month);
-  if (spent + estimatedCostMicrousd("openai", "analyze") > settings.monthlyCapMicrousd) {
+  if (spent + conservativeCostMicrousd("analyze") > settings.monthlyCapMicrousd) {
     return yield* finishJob(job.id, "paused_budget", "monthly-cap-reached");
   }
   const existing = kind === "ingredient" ? yield* existingIngredientConcepts() : [];
@@ -897,7 +902,7 @@ const processNext = (
     const spent = yield* readMonthSpend(month);
     const remaining = Math.max(0, settings.monthlyCapMicrousd - spent);
     yield* resumeBudgetPausedJobs(remaining);
-    yield* requeueCooledDownFailedJobs(now - options.failedRetryCooldownMs, now);
+    yield* requeueCooledDownFailedJobs(now, options.failedRetryCooldownMs);
     const claimed = yield* claimNextJob(now, options.leaseMs);
     if (Option.isNone(claimed)) return false;
     const job = claimed.value;
