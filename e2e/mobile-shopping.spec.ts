@@ -480,6 +480,44 @@ test.describe("mobile shopping interactions", () => {
     });
   }
 
+  for (const { mine, late, scroll } of [
+    { mine: 12, late: [1], scroll: 772 },
+    { mine: 12, late: [4], scroll: 772 },
+    { mine: 12, late: [1, 1], scroll: 772 },
+    { mine: 19, late: [1], scroll: 424 },
+  ]) {
+    test(`older ticks syncing late in groups of ${late.join(" then ")} keep a basket of ${mine} still on every frame`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const buys = Array.from({ length: mine }, (_, index) => buyApple(23 - index));
+      await household.push([...apples, { kind: "join" }, ...buys]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(mine);
+      const scrolled = () =>
+        list.evaluate((node, top) => {
+          node.scrollTop = top;
+          return node.scrollTop;
+        }, scroll);
+      await expect.poll(scrolled).toBe(scroll);
+      const finish = await trackRows(list, "Vrátit");
+      for (const [group, size] of late.entries()) {
+        const older = Array.from({ length: size }, (_, index) =>
+          buyApple(group + index, `late-${group}-${index}`),
+        );
+        await household.pushAsOther(older, 100);
+        await reconnect(page);
+      }
+      const total = late.reduce((sum, size) => sum + size, mine);
+      await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(total);
+      await sleep(500);
+      expect(movedRows(await finish())).toEqual([]);
+    });
+  }
+
   test("a tick that fails to save moves nothing and can be tapped again", async ({
     connectedPage: page,
     household,

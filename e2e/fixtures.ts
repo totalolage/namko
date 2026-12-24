@@ -16,8 +16,11 @@ export interface HouseholdFixture {
   readonly connect: (page: Page) => Promise<void>;
   readonly requestAs: (email: string, method: string, apiPath: string) => Promise<void>;
   readonly push: (intents: ReadonlyArray<Intent>) => Promise<void>;
-  /** Records intents as a second household member, invited on first use. */
-  readonly pushAsOther: (intents: ReadonlyArray<Intent>) => Promise<void>;
+  /**
+   * Records intents as a second household member, invited on first use. They can have
+   * happened a number of operations ago, as on a phone that was offline.
+   */
+  readonly pushAsOther: (intents: ReadonlyArray<Intent>, operationsAgo?: number) => Promise<void>;
   readonly seedShoppingItem: (input: {
     readonly item: string;
     readonly name: string;
@@ -93,7 +96,11 @@ async function createHouseholdFixture(
     return active;
   };
 
-  const pushAs = async (email: string, intents: ReadonlyArray<Intent>): Promise<void> => {
+  const pushAs = async (
+    email: string,
+    intents: ReadonlyArray<Intent>,
+    operationsAgo = 0,
+  ): Promise<void> => {
     const member = await membership(email);
     const operations: ReadonlyArray<Operation> = intents.map((intent) => {
       sequence += 1;
@@ -102,7 +109,7 @@ async function createHouseholdFixture(
         id: `seed-op-${sequence}`,
         membership: member,
         trip: 0,
-        at: 1_700_000_000_000 + sequence,
+        at: 1_700_000_000_000 + sequence - operationsAgo,
         ...intent,
       };
     });
@@ -120,7 +127,7 @@ async function createHouseholdFixture(
 
   const push: HouseholdFixture["push"] = (intents) => pushAs(defaultSeed, intents);
 
-  const pushAsOther: HouseholdFixture["pushAsOther"] = async (intents) => {
+  const pushAsOther: HouseholdFixture["pushAsOther"] = async (intents, operationsAgo) => {
     if (!memberships.has(otherMember)) {
       const response = await fetch(forwardUrl("/api/household/invitations"), {
         method: "POST",
@@ -129,7 +136,7 @@ async function createHouseholdFixture(
       });
       if (!response.ok) throw new Error(`Failed to invite a member: ${response.status}`);
     }
-    await pushAs(otherMember, intents);
+    await pushAs(otherMember, intents, operationsAgo);
   };
 
   const uploadPhoto = async (photoId: string): Promise<void> => {

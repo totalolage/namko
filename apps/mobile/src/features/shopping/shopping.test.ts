@@ -19,7 +19,7 @@ import {
   suggestions,
 } from "./draft";
 import { finishIntent, finishView, joinIntent } from "./finish";
-import { basketAmount, findRow, listView, progress, rowAmount } from "./list-view";
+import { arrivalOrder, basketAmount, findRow, listView, progress, rowAmount } from "./list-view";
 import {
   customPurchase,
   packageDraft,
@@ -680,4 +680,16 @@ describe("pieces and packs on the shopping list", () => {
     expect(flour()).toMatchObject({ due: 1, done: false });
     expect(knownPackSizes(home.list().purchases, flour().item)).toEqual([]);
   });
+});
+
+test("purchases stay where they were shown and later arrivals join at the top", () => {
+  const opened = arrivalOrder([])(["c", "a"]);
+  expect(opened).toEqual(["c", "a"]);
+  expect(arrivalOrder(opened)(["c", "a"])).toBe(opened);
+  // "b" was bought between the others on a device that was offline.
+  const late = arrivalOrder(opened)(["c", "b", "a"]);
+  expect(late).toEqual(["b", "c", "a"]);
+  expect(arrivalOrder(late)(["b", "a"])).toEqual(["b", "a"]);
+  // A new trip starts over.
+  expect(arrivalOrder(late)(["e", "d"])).toEqual(["e", "d"]);
 });

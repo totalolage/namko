@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Order from "effect/Order";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -23,6 +24,7 @@ import { type SyncView, syncView } from "../sync/sync";
 import { Completion } from "./completion";
 import { joinIntent } from "./finish";
 import {
+  arrivalOrder,
   basketAmount,
   type ListView,
   listView,
@@ -333,10 +335,20 @@ function Footer(status: StatusProps) {
   );
 }
 
+function useArrivalOrder(basket: readonly Buy[]): readonly Buy[] {
+  const [shown, setShown] = useState<readonly string[]>([]);
+  const order = arrivalOrder(shown)(Arr.map(basket, (buy) => buy.purchase));
+  if (order !== shown) setShown(order);
+  return Arr.sortBy(Order.mapInput(Order.Number, (buy: Buy) => order.indexOf(buy.purchase)))(
+    basket,
+  );
+}
+
 /** L1 shared list, L7 bought and undo, L8 shopping together, L9 everything bought, S1, S2. */
 export function ListScreen() {
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
+  const basket = useArrivalOrder(view.basket);
   const sync = syncView(snapshot.client)(list);
   if (
     view.empty &&
@@ -350,7 +362,7 @@ export function ListScreen() {
     <View className="flex-1 bg-paper">
       <ListTop failed={snapshot.failed} sync={sync} view={view} />
       <AnchoredList
-        basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
+        basket={<Basket basket={basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
         purchaseCount={view.basket.length}
         rows={Arr.map(view.outstanding, rowKey)}
