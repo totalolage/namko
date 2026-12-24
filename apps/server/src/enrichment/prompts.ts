@@ -64,15 +64,15 @@ const specs = {
 export const variantOutputSpec = (variant: AssetVariantName): OutputSpec => specs[variant];
 
 // Published medium-quality output price plus input. OpenAI does not publish the input size of a
-// reference image for this model, so each reference or mask is allowed 35_000.
+// reference image for this model, so each reference or mask is allowed 15_000.
 const costTable = {
   openai: {
     analyze: 1_000,
     profile: 55_000,
-    hero: 80_000,
-    icon: 90_000,
-    texture_base: 90_000,
-    texture_seam: 125_000,
+    hero: 60_000,
+    icon: 70_000,
+    texture_base: 70_000,
+    texture_seam: 85_000,
   },
   gemini: {
     analyze: 3_000,
@@ -101,7 +101,7 @@ const variantOperations = {
 } as const satisfies Record<AssetVariantName, readonly UsageOperation[]>;
 
 /** Priced at the costlier provider so the cap check stays conservative under fallback. */
-const conservativeCostMicrousd = (operation: UsageOperation): number =>
+export const conservativeCostMicrousd = (operation: UsageOperation): number =>
   Math.max(costTable.openai[operation], costTable.gemini[operation]);
 
 /** Image spend for the eager variants only; deferred variants (texture) are not budgeted. */

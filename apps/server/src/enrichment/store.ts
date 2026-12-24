@@ -19,7 +19,7 @@ import type {
   VariantAsset,
 } from "../../../../packages/core/src/enrichment";
 import { eagerVariantsFor, entityKey } from "../../../../packages/core/src/enrichment";
-import { estimatedConceptCostMicrousd, estimatedCostMicrousd } from "./prompts";
+import { conservativeCostMicrousd, estimatedConceptCostMicrousd } from "./prompts";
 import type { ProviderUsage } from "./providers";
 
 const LocalesSchema = Schema.Array(Schema.String);
@@ -230,21 +230,46 @@ export const reclaimStaleRunningJobs = Effect.fn("EnrichmentStore.reclaimStaleRu
   },
 );
 
-/** Failed jobs wait for the cooldown or for as long as they have been failing, up to 6 hours. */
+const maxFailedRetryCooldownMs = 6 * 60 * 60 * 1000;
+
+/** Whether the newest job for this key already covers the same input, including one waiting to retry. */
+export const hasCurrentJob = Effect.fn("EnrichmentStore.hasCurrentJob")(function* (
+  dedupeKey: string,
+  inputFingerprint: string,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const [latest] = yield* sql<{ current: boolean }>`
+    SELECT status <> 'done'
+      AND coalesce(payload->>'inputFingerprint', '') = ${inputFingerprint}
+      AND NOT (status = 'failed' AND coalesce(last_error, '') IN ('missing-entity', 'missing-concept', 'unconfigured')) AS current
+    FROM enrichment_job
+    WHERE dedupe_key = ${dedupeKey}
+    ORDER BY updated_at DESC, created_at DESC
+    LIMIT 1`;
+  return latest?.current === true;
+});
+
+/**
+ * Failed jobs retry after the cooldown, which doubles each round up to 6 hours. The payload counts
+ * rounds, so a new input starts fresh. Retries keep the variants a forced redraw already finished.
+ */
 export const requeueCooledDownFailedJobs = Effect.fn("EnrichmentStore.requeueCooledDownFailedJobs")(
-  function* (cutoffMs: number, nowMs: number) {
+  function* (nowMs: number, cooldownMs: number) {
     const sql = yield* SqlClient.SqlClient;
-    const cutoffIso = utcIso(cutoffMs);
     const nowIso = utcIso(nowMs);
     yield* sql`UPDATE enrichment_job AS j
       SET status = 'pending',
           attempts = 0,
           last_error = NULL,
+          payload = CASE WHEN j.kind = 'concept_assets' THEN j.payload - 'forceRegenerate' ELSE j.payload END
+            || jsonb_build_object('failedRounds', coalesce((j.payload->>'failedRounds')::int, 0) + 1),
           not_before = ${nowIso}::timestamp,
           updated_at = ${nowIso}::timestamp
       WHERE j.status = 'failed'
-        AND j.updated_at <= ${cutoffIso}::timestamp
-        AND j.updated_at + LEAST(j.updated_at - j.created_at, interval '6 hours') <= ${nowIso}::timestamp
+        AND j.updated_at + interval '1 millisecond' * LEAST(
+          ${cooldownMs}::float8 * power(2, LEAST(coalesce((j.payload->>'failedRounds')::int, 0), 16)),
+          ${maxFailedRetryCooldownMs}::float8
+        ) <= ${nowIso}::timestamp
         AND coalesce(j.last_error, '') NOT IN ('missing-entity', 'missing-concept', 'unconfigured')
         AND NOT EXISTS (
           SELECT 1 FROM enrichment_job AS active
@@ -347,7 +372,7 @@ export const resumeBudgetPausedJobs = Effect.fn("EnrichmentStore.resumeBudgetPau
         WHERE status = 'paused_budget'`;
       return;
     }
-    const analyzeCost = estimatedCostMicrousd("openai", "analyze");
+    const analyzeCost = conservativeCostMicrousd("analyze");
     const ingredientCost = estimatedConceptCostMicrousd("ingredient");
     const recipeCost = estimatedConceptCostMicrousd("recipe");
     if (remainingMicrousd >= analyzeCost) {

@@ -16,7 +16,7 @@ import * as TestClock from "effect/testing/TestClock";
 import OpenAI from "openai";
 import { allVariants, entityKey, localizedEntityName } from "../../../packages/core/src/enrichment";
 import type { Viewer } from "../src/auth/identity";
-import { estimatedConceptCostMicrousd, estimatedCostMicrousd } from "../src/enrichment/prompts";
+import { conservativeCostMicrousd, estimatedConceptCostMicrousd } from "../src/enrichment/prompts";
 import {
   EnrichmentProviders,
   makeEnrichmentProviders,
@@ -395,9 +395,9 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
 }, 30000);
 
 test("concept cost estimate covers only eager variants, excluding deferred texture", () => {
-  // Conservative provider price: profile 55k + hero 80k + icon 90k; no texture base or seam pass.
-  expect(estimatedConceptCostMicrousd("recipe")).toBe(225_000);
-  expect(estimatedConceptCostMicrousd("ingredient")).toBe(145_000);
+  // Conservative provider price: profile 55k + hero 60k + icon 70k; no texture base or seam pass.
+  expect(estimatedConceptCostMicrousd("recipe")).toBe(185_000);
+  expect(estimatedConceptCostMicrousd("ingredient")).toBe(125_000);
 });
 
 test("enrichment HTTP endpoints require membership and serve settings and manifest", async () => {
@@ -457,6 +457,8 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
   let analyzeCalls = 0;
   let imageCalls = 0;
   let failImages = 0;
+  let failAnalyze = false;
+  let failHero = false;
   let onRunningAnalyze: (() => Promise<void>) | undefined;
 
   const openai: OpenAIEnrichmentClient = {
@@ -464,6 +466,7 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
     imageModel: "gpt-image-2",
     analyzeJson: async (prompt) => {
       analyzeCalls += 1;
+      if (failAnalyze) throw new OpenAI.APIError(503, {}, "provider-down", new Headers());
       if (onRunningAnalyze !== undefined) {
         const hook = onRunningAnalyze;
         onRunningAnalyze = undefined;
@@ -508,9 +511,9 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
       }
       return Promise.resolve(png);
     },
-    editImage: () => {
+    editImage: ({ size }) => {
       imageCalls += 1;
-      if (failImages > 0) {
+      if (failImages > 0 || (failHero && size === "1536x1024")) {
         failImages -= 1;
         return Promise.reject(new OpenAI.APIError(503, {}, "provider-down", new Headers()));
       }
@@ -830,6 +833,72 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
         "ready",
       );
 
+      // Unrelated edits during an analysis outage neither restart nor speed up the retries.
+      const setAmount = (item: string, name: string, step: number) =>
+        sync
+          .push(rootViewer, {
+            membership,
+            operations: [
+              {
+                v: 1,
+                id: `r-op-outage-${item}-${step}`,
+                membership,
+                trip: 0,
+                at: 6600 + step,
+                kind: "add",
+                item,
+                name,
+                unit: "g",
+                amount: 1,
+              },
+            ],
+          })
+          .pipe(Effect.andThen(enrichment.syncFromLog()));
+      failAnalyze = true;
+      yield* setAmount("i-analyze-outage", "Kurkuma", 0);
+      const beforeAnalyzeOutage = analyzeCalls;
+      for (let step = 1; step <= 24 * 6; step += 1) {
+        yield* drainWorker;
+        yield* setAmount("i-milk", "Mléko", step);
+        yield* TestClock.adjust("10 minutes");
+      }
+      expect(analyzeCalls - beforeAnalyzeOutage).toBeGreaterThan(6);
+      expect(analyzeCalls - beforeAnalyzeOutage).toBeLessThanOrEqual(36);
+      // A real change to the failing item still runs at once.
+      failAnalyze = false;
+      yield* setAmount("i-analyze-outage", "Kurkuma mletá", 1000);
+      yield* drainWorker;
+      const afterAnalyzeOutage = yield* enrichment.manifest(rootViewer, membership);
+      if (afterAnalyzeOutage === "unchanged") return yield* Effect.die("expected manifest");
+      expect(afterAnalyzeOutage.entities[entityKey("ingredient", "i-analyze-outage")]?.status).toBe(
+        "ready",
+      );
+
+      // A forced redraw keeps its finished images while one variant keeps failing.
+      const drawn = () =>
+        Effect.map(
+          sql<{ operation: string; n: number }>`SELECT operation, count(*)::int AS n
+          FROM ai_usage_ledger WHERE operation IN ('profile', 'hero', 'icon') GROUP BY operation`,
+          (rows) => Object.fromEntries(rows.map((row) => [row.operation, row.n])),
+        );
+      const beforeRedraw = yield* drawn();
+      failHero = true;
+      yield* enrichment.regenerate(rootViewer, {
+        membership,
+        entityKind: "recipe",
+        entityId: "r-goulash",
+      });
+      for (let step = 0; step < 24 * 6; step += 1) {
+        yield* drainWorker;
+        yield* TestClock.adjust("10 minutes");
+      }
+      failHero = false;
+      yield* TestClock.adjust("6 hours");
+      yield* drainWorker;
+      const afterRedraw = yield* drawn();
+      for (const operation of ["profile", "hero", "icon"])
+        expect((afterRedraw[operation] ?? 0) - (beforeRedraw[operation] ?? 0)).toBe(1);
+
       // R3: Budget-paused job automatically resumes when the calendar month rolls over.
       const spendNow = yield* enrichment.getSettings(rootViewer, membership);
       yield* enrichment.updateSettings(rootViewer, {
@@ -862,7 +931,7 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
       // Allow only analysis. The old worker also queued a texture before the image budget ran out.
       yield* enrichment.updateSettings(rootViewer, {
         membership,
-        monthlyCapMicrousd: spendNow.spentMicrousd + estimatedCostMicrousd("openai", "analyze"),
+        monthlyCapMicrousd: spendNow.spentMicrousd + conservativeCostMicrousd("analyze"),
       });
       const beforePause = imageCalls;
       yield* drainWorker;
