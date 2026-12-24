@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -879,7 +880,7 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
         Effect.map(
           sql<{ operation: string; n: number }>`SELECT operation, count(*)::int AS n
           FROM ai_usage_ledger WHERE operation IN ('profile', 'hero', 'icon') GROUP BY operation`,
-          (rows) => Object.fromEntries(rows.map((row) => [row.operation, row.n])),
+          (rows) => Record.fromIterableWith(rows, (row) => [row.operation, row.n]),
         );
       const beforeRedraw = yield* drawn();
       failHero = true;
