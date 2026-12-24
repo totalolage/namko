@@ -45,7 +45,7 @@ test("analyze parses structured JSON and falls back to Gemini only when permitte
     editImage: unused,
   };
   const gemini: GeminiEnrichmentClient = {
-    textModel: "gemini-2.5-flash",
+    textModel: "gemini-3.5-flash-lite",
     imageModel: "gemini-nano-banana-3",
     analyzeJson: () => {
       geminiCalls += 1;
@@ -188,7 +188,7 @@ test("Gemini quota errors are sanitized cleanly", async () => {
     editImage: unused,
   };
   const gemini: GeminiEnrichmentClient = {
-    textModel: "gemini-2.5-flash",
+    textModel: "gemini-3.5-flash-lite",
     imageModel: "gemini-nano-banana-3",
     analyzeJson: () =>
       Promise.reject(new GoogleError({ status: 429, message: "quota-FreeTier exceeded" })),

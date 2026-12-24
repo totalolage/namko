@@ -766,7 +766,7 @@ export class EnrichmentProviders extends Context.Service<
     openaiTextModel: Config.String("OPENAI_TEXT_MODEL").pipe(Config.withDefault("gpt-6-luna")),
     openaiImageModel: Config.String("OPENAI_IMAGE_MODEL").pipe(Config.withDefault("gpt-image-2")),
     geminiTextModel: Config.String("GEMINI_TEXT_MODEL").pipe(
-      Config.withDefault("gemini-2.5-flash"),
+      Config.withDefault("gemini-3.5-flash-lite"),
     ),
     geminiImageModel: Config.String("GEMINI_IMAGE_MODEL").pipe(
       Config.withDefault("gemini-nano-banana-3"),
