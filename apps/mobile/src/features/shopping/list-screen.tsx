@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Order from "effect/Order";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -10,7 +11,7 @@ import { cn } from "../../ui/cn";
 import { GroceryRow } from "../../ui/grocery";
 import { EmptyState, Page, Progress } from "../../ui/layout";
 import { pageMetrics } from "../../ui/navigation";
-import { Note } from "../../ui/note";
+import { Note, type NoteProps } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
@@ -23,6 +24,7 @@ import { type SyncView, syncView } from "../sync/sync";
 import { Completion } from "./completion";
 import { joinIntent } from "./finish";
 import {
+  arrivalOrder,
   basketAmount,
   type ListView,
   listView,
@@ -72,16 +74,35 @@ function EmptyList() {
   );
 }
 
-function Notices({
-  view,
-  sync,
-  failed,
-}: {
+function ConflictButton() {
+  return (
+    <Button
+      label={t("K rozhodnutí", "Потрібне рішення")}
+      onPress={() => router.push("/sync")}
+      variant="plain"
+    />
+  );
+}
+
+function SaveFailure({ size }: Pick<NoteProps, "size">) {
+  return (
+    <Note
+      body={t("Zkuste to prosím znovu.", "Спробуйте ще раз.")}
+      {...(size !== undefined && { size })}
+      title={t("Změnu se nepodařilo uložit", "Не вдалося зберегти зміну")}
+      tone="warn"
+    />
+  );
+}
+
+interface StatusProps {
   readonly view: ListView;
   readonly sync: SyncView;
+  /** The last local change could not be saved. */
   readonly failed: boolean;
-}) {
-  const send = useSend();
+}
+
+function Notices({ view, sync, failed }: StatusProps) {
   return (
     <>
       {sync.pendingClosure && (
@@ -91,74 +112,64 @@ function Notices({
           tone="warn"
         />
       )}
-      {sync.conflicts.length > 0 && (
-        <Button
-          label={t("K rozhodnutí", "Потрібне рішення")}
-          onPress={() => router.push("/sync")}
-          variant="plain"
-        />
-      )}
-      {failed && (
-        <Note
-          body={t("Zkuste to prosím znovu.", "Спробуйте ще раз.")}
-          title={t("Změnu se nepodařilo uložit", "Не вдалося зберегти зміну")}
-          tone="warn"
-        />
-      )}
-      {view.othersShopping > 0 && !view.joined && !view.everythingBought && (
-        <Note
-          body={t(
-            "Přidejte se tlačítkem nebo označte první položku.",
-            "Приєднайтеся кнопкою або відмітьте перший товар.",
-          )}
-          title={t("Někdo už nakupuje", "Хтось уже купує")}
-          tone="good"
-        >
-          <Button
-            label={t("Přidat se k nákupu", "Приєднатися до покупки")}
-            onPress={() => send(joinIntent)}
-            size="fit"
-            variant="link"
-          />
-        </Note>
-      )}
+      {/* While rows remain, the footer shows these without resizing the list. */}
+      {sync.conflicts.length > 0 && view.everythingBought && <ConflictButton />}
+      {failed && view.everythingBought && <SaveFailure />}
     </>
   );
 }
 
-function ListTop({
-  view,
-  sync,
-  failed,
-}: {
-  readonly view: ListView;
-  readonly sync: SyncView;
-  readonly failed: boolean;
-}) {
+/** Joining and finishing share one place, so a first tick never resizes the list. */
+function TripButton({ view }: { readonly view: ListView }) {
+  const send = useSend();
+  if (view.everythingBought) return null;
+  if (view.joined)
+    return (
+      <Button
+        label={t("Dokončit", "Завершити")}
+        onPress={() => router.push("/finish")}
+        size="fit"
+        variant="plain"
+      />
+    );
+  if (view.othersShopping === 0) return null;
+  return (
+    <Button
+      label={t("Přidat se k nákupu", "Приєднатися до покупки")}
+      onPress={() => send(joinIntent)}
+      size="fit"
+      variant="plain"
+    />
+  );
+}
+
+/** Stays on one line, so the list below keeps its size when someone starts shopping. */
+function TripStatus({ view }: { readonly view: ListView }) {
+  const counts = t(
+    `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
+    `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
+  );
+  const invited = view.othersShopping > 0 && !view.joined && !view.everythingBought;
+  return (
+    <Text lines={1} variant="small">
+      {invited ? `${counts} · ${t("Někdo už nakupuje", "Хтось уже купує")}` : counts}
+    </Text>
+  );
+}
+
+function ListTop({ view, sync, failed }: StatusProps) {
   return (
     <View className="gap-2 px-5 pb-1 pt-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
-        {view.joined && !view.everythingBought && (
-          <Button
-            label={t("Dokončit", "Завершити")}
-            onPress={() => router.push("/finish")}
-            size="fit"
-            variant="plain"
-          />
-        )}
+        <TripButton view={view} />
       </View>
       <Notices failed={failed} sync={sync} view={view} />
       <Progress
         label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
         value={progress(view)}
       />
-      <Text variant="small">
-        {t(
-          `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
-          `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
-        )}
-      </Text>
+      <TripStatus view={view} />
     </View>
   );
 }
@@ -294,11 +305,50 @@ function Basket({
   );
 }
 
+/** What the footer shows beside the add button, if anything. All have the same height. */
+function footerAction({ view, sync, failed }: StatusProps) {
+  if (view.everythingBought)
+    return (
+      <Button
+        variant="go"
+        label={t("Dokončit nákup", "Завершити покупку")}
+        onPress={() => router.push("/finish")}
+      />
+    );
+  if (failed) return <SaveFailure size="compact" />;
+  return sync.conflicts.length > 0 ? <ConflictButton /> : undefined;
+}
+
+function Footer(status: StatusProps) {
+  const { width } = useWindowDimensions();
+  const action = footerAction(status);
+  return (
+    <View
+      className={cn(
+        "flex-row items-center gap-2.5 border-t border-line bg-paper",
+        pageMetrics(width).footer,
+      )}
+    >
+      <AddButton compact={action !== undefined} />
+      {action !== undefined && <View className="flex-1">{action}</View>}
+    </View>
+  );
+}
+
+function useArrivalOrder(basket: readonly Buy[]): readonly Buy[] {
+  const [shown, setShown] = useState<readonly string[]>([]);
+  const order = arrivalOrder(shown)(Arr.map(basket, (buy) => buy.purchase));
+  if (order !== shown) setShown(order);
+  return Arr.sortBy(Order.mapInput(Order.Number, (buy: Buy) => order.indexOf(buy.purchase)))(
+    basket,
+  );
+}
+
 /** L1 shared list, L7 bought and undo, L8 shopping together, L9 everything bought, S1, S2. */
 export function ListScreen() {
-  const { width } = useWindowDimensions();
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
+  const basket = useArrivalOrder(view.basket);
   const sync = syncView(snapshot.client)(list);
   if (
     view.empty &&
@@ -312,28 +362,13 @@ export function ListScreen() {
     <View className="flex-1 bg-paper">
       <ListTop failed={snapshot.failed} sync={sync} view={view} />
       <AnchoredList
-        basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
+        basket={<Basket basket={basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
         purchaseCount={view.basket.length}
+        rows={Arr.map(view.outstanding, rowKey)}
         todo={<Todo list={list} view={view} />}
       />
-      <View
-        className={cn(
-          "flex-row items-center gap-2.5 border-t border-line bg-paper",
-          pageMetrics(width).footer,
-        )}
-      >
-        <AddButton compact={view.everythingBought} />
-        {view.everythingBought && (
-          <View className="flex-1">
-            <Button
-              variant="go"
-              label={t("Dokončit nákup", "Завершити покупку")}
-              onPress={() => router.push("/finish")}
-            />
-          </View>
-        )}
-      </View>
+      <Footer failed={snapshot.failed} sync={sync} view={view} />
     </View>
   );
 }

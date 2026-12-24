@@ -1,7 +1,8 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
+  PixelRatio,
   Platform,
   type ScrollViewProps,
   StyleSheet,
@@ -18,7 +19,15 @@ import {
   useScrollOffset,
   useSharedValue,
 } from "react-native-reanimated";
-import { anchorOffset, todoMinHeight } from "./anchor";
+import { runOnUISync } from "react-native-worklets";
+import {
+  type Anchored,
+  type AnchorLayout,
+  anchor,
+  moveTarget,
+  todoMinHeight,
+  unanchored,
+} from "./anchor";
 import { followFrame, type Slot, stackedSlots } from "./reorder";
 import { ReorderContext, type ReorderList, restingDrag } from "./reorder-list";
 
@@ -28,6 +37,8 @@ export interface AnchoredListProps {
   /** Bought rows, below the unchecked ones. */
   readonly basket: ReactNode;
   readonly purchaseCount: number;
+  /** Stable keys of the unchecked rows, top to bottom. */
+  readonly rows: readonly string[];
   readonly label: string;
 }
 
@@ -35,23 +46,33 @@ export interface AnchoredListProps {
  * Lays unchecked rows out from the top, with no space above them, and the
  * basket below the fold. When the unchecked rows outgrow the viewport, it scrolls
  * so the last one, the next to pick, sits at the bottom edge. Only the unchecked
- * rows set that anchor, never the basket. Rows can be dragged among the
- * unchecked ones, and the list scrolls near its edges while they are.
+ * rows set that anchor, never the basket. A row that leaves closes its gap from the
+ * nearer end of the screen. Rows can be dragged among the unchecked ones, and the
+ * list scrolls near its edges while they are.
  */
-export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredListProps) {
+export function AnchoredList({ todo, basket, label, purchaseCount, rows }: AnchoredListProps) {
   const list = useAnimatedRef<NativeScrollView>();
-  const basketLayout = useBasketLayout(purchaseCount);
   const [viewport, setViewport] = useState(0);
   const [todoHeight, setTodoHeight] = useState(0);
   const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
+  const [content, setContent] = useState(0);
   const reorder = useFollow(list, todoHeight);
-  useAnchor(list, reorder.scroll, anchorOffset({ todo: todoHeight, viewport }), purchaseCount);
+  const { contentOffset, mark, markRef } = useAnchor(list, reorder, {
+    todo: todoHeight,
+    viewport,
+    rows,
+    purchaseCount,
+    content,
+  });
   useSettleAfterDrop(reorder);
   return (
     <ReorderContext value={reorder}>
       <ScrollView
         accessibilityLabel={label}
         contentContainerStyle={styles.content}
+        contentOffset={contentOffset}
+        maintainVisibleContentPosition={followMark}
+        onContentSizeChange={(_, size) => setContent(size)}
         onLayout={height(setViewport)}
         ref={list}
         scrollEventThrottle={16}
@@ -62,30 +83,15 @@ export function AnchoredList({ todo, basket, label, purchaseCount }: AnchoredLis
             {todo}
           </View>
         </View>
-        <View {...basketLayout}>
-          <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
-            {/* The list's edge casts a soft shadow onto the basket. */}
-            <View pointerEvents="none" style={styles.edge} />
-            <View className="gap-1">{basket}</View>
-          </View>
+        <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
+          {/* The list's edge casts a soft shadow onto the basket. */}
+          <View pointerEvents="none" style={styles.edge} />
+          <View className="gap-1">{basket}</View>
         </View>
+        <View collapsable={false} pointerEvents="none" ref={markRef} style={[styles.mark, mark]} />
       </ScrollView>
     </ReorderContext>
   );
-}
-
-/** Exclude the basket for one layout so the scroll view clamps as the row disappears. */
-function useBasketLayout(purchaseCount: number) {
-  const [layout, setLayout] = useState({ count: purchaseCount, collapsed: false });
-  if (layout.count !== purchaseCount) {
-    setLayout({ count: purchaseCount, collapsed: purchaseCount > layout.count });
-  }
-  const onLayout = (event: LayoutChangeEvent) => {
-    if (event.nativeEvent.layout.height === 0) {
-      setLayout((current) => ({ ...current, collapsed: false }));
-    }
-  };
-  return { onLayout, style: layout.collapsed ? styles.collapsed : undefined };
 }
 
 export function ReorderScrollView(props: ScrollViewProps) {
@@ -138,23 +144,63 @@ function useFollow(list: AnimatedRef<NativeScrollView>, todoHeight: number) {
   return reorder;
 }
 
-/** A tick updates the basket before layout reports the shorter list. */
-function useAnchor(
-  list: AnimatedRef<NativeScrollView>,
-  scroll: ReorderList["scroll"],
-  y: number,
-  purchaseCount: number,
-) {
-  const previous = useRef<{ y: number; purchaseCount: number } | null>(null);
+/**
+ * Native scrolls by as much as the mark, the list's third child, moves. It does so in
+ * the commit that moves it but after layout, so rows added in that commit count. A
+ * contentOffset is applied before layout and would stop at the end of the old list.
+ */
+const markHeight = 1;
+const followMark = { minIndexForVisible: 2 };
+
+/**
+ * Chooses the scroll in the render that removes a row, so one commit carries both and
+ * no frame can show one without the other. Slots still describe the previous rows
+ * then, because rows report layout after the commit.
+ */
+function useAnchor(list: AnimatedRef<NativeScrollView>, reorder: ReorderList, next: AnchorLayout) {
+  const [anchored, setAnchored] = useState<Anchored>(unanchored);
+  const moved = anchor({ anchored, next, read: reader(reorder) });
+  if (moved !== anchored) setAnchored(moved);
+  const markRef = useWebOffset(list, anchored);
+  return { contentOffset: nativeOffset(anchored.offset), mark: markStyle(anchored.mark), markRef };
+}
+
+function markStyle({ top, content }: Anchored["mark"]) {
+  // The web scrolls by itself and only measures the mark, which spans the whole list.
+  if (Platform.OS === "web") return { top: 0, bottom: 0 };
+  return content === undefined
+    ? { top, height: markHeight }
+    : { bottom: content - top - markHeight, height: markHeight };
+}
+
+/** Android cuts an offset down to whole pixels, so half a pixel more makes it round. */
+const nativeOffset = (offset: Anchored["offset"]) =>
+  offset && { x: offset.x, y: offset.y + 0.5 / PixelRatio.get() };
+
+function reader({ scroll, slots }: ReorderList) {
+  const now = () => {
+    "worklet";
+    return { scroll: scroll.value, slots: slots.value };
+  };
+  // The web has no UI thread to ask.
+  return Platform.OS === "web" ? now : () => runOnUISync(now);
+}
+
+/**
+ * React Native Web ignores both ways to scroll with a commit, and there an effect runs
+ * before paint. Returns the ref for the mark, whose height is that of the whole list.
+ */
+function useWebOffset(list: AnimatedRef<NativeScrollView>, { move, mark }: Anchored) {
+  const markRef = useRef<ComponentRef<typeof View>>(null);
+  const scrolled = useRef<Anchored["move"]>(undefined);
   useLayoutEffect(() => {
-    const last = previous.current;
-    if (last?.y === y && last.purchaseCount === purchaseCount) return;
-    previous.current = { y, purchaseCount };
-    // Only move back far enough to keep the basket below the fold.
-    if (last !== null && purchaseCount >= last.purchaseCount && y <= last.y && scroll.value <= y)
-      return;
+    if (Platform.OS !== "web" || move === undefined || scrolled.current === move) return;
+    scrolled.current = move;
+    const content = markRef.current?.getBoundingClientRect();
+    const y = moveTarget({ move, mark, height: content?.height });
     list.current?.scrollTo({ y, animated: false });
-  });
+  }, [list, move, mark]);
+  return markRef;
 }
 
 /** A dropped row keeps its place until the new order renders, then everything settles. */
@@ -180,13 +226,13 @@ function height(set: (value: number) => void) {
 }
 
 const styles = StyleSheet.create({
-  collapsed: { height: 0, overflow: "hidden" },
   fill: {
     flex: 1,
-    // Browser scroll anchoring would undo the clamp when the basket expands.
+    // Browser scroll anchoring would fight the offset chosen when a row leaves.
     ...(Platform.OS === "web" && { overflowAnchor: "none" }),
   },
   content: { flexGrow: 1 },
+  mark: { position: "absolute", width: 1, opacity: 0 },
   edge: {
     position: "absolute",
     top: -12,

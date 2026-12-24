@@ -15,34 +15,73 @@ import {
 
 const manualImageAction = /fotku|obrázek|ilustraci/;
 
-async function tickAndTrack(list: Locator, ticked: number, stationary: number) {
-  const next = list.getByLabel(`Koupeno Jablko ${stationary}`, { exact: true });
-  await expect(next).toBeInViewport({ ratio: 1 });
-  const tracker = await next.evaluateHandle((row) => {
-    const positions = [row.getBoundingClientRect().top];
+const appleList = (length: number) =>
+  Array.from({ length }, (_, index) => ({
+    kind: "add" as const,
+    item: `item-${index}`,
+    name: `Jablko ${index}`,
+    unit: "kg",
+    amount: 1,
+  }));
+const apples = appleList(24);
+
+const buyApple = (index: number, purchase = `purchase-${index}`) => ({
+  kind: "buy" as const,
+  item: `item-${index}`,
+  unit: "kg",
+  amount: 1,
+  purchase,
+});
+
+/** The harness has no live events, so reconnecting pulls the other shopper's tick. */
+async function reconnect(page: Page) {
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+}
+
+/** Rows that moved from where the first frame showed them. */
+const movedRows = (frames: readonly Record<string, number>[], ignored: readonly number[] = []) =>
+  frames.flatMap((frame, index) =>
+    Object.entries(frames[0] ?? {}).flatMap(([name, top]) => {
+      if (ignored.includes(Number(name))) return [];
+      const actual = (frame[name] ?? Number.NaN) - top;
+      return Math.abs(actual) <= 1 ? [] : [{ index, name, actual }];
+    }),
+  );
+
+/** Takes three lines, which makes a row taller than usual. */
+const longName = "loupané a nakrájené ve vlastní šťávě bez přidané soli a cukru";
+
+const anyBought = /^Vrátit /;
+const boughtApple = /^Vrátit Jablko/;
+
+/** Records where every unchecked row sits on screen in each animation frame. */
+async function trackRows(list: Locator, verb: "Koupeno" | "Vrátit" = "Koupeno") {
+  const tracker = await list.evaluateHandle((node, label) => {
+    const frames: Record<string, number>[] = [];
     const sample = () => {
-      positions.push(row.getBoundingClientRect().top);
+      const rows = [...node.querySelectorAll(`[aria-label^="${label} Jablko "]`)];
+      frames.push(
+        Object.fromEntries(
+          rows.map((row) => [
+            (row.getAttribute("aria-label") ?? "").replace(`${label} Jablko `, ""),
+            row.getBoundingClientRect().top,
+          ]),
+        ),
+      );
       frame = requestAnimationFrame(sample);
     };
     let frame = requestAnimationFrame(sample);
-    return { positions, stop: () => cancelAnimationFrame(frame) };
-  });
-  await list.getByLabel(`Koupeno Jablko ${ticked}`, { exact: true }).click();
-  await expect(list.getByLabel(`Vrátit Jablko ${ticked}`, { exact: true })).toBeVisible();
-  await expect
-    .poll(() =>
-      list.getByTestId("shopping-basket").evaluate((node) => node.parentElement?.clientHeight),
-    )
-    .toBeGreaterThan(0);
-  const positions = await tracker.evaluate(async (recording) => {
-    // Include the layout after the basket becomes scrollable again.
-    for (let i = 0; i < 12; i++)
-      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-    recording.stop();
-    return recording.positions;
-  });
-  await tracker.dispose();
-  expect(Math.max(...positions) - Math.min(...positions)).toBeLessThanOrEqual(1);
+    return { frames, stop: () => cancelAnimationFrame(frame) };
+  }, verb);
+  return async () => {
+    const frames = await tracker.evaluate((running) => {
+      running.stop();
+      return running.frames;
+    });
+    await tracker.dispose();
+    return frames;
+  };
 }
 
 async function exerciseHoldAndDrag(page: Page, row: Locator): Promise<void> {
@@ -221,31 +260,329 @@ test.describe("mobile shopping interactions", () => {
     });
   }
 
-  test("ticking keeps the adjacent row stable on every frame at the bottom and mid-list", async ({
+  for (const { source, position, ticked, scroll, shopping } of [
+    { source: "local", position: "lower", ticked: 23, scroll: "bottom", shopping: "me" },
+    { source: "local", position: "upper", ticked: 12, scroll: 600, shopping: "me" },
+    { source: "local", position: "lower", ticked: 15, scroll: 600, shopping: "me" },
+    { source: "remote", position: "upper", ticked: 12, scroll: 600, shopping: "me" },
+    { source: "remote", position: "lower", ticked: 15, scroll: 600, shopping: "me" },
+    { source: "remote", position: "above", ticked: 2, scroll: 600, shopping: "me" },
+    { source: "remote", position: "below", ticked: 22, scroll: 600, shopping: "me" },
+    // The first tick of a trip also changes who is shopping, above the list.
+    { source: "local", position: "lower", ticked: 22, scroll: "bottom", shopping: "another" },
+    { source: "local", position: "upper", ticked: 12, scroll: 600, shopping: "another" },
+    { source: "local", position: "lower", ticked: 15, scroll: 600, shopping: "another" },
+    { source: "remote", position: "upper", ticked: 12, scroll: 600, shopping: "nobody" },
+    { source: "remote", position: "lower", ticked: 15, scroll: 600, shopping: "nobody" },
+  ] as const) {
+    test(`a ${source} tick ${position} the middle at ${scroll} while ${shopping} shops moves the fewest rows on every frame`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }, testInfo) => {
+      await household.push(apples);
+      if (shopping === "me") await household.push([{ kind: "join" }]);
+      if (shopping === "another") await household.pushAsOther([{ kind: "join" }]);
+      await page.goto(`${origin}/app/`);
+      // The app opens on the list only for someone already shopping.
+      if (shopping !== "me") await page.getByRole("tab", { name: "Nákup", exact: true }).click();
+      const list = page.getByLabel("Položky", { exact: true });
+      const offset = () => list.evaluate((node) => node.scrollTop);
+      await expect.poll(offset).toBeGreaterThan(600);
+      const start = scroll === "bottom" ? await offset() : scroll;
+      await list.evaluate((node, top) => {
+        node.scrollTop = top;
+      }, start);
+      await expect.poll(offset).toBe(start);
+      const row = list.getByLabel(`Koupeno Jablko ${ticked}`, { exact: true });
+      const box = await requireBox(row, "ticked row");
+      const viewport = await requireBox(list, "list");
+      const center = box.y + box.height / 2 - viewport.y;
+      const half = center < viewport.height / 2 ? "upper" : "lower";
+      expect(center < 0 ? "above" : center > viewport.height ? "below" : half).toBe(position);
+
+      const finish = await trackRows(list);
+      if (source === "local") await row.click();
+      else {
+        await household.pushAsOther([buyApple(ticked, "remote")]);
+        await reconnect(page);
+      }
+      await expect(list.getByLabel(`Vrátit Jablko ${ticked}`, { exact: true })).toBeAttached();
+      // Include the layout events that follow the tick.
+      await sleep(500);
+      const frames = await finish();
+      await testInfo.attach("frames.json", { body: JSON.stringify(frames) });
+
+      const first = frames[0] ?? {};
+      const gone = frames.findIndex((frame) => frame[ticked] === undefined);
+      expect(gone).toBeGreaterThan(0);
+      const height = (first[ticked] ?? 0) - (first[ticked - 1] ?? 0);
+      expect(height).toBeGreaterThan(40);
+      const upper = position === "upper" || position === "above";
+      const wrong = frames.flatMap((frame, index) =>
+        Object.entries(first).flatMap(([name, top]) => {
+          const number = Number(name);
+          if (number === ticked) return [];
+          const above = number < ticked;
+          const shift = index < gone || above !== upper ? 0 : upper ? height : -height;
+          const actual = (frame[name] ?? Number.NaN) - top;
+          // Ticking the last row gives the one before it the next row's taller top edge.
+          const slack = ticked === 23 && number === 22 ? 4.5 : 1;
+          return Math.abs(actual - shift) <= slack ? [] : [{ index, name, actual, shift }];
+        }),
+      );
+      expect(wrong).toEqual([]);
+    });
+  }
+
+  test("quick ticks in the upper half keep the rows below in place", async ({
     connectedPage: page,
     household,
     origin,
   }) => {
-    await household.push([
-      ...Array.from({ length: 24 }, (_, index) => ({
-        kind: "add" as const,
-        item: `item-${index}`,
-        name: `Jablko ${index}`,
-        unit: "kg",
-        amount: 1,
-      })),
-      { kind: "join" },
-    ]);
+    await household.push([...apples, { kind: "join" }]);
     await page.goto(`${origin}/app/`);
     const list = page.getByLabel("Položky", { exact: true });
     const offset = () => list.evaluate((node) => node.scrollTop);
-    await expect.poll(offset).toBeGreaterThan(300);
-    await tickAndTrack(list, 20, 21);
+    await expect.poll(offset).toBeGreaterThan(600);
     await list.evaluate((node) => {
-      node.scrollTop = 100;
+      node.scrollTop = 600;
     });
-    await tickAndTrack(list, 4, 3);
-    expect(await offset()).toBe(100);
+    await expect.poll(offset).toBe(600);
+    const tick = (index: number) => list.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
+    const finish = await trackRows(list);
+    await tick(12).click();
+    await tick(11).click();
+    await expect(list.getByLabel("Vrátit Jablko 11", { exact: true })).toBeAttached();
+    await sleep(500);
+    const above = Array.from({ length: 13 }, (_, index) => index);
+    const frames = await finish();
+    expect(movedRows(frames, above)).toEqual([]);
+    const lift = (row: number) => (frames.at(-1)?.[row] ?? 0) - (frames[0]?.[row] ?? 0);
+    expect(lift(10)).toBeCloseTo(124, 0);
+  });
+
+  for (const { total, bought, scroll, ticked = 0, wrapped } of [
+    { total: 40, bought: 20, scroll: 1700 },
+    { total: 30, bought: 24, scroll: 900 },
+    { total: 20, bought: 14, scroll: 330 },
+    // The one row left is the taller, highlighted one. Buying a bought item again leaves it.
+    { total: 20, bought: 19, scroll: 700, ticked: 5 },
+    // A name on three lines, on another row, on the ticked row and on a row bought before.
+    { total: 20, bought: 14, scroll: 500, ticked: 1, wrapped: 0 },
+    { total: 20, bought: 14, scroll: 500, ticked: 0, wrapped: 0 },
+    { total: 20, bought: 14, scroll: 500, ticked: 8, wrapped: 8 },
+    // The highlight's larger font wraps the ticked row, or the row it passes to, sooner.
+    { total: 20, bought: 14, scroll: 500, ticked: 5, wrapped: 5 },
+    { total: 20, bought: 14, scroll: 500, ticked: 5, wrapped: 4 },
+  ]) {
+    test(`a remote tick keeps the basket still at ${scroll} with ${bought} of ${total} bought, ticking ${ticked} and wrapping ${wrapped ?? "none"}, on every frame`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      const buys = Array.from({ length: bought }, (_, index) => buyApple(total - 1 - index));
+      const named = appleList(total).map((apple, index) =>
+        index === wrapped ? { ...apple, name: `${apple.name} ${longName}` } : apple,
+      );
+      await household.push([...named, { kind: "join" }, ...buys]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      await expect(list.getByLabel(`Vrátit Jablko ${total - 1}`, { exact: true })).toBeAttached();
+      await expect
+        .poll(() =>
+          list.evaluate((node, top) => {
+            node.scrollTop = top;
+            return node.scrollTop;
+          }, scroll),
+        )
+        .toBe(scroll);
+      const tall = await list
+        .getByRole("checkbox", { name: longName })
+        .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height > 70));
+      expect(tall).toEqual(wrapped === undefined ? [] : [true]);
+      const finish = await trackRows(list, "Vrátit");
+      await household.pushAsOther([buyApple(ticked, "remote")]);
+      await reconnect(page);
+      await expect(list.getByRole("checkbox", { name: boughtApple })).toHaveCount(bought + 1);
+      await sleep(500);
+      expect(movedRows(await finish())).toEqual([]);
+    });
+  }
+
+  const rajcata = "Rajčata cherry loupaná v plechovce 400 g";
+  for (const { width, row, name, ticked, need, buy, how } of [
+    {
+      width: 320,
+      row: 0,
+      ticked: 0,
+      name: rajcata,
+      need: { unit: "", amount: null },
+      buy: { unit: "g", amount: 500 },
+      how: "a name bought as 500 g",
+    },
+    {
+      width: 320,
+      row: 0,
+      ticked: 0,
+      name: rajcata,
+      buy: { unit: "g", amount: 1000 },
+      how: "1 kg bought as 1000 g",
+    },
+    {
+      width: 320,
+      row: 0,
+      ticked: 0,
+      name: "Hladká pšeničná mouka na pečení",
+      buy: { label: "2 × 500 g" },
+      how: "1 kg bought as packs",
+    },
+    {
+      width: 412,
+      row: 0,
+      ticked: 0,
+      name: rajcata,
+      buy: { label: "2 × 500 g" },
+      how: "1 kg bought as packs",
+    },
+    { width: 320, row: 15, ticked: 15, name: rajcata, how: "the highlighted row bought" },
+    { width: 320, row: 14, ticked: 15, name: rajcata, how: "the highlight passed on" },
+  ]) {
+    test.describe(`at ${width} px`, () => {
+      test.use({ viewport: { width, height: 740 } });
+
+      test(`a remote tick keeps the basket still on every frame with ${how}`, async ({
+        connectedPage: page,
+        household,
+        origin,
+      }) => {
+        const items = appleList(30).map((apple, index) =>
+          index === row ? { ...apple, name, ...need } : apple,
+        );
+        const buys = Array.from({ length: 14 }, (_, index) => buyApple(29 - index));
+        await household.push([...items, { kind: "join" }, ...buys]);
+        await page.goto(`${origin}/app/`);
+        const list = page.getByLabel("Položky", { exact: true });
+        await expect(list.getByLabel("Vrátit Jablko 29", { exact: true })).toBeAttached();
+        const scroll = () =>
+          list.evaluate((node) => {
+            node.scrollTop = 1200;
+            return node.scrollTop;
+          });
+        await expect.poll(scroll).toBe(1200);
+        const finish = await trackRows(list, "Vrátit");
+        await household.pushAsOther([{ ...buyApple(ticked, "remote"), ...buy }]);
+        await reconnect(page);
+        await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(15);
+        await sleep(500);
+        expect(movedRows(await finish())).toEqual([]);
+      });
+    });
+  }
+
+  for (const { mine, late, scroll } of [
+    { mine: 12, late: [1], scroll: 772 },
+    { mine: 12, late: [4], scroll: 772 },
+    { mine: 12, late: [1, 1], scroll: 772 },
+    { mine: 19, late: [1], scroll: 424 },
+  ]) {
+    test(`older ticks syncing late in groups of ${late.join(" then ")} keep a basket of ${mine} still on every frame`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      const buys = Array.from({ length: mine }, (_, index) => buyApple(23 - index));
+      await household.push([...apples, { kind: "join" }, ...buys]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(mine);
+      const scrolled = () =>
+        list.evaluate((node, top) => {
+          node.scrollTop = top;
+          return node.scrollTop;
+        }, scroll);
+      await expect.poll(scrolled).toBe(scroll);
+      const finish = await trackRows(list, "Vrátit");
+      for (const [group, size] of late.entries()) {
+        const older = Array.from({ length: size }, (_, index) =>
+          buyApple(group + index, `late-${group}-${index}`),
+        );
+        await household.pushAsOther(older, 100);
+        await reconnect(page);
+      }
+      const total = late.reduce((sum, size) => sum + size, mine);
+      await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(total);
+      await sleep(500);
+      expect(movedRows(await finish())).toEqual([]);
+    });
+  }
+
+  test("a tick that fails to save moves nothing and can be tapped again", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...apples, { kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600);
+    const row = list.getByLabel("Koupeno Jablko 23", { exact: true });
+    await expect(row).toBeInViewport();
+    await page.evaluate(() => {
+      const { add, put } = IDBObjectStore.prototype;
+      const full = new WeakSet<IDBTransaction>();
+      // A full disk accepts the request and then aborts its transaction.
+      const aborting = (write: typeof put) =>
+        function (this: IDBObjectStore, ...input: Parameters<typeof put>) {
+          const request = write.apply(this, input);
+          const { transaction } = this;
+          if (!full.has(transaction)) queueMicrotask(() => transaction.abort());
+          full.add(transaction);
+          return request;
+        };
+      Object.assign(IDBObjectStore.prototype, { add: aborting(add), put: aborting(put) });
+      globalThis.addEventListener("storage-restored", () => {
+        Object.assign(IDBObjectStore.prototype, { add, put });
+      });
+    });
+    const finish = await trackRows(list);
+    await row.click();
+    const note = page.getByText("Změnu se nepodařilo uložit", { exact: true });
+    await expect(note).toBeVisible();
+    await sleep(500);
+    expect(movedRows(await finish())).toEqual([]);
+
+    await page.evaluate(() => globalThis.dispatchEvent(new Event("storage-restored")));
+    await row.click();
+    await expect(list.getByLabel("Vrátit Jablko 23", { exact: true })).toBeAttached();
+    await expect(note).toHaveCount(0);
+  });
+
+  test("a tick both shoppers made asks for a decision without moving a row", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...apples, { kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    const offset = () => list.evaluate((node) => node.scrollTop);
+    await expect.poll(offset).toBeGreaterThan(600);
+    await list.evaluate((node) => {
+      node.scrollTop = 600;
+    });
+    await expect.poll(offset).toBe(600);
+    await page.context().setOffline(true);
+    await list.getByLabel("Koupeno Jablko 12", { exact: true }).click();
+    await expect(list.getByLabel("Vrátit Jablko 12", { exact: true })).toBeAttached();
+    await sleep(500);
+    const finish = await trackRows(list);
+    await household.pushAsOther([buyApple(12, "remote")]);
+    await page.context().setOffline(false);
+    await expect(page.getByRole("button", { name: "K rozhodnutí", exact: true })).toBeVisible();
+    await sleep(500);
+    expect(movedRows(await finish())).toEqual([]);
   });
 
   test("adds an item, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({

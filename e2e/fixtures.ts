@@ -5,6 +5,7 @@ import { tinyJpegBytes } from "./helpers";
 import { assertLoopbackOrigin } from "./origin";
 
 const defaultSeed = "shopper@example.invalid";
+const otherMember = "marta@example.invalid";
 
 const CreatedHousehold = Schema.Struct({ id: Schema.String });
 const ActiveMembership = Schema.Struct({ membership: Schema.String });
@@ -15,6 +16,11 @@ export interface HouseholdFixture {
   readonly connect: (page: Page) => Promise<void>;
   readonly requestAs: (email: string, method: string, apiPath: string) => Promise<void>;
   readonly push: (intents: ReadonlyArray<Intent>) => Promise<void>;
+  /**
+   * Records intents as a second household member, invited on first use. They can have
+   * happened a number of operations ago, as on a phone that was offline.
+   */
+  readonly pushAsOther: (intents: ReadonlyArray<Intent>, operationsAgo?: number) => Promise<void>;
   readonly seedShoppingItem: (input: {
     readonly item: string;
     readonly name: string;
@@ -63,7 +69,7 @@ async function createHouseholdFixture(
     throw new Error(`Failed to start test household: ${created.status} ${await created.text()}`);
   }
   const { id } = decodeCreatedHousehold(await created.json());
-  let cachedMembership: string | undefined;
+  const memberships = new Map<string, string>();
   let sequence = 0;
 
   const forwardUrlFor = (email: string, apiPath: string) =>
@@ -78,19 +84,24 @@ async function createHouseholdFixture(
     }
   };
 
-  const membership = async (): Promise<string> => {
-    if (cachedMembership !== undefined) return cachedMembership;
-    const response = await fetch(forwardUrl("/api/household"));
+  const membership = async (email = defaultSeed): Promise<string> => {
+    const known = memberships.get(email);
+    if (known !== undefined) return known;
+    const response = await fetch(forwardUrlFor(email, "/api/household"));
     if (!response.ok) {
       throw new Error(`Failed to resolve household membership: ${response.status}`);
     }
     const { membership: active } = decodeActiveMembership(await response.json());
-    cachedMembership = active;
+    memberships.set(email, active);
     return active;
   };
 
-  const push = async (intents: ReadonlyArray<Intent>): Promise<void> => {
-    const member = await membership();
+  const pushAs = async (
+    email: string,
+    intents: ReadonlyArray<Intent>,
+    operationsAgo = 0,
+  ): Promise<void> => {
+    const member = await membership(email);
     const operations: ReadonlyArray<Operation> = intents.map((intent) => {
       sequence += 1;
       return {
@@ -98,11 +109,11 @@ async function createHouseholdFixture(
         id: `seed-op-${sequence}`,
         membership: member,
         trip: 0,
-        at: 1_700_000_000_000 + sequence,
+        at: 1_700_000_000_000 + sequence - operationsAgo,
         ...intent,
       };
     });
-    const response = await fetch(forwardUrl("/api/sync/push"), {
+    const response = await fetch(forwardUrlFor(email, "/api/sync/push"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ membership: member, operations }),
@@ -112,6 +123,20 @@ async function createHouseholdFixture(
         `Failed to push seed operations: ${response.status} ${await response.text()}`,
       );
     }
+  };
+
+  const push: HouseholdFixture["push"] = (intents) => pushAs(defaultSeed, intents);
+
+  const pushAsOther: HouseholdFixture["pushAsOther"] = async (intents, operationsAgo) => {
+    if (!memberships.has(otherMember)) {
+      const response = await fetch(forwardUrl("/api/household/invitations"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ membership: await membership(), email: otherMember }),
+      });
+      if (!response.ok) throw new Error(`Failed to invite a member: ${response.status}`);
+    }
+    await pushAs(otherMember, intents, operationsAgo);
   };
 
   const uploadPhoto = async (photoId: string): Promise<void> => {
@@ -230,6 +255,7 @@ async function createHouseholdFixture(
       connect,
       requestAs,
       push,
+      pushAsOther,
       seedShoppingItem,
       seedBramboraky,
     },

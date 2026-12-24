@@ -10,6 +10,17 @@ export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${r
 export const tripPurchases = (list: Pick<List, "purchases" | "trip">): Buy[] =>
   Arr.reverse(Arr.filter(list.purchases, (buy) => buy.trip === list.trip));
 
+/**
+ * Purchase ids as they arrived. Another device's older purchase can sync late, and it
+ * joins at the top like any other, so rows already shown never make room among them.
+ * The same value back means nothing arrived or left.
+ */
+export const arrivalOrder = (shown: readonly string[]) => (purchases: readonly string[]) => {
+  const kept = Arr.filter(shown, (id) => purchases.includes(id));
+  const arrived = Arr.filter(purchases, (id) => !shown.includes(id));
+  return arrived.length === 0 && kept.length === shown.length ? shown : [...arrived, ...kept];
+};
+
 /** What the shopping screen shows for one membership (L0, L1, L7–L9). */
 export interface ListView {
   /** Unchecked rows from top to bottom. The next row to pick is the last one. */
