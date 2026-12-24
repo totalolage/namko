@@ -113,6 +113,8 @@ describe("scroll after the list changes", () => {
     expect(move(short(5, 1, 360), 400, short(6, 0))).toBe(460);
     // The section shrinks by part of a row, down to the height of the screen.
     expect(move(short(10, 1, 630), 700, short(11, 0, 630))).toBe(730);
+    // The one row left is the taller, highlighted one. A basket row is not.
+    expect(move(short(1, 2, 90), 400, short(1, 1, 90))).toBe(462);
     // A ticked row on screen follows the half it was in.
     expect(move(short(5, 1, 360), 30, short(6, 0))).toBe(0);
   });

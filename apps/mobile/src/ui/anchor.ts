@@ -31,7 +31,7 @@ type Slots = readonly (Slot | undefined)[];
 /** Asks the UI thread, so it runs only when the answer matters. */
 type Read = () => { readonly scroll: number; readonly slots: Slots };
 
-/** A basket row's height when there is no unchecked row left to measure. */
+/** A plain row's height, for when no plain unchecked row is there to measure. */
 const usualRow = 62;
 
 /**
@@ -53,7 +53,7 @@ interface Change {
   readonly bought: number;
   readonly gone: readonly Slot[];
   readonly scroll: number;
-  /** An unchecked row's height. The highlighted last row is taller, but hands that on. */
+  /** A plain row's height. The highlighted last row is taller, but hands that on when it leaves. */
   readonly row: number;
 }
 
@@ -131,7 +131,8 @@ function anchorMove({
       (slot) => slot !== undefined,
     ),
     scroll,
-    row: slots[0]?.height ?? usualRow,
+    // A lone row is the highlighted one.
+    row: (last.rows.length > 1 ? slots[0]?.height : undefined) ?? usualRow,
   };
   return closeGap(change);
 }

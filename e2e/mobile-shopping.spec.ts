@@ -49,6 +49,8 @@ const movedRows = (frames: readonly Record<string, number>[], ignored: readonly 
     }),
   );
 
+const boughtApple = /^Vrátit Jablko/;
+
 /** Records where every unchecked row sits on screen in each animation frame. */
 async function trackRows(list: Locator, verb: "Koupeno" | "Vrátit" = "Koupeno") {
   const tracker = await list.evaluateHandle((node, label) => {
@@ -356,10 +358,12 @@ test.describe("mobile shopping interactions", () => {
     expect(lift(10)).toBeCloseTo(124, 0);
   });
 
-  for (const { total, bought, scroll } of [
+  for (const { total, bought, scroll, again = 0 } of [
     { total: 40, bought: 20, scroll: 1700 },
     { total: 30, bought: 24, scroll: 900 },
     { total: 20, bought: 14, scroll: 330 },
+    // The one row left is the taller, highlighted one. Buying a bought item again leaves it.
+    { total: 20, bought: 19, scroll: 700, again: 5 },
   ]) {
     test(`a remote tick keeps the basket still at ${scroll} with ${bought} of ${total} bought on every frame`, async ({
       connectedPage: page,
@@ -380,13 +384,54 @@ test.describe("mobile shopping interactions", () => {
         )
         .toBe(scroll);
       const finish = await trackRows(list, "Vrátit");
-      await household.pushAsOther([buyApple(0, "remote")]);
+      await household.pushAsOther([buyApple(again, "remote")]);
       await reconnect(page);
-      await expect(list.getByLabel("Vrátit Jablko 0", { exact: true })).toBeAttached();
+      await expect(list.getByRole("checkbox", { name: boughtApple })).toHaveCount(bought + 1);
       await sleep(500);
       expect(movedRows(await finish())).toEqual([]);
     });
   }
+
+  test("a tick that fails to save moves nothing and can be tapped again", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...apples, { kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600);
+    const row = list.getByLabel("Koupeno Jablko 23", { exact: true });
+    await expect(row).toBeInViewport();
+    await page.evaluate(() => {
+      const { add, put } = IDBObjectStore.prototype;
+      const full = new WeakSet<IDBTransaction>();
+      // A full disk accepts the request and then aborts its transaction.
+      const aborting = (write: typeof put) =>
+        function (this: IDBObjectStore, ...input: Parameters<typeof put>) {
+          const request = write.apply(this, input);
+          const { transaction } = this;
+          if (!full.has(transaction)) queueMicrotask(() => transaction.abort());
+          full.add(transaction);
+          return request;
+        };
+      Object.assign(IDBObjectStore.prototype, { add: aborting(add), put: aborting(put) });
+      globalThis.addEventListener("storage-restored", () => {
+        Object.assign(IDBObjectStore.prototype, { add, put });
+      });
+    });
+    const finish = await trackRows(list);
+    await row.click();
+    const note = page.getByText("Změnu se nepodařilo uložit", { exact: true });
+    await expect(note).toBeVisible();
+    await sleep(500);
+    expect(movedRows(await finish())).toEqual([]);
+
+    await page.evaluate(() => globalThis.dispatchEvent(new Event("storage-restored")));
+    await row.click();
+    await expect(list.getByLabel("Vrátit Jablko 23", { exact: true })).toBeAttached();
+    await expect(note).toHaveCount(0);
+  });
 
   test("a tick both shoppers made asks for a decision without moving a row", async ({
     connectedPage: page,

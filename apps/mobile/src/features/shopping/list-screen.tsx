@@ -10,7 +10,7 @@ import { cn } from "../../ui/cn";
 import { GroceryRow } from "../../ui/grocery";
 import { EmptyState, Page, Progress } from "../../ui/layout";
 import { pageMetrics } from "../../ui/navigation";
-import { Note } from "../../ui/note";
+import { Note, type NoteProps } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
@@ -82,20 +82,25 @@ function ConflictButton() {
   );
 }
 
-/** Floats over the list, because a failed tick must not move its rows. */
-function SaveFailure() {
+function SaveFailure({ size }: Pick<NoteProps, "size">) {
   return (
-    <View className="absolute inset-x-5 bottom-full mb-2">
-      <Note
-        body={t("Zkuste to prosím znovu.", "Спробуйте ще раз.")}
-        title={t("Změnu se nepodařilo uložit", "Не вдалося зберегти зміну")}
-        tone="warn"
-      />
-    </View>
+    <Note
+      body={t("Zkuste to prosím znovu.", "Спробуйте ще раз.")}
+      {...(size !== undefined && { size })}
+      title={t("Změnu se nepodařilo uložit", "Не вдалося зберегти зміну")}
+      tone="warn"
+    />
   );
 }
 
-function Notices({ view, sync }: { readonly view: ListView; readonly sync: SyncView }) {
+interface StatusProps {
+  readonly view: ListView;
+  readonly sync: SyncView;
+  /** The last local change could not be saved. */
+  readonly failed: boolean;
+}
+
+function Notices({ view, sync, failed }: StatusProps) {
   return (
     <>
       {sync.pendingClosure && (
@@ -105,8 +110,9 @@ function Notices({ view, sync }: { readonly view: ListView; readonly sync: SyncV
           tone="warn"
         />
       )}
-      {/* While rows remain, the footer shows this without resizing the list. */}
+      {/* While rows remain, the footer shows these without resizing the list. */}
       {sync.conflicts.length > 0 && view.everythingBought && <ConflictButton />}
+      {failed && view.everythingBought && <SaveFailure />}
     </>
   );
 }
@@ -149,14 +155,14 @@ function TripStatus({ view }: { readonly view: ListView }) {
   );
 }
 
-function ListTop({ view, sync }: { readonly view: ListView; readonly sync: SyncView }) {
+function ListTop({ view, sync, failed }: StatusProps) {
   return (
     <View className="gap-2 px-5 pb-1 pt-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
         <TripButton view={view} />
       </View>
-      <Notices sync={sync} view={view} />
+      <Notices failed={failed} sync={sync} view={view} />
       <Progress
         label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
         value={progress(view)}
@@ -299,18 +305,23 @@ function Basket({
   );
 }
 
-/** Every state has one height, so nothing here resizes the list. */
-function Footer({
-  view,
-  sync,
-  failed,
-}: {
-  readonly view: ListView;
-  readonly sync: SyncView;
-  readonly failed: boolean;
-}) {
+/** What the footer shows beside the add button, if anything. All have the same height. */
+function footerAction({ view, sync, failed }: StatusProps) {
+  if (view.everythingBought)
+    return (
+      <Button
+        variant="go"
+        label={t("Dokončit nákup", "Завершити покупку")}
+        onPress={() => router.push("/finish")}
+      />
+    );
+  if (failed) return <SaveFailure size="compact" />;
+  return sync.conflicts.length > 0 ? <ConflictButton /> : undefined;
+}
+
+function Footer(status: StatusProps) {
   const { width } = useWindowDimensions();
-  const deciding = sync.conflicts.length > 0 && !view.everythingBought;
+  const action = footerAction(status);
   return (
     <View
       className={cn(
@@ -318,22 +329,8 @@ function Footer({
         pageMetrics(width).footer,
       )}
     >
-      {failed && <SaveFailure />}
-      <AddButton compact={view.everythingBought || deciding} />
-      {deciding && (
-        <View className="flex-1">
-          <ConflictButton />
-        </View>
-      )}
-      {view.everythingBought && (
-        <View className="flex-1">
-          <Button
-            variant="go"
-            label={t("Dokončit nákup", "Завершити покупку")}
-            onPress={() => router.push("/finish")}
-          />
-        </View>
-      )}
+      <AddButton compact={action !== undefined} />
+      {action !== undefined && <View className="flex-1">{action}</View>}
     </View>
   );
 }
@@ -353,7 +350,7 @@ export function ListScreen() {
     return <EmptyList />;
   return (
     <View className="flex-1 bg-paper">
-      <ListTop sync={sync} view={view} />
+      <ListTop failed={snapshot.failed} sync={sync} view={view} />
       <AnchoredList
         basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}

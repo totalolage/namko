@@ -152,8 +152,11 @@ function useAnchor(list: AnimatedRef<NativeScrollView>, reorder: ReorderList, ne
   const moved = anchor({ anchored, next, read: reader(reorder) });
   if (moved !== anchored) setAnchored(moved);
   useWebOffset(list, anchored.target);
-  return { contentOffset: nativeOffset(anchored.offset), shift: anchored.shift };
+  return { contentOffset: nativeOffset(anchored.offset), shift: markTop(anchored.shift) };
 }
+
+/** The web scrolls by itself, and there a mark far down would lengthen the list. */
+const markTop = (shift: number) => (Platform.OS === "web" ? 0 : shift);
 
 /** Android cuts an offset down to whole pixels, so half a pixel more makes it round. */
 const nativeOffset = (offset: Anchored["offset"]) =>
