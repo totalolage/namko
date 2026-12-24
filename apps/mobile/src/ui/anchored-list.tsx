@@ -49,7 +49,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
   const [todoHeight, setTodoHeight] = useState(0);
   const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
   const reorder = useFollow(list, todoHeight);
-  const contentOffset = useAnchor(list, reorder, {
+  const { contentOffset, shift } = useAnchor(list, reorder, {
     todo: todoHeight,
     viewport,
     rows,
@@ -62,6 +62,7 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
         accessibilityLabel={label}
         contentContainerStyle={styles.content}
         contentOffset={contentOffset}
+        maintainVisibleContentPosition={followMark}
         onLayout={height(setViewport)}
         ref={list}
         scrollEventThrottle={16}
@@ -75,8 +76,10 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
         <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
           {/* The list's edge casts a soft shadow onto the basket. */}
           <View pointerEvents="none" style={styles.edge} />
-          <View className="gap-1">{basket}</View>
+          {/* Rows touch, so a bought row adds the height its unchecked row gives up. */}
+          {basket}
         </View>
+        <View collapsable={false} pointerEvents="none" style={[styles.mark, { top: shift }]} />
       </ScrollView>
     </ReorderContext>
   );
@@ -133,7 +136,14 @@ function useFollow(list: AnimatedRef<NativeScrollView>, todoHeight: number) {
 }
 
 /**
- * Chooses the offset in the render that removes a row, so one commit carries both and
+ * Native scrolls by as much as the mark, the list's third child, moves. It does so in
+ * the commit that moves it but after layout, so rows added in that commit count. A
+ * contentOffset is applied before layout and would stop at the end of the old list.
+ */
+const followMark = { minIndexForVisible: 2 };
+
+/**
+ * Chooses the scroll in the render that removes a row, so one commit carries both and
  * no frame can show one without the other. Slots still describe the previous rows
  * then, because rows report layout after the commit.
  */
@@ -141,8 +151,8 @@ function useAnchor(list: AnimatedRef<NativeScrollView>, reorder: ReorderList, ne
   const [anchored, setAnchored] = useState<Anchored>(unanchored);
   const moved = anchor({ anchored, next, read: reader(reorder) });
   if (moved !== anchored) setAnchored(moved);
-  useWebOffset(list, anchored.offset);
-  return nativeOffset(anchored.offset);
+  useWebOffset(list, anchored.target);
+  return { contentOffset: nativeOffset(anchored.offset), shift: anchored.shift };
 }
 
 /** Android cuts an offset down to whole pixels, so half a pixel more makes it round. */
@@ -158,13 +168,13 @@ function reader({ scroll, slots }: ReorderList) {
   return Platform.OS === "web" ? now : () => runOnUISync(now);
 }
 
-/** React Native Web ignores the contentOffset prop, and there an effect runs before paint. */
-function useWebOffset(list: AnimatedRef<NativeScrollView>, offset: Anchored["offset"]) {
+/** React Native Web ignores both ways to scroll with a commit, and there an effect runs before paint. */
+function useWebOffset(list: AnimatedRef<NativeScrollView>, target: Anchored["target"]) {
   useLayoutEffect(() => {
-    if (Platform.OS === "web" && offset !== undefined) {
-      list.current?.scrollTo({ y: offset.y, animated: false });
+    if (Platform.OS === "web" && target !== undefined) {
+      list.current?.scrollTo({ y: target.y, animated: false });
     }
-  }, [list, offset]);
+  }, [list, target]);
 }
 
 /** A dropped row keeps its place until the new order renders, then everything settles. */
@@ -196,6 +206,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" && { overflowAnchor: "none" }),
   },
   content: { flexGrow: 1 },
+  mark: { position: "absolute", width: 1, height: 1, opacity: 0 },
   edge: {
     position: "absolute",
     top: -12,

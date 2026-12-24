@@ -31,26 +31,47 @@ type Slots = readonly (Slot | undefined)[];
 /** Asks the UI thread, so it runs only when the answer matters. */
 type Read = () => { readonly scroll: number; readonly slots: Slots };
 
+/** A basket row's height when there is no unchecked row left to measure. */
+const usualRow = 62;
+
 /**
- * Height of the rows that left with their center above the middle of the screen.
- * Scrolling back by it keeps every row below them in place. Zero when rows were
- * also added or renamed, since the list did not simply shrink.
+ * Positions of the rows that left. None when rows were also added or renamed, since
+ * the list did not simply shrink.
  */
-function removedAbove(input: {
-  readonly before: readonly string[];
-  readonly after: readonly string[];
-  readonly slots: Slots;
-  readonly middle: number;
-}) {
-  const kept = new Set(input.after);
-  const removed = Arr.filter(
-    Arr.map(input.before, (key, index) => ({ key, slot: input.slots[index] })),
-    ({ key }) => !kept.has(key),
-  );
-  if (input.before.length - removed.length !== input.after.length) return 0;
-  return Arr.reduce(removed, 0, (sum, { slot }) =>
-    slot !== undefined && slot.y + slot.height / 2 < input.middle ? sum + slot.height : sum,
-  );
+function departed(before: readonly string[], after: readonly string[]) {
+  const kept = new Set(after);
+  const gone = Arr.flatMap(before, (key, index) => (kept.has(key) ? [] : [index]));
+  return before.length - gone.length === after.length ? gone : [];
+}
+
+/** Heights of the rows that left with their center above the middle of the screen. */
+const heightAbove = (gone: readonly Slot[], middle: number) =>
+  Arr.reduce(gone, 0, (sum, { y, height }) => (y + height / 2 < middle ? sum + height : sum));
+
+interface Change {
+  readonly last: AnchorLayout;
+  readonly bought: number;
+  readonly gone: readonly Slot[];
+  readonly scroll: number;
+  /** An unchecked row's height. The highlighted last row is taller, but hands that on. */
+  readonly row: number;
+}
+
+const basketTop = (todo: number, viewport: number) => Math.max(todo, viewport);
+
+/** The basket fills the screen, or its middle, and nothing the person sees has left. */
+const readsBasket = ({ last, gone, scroll }: Change) =>
+  (scroll >= last.todo || scroll + last.viewport / 2 >= basketTop(last.todo, last.viewport)) &&
+  Arr.every(gone, ({ y, height }) => y + height <= scroll);
+
+/**
+ * Keeps basket rows in place. New purchases enter above them, while the unchecked
+ * section above shrinks only down to the height of the screen.
+ */
+function besideBasket({ last, bought, gone, scroll, row }: Change) {
+  const before = basketTop(last.todo, last.viewport);
+  const after = basketTop(last.todo - gone.length * row, last.viewport);
+  return scroll + after - before + bought * row;
 }
 
 const sameLayout = (left: AnchorLayout, right: AnchorLayout) =>
@@ -71,10 +92,16 @@ const reanchors = (last: AnchorLayout, next: AnchorLayout) =>
 const wasAtEdge = (scroll: number, last: AnchorLayout) =>
   scroll === 0 || scroll >= anchorOffset(last) - 1;
 
+/** Where to scroll, and by how much when the move only makes up for a changed layout. */
+interface Move {
+  readonly y: number;
+  readonly by?: number;
+}
+
 /**
- * The offset to scroll to after a render, if any. A row that leaves the upper half
- * pulls the rows above it down. One that leaves the lower half lets the rows below
- * it move up, which needs no scrolling.
+ * The scroll that follows a render, if any. A row that leaves the upper half pulls
+ * the rows above it down. One that leaves the lower half lets the rows below it move
+ * up, which needs no scrolling. Someone reading the basket keeps it in place.
  */
 function anchorMove({
   last,
@@ -84,32 +111,58 @@ function anchorMove({
   readonly last: AnchorLayout | null;
   readonly next: AnchorLayout;
   readonly read: Read;
-}): number | undefined {
-  if (last === null || reanchors(last, next)) return anchorOffset(next);
+}): Move | undefined {
+  if (last === null || reanchors(last, next)) return { y: anchorOffset(next) };
   if (next.viewport < last.viewport || (last.viewport === 0 && next.viewport > 0)) {
     // A shorter screen keeps the next row at the edge only if it was there.
-    return wasAtEdge(read().scroll, last) ? anchorOffset(next) : undefined;
+    return wasAtEdge(read().scroll, last) ? { y: anchorOffset(next) } : undefined;
   }
-  if (next.rows.length >= last.rows.length) return undefined;
   // The finished view always starts at the top, with the basket below the fold.
-  if (next.rows.length === 0) return 0;
+  if (next.rows.length === 0 && last.rows.length > 0) return { y: 0 };
+  const gone = departed(last.rows, next.rows);
+  const bought = next.purchaseCount - last.purchaseCount;
+  if (gone.length === 0 && bought === 0) return undefined;
   const { scroll, slots } = read();
-  const above = removedAbove({
-    before: last.rows,
-    after: next.rows,
-    slots,
-    middle: scroll + last.viewport / 2,
-  });
-  return above === 0 ? undefined : Math.max(0, scroll - above);
+  const change: Change = {
+    last,
+    bought,
+    gone: Arr.filter(
+      Arr.map(gone, (index) => slots[index]),
+      (slot) => slot !== undefined,
+    ),
+    scroll,
+    row: slots[0]?.height ?? usualRow,
+  };
+  return closeGap(change);
+}
+
+function closeGap(change: Change): Move | undefined {
+  const { last, gone, scroll } = change;
+  const y = Math.max(
+    0,
+    readsBasket(change)
+      ? besideBasket(change)
+      : scroll - heightAbove(gone, scroll + last.viewport / 2),
+  );
+  return y === scroll ? undefined : { y, by: y - scroll };
 }
 
 export interface Anchored {
   readonly layout: AnchorLayout | null;
-  /** The last offset scrolled to. */
+  /** The last place scrolled to, for any reason. */
+  readonly target: { readonly y: number } | undefined;
+  /** The last place scrolled to regardless of where the list was. */
   readonly offset: { readonly x: number; readonly y: number } | undefined;
+  /** The sum of all moves that made up for a changed layout. */
+  readonly shift: number;
 }
 
-export const unanchored: Anchored = { layout: null, offset: undefined };
+export const unanchored: Anchored = {
+  layout: null,
+  target: undefined,
+  offset: undefined,
+  shift: 0,
+};
 
 /** The same value back means the list did not change. */
 export function anchor({
@@ -121,10 +174,13 @@ export function anchor({
   readonly next: AnchorLayout;
   readonly read: Read;
 }): Anchored {
-  const { layout: last, offset } = anchored;
+  const { layout: last, offset, shift } = anchored;
   if (last !== null && sameLayout(last, next)) return anchored;
-  const y = anchorMove({ last, next, read });
-  if (y === undefined) return { layout: next, offset };
+  const move = anchorMove({ last, next, read });
+  if (move === undefined) return { ...anchored, layout: next };
+  const target = { y: move.y };
+  if (move.by !== undefined) return { layout: next, target, offset, shift: shift + move.by };
   // An unchanged prop does not scroll, so a repeated offset differs by less than a pixel.
-  return { layout: next, offset: { x: 0, y: offset?.y === y ? y + 0.01 : y } };
+  const y = offset?.y === move.y ? move.y + 0.01 : move.y;
+  return { layout: next, target, offset: { x: 0, y }, shift };
 }

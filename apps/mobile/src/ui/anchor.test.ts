@@ -65,8 +65,8 @@ describe("scroll after the list changes", () => {
     purchaseCount: gone.length,
   });
   const move = (next: AnchorLayout, scroll: number, last: AnchorLayout | null = base) =>
-    anchor({ anchored: { layout: last, offset: undefined }, next, read: () => ({ scroll, slots }) })
-      .offset?.y;
+    anchor({ anchored: { ...unanchored, layout: last }, next, read: () => ({ scroll, slots }) })
+      .target?.y;
 
   test("moves only the rows between a ticked row and the nearer edge, wherever it is", () => {
     for (const scroll of [60, 300, 330, 600]) {
@@ -87,6 +87,34 @@ describe("scroll after the list changes", () => {
   test("adds up several ticks and stops at the top", () => {
     expect(move(without(0, 5, 6, 19), 300)).toBe(120);
     expect(move(without(1), 20)).toBe(0);
+  });
+
+  test("keeps the basket in place when a row above the screen is bought", () => {
+    // Long list: the unchecked rows give up what the basket gains.
+    expect(move(without(2), 1400)).toBeUndefined();
+    // The basket covers the middle, although some unchecked rows still show.
+    expect(move(without(2), 910)).toBeUndefined();
+    expect(move(without(2), 890)).toBe(830);
+    // Deleted instead of bought.
+    expect(move({ ...without(2), purchaseCount: 0 }, 1400)).toBe(1340);
+    // Bought again by someone else, so only the basket grows.
+    expect(move({ ...base, purchaseCount: 1 }, 1400)).toBe(1460);
+    expect(move({ ...base, purchaseCount: 1 }, 300)).toBeUndefined();
+  });
+
+  test("keeps the basket in place below a list shorter than the screen", () => {
+    const short = (count: number, purchaseCount: number, todo = count * height) => ({
+      ...base,
+      rows: keys.slice(20 - count),
+      todo,
+      purchaseCount,
+    });
+    // The section keeps the height of the screen, so the basket only grows.
+    expect(move(short(5, 1, 360), 400, short(6, 0))).toBe(460);
+    // The section shrinks by part of a row, down to the height of the screen.
+    expect(move(short(10, 1, 630), 700, short(11, 0, 630))).toBe(730);
+    // A ticked row on screen follows the half it was in.
+    expect(move(short(5, 1, 360), 30, short(6, 0))).toBe(0);
   });
 
   test("starts the finished view at the top", () => {
@@ -117,19 +145,28 @@ describe("scroll after the list changes", () => {
       { ...base, todo: 1 },
       { ...base, viewport: 700 },
     ]) {
-      expect(change(next)).toEqual({ layout: next, offset: anchored.offset });
+      expect(change(next)).toEqual({ ...anchored, layout: next });
     }
   });
 
   test("changes a repeated offset by less than a pixel so native scrolls again", () => {
     const read = () => ({ scroll: 0, slots });
     const anchored = anchor({
-      anchored: { layout: without(3), offset: { x: 0, y: 600 } },
+      anchored: { ...unanchored, layout: without(3), offset: { x: 0, y: 600 } },
       next: base,
       read,
     });
     expect(anchored.offset?.y).toBeCloseTo(600, 1);
     expect(anchored.offset?.y).not.toBe(600);
+  });
+
+  test("adds up moves that make up for a changed layout, apart from the fixed offset", () => {
+    const opened = anchor({ anchored: unanchored, next: base, read: () => ({ scroll: 0, slots }) });
+    const read = () => ({ scroll: 300, slots });
+    const once = anchor({ anchored: opened, next: without(6), read });
+    const twice = anchor({ anchored: { ...once, layout: base }, next: without(7), read });
+    expect([opened.shift, once.shift, twice.shift]).toEqual([0, -60, -120]);
+    expect(twice.offset).toBe(opened.offset);
   });
 
   test("follows a shorter screen only from the bottom", () => {

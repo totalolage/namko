@@ -15,24 +15,50 @@ import {
 
 const manualImageAction = /fotku|obrázek|ilustraci/;
 
-const apples = Array.from({ length: 24 }, (_, index) => ({
-  kind: "add" as const,
+const appleList = (length: number) =>
+  Array.from({ length }, (_, index) => ({
+    kind: "add" as const,
+    item: `item-${index}`,
+    name: `Jablko ${index}`,
+    unit: "kg",
+    amount: 1,
+  }));
+const apples = appleList(24);
+
+const buyApple = (index: number, purchase = `purchase-${index}`) => ({
+  kind: "buy" as const,
   item: `item-${index}`,
-  name: `Jablko ${index}`,
   unit: "kg",
   amount: 1,
-}));
+  purchase,
+});
+
+/** The harness has no live events, so reconnecting pulls the other shopper's tick. */
+async function reconnect(page: Page) {
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+}
+
+/** Rows that moved from where the first frame showed them. */
+const movedRows = (frames: readonly Record<string, number>[], ignored: readonly number[] = []) =>
+  frames.flatMap((frame, index) =>
+    Object.entries(frames[0] ?? {}).flatMap(([name, top]) => {
+      if (ignored.includes(Number(name))) return [];
+      const actual = (frame[name] ?? Number.NaN) - top;
+      return Math.abs(actual) <= 1 ? [] : [{ index, name, actual }];
+    }),
+  );
 
 /** Records where every unchecked row sits on screen in each animation frame. */
-async function trackRows(list: Locator) {
-  const tracker = await list.evaluateHandle((node) => {
+async function trackRows(list: Locator, verb: "Koupeno" | "Vrátit" = "Koupeno") {
+  const tracker = await list.evaluateHandle((node, label) => {
     const frames: Record<string, number>[] = [];
     const sample = () => {
-      const rows = [...node.querySelectorAll('[aria-label^="Koupeno Jablko "]')];
+      const rows = [...node.querySelectorAll(`[aria-label^="${label} Jablko "]`)];
       frames.push(
         Object.fromEntries(
           rows.map((row) => [
-            (row.getAttribute("aria-label") ?? "").replace("Koupeno Jablko ", ""),
+            (row.getAttribute("aria-label") ?? "").replace(`${label} Jablko `, ""),
             row.getBoundingClientRect().top,
           ]),
         ),
@@ -41,7 +67,7 @@ async function trackRows(list: Locator) {
     };
     let frame = requestAnimationFrame(sample);
     return { frames, stop: () => cancelAnimationFrame(frame) };
-  });
+  }, verb);
   return async () => {
     const frames = await tracker.evaluate((running) => {
       running.stop();
@@ -272,12 +298,8 @@ test.describe("mobile shopping interactions", () => {
       const finish = await trackRows(list);
       if (source === "local") await row.click();
       else {
-        await household.pushAsOther([
-          { kind: "buy", item: `item-${ticked}`, unit: "kg", amount: 1, purchase: "remote" },
-        ]);
-        // The harness has no live events, so reconnecting pulls the other shopper's tick.
-        await page.context().setOffline(true);
-        await page.context().setOffline(false);
+        await household.pushAsOther([buyApple(ticked, "remote")]);
+        await reconnect(page);
       }
       await expect(list.getByLabel(`Vrátit Jablko ${ticked}`, { exact: true })).toBeAttached();
       // Include the layout events that follow the tick.
@@ -322,13 +344,74 @@ test.describe("mobile shopping interactions", () => {
     });
     await expect.poll(offset).toBe(600);
     const tick = (index: number) => list.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
-    const before = await requireBox(tick(14), "row below the ticks");
+    const finish = await trackRows(list);
     await tick(12).click();
     await tick(11).click();
     await expect(list.getByLabel("Vrátit Jablko 11", { exact: true })).toBeAttached();
     await sleep(500);
-    const after = await requireBox(tick(14), "row below the ticks");
-    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+    const above = Array.from({ length: 13 }, (_, index) => index);
+    const frames = await finish();
+    expect(movedRows(frames, above)).toEqual([]);
+    const lift = (row: number) => (frames.at(-1)?.[row] ?? 0) - (frames[0]?.[row] ?? 0);
+    expect(lift(10)).toBeCloseTo(124, 0);
+  });
+
+  for (const { total, bought, scroll } of [
+    { total: 40, bought: 20, scroll: 1700 },
+    { total: 30, bought: 24, scroll: 900 },
+    { total: 20, bought: 14, scroll: 330 },
+  ]) {
+    test(`a remote tick keeps the basket still at ${scroll} with ${bought} of ${total} bought on every frame`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      const buys = Array.from({ length: bought }, (_, index) => buyApple(total - 1 - index));
+      await household.push([...appleList(total), { kind: "join" }, ...buys]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      await expect(list.getByLabel(`Vrátit Jablko ${total - 1}`, { exact: true })).toBeAttached();
+      await expect
+        .poll(() =>
+          list.evaluate((node, top) => {
+            node.scrollTop = top;
+            return node.scrollTop;
+          }, scroll),
+        )
+        .toBe(scroll);
+      const finish = await trackRows(list, "Vrátit");
+      await household.pushAsOther([buyApple(0, "remote")]);
+      await reconnect(page);
+      await expect(list.getByLabel("Vrátit Jablko 0", { exact: true })).toBeAttached();
+      await sleep(500);
+      expect(movedRows(await finish())).toEqual([]);
+    });
+  }
+
+  test("a tick both shoppers made asks for a decision without moving a row", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...apples, { kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    const offset = () => list.evaluate((node) => node.scrollTop);
+    await expect.poll(offset).toBeGreaterThan(600);
+    await list.evaluate((node) => {
+      node.scrollTop = 600;
+    });
+    await expect.poll(offset).toBe(600);
+    await page.context().setOffline(true);
+    await list.getByLabel("Koupeno Jablko 12", { exact: true }).click();
+    await expect(list.getByLabel("Vrátit Jablko 12", { exact: true })).toBeAttached();
+    await sleep(500);
+    const finish = await trackRows(list);
+    await household.pushAsOther([buyApple(12, "remote")]);
+    await page.context().setOffline(false);
+    await expect(page.getByRole("button", { name: "K rozhodnutí", exact: true })).toBeVisible();
+    await sleep(500);
+    expect(movedRows(await finish())).toEqual([]);
   });
 
   test("adds an item, handles hold/haptics/drag reorder, swipe edit, undo and toast expiry", async ({
