@@ -230,6 +230,7 @@ export const reclaimStaleRunningJobs = Effect.fn("EnrichmentStore.reclaimStaleRu
   },
 );
 
+/** Failed jobs wait for the cooldown or for as long as they have been failing, up to 6 hours. */
 export const requeueCooledDownFailedJobs = Effect.fn("EnrichmentStore.requeueCooledDownFailedJobs")(
   function* (cutoffMs: number, nowMs: number) {
     const sql = yield* SqlClient.SqlClient;
@@ -243,6 +244,7 @@ export const requeueCooledDownFailedJobs = Effect.fn("EnrichmentStore.requeueCoo
           updated_at = ${nowIso}::timestamp
       WHERE j.status = 'failed'
         AND j.updated_at <= ${cutoffIso}::timestamp
+        AND j.updated_at + LEAST(j.updated_at - j.created_at, interval '6 hours') <= ${nowIso}::timestamp
         AND coalesce(j.last_error, '') NOT IN ('missing-entity', 'missing-concept', 'unconfigured')
         AND NOT EXISTS (
           SELECT 1 FROM enrichment_job AS active

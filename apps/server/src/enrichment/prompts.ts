@@ -63,22 +63,24 @@ const specs = {
 
 export const variantOutputSpec = (variant: AssetVariantName): OutputSpec => specs[variant];
 
+// Published medium-quality output price plus input. OpenAI does not publish the input size of a
+// reference image for this model, so each reference or mask is allowed 35_000.
 const costTable = {
   openai: {
-    analyze: 500,
-    profile: 35_000,
-    hero: 45_000,
-    icon: 35_000,
-    texture_base: 35_000,
-    texture_seam: 35_000,
+    analyze: 1_000,
+    profile: 55_000,
+    hero: 80_000,
+    icon: 90_000,
+    texture_base: 90_000,
+    texture_seam: 125_000,
   },
   gemini: {
-    analyze: 400,
-    profile: 30_000,
+    analyze: 3_000,
+    profile: 35_000,
     hero: 40_000,
-    icon: 30_000,
-    texture_base: 30_000,
-    texture_seam: 30_000,
+    icon: 40_000,
+    texture_base: 40_000,
+    texture_seam: 40_000,
   },
 } as const satisfies Record<ProviderName, Record<UsageOperation, number>>;
 

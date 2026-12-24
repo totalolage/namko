@@ -16,7 +16,7 @@ import * as TestClock from "effect/testing/TestClock";
 import OpenAI from "openai";
 import { allVariants, entityKey, localizedEntityName } from "../../../packages/core/src/enrichment";
 import type { Viewer } from "../src/auth/identity";
-import { estimatedConceptCostMicrousd } from "../src/enrichment/prompts";
+import { estimatedConceptCostMicrousd, estimatedCostMicrousd } from "../src/enrichment/prompts";
 import {
   EnrichmentProviders,
   makeEnrichmentProviders,
@@ -395,9 +395,9 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
 }, 30000);
 
 test("concept cost estimate covers only eager variants, excluding deferred texture", () => {
-  // Conservative provider price: profile 35k + hero 45k + icon 35k; no texture base or seam pass.
-  expect(estimatedConceptCostMicrousd("recipe")).toBe(115_000);
-  expect(estimatedConceptCostMicrousd("ingredient")).toBe(70_000);
+  // Conservative provider price: profile 55k + hero 80k + icon 90k; no texture base or seam pass.
+  expect(estimatedConceptCostMicrousd("recipe")).toBe(225_000);
+  expect(estimatedConceptCostMicrousd("ingredient")).toBe(145_000);
 });
 
 test("enrichment HTTP endpoints require membership and serve settings and manifest", async () => {
@@ -793,6 +793,43 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
       if (afterRecovery === "unchanged") return yield* Effect.die("expected recovered manifest");
       expect(afterRecovery.entities[entityKey("ingredient", "i-outage")]?.status).toBe("ready");
 
+      // A day-long outage backs off instead of calling the provider every cooldown.
+      failImages = Number.POSITIVE_INFINITY;
+      yield* sync.push(rootViewer, {
+        membership,
+        operations: [
+          {
+            v: 1,
+            id: "r-op-long-outage",
+            membership,
+            trip: 0,
+            at: 6500,
+            kind: "add",
+            item: "i-long-outage",
+            name: "Kmín",
+            unit: "g",
+            amount: 50,
+          },
+        ],
+      });
+      yield* enrichment.syncFromLog();
+      const beforeOutage = imageCalls;
+      for (let minute = 0; minute < 24 * 60; minute += 5) {
+        yield* drainWorker;
+        yield* TestClock.adjust("5 minutes");
+      }
+      // Without backoff this exceeds 200 calls. Growing waits leave about ten rounds of three.
+      expect(imageCalls - beforeOutage).toBeGreaterThan(6);
+      expect(imageCalls - beforeOutage).toBeLessThanOrEqual(36);
+      failImages = 0;
+      yield* TestClock.adjust("6 hours");
+      yield* drainWorker;
+      const afterLongOutage = yield* enrichment.manifest(rootViewer, membership);
+      if (afterLongOutage === "unchanged") return yield* Effect.die("expected recovered manifest");
+      expect(afterLongOutage.entities[entityKey("ingredient", "i-long-outage")]?.status).toBe(
+        "ready",
+      );
+
       // R3: Budget-paused job automatically resumes when the calendar month rolls over.
       const spendNow = yield* enrichment.getSettings(rootViewer, membership);
       yield* enrichment.updateSettings(rootViewer, {
@@ -825,7 +862,7 @@ test("review regressions R1-R6 and R8: rename freshness, stale lease reclaim, mo
       // Allow only analysis. The old worker also queued a texture before the image budget ran out.
       yield* enrichment.updateSettings(rootViewer, {
         membership,
-        monthlyCapMicrousd: spendNow.spentMicrousd + 500,
+        monthlyCapMicrousd: spendNow.spentMicrousd + estimatedCostMicrousd("openai", "analyze"),
       });
       const beforePause = imageCalls;
       yield* drainWorker;
