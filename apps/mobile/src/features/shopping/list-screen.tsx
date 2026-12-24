@@ -1,13 +1,15 @@
 import * as Arr from "effect/Array";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
 import { Icon, PlaceholderIcon } from "../../ui/art";
 import { Button } from "../../ui/button";
+import { cn } from "../../ui/cn";
 import { GroceryRow } from "../../ui/grocery";
 import { EmptyState, Page, Progress } from "../../ui/layout";
+import { pageMetrics } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -294,6 +296,7 @@ function Basket({
 
 /** L1 shared list, L7 bought and undo, L8 shopping together, L9 everything bought, S1, S2. */
 export function ListScreen() {
+  const { width } = useWindowDimensions();
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
   const sync = syncView(snapshot.client)(list);
@@ -314,7 +317,12 @@ export function ListScreen() {
         purchaseCount={view.basket.length}
         todo={<Todo list={list} view={view} />}
       />
-      <View className="flex-row items-center gap-2.5 border-t border-line px-5 py-3">
+      <View
+        className={cn(
+          "flex-row items-center gap-2.5 border-t border-line bg-paper",
+          pageMetrics(width).footer,
+        )}
+      >
         <AddButton compact={view.everythingBought} />
         {view.everythingBought && (
           <View className="flex-1">
