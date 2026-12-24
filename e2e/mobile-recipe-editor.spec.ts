@@ -93,11 +93,13 @@ async function expectResponsiveIngredientRow(page: Page): Promise<void> {
       ) {
         return false;
       }
+      const fieldsBottom = Math.max(amount.bottom, taste.bottom);
       return (
         photo.right <= name.left &&
         photo.right <= amount.left &&
         photo.top <= name.top + 1 &&
         photo.bottom >= amount.bottom - 1 &&
+        photo.bottom <= fieldsBottom + 1 &&
         name.right <= remove.left &&
         remove.width >= 44 &&
         remove.height >= 44 &&
@@ -224,6 +226,50 @@ test.describe("mobile recipe editor", () => {
       page.getByRole("button", { name: "Změnit fotku: Brambory" }),
       "Recipe editor must not change a household item photo",
     ).toHaveCount(0);
+
+    // Loaded ingredient images stay pinned to the row height via an out-of-flow fill wrapper.
+    const firstPreview = page.getByTestId("ingredient-preview").first();
+    await expect(firstPreview.locator("img")).toBeVisible();
+    const previewMetrics = await firstPreview.evaluate((node) => {
+      const photo = node.getBoundingClientRect();
+      const fill = node.firstElementChild;
+      const fillRect = fill?.getBoundingClientRect();
+      const fillPosition = fill === null ? null : getComputedStyle(fill).position;
+      const row = node.parentElement;
+      const fields = row?.children[1]?.getBoundingClientRect();
+      return {
+        photo: { top: photo.top, bottom: photo.bottom, width: photo.width, height: photo.height },
+        fillPosition,
+        fillRect:
+          fillRect === undefined
+            ? null
+            : {
+                top: fillRect.top,
+                bottom: fillRect.bottom,
+                width: fillRect.width,
+                height: fillRect.height,
+              },
+        fields:
+          fields === undefined
+            ? null
+            : { top: fields.top, bottom: fields.bottom, height: fields.height },
+      };
+    });
+    expect(previewMetrics.fillPosition).toBe("absolute");
+    expect(previewMetrics.fields).not.toBeNull();
+    expect(previewMetrics.fillRect).not.toBeNull();
+    if (previewMetrics.fields === null || previewMetrics.fillRect === null) {
+      throw new Error("Missing ingredient preview layout metrics");
+    }
+    expect(
+      Math.abs(previewMetrics.photo.height - previewMetrics.fields.height),
+    ).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(previewMetrics.fillRect.height - previewMetrics.photo.height),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(previewMetrics.fillRect.width - previewMetrics.photo.width),
+    ).toBeLessThanOrEqual(1);
 
     await page.getByRole("button", { name: "+ Další surovina" }).click();
     const names = page.getByRole("combobox", { name: "Surovina", exact: true });
