@@ -49,6 +49,9 @@ const movedRows = (frames: readonly Record<string, number>[], ignored: readonly 
     }),
   );
 
+/** Takes three lines, which makes a row taller than usual. */
+const longName = "loupané a nakrájené ve vlastní šťávě bez přidané soli a cukru";
+
 const boughtApple = /^Vrátit Jablko/;
 
 /** Records where every unchecked row sits on screen in each animation frame. */
@@ -358,20 +361,27 @@ test.describe("mobile shopping interactions", () => {
     expect(lift(10)).toBeCloseTo(124, 0);
   });
 
-  for (const { total, bought, scroll, again = 0 } of [
+  for (const { total, bought, scroll, ticked = 0, wrapped } of [
     { total: 40, bought: 20, scroll: 1700 },
     { total: 30, bought: 24, scroll: 900 },
     { total: 20, bought: 14, scroll: 330 },
     // The one row left is the taller, highlighted one. Buying a bought item again leaves it.
-    { total: 20, bought: 19, scroll: 700, again: 5 },
+    { total: 20, bought: 19, scroll: 700, ticked: 5 },
+    // A name on three lines, on another row, on the ticked row and on a row bought before.
+    { total: 20, bought: 14, scroll: 500, ticked: 1, wrapped: 0 },
+    { total: 20, bought: 14, scroll: 500, ticked: 0, wrapped: 0 },
+    { total: 20, bought: 14, scroll: 500, ticked: 8, wrapped: 8 },
   ]) {
-    test(`a remote tick keeps the basket still at ${scroll} with ${bought} of ${total} bought on every frame`, async ({
+    test(`a remote tick keeps the basket still at ${scroll} with ${bought} of ${total} bought, ticking ${ticked} and wrapping ${wrapped ?? "none"}, on every frame`, async ({
       connectedPage: page,
       household,
       origin,
     }) => {
       const buys = Array.from({ length: bought }, (_, index) => buyApple(total - 1 - index));
-      await household.push([...appleList(total), { kind: "join" }, ...buys]);
+      const named = appleList(total).map((apple, index) =>
+        index === wrapped ? { ...apple, name: `${apple.name} ${longName}` } : apple,
+      );
+      await household.push([...named, { kind: "join" }, ...buys]);
       await page.goto(`${origin}/app/`);
       const list = page.getByLabel("Položky", { exact: true });
       await expect(list.getByLabel(`Vrátit Jablko ${total - 1}`, { exact: true })).toBeAttached();
@@ -383,8 +393,12 @@ test.describe("mobile shopping interactions", () => {
           }, scroll),
         )
         .toBe(scroll);
+      const tall = await list
+        .getByRole("checkbox", { name: longName })
+        .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height > 70));
+      expect(tall).toEqual(wrapped === undefined ? [] : [true]);
       const finish = await trackRows(list, "Vrátit");
-      await household.pushAsOther([buyApple(again, "remote")]);
+      await household.pushAsOther([buyApple(ticked, "remote")]);
       await reconnect(page);
       await expect(list.getByRole("checkbox", { name: boughtApple })).toHaveCount(bought + 1);
       await sleep(500);

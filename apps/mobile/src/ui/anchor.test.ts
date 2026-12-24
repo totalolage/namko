@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
-import { type AnchorLayout, anchor, anchorOffset, todoMinHeight, unanchored } from "./anchor";
+import {
+  type AnchorLayout,
+  anchor,
+  anchorOffset,
+  highlight,
+  todoMinHeight,
+  unanchored,
+} from "./anchor";
 
 describe("anchored list layout", () => {
   test("keeps short lists at the top and anchors long lists to the bottom", () => {
@@ -58,15 +65,21 @@ describe("scroll after the list changes", () => {
   const height = 60;
   const keys = Arr.makeBy(20, (index) => `row-${index}`);
   const slots = Arr.map(keys, (_, index) => ({ y: index * height, height }));
-  const base: AnchorLayout = { todo: 1200, viewport: 600, rows: keys, purchaseCount: 0 };
+  const basket = new Map<string, number>();
+  const bought = (count: number, row = "row-0") =>
+    Arr.map(keys.slice(0, count), (_, index) => ({ purchase: `purchase-${index}`, row }));
+  const base: AnchorLayout = { todo: 1200, viewport: 600, rows: keys, purchases: [] };
   const without = (...gone: readonly number[]): AnchorLayout => ({
     ...base,
     rows: Arr.filter(keys, (_, index) => !gone.includes(index)),
-    purchaseCount: gone.length,
+    purchases: bought(gone.length),
   });
   const move = (next: AnchorLayout, scroll: number, last: AnchorLayout | null = base) =>
-    anchor({ anchored: { ...unanchored, layout: last }, next, read: () => ({ scroll, slots }) })
-      .target?.y;
+    anchor({
+      anchored: { ...unanchored, layout: last },
+      next,
+      read: () => ({ scroll, slots, basket }),
+    }).target?.y;
 
   test("moves only the rows between a ticked row and the nearer edge, wherever it is", () => {
     for (const scroll of [60, 300, 330, 600]) {
@@ -96,10 +109,10 @@ describe("scroll after the list changes", () => {
     expect(move(without(2), 910)).toBeUndefined();
     expect(move(without(2), 890)).toBe(830);
     // Deleted instead of bought.
-    expect(move({ ...without(2), purchaseCount: 0 }, 1400)).toBe(1340);
+    expect(move({ ...without(2), purchases: [] }, 1400)).toBe(1340);
     // Bought again by someone else, so only the basket grows.
-    expect(move({ ...base, purchaseCount: 1 }, 1400)).toBe(1460);
-    expect(move({ ...base, purchaseCount: 1 }, 300)).toBeUndefined();
+    expect(move({ ...base, purchases: bought(1) }, 1400)).toBe(1460);
+    expect(move({ ...base, purchases: bought(1) }, 300)).toBeUndefined();
   });
 
   test("keeps the basket in place below a list shorter than the screen", () => {
@@ -107,7 +120,7 @@ describe("scroll after the list changes", () => {
       ...base,
       rows: keys.slice(20 - count),
       todo,
-      purchaseCount,
+      purchases: bought(purchaseCount, `row-${19 - count}`),
     });
     // The section keeps the height of the screen, so the basket only grows.
     expect(move(short(5, 1, 360), 400, short(6, 0))).toBe(460);
@@ -119,8 +132,35 @@ describe("scroll after the list changes", () => {
     expect(move(short(5, 1, 360), 30, short(6, 0))).toBe(0);
   });
 
+  test("keeps the basket in place whatever the heights of the rows around it", () => {
+    const tall = 109;
+    const heights = [tall, height, tall, height + highlight];
+    const uneven = Arr.map(heights, (each, index) => ({
+      y: Arr.reduce(heights.slice(0, index), 0, (sum, above) => sum + above),
+      height: each,
+    }));
+    const rows = ["a", "b", "c", "d"];
+    const measured = new Map([["old", tall]]);
+    const buy = (row: string, viewport: number) => {
+      const last = { todo: 370, viewport, rows, purchases: [{ purchase: "1", row: "old" }] };
+      return anchor({
+        anchored: { ...unanchored, layout: last },
+        next: {
+          ...last,
+          rows: Arr.filter(rows, (key) => key !== row),
+          purchases: [{ purchase: "2", row }, ...last.purchases],
+        },
+        read: () => ({ scroll: 700, slots: uneven, basket: measured }),
+      }).shift;
+    };
+    // Below a full screen the basket only grows, by the height of the row it gains.
+    expect(Arr.map([...rows, "old"], (row) => buy(row, 600))).toEqual([109, 60, 109, 60, 109]);
+    // On a longer list the row gives up what the basket gains, unless it was bought before.
+    expect(Arr.map([...rows, "old"], (row) => buy(row, 100))).toEqual([0, 0, 0, 0, 109]);
+  });
+
   test("starts the finished view at the top", () => {
-    expect(move({ ...base, rows: [], purchaseCount: 20 }, 16)).toBe(0);
+    expect(move({ ...base, rows: [], purchases: bought(20) }, 16)).toBe(0);
   });
 
   test("stays put when nothing left or a row was renamed", () => {
@@ -137,13 +177,13 @@ describe("scroll after the list changes", () => {
   });
 
   test("keeps its state until something that can move the list changes", () => {
-    const read = () => ({ scroll: 0, slots });
+    const read = () => ({ scroll: 0, slots, basket });
     const anchored = anchor({ anchored: unanchored, next: base, read });
     const change = (next: AnchorLayout) => anchor({ anchored, next, read });
     expect(change({ ...base, rows: [...keys] })).toBe(anchored);
     for (const next of [
       { ...base, rows: ["other", ...keys.slice(1)] },
-      { ...base, purchaseCount: 1 },
+      { ...base, purchases: bought(1) },
       { ...base, todo: 1 },
       { ...base, viewport: 700 },
     ]) {
@@ -152,7 +192,7 @@ describe("scroll after the list changes", () => {
   });
 
   test("changes a repeated offset by less than a pixel so native scrolls again", () => {
-    const read = () => ({ scroll: 0, slots });
+    const read = () => ({ scroll: 0, slots, basket });
     const anchored = anchor({
       anchored: { ...unanchored, layout: without(3), offset: { x: 0, y: 600 } },
       next: base,
@@ -163,8 +203,12 @@ describe("scroll after the list changes", () => {
   });
 
   test("adds up moves that make up for a changed layout, apart from the fixed offset", () => {
-    const opened = anchor({ anchored: unanchored, next: base, read: () => ({ scroll: 0, slots }) });
-    const read = () => ({ scroll: 300, slots });
+    const opened = anchor({
+      anchored: unanchored,
+      next: base,
+      read: () => ({ scroll: 0, slots, basket }),
+    });
+    const read = () => ({ scroll: 300, slots, basket });
     const once = anchor({ anchored: opened, next: without(6), read });
     const twice = anchor({ anchored: { ...once, layout: base }, next: without(7), read });
     expect([opened.shift, once.shift, twice.shift]).toEqual([0, -60, -120]);

@@ -1,4 +1,11 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
@@ -20,7 +27,14 @@ import {
   useSharedValue,
 } from "react-native-reanimated";
 import { runOnUISync } from "react-native-worklets";
-import { type Anchored, type AnchorLayout, anchor, todoMinHeight, unanchored } from "./anchor";
+import {
+  type Anchored,
+  type AnchorLayout,
+  anchor,
+  type BoughtRow,
+  todoMinHeight,
+  unanchored,
+} from "./anchor";
 import { followFrame, type Slot, stackedSlots } from "./reorder";
 import { ReorderContext, type ReorderList, restingDrag } from "./reorder-list";
 
@@ -29,7 +43,8 @@ export interface AnchoredListProps {
   readonly todo: ReactNode;
   /** Bought rows, below the unchecked ones. */
   readonly basket: ReactNode;
-  readonly purchaseCount: number;
+  /** What the basket holds, in any order. Wrap each of its rows in a `BasketRowFrame`. */
+  readonly purchases: readonly BoughtRow[];
   /** Stable keys of the unchecked rows, top to bottom. */
   readonly rows: readonly string[];
   readonly label: string;
@@ -43,17 +58,18 @@ export interface AnchoredListProps {
  * nearer end of the screen. Rows can be dragged among the unchecked ones, and the
  * list scrolls near its edges while they are.
  */
-export function AnchoredList({ todo, basket, label, purchaseCount, rows }: AnchoredListProps) {
+export function AnchoredList({ todo, basket, label, purchases, rows }: AnchoredListProps) {
   const list = useAnimatedRef<NativeScrollView>();
   const [viewport, setViewport] = useState(0);
   const [todoHeight, setTodoHeight] = useState(0);
   const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
   const reorder = useFollow(list, todoHeight);
-  const { contentOffset, shift } = useAnchor(list, reorder, {
+  const [heights] = useState(() => new Map<string, number>());
+  const { contentOffset, shift } = useAnchor(list, reader(reorder, heights), {
     todo: todoHeight,
     viewport,
     rows,
-    purchaseCount,
+    purchases,
   });
   useSettleAfterDrop(reorder);
   return (
@@ -77,12 +93,26 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
           {/* The list's edge casts a soft shadow onto the basket. */}
           <View pointerEvents="none" style={styles.edge} />
           {/* Rows touch, so a bought row adds the height its unchecked row gives up. */}
-          {basket}
+          <BasketHeights value={heights}>{basket}</BasketHeights>
         </View>
         <View collapsable={false} pointerEvents="none" style={[styles.mark, { top: shift }]} />
       </ScrollView>
     </ReorderContext>
   );
+}
+
+const BasketHeights = createContext(new Map<string, number>());
+
+/** Measures a basket row, so buying the same thing again can make room for its like. */
+export function BasketRowFrame({
+  row,
+  children,
+}: {
+  readonly row: string;
+  readonly children: ReactNode;
+}) {
+  const heights = useContext(BasketHeights);
+  return <View onLayout={height((value) => heights.set(row, value))}>{children}</View>;
 }
 
 export function ReorderScrollView(props: ScrollViewProps) {
@@ -147,9 +177,13 @@ const followMark = { minIndexForVisible: 2 };
  * no frame can show one without the other. Slots still describe the previous rows
  * then, because rows report layout after the commit.
  */
-function useAnchor(list: AnimatedRef<NativeScrollView>, reorder: ReorderList, next: AnchorLayout) {
+function useAnchor(
+  list: AnimatedRef<NativeScrollView>,
+  read: ReturnType<typeof reader>,
+  next: AnchorLayout,
+) {
   const [anchored, setAnchored] = useState<Anchored>(unanchored);
-  const moved = anchor({ anchored, next, read: reader(reorder) });
+  const moved = anchor({ anchored, next, read });
   if (moved !== anchored) setAnchored(moved);
   useWebOffset(list, anchored.target);
   return { contentOffset: nativeOffset(anchored.offset), shift: markTop(anchored.shift) };
@@ -162,13 +196,14 @@ const markTop = (shift: number) => (Platform.OS === "web" ? 0 : shift);
 const nativeOffset = (offset: Anchored["offset"]) =>
   offset && { x: offset.x, y: offset.y + 0.5 / PixelRatio.get() };
 
-function reader({ scroll, slots }: ReorderList) {
+function reader({ scroll, slots }: ReorderList, basket: ReadonlyMap<string, number>) {
   const now = () => {
     "worklet";
     return { scroll: scroll.value, slots: slots.value };
   };
   // The web has no UI thread to ask.
-  return Platform.OS === "web" ? now : () => runOnUISync(now);
+  const ask = Platform.OS === "web" ? now : () => runOnUISync(now);
+  return () => ({ ...ask(), basket });
 }
 
 /** React Native Web ignores both ways to scroll with a commit, and there an effect runs before paint. */
@@ -198,7 +233,7 @@ function useSlots() {
   return { slots, place };
 }
 
-function height(set: (value: number) => void) {
+function height(set: (value: number) => unknown) {
   return (event: LayoutChangeEvent) => set(event.nativeEvent.layout.height);
 }
 

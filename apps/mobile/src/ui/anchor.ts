@@ -24,15 +24,54 @@ export interface AnchorLayout {
   readonly viewport: number;
   /** Unchecked row keys, top to bottom. */
   readonly rows: readonly string[];
-  readonly purchaseCount: number;
+  readonly purchases: readonly BoughtRow[];
+}
+
+export interface BoughtRow {
+  readonly purchase: string;
+  /** The key its unchecked row has or had. */
+  readonly row: string;
 }
 
 type Slots = readonly (Slot | undefined)[];
 /** Asks the UI thread, so it runs only when the answer matters. */
-type Read = () => { readonly scroll: number; readonly slots: Slots };
+type Read = () => {
+  readonly scroll: number;
+  readonly slots: Slots;
+  /** Heights of basket rows by the key of the unchecked row they came from. */
+  readonly basket: ReadonlyMap<string, number>;
+};
 
-/** A plain row's height, for when no plain unchecked row is there to measure. */
+/** A row's height when none of its kind was measured. */
 const usualRow = 62;
+/** How much taller the highlighted last row is than the same row elsewhere. */
+export const highlight = 16;
+
+/**
+ * The height a row has without the highlight, which the basket also gives it. The
+ * highlight passes on when its row leaves, so it never counts.
+ */
+const plainHeight = (rows: readonly string[], slots: Slots) => (index: number) => {
+  const height = slots[index]?.height ?? usualRow;
+  return index === rows.length - 1 ? height - highlight : height;
+};
+
+/** Height the new purchases add to the basket. */
+function basketGrowth(input: {
+  readonly last: AnchorLayout;
+  readonly next: AnchorLayout;
+  readonly slots: Slots;
+  readonly basket: ReadonlyMap<string, number>;
+}) {
+  const { last, next, slots, basket } = input;
+  const known = new Set(Arr.map(last.purchases, ({ purchase }) => purchase));
+  const added = Arr.filter(next.purchases, ({ purchase }) => !known.has(purchase));
+  return Arr.reduce(added, 0, (sum, { row }) => {
+    const index = last.rows.indexOf(row);
+    const height = index < 0 ? basket.get(row) : plainHeight(last.rows, slots)(index);
+    return sum + (height ?? usualRow);
+  });
+}
 
 /**
  * Positions of the rows that left. None when rows were also added or renamed, since
@@ -50,11 +89,12 @@ const heightAbove = (gone: readonly Slot[], middle: number) =>
 
 interface Change {
   readonly last: AnchorLayout;
-  readonly bought: number;
   readonly gone: readonly Slot[];
   readonly scroll: number;
-  /** A plain row's height. The highlighted last row is taller, but hands that on when it leaves. */
-  readonly row: number;
+  /** Height the unchecked rows lose. */
+  readonly shrinks: number;
+  /** Height the basket gains above its earlier rows. */
+  readonly grows: number;
 }
 
 const basketTop = (todo: number, viewport: number) => Math.max(todo, viewport);
@@ -68,22 +108,22 @@ const readsBasket = ({ last, gone, scroll }: Change) =>
  * Keeps basket rows in place. New purchases enter above them, while the unchecked
  * section above shrinks only down to the height of the screen.
  */
-function besideBasket({ last, bought, gone, scroll, row }: Change) {
+function besideBasket({ last, scroll, shrinks, grows }: Change) {
   const before = basketTop(last.todo, last.viewport);
-  const after = basketTop(last.todo - gone.length * row, last.viewport);
-  return scroll + after - before + bought * row;
+  const after = basketTop(last.todo - shrinks, last.viewport);
+  return scroll + after - before + grows;
 }
 
 const sameLayout = (left: AnchorLayout, right: AnchorLayout) =>
   left.todo === right.todo &&
   left.viewport === right.viewport &&
-  left.purchaseCount === right.purchaseCount &&
+  left.purchases.length === right.purchases.length &&
   left.rows.length === right.rows.length &&
   Arr.every(left.rows, (key, index) => key === right.rows[index]);
 
 /** Growth, an undo or a new trip shows the next row to pick again. */
 const reanchors = (last: AnchorLayout, next: AnchorLayout) =>
-  next.todo > last.todo || next.purchaseCount < last.purchaseCount;
+  next.todo > last.todo || next.purchases.length < last.purchases.length;
 
 /**
  * Native rounds offsets to whole pixels. While the list opens, its height settles in
@@ -120,21 +160,18 @@ function anchorMove({
   // The finished view always starts at the top, with the basket below the fold.
   if (next.rows.length === 0 && last.rows.length > 0) return { y: 0 };
   const gone = departed(last.rows, next.rows);
-  const bought = next.purchaseCount - last.purchaseCount;
-  if (gone.length === 0 && bought === 0) return undefined;
-  const { scroll, slots } = read();
-  const change: Change = {
+  if (gone.length === 0 && next.purchases.length === last.purchases.length) return undefined;
+  const { scroll, slots, basket } = read();
+  return closeGap({
     last,
-    bought,
     gone: Arr.filter(
       Arr.map(gone, (index) => slots[index]),
       (slot) => slot !== undefined,
     ),
     scroll,
-    // A lone row is the highlighted one.
-    row: (last.rows.length > 1 ? slots[0]?.height : undefined) ?? usualRow,
-  };
-  return closeGap(change);
+    shrinks: Arr.reduce(Arr.map(gone, plainHeight(last.rows, slots)), 0, (sum, row) => sum + row),
+    grows: basketGrowth({ last, next, slots, basket }),
+  });
 }
 
 function closeGap(change: Change): Move | undefined {

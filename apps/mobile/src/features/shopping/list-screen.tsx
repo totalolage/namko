@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
-import { AnchoredList } from "../../ui/anchored-list";
+import { AnchoredList, BasketRowFrame } from "../../ui/anchored-list";
 import { Icon, PlaceholderIcon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
@@ -255,14 +255,16 @@ function BasketRow({
     fallbackName,
   });
   return (
-    <GroceryRow
-      amount={basketAmount(buy)}
-      checked
-      name={name}
-      next={false}
-      onTick={onUndo}
-      photo={photoOf(photos, buy.item, name)}
-    />
+    <BasketRowFrame row={rowKey(buy)}>
+      <GroceryRow
+        amount={basketAmount(buy)}
+        checked
+        name={name}
+        next={false}
+        onTick={onUndo}
+        photo={photoOf(photos, buy.item, name)}
+      />
+    </BasketRowFrame>
   );
 }
 
@@ -354,7 +356,7 @@ export function ListScreen() {
       <AnchoredList
         basket={<Basket basket={view.basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
-        purchaseCount={view.basket.length}
+        purchases={Arr.map(view.basket, (buy) => ({ purchase: buy.purchase, row: rowKey(buy) }))}
         rows={Arr.map(view.outstanding, rowKey)}
         todo={<Todo list={list} view={view} />}
       />
