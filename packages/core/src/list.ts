@@ -304,7 +304,9 @@ function legacyFinished(
 interface SessionCursor {
   q: Quantities;
   needs: Map<string, Ingredient>;
+  additions: Map<string, Addition>;
   buys: Buy[];
+  allBuys: Buy[];
   ops: Operation[];
   joined: Set<string>;
   finished: Set<string>;
@@ -322,6 +324,29 @@ function isCollapsedDuplicate(
   const other = duplicateBuy(buys, buy);
   if (other === undefined) return false;
   return choices.get(duplicateConflictId(buy.purchase, other.purchase)) === "Jeden nákup";
+}
+
+function applySessionEdit(
+  cursor: SessionCursor,
+  stamped: Operation,
+  deps: {
+    readonly catalog: Map<string, string>;
+    readonly choices: ReadonlyMap<string, string>;
+  },
+) {
+  const silent: Decisions = { choices: new Map(deps.choices), conflicts: [] };
+  if (
+    stamped.kind === "add" &&
+    stamped.trip > 0 &&
+    overlaps(cursor.q, stamped, cursor.additions, silent)
+  )
+    return;
+  if (stamped.kind === "set" && stamped.photoOnly === true) return;
+  const resolved =
+    stamped.kind === "set"
+      ? reconcile(cursor.q, stamped, cursor.allBuys, silent, deps.catalog)
+      : stamped;
+  edit(cursor.q, cursor.needs, resolved, deps.catalog);
 }
 
 function advanceSessionOp(
@@ -353,6 +378,7 @@ function advanceSessionOp(
     if (isCollapsedDuplicate(cursor.buys, candidate, deps.choices)) return;
     deps.seenPurchases.add(op.purchase);
     cursor.buys.push(candidate);
+    cursor.allBuys.push(candidate);
     cursor.lastBuyAt = op.at;
     return;
   }
@@ -364,8 +390,32 @@ function advanceSessionOp(
     }
     return;
   }
-  if (op.kind !== "set" || op.photoOnly !== true)
-    edit(cursor.q, cursor.needs, stamped, deps.catalog);
+  applySessionEdit(cursor, stamped, deps);
+}
+
+function sealSession(cursor: SessionCursor) {
+  cursor.needs = carry(cursor.q, rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session));
+  cursor.session++;
+  cursor.additions = new Map();
+  cursor.buys = [];
+  cursor.ops = [];
+  cursor.joined = new Set();
+  cursor.finished = new Set();
+  cursor.legacyClosed = false;
+  cursor.legacyTrip = undefined;
+  cursor.lastBuyAt = undefined;
+}
+
+function shouldSealBefore(
+  cursor: SessionCursor,
+  nextAt: number,
+  settings: SessionSettings,
+  legacyAdvance: boolean,
+) {
+  if (legacyAdvance) return true;
+  if (cursor.lastBuyAt === undefined) return false;
+  const rows = rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session);
+  return idleExpired({ lastBuyAt: cursor.lastBuyAt, nextAt, rows, settings });
 }
 
 function sessionize(input: {
@@ -382,7 +432,9 @@ function sessionize(input: {
   const cursor: SessionCursor = {
     q: timeline.initial,
     needs: new Map(),
+    additions: new Map(),
     buys: [],
+    allBuys: [],
     ops: [],
     joined: new Set(),
     finished: new Set(),
@@ -394,44 +446,16 @@ function sessionize(input: {
   const seenPurchases = new Set<string>();
   const assigned: Operation[] = [];
 
-  function seal() {
-    cursor.needs = carry(cursor.q, rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session));
-    cursor.session++;
-    cursor.buys = [];
-    cursor.ops = [];
-    cursor.joined = new Set();
-    cursor.finished = new Set();
-    cursor.legacyClosed = false;
-    cursor.legacyTrip = undefined;
-    cursor.lastBuyAt = undefined;
-  }
-
   for (const op of ops) {
     const legacyAdvance =
       cursor.legacyClosed && cursor.legacyTrip !== undefined && op.trip > cursor.legacyTrip;
-    const rows =
-      cursor.lastBuyAt === undefined
-        ? []
-        : rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session);
-    if (
-      legacyAdvance ||
-      idleExpired({ lastBuyAt: cursor.lastBuyAt, nextAt: op.at, rows, settings })
-    )
-      seal();
+    if (shouldSealBefore(cursor, op.at, settings, legacyAdvance)) sealSession(cursor);
     const stamped = { ...op, trip: cursor.session };
     assigned.push(stamped);
     advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases, choices });
   }
 
-  const finalRows =
-    cursor.lastBuyAt === undefined
-      ? []
-      : rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session);
-  if (
-    cursor.legacyClosed ||
-    idleExpired({ lastBuyAt: cursor.lastBuyAt, nextAt: now, rows: finalRows, settings })
-  )
-    seal();
+  if (shouldSealBefore(cursor, now, settings, cursor.legacyClosed)) sealSession(cursor);
   return { ops: assigned, currentSession: cursor.session };
 }
 

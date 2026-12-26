@@ -112,6 +112,45 @@ test("historical finish operations still seal legacy trips during replay", () =>
   expect(state.rows[0]).toMatchObject({ amount: 2, due: 2, done: false });
 });
 
+test("resolved overlap and carryover edits govern completed-list rollover consistently", () => {
+  // Overlap resolved as "Pouze jednou": 2 L total, bought 2 L -> due 0 -> seals at 20 min.
+  const seed = tick(1, 1);
+  const addA = { ...event(2 * HOUR, { kind: "add", ...milk, amount: 2 }, 1), seen: [] };
+  const addB = {
+    ...event(2 * HOUR + 1, { kind: "add", ...milk, amount: 2 }, 1, "b"),
+    seen: [],
+  };
+  const overlapConflict = projectAt(2 * HOUR + 10)([seed, addA, addB]).conflicts[0]?.id ?? "";
+  const overlapOps = [
+    seed,
+    addA,
+    addB,
+    event(2 * HOUR + 2, { kind: "resolve", conflict: overlapConflict, choice: "Pouze jednou" }, 1),
+    tick(2 * HOUR + 5 * MINUTE, 2, "milk", 1),
+  ];
+  expect(projectAt(2 * HOUR + 24 * MINUTE)(overlapOps).trip).toBe(1);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(overlapOps).trip).toBe(2);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(overlapOps).rows).toEqual([]);
+
+  // Carryover set resolved as "Odečíst nákup": set 3 L - late 1 L = 2 L, bought 2 L -> due 0 -> seals at 20 min.
+  const lateBuy = tick(2, 1, "milk", 0, "b");
+  const editCarry = {
+    ...event(2 * HOUR, { kind: "set", ...milk, amount: 3 }, 1),
+    seen: [],
+  };
+  const carryConflict = projectAt(2 * HOUR + 10)([add, lateBuy, editCarry]).conflicts[0]?.id ?? "";
+  const carryOps = [
+    add,
+    lateBuy,
+    editCarry,
+    event(2 * HOUR + 2, { kind: "resolve", conflict: carryConflict, choice: "Odečíst nákup" }, 1),
+    tick(2 * HOUR + 5 * MINUTE, 2, "milk", 1),
+  ];
+  expect(projectAt(2 * HOUR + 24 * MINUTE)(carryOps).trip).toBe(1);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(carryOps).trip).toBe(2);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(carryOps).rows).toEqual([]);
+});
+
 test("retries deduplicate and independent purchases remain until first resolution", () => {
   const ops = [add, tick(2, 1), tick(2, 1), tick(3, 1, "milk", 0, "b")];
   const state = projectAt(10)(ops);

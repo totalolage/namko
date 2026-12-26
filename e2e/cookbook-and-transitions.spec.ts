@@ -183,6 +183,10 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expect(plus, "Single batch must cap at 3×").toBeDisabled();
 
     await page.setViewportSize({ width: 320, height: 640 });
+    await button("Vybráno (1)").click();
+    await expect(page.getByRole("link", { name: "Rizoto" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "Bramboráky" })).toBeVisible();
+
     await amount(3).click();
     await expectNoHorizontalOverflow(page);
     await button("½×").click();
@@ -247,8 +251,8 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
 
     await expectBowlPlaceholder(placeholder);
 
-    // Planned dish bowl indicator stays above counter and flies without jumping.
-    await page.getByRole("button", { name: "Přidat Rizoto do plánu" }).click();
+    // Selected dish bowl indicator stays above counter and flies without jumping.
+    await page.getByRole("button", { name: "Vybrat Rizoto" }).click();
     await expectAboveCounter(page, "Rizoto", placeholder.locator("svg"));
 
     const bowl = await requireBox(placeholder.locator("svg"), "planned dish bowl");
@@ -282,9 +286,9 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expectRecipeReturn(page, cover);
 
     await page.getByRole("button", { name: "Odebrat Rizoto", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Přidat Rizoto do plánu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Vybrat Rizoto" })).toBeVisible();
 
-    // Pending photo-loading dots on a planned dish sit above the counter.
+    // Pending photo-loading dots on a selected dish sit above the counter.
     const freshContext = await browser.newContext({ viewport: { width: 320, height: 640 } });
     const freshErrors: Error[] = [];
     try {
@@ -300,6 +304,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
       });
       await fresh.goto(`${origin}/app/`);
       await fresh.getByRole("tab", { name: "Kuchařka" }).click();
+      await fresh.getByRole("button", { name: "Vybrat Bramboráky" }).click();
       const card = fresh.getByRole("link", { name: "Bramboráky", exact: true });
       const dots = card.getByLabel("Načítám fotku…", { exact: true }).locator(":scope > div");
       await expectAboveCounter(fresh, "Bramboráky", dots);
