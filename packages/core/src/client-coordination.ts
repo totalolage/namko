@@ -8,7 +8,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 const Notice = Schema.Struct({
-  kind: Schema.Literals(["journal", "session", "logout"]),
+  kind: Schema.Literals(["journal", "session", "logout", "enrichment"]),
   membership: Schema.NonEmptyString,
   generation: Schema.Int,
 });
@@ -47,7 +47,7 @@ export function localCoordination(): ClientCoordination {
 interface Locks {
   request: <T>(
     name: string,
-    options: { ifAvailable: boolean; signal: AbortSignal },
+    options: { mode: "exclusive"; ifAvailable: true } | { mode: "exclusive"; signal: AbortSignal },
     body: (lock: object | null) => Promise<T> | undefined,
   ) => Promise<T | undefined>;
 }
@@ -82,10 +82,16 @@ function locked<A, E, R>(
     Effect.fn("ClientCoordination.lock")(function* (restore) {
       const run = yield* FiberHandle.makeRuntimePromise<R, Exit.Exit<A, E>, never>();
       const request = Effect.tryPromise({
-        try: (signal) =>
-          locks.request(name, { ifAvailable: !options.wait, signal }, (lock) =>
-            lock === null ? undefined : run(effect.pipe(Effect.interruptible, Effect.exit)),
-          ),
+        try: (signal) => {
+          const lockOptions = options.wait
+            ? { mode: "exclusive" as const, signal }
+            : { mode: "exclusive" as const, ifAvailable: true as const };
+          return locks.request(name, lockOptions, (lock) =>
+            lock === null || signal.aborted
+              ? undefined
+              : run(effect.pipe(Effect.interruptible, Effect.exit)),
+          );
+        },
         catch: () => {
           disable();
           return "unsupported";

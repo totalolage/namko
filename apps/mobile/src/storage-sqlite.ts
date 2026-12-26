@@ -258,8 +258,10 @@ const beginSignOut = Effect.fn("beginSignOut")(function* (
   sql: Sql,
   input: BeginSignOutInput,
 ): Effect.fn.Return<BeginSignOutResult, StoreError> {
-  const current = yield* state(sql);
   const { membership, attemptId, expiresAt } = input;
+  const session = yield* sql.first(Session, "SELECT membership FROM session");
+  if (!Option.exists(session, (row) => row.membership === membership)) return { kind: "stale" };
+  const current = yield* state(sql);
   if (
     current.signing_membership === membership &&
     !input.lockHeld &&

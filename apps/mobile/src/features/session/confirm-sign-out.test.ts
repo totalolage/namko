@@ -12,6 +12,7 @@ afterEach(() => setLocale("cs"));
 interface Scenario {
   readonly pending: number;
   readonly changes?: readonly number[];
+  readonly stale?: boolean;
   readonly busy?: boolean;
   readonly cancelAt?: number;
   readonly android?: boolean;
@@ -43,10 +44,12 @@ async function run(input: Scenario) {
       android: input.android ?? false,
       confirm: (message) => Effect.sync(() => prompts.push(message) !== input.cancelAt),
       host: {
+        wake: Effect.sync(() => calls.push("wake")),
         pendingCount: Effect.succeed(input.pending),
         beginSignOut: (expected) =>
           Effect.sync((): BeginSignOutResult => {
             calls.push(`begin:${expected}`);
+            if (input.stale === true) return { kind: "stale" };
             if (input.busy === true) return { kind: "busy" };
             const pending = changes.shift();
             return pending === undefined
@@ -113,4 +116,15 @@ test("Android warns about local credentials and removes them even without a conn
   expect(prompts[0]).toContain("токен");
   expect(prompts[0]).toContain("той самий обліковий запис");
   expect(calls).toEqual(["begin:3", "post", `remove:${sessionKey}`, "finish:owner:7"]);
+});
+
+test("stale consent wakes the current session without posting or removing Android credentials", async () => {
+  const attempts = await Promise.all([
+    run({ pending: 1, stale: true }),
+    run({ pending: 1, android: true, stale: true }),
+  ]);
+  for (const { calls, result } of attempts) {
+    expect(result._tag).toBe("Success");
+    expect(calls).toEqual(["begin:1", "wake"]);
+  }
 });

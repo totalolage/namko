@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { type ClientOptions, type ClientState, createClient, seenBy } from "../src/client";
 import { browserCoordination, hold, localCoordination } from "../src/client-coordination";
-import { openIndexedDbStore } from "../src/client-indexeddb";
+import { indexedDbVersion, openIndexedDbStore } from "../src/client-indexeddb";
 import { type ClientStore, createMemoryStore, StoreError } from "../src/client-store";
 import type { Operation } from "../src/operations";
 import { createFakeIndexedDb, fakeKeyRange } from "./client-fake-indexeddb";
@@ -599,10 +599,15 @@ function webLocks() {
   const held = new Set<string>();
   const request = async <T>(
     name: string,
-    options: { ifAvailable: boolean },
+    options: { ifAvailable?: boolean; signal?: AbortSignal },
     body: (lock: object | null) => Promise<T> | undefined,
   ) => {
-    if (!options.ifAvailable) throw new Error("Expected a nonblocking request");
+    if (options.ifAvailable === true && options.signal !== undefined)
+      throw new DOMException(
+        "The 'signal' and 'ifAvailable' options cannot be used together.",
+        "NotSupportedError",
+      );
+    if (options.ifAvailable !== true) throw new Error("Expected a nonblocking request");
     if (held.has(name)) return body(null);
     held.add(name);
     try {
@@ -971,5 +976,149 @@ test("restricted browsers can sync without locks or a broadcast channel", async 
   } finally {
     await phone.stop();
     Reflect.set(globalThis, "BroadcastChannel", Channel);
+  }
+});
+
+test("a missed logout followed by a peer sign-in preserves the previous outbox", async () => {
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const channel = browserCoordination("web");
+  const peer = device(server, store, {
+    coordination: {
+      ...channel,
+      notify: (notice) => (notice.kind === "logout" ? Effect.void : channel.notify(notice)),
+    },
+  });
+  const stale = device(server, store, { coordination: browserCoordination("web") });
+  try {
+    await peer.start();
+    await stale.start();
+    await Effect.runPromise(store.record(operation("unsent")));
+    await peer.run(peer.client.logout);
+    expect(stale.state()?.membership).toBe("m1");
+    server.active.delete("m1");
+    server.member("m2");
+    await peer.start();
+    await eventually(() => stale.state()?.membership === "m2");
+    expect(stale.state()?.membership).toBe("m2");
+    expect((await journal(store)).pending).toEqual(["unsent"]);
+  } finally {
+    await peer.stop();
+    await stale.stop();
+  }
+});
+
+test("a stale tab cannot start sign-out for a newer account", async () => {
+  const server = createFakeServer();
+  const stale = device(server);
+  const peer = device(server, stale.store);
+  try {
+    await stale.start();
+    await peer.start();
+    await peer.run(peer.client.logout);
+    expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
+    server.member("m2");
+    await peer.start();
+    expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
+    expect(await session(stale.store)).toEqual(Option.some("m2"));
+    await peer.send(milk);
+  } finally {
+    await stale.stop();
+    await peer.stop();
+  }
+});
+
+test("one leader stream delivers enrichment to both tabs", async () => {
+  const locks = webLocks();
+  const server = createFakeServer();
+  const store = createMemoryStore();
+  const streams = new Set<() => void>();
+  const tab = () =>
+    device(server, store, {
+      coordination: browserCoordination("web"),
+      events: () =>
+        Option.some({
+          addEventListener: (type, listener) => {
+            if (type === "enrichment") streams.add(listener);
+          },
+          close: () => streams.clear(),
+        }),
+    });
+  const leader = tab();
+  const follower = tab();
+  const local: string[] = [];
+  const remote: string[] = [];
+  leader.client.onEnrichment((membership) => local.push(membership));
+  const unsubscribe = follower.client.onEnrichment((membership) => remote.push(membership));
+  try {
+    await leader.start();
+    await follower.start();
+    expect(streams.size).toBe(1);
+    for (const emit of streams) emit();
+    await eventually(() => remote.length > 0);
+    expect(local).toEqual(["m1"]);
+    expect(remote).toEqual(["m1"]);
+    unsubscribe();
+    for (const emit of streams) emit();
+    await eventually(() => local.length === 2);
+    expect(local).toEqual(["m1", "m1"]);
+    expect(remote).toEqual(["m1"]);
+  } finally {
+    await leader.stop();
+    await follower.stop();
+    locks.restore();
+  }
+});
+
+test("a newer IndexedDB version pauses startup and active sync without retries", async () => {
+  const fake = createFakeIndexedDb();
+  const name = "namko-version";
+  const server = createFakeServer();
+  const tab = () =>
+    device(server, undefined, {
+      store: openIndexedDbStore({ name, factory: fake.factory, keyRange: fakeKeyRange }),
+      events: server.events,
+      pollMs: 50,
+      retryMs: 1,
+    });
+  const active = tab();
+  const fresh = tab();
+  try {
+    await active.start();
+    expect(active.state()?.status).toBe("ready");
+    const upgraded = Promise.withResolvers<void>();
+    fake.factory.open(name, indexedDbVersion + 1).onsuccess = () => upgraded.resolve();
+    await upgraded.promise;
+    await active.sync();
+    await fresh.start();
+    const paused = { status: "incompatible", offline: false };
+    expect(active.state()).toMatchObject(paused);
+    expect(fresh.state()).toMatchObject(paused);
+    expect(server.sources.size).toBe(0);
+    const opens = fake.opens;
+    await Bun.sleep(75);
+    expect(fake.opens).toBe(opens);
+    expect(active.state()).toMatchObject(paused);
+    expect(fresh.state()).toMatchObject(paused);
+  } finally {
+    await active.stop();
+    await fresh.stop();
+  }
+});
+
+test("access refresh preserves pending edits when logout cleared the durable session", async () => {
+  const server = createFakeServer();
+  const tab = device(server);
+  try {
+    await tab.start();
+    await Effect.runPromise(tab.store.record(operation("unsent")));
+    await Effect.runPromise(tab.store.release);
+    server.active.delete("m1");
+    server.member("m2");
+    await tab.sync();
+    expect(tab.state()).toMatchObject({ status: "ready", membership: "m2" });
+    expect((await journal(tab.store)).pending).toEqual(["unsent"]);
+  } finally {
+    await tab.stop();
   }
 });

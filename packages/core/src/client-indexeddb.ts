@@ -418,6 +418,15 @@ function countIn(tx: IdbTransaction, scope: Rows, next?: (pending: number) => vo
 }
 
 function beginIn(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput) {
+  let read = (): BeginSignOutResult => ({ kind: "stale" });
+  after(tx.objectStore(meta).get("session"), (value) => {
+    if (decodeMeta(value).pipe(sessionOf, Option.contains(input.membership)))
+      read = beginCurrent(tx, scope, input);
+  });
+  return () => read();
+}
+
+function beginCurrent(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput) {
   let result: BeginSignOutResult = { kind: "busy" };
   withFence(tx, (fence) => {
     if (fence !== undefined && !input.lockHeld && input.now < fence.expiresAt) return;

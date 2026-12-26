@@ -5,10 +5,10 @@ import type { ApiConfig } from "./api";
 import * as Browser from "./auth";
 import type { ClientPort } from "./host";
 
-interface Consent<E> {
+interface Consent<E, R> {
   readonly host: Pick<
-    ClientPort<E, never>,
-    "pendingCount" | "beginSignOut" | "cancelSignOut" | "finishSignOut"
+    ClientPort<E, R>,
+    "wake" | "pendingCount" | "beginSignOut" | "cancelSignOut" | "finishSignOut"
   >;
   readonly config: ApiConfig;
   readonly android: boolean;
@@ -33,12 +33,12 @@ const revoke = Effect.fn("session.revoke")(function* (config: ApiConfig, android
   else yield* Browser.signOut(config).pipe(Effect.timeout(15_000));
 });
 
-export const signOutWithConsent = Effect.fn("session.signOutWithConsent")(function* <E>({
+export const signOutWithConsent = Effect.fn("session.signOutWithConsent")(function* <E, R>({
   host,
   config,
   android,
   confirm,
-}: Consent<E>) {
+}: Consent<E, R>) {
   const pending = yield* host.pendingCount;
   if (pending > 0 && !(yield* confirm(warning(pending, android)))) return;
   let attempt = yield* host.beginSignOut(pending);
@@ -46,6 +46,7 @@ export const signOutWithConsent = Effect.fn("session.signOutWithConsent")(functi
     if (!(yield* confirm(warning(attempt.pending, android)))) return;
     attempt = yield* host.beginSignOut(attempt.pending);
   }
+  if (attempt.kind === "stale") return yield* host.wake;
   if (attempt.kind === "busy") return;
   const { attemptId, sessionEpoch } = attempt;
   const result = yield* Effect.result(revoke(config, android));

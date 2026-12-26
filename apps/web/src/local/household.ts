@@ -135,6 +135,10 @@ function account(context: {
     if (context.withoutMembership()) yield* revoke;
     else {
       const attempt = yield* client.beginSignOut(expectedPending).pipe(Effect.mapError(stale));
+      if (attempt.kind === "stale") {
+        yield* Effect.provideService(client.wake, HttpClient.HttpClient, http);
+        return yield* refuse("stale", "Session changed");
+      }
       if (attempt.kind !== "started") return attempt;
       const { attemptId, sessionEpoch } = attempt;
       yield* revoke.pipe(Effect.onError(() => client.cancelSignOut(attemptId).pipe(Effect.ignore)));
@@ -144,17 +148,7 @@ function account(context: {
     return { kind: "signed-out" } satisfies SignOutOutcome;
   });
   return {
-    signIn: http
-      .execute(
-        HttpClientRequest.post(url("/api/auth/sign-in/social")).pipe(
-          HttpClientRequest.bodyJsonUnsafe({ provider: "google", callbackURL: "/?desktop=1" }),
-        ),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(SignIn)),
-        Effect.flatMap(({ url: target }) => Effect.sync(() => place.navigate(target))),
-        Effect.mapError(() => refuse("offline", "Google sign-in could not start")),
-      ),
+    signIn: signIn(place, http, url),
     pendingCount: Effect.suspend(() =>
       context.withoutMembership()
         ? Effect.succeed(0)
@@ -164,20 +158,27 @@ function account(context: {
   };
 }
 
+function signIn(place: Place, http: HttpClient.HttpClient, url: Address) {
+  return http
+    .execute(
+      HttpClientRequest.post(url("/api/auth/sign-in/social")).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ provider: "google", callbackURL: "/?desktop=1" }),
+      ),
+    )
+    .pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(SignIn)),
+      Effect.flatMap(({ url: target }) => Effect.sync(() => place.navigate(target))),
+      Effect.mapError(() => refuse("offline", "Google sign-in could not start")),
+    );
+}
+
 function journal(
   client: Client,
   http: HttpClient.HttpClient,
 ): Pick<Services, "states" | "send" | "sync"> {
   const provideHttp = Effect.provideService(HttpClient.HttpClient, http);
-  const states = Stream.callback<ClientState>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => client.subscribe((state) => Queue.offerUnsafe(queue, state))),
-      (unsubscribe) => Effect.sync(unsubscribe),
-    ),
-  );
-
   return {
-    states,
+    states: clientStream(client.subscribe),
     send: Effect.fn("Household.send")((intent) =>
       provideHttp(client.send(intent)).pipe(
         Effect.mapError((error) =>
@@ -234,6 +235,7 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     http,
     membership,
     states: journalServices.states,
+    enrichmentSignals: clientStream(client.onEnrichment),
     latestMembership: () => (latest?.status === "ready" ? latest.membership : ""),
   });
 
@@ -250,6 +252,15 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     ...enrichment,
   });
 });
+
+function clientStream<A>(subscribe: (listener: (value: A) => void) => () => void) {
+  return Stream.callback<A>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => subscribe((value) => Queue.offerUnsafe(queue, value))),
+      (unsubscribe) => Effect.sync(unsubscribe),
+    ),
+  );
+}
 
 function activeMembership(latest: ClientState | null) {
   if (latest === null || latest.status !== "ready" || latest.membership === "")

@@ -47,6 +47,24 @@ export function storeContract(contract: Contract) {
     expiresAt: 20,
     lockHeld: false,
   };
+  test(`${name}: stale sign-out cannot fence or release another session`, () =>
+    run(
+      Effect.gen(function* () {
+        const { store } = yield* fresh;
+        yield* store.remember("m1");
+        yield* store.record(operation("mine"));
+        yield* store.release;
+        const absent = yield* store.beginSignOut(attempt);
+        expect(absent).toEqual({ kind: "stale" });
+        yield* store.remember("m2");
+        const stale = yield* store.beginSignOut({ ...attempt, lockHeld: true });
+        expect(stale).toEqual({ kind: "stale" });
+        yield* store.record(operation("unfenced"), { now: 11 });
+        const remembered = yield* store.session;
+        expect(remembered).toEqual(Option.some("m2"));
+        yield* store.close;
+      }),
+    ));
   test(`${name}: sign-out checks durable count and blocks writes but permits acknowledgements`, () =>
     run(
       Effect.gen(function* () {

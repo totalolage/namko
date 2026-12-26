@@ -4,7 +4,7 @@ export function canWake(status: ClientState["status"]) {
   return status === "ready" || status === "error" || status === "waiting";
 }
 
-interface Page extends EventTarget {
+interface Page extends Pick<EventTarget, "addEventListener" | "removeEventListener"> {
   readonly visibilityState: string;
 }
 

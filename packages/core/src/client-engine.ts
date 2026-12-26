@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -33,7 +34,7 @@ export interface ClientState {
   readonly deferredClosure: boolean;
 }
 
-type StreamEvent = "open" | "error" | "cursor" | "revoked";
+type StreamEvent = "open" | "error" | "cursor" | "revoked" | "enrichment";
 
 /** The part of the browser EventSource the client uses. */
 export interface EventSourceLike {
@@ -41,7 +42,13 @@ export interface EventSourceLike {
   readonly close: () => void;
 }
 
-export type Signal = "sync" | "refresh" | "lost" | "poll" | Notice;
+export type Signal =
+  | "sync"
+  | "refresh"
+  | "lost"
+  | "poll"
+  | Notice
+  | { kind: "stream-enrichment"; generation: number };
 type Http = HttpClient.HttpClient;
 
 /** The mutable state one client owns. Every step below reads and updates it. */
@@ -64,6 +71,7 @@ export interface Engine {
   signOut: Option.Option<{ attemptId: string; lease: Lease }>;
   readonly openEvents: (url: string) => Option.Option<EventSourceLike>;
   readonly openStore: Effect.Effect<ClientStore, StoreError>;
+  readonly enrichmentListeners: Set<(membership: string) => void>;
   readonly listeners: Set<(state: ClientState) => void>;
   state: ClientState;
   store: Option.Option<ClientStore>;
@@ -94,7 +102,9 @@ export const start = Effect.fn("Client.start")(
       () => Queue.offerUnsafe(hidden, undefined),
     );
     const work = Effect.forever(
-      Queue.take(queue).pipe(Effect.flatMap((next) => Effect.ignore(handle(engine, next)))),
+      Queue.take(queue).pipe(
+        Effect.flatMap((next) => handle(engine, next).pipe(Effect.catch(checkUpgrade(engine)))),
+      ),
     );
     // Visibility changes must release the stream even while a network round is suspended.
     const hide = Effect.forever(Queue.take(hidden).pipe(Effect.andThen(closeEvents(engine))));
@@ -102,7 +112,7 @@ export const start = Effect.fn("Client.start")(
     engine.worker = Option.some(worker);
     const resumed = yield* Effect.result(resume(engine));
     if (resumed._tag === "Failure") {
-      return yield* Schema.isSchemaError(resumed.failure.cause)
+      return yield* incompatible(resumed.failure)
         ? requireUpgrade(engine)
         : emit(engine, { status: "error" });
     }
@@ -178,7 +188,8 @@ export const drainPhotos = Effect.fn("Client.drainPhotos")(
       yield* target.removePhoto(photo.id);
     }
   },
-  (effect, engine) => Effect.ensuring(effect, release(engine)),
+  (effect, engine) =>
+    effect.pipe(Effect.tapError(checkUpgrade(engine)), Effect.ensuring(release(engine))),
 );
 
 /** Publishes local edits to subscribers. */
@@ -230,8 +241,15 @@ const reload = Effect.fn("Client.reload")(
 );
 
 const receive = Effect.fn("Client.receive")(function* (engine: Engine, notice: Notice) {
-  if (notice.kind === "session") return yield* handleRefresh(engine);
+  if (notice.kind === "session") {
+    const remembered = yield* (yield* storage(engine)).session;
+    if (Option.isNone(remembered)) return yield* signedOut(engine);
+    if (engine.state.membership !== "" && !Option.contains(remembered, engine.state.membership))
+      yield* signedOut(engine);
+    return yield* handleRefresh(engine);
+  }
   if (notice.membership !== engine.state.membership) return;
+  if (notice.kind === "enrichment") return yield* enriched(engine);
   if (notice.kind === "logout") {
     const session = yield* (yield* storage(engine)).session;
     if (Option.isNone(session)) yield* signedOut(engine);
@@ -259,7 +277,18 @@ const poll = Effect.fn("Client.poll")(function* (engine: Engine) {
   yield* sync(engine);
 });
 
+function enriched(engine: Engine) {
+  return Effect.sync(() => {
+    for (const listener of engine.enrichmentListeners) listener(engine.state.membership);
+  });
+}
+
 function handle(engine: Engine, next: Signal) {
+  if (engine.state.status === "incompatible") return Effect.void;
+  if (!Predicate.isString(next) && next.kind === "stream-enrichment") {
+    if (next.generation !== engine.session) return Effect.void;
+    return enriched(engine).pipe(Effect.andThen(notify(engine, "enrichment")));
+  }
   if (!Predicate.isString(next)) return receive(engine, next);
   if (next === "poll") return poll(engine);
   if (next === "sync") return sync(engine);
@@ -309,7 +338,7 @@ export const wake = Effect.fn("Client.wake")(
   },
   (effect, engine) =>
     effect.pipe(
-      Effect.catch(() => retry(engine)),
+      Effect.catch((error) => (incompatible(error) ? requireUpgrade(engine) : retry(engine))),
       engine.waking.withPermitsIfAvailable(1),
       Effect.asVoid,
     ),
@@ -322,8 +351,10 @@ function loop(engine: Engine) {
       yield* round(engine);
     } while (engine.again);
   }).pipe(
-    Effect.catchCause(() => {
+    Effect.catchCause((cause) => {
       if (engine.stopped) return Effect.void;
+      if (cause.pipe(Cause.findErrorOption, Option.exists(incompatible)))
+        return requireUpgrade(engine);
       return retry(engine);
     }),
     Effect.ensuring(untrack(engine)),
@@ -473,6 +504,17 @@ const refresh = Effect.fn("Client.refresh")(function* (engine: Engine) {
   }
 });
 
+function incompatible(error: StoreError) {
+  return error.reason === "version-changed" || Schema.isSchemaError(error.cause);
+}
+
+export function checkUpgrade(engine: Engine) {
+  return (error: StoreError) => {
+    if (incompatible(error)) return requireUpgrade(engine);
+    return Effect.void;
+  };
+}
+
 const requireUpgrade = Effect.fn("Client.requireUpgrade")(function* (engine: Engine) {
   engine.failures = 0;
   yield* interrupt(engine.timer);
@@ -483,11 +525,13 @@ const requireUpgrade = Effect.fn("Client.requireUpgrade")(function* (engine: Eng
 /** Opens the membership. Until its first pull completes it stays loading and never opens offline. */
 const admit = Effect.fn("Client.admit")(function* (engine: Engine, membership: string) {
   const current = engine.state.membership;
+  const remembered = yield* (yield* storage(engine)).session;
   if (membership !== current || Option.isNone(engine.mirror)) {
-    yield* leave(engine, current !== "" && membership !== current ? "forget" : "switch");
+    const replaced =
+      current !== "" && membership !== current && Option.contains(remembered, current);
+    yield* leave(engine, replaced ? "forget" : "switch");
     yield* use(engine, membership);
   }
-  const remembered = yield* (yield* storage(engine)).session;
   const status = Option.contains(remembered, membership) ? "ready" : "loading";
   yield* emit(engine, { status, membership, offline: false });
 });
@@ -556,6 +600,10 @@ function listen(engine: Engine, generation: number) {
     open.addEventListener(
       "cursor",
       current(() => signal(engine, "sync")),
+    );
+    open.addEventListener(
+      "enrichment",
+      current(() => signal(engine, { kind: "stream-enrichment", generation })),
     );
     open.addEventListener(
       "revoked",

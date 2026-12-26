@@ -9,7 +9,12 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { createClient } from "../../../packages/core/src/client";
+import {
+  type ClientCoordination,
+  localCoordination,
+} from "../../../packages/core/src/client-coordination";
 import { createMemoryStore } from "../../../packages/core/src/client-store";
+import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { Perform } from "../src/app/perform";
 import { Household } from "../src/household";
 import { makeHousehold } from "../src/local/household";
@@ -98,10 +103,17 @@ const signOut = (home: Household["Service"], expectedPending?: number) =>
     Effect.provide(Perform.layer.pipe(Layer.provide(Layer.succeed(Household, home)))),
   );
 
-const signedIn = Effect.fn("test.signedIn")(function* () {
+const signedIn = Effect.fn("test.signedIn")(function* (
+  coordination: ClientCoordination = localCoordination(),
+) {
   const store = createMemoryStore();
   const navigated: string[] = [];
-  const client = createClient({ origin, platform: "web", store: Effect.succeed(store) });
+  const client = createClient({
+    origin,
+    platform: "web",
+    coordination,
+    store: Effect.succeed(store),
+  });
   const home = yield* makeHousehold(
     { origin, platform: "web", navigate: (url) => navigated.push(url), reconnects: Stream.empty },
     client,
@@ -231,3 +243,74 @@ test("a foreground wake refreshes a waiting account without waiting for the poll
     expect(members).toEqual(directory);
   }).pipe(Effect.scoped, Effect.provide(server), Effect.runPromise);
 });
+
+test("a stale tab cannot revoke the newer session", () =>
+  Effect.gen(function* () {
+    const { home, store, navigated } = yield* signedIn();
+    const before = posts();
+    yield* store.remember("new");
+    const error = yield* Effect.flip(home.signOut(0));
+    expect(error.reason).toBe("stale");
+    expect(posts()).toBe(before);
+    expect(navigated).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(transport), Effect.runPromise));
+
+for (const busy of [false, true]) {
+  test(`enrichment shares sync events when the events lock is ${busy ? "busy" : "available"}`, async () => {
+    const opened: string[] = [];
+    const listeners = new Map<string, () => void>();
+    let revision = 1;
+    const previous = Reflect.get(globalThis, "EventSource");
+    class Source {
+      constructor(url: string) {
+        opened.push(url);
+      }
+      readonly addEventListener = (type: string, listener: () => void) =>
+        listeners.set(type, listener);
+      readonly close = () => listeners.clear();
+    }
+    const coordination: ClientCoordination = {
+      ...localCoordination(),
+      locksAvailable: true,
+      withLock: (name, _, body) =>
+        busy && name === "events:m"
+          ? Effect.succeed({ kind: "busy" })
+          : body.pipe(Effect.map((value) => ({ kind: "acquired" as const, value }))),
+      subscribe: (listener) => {
+        if (busy)
+          listeners.set("enrichment", () =>
+            listener({ kind: "enrichment", membership: "m", generation: 1 }),
+          );
+        return () => undefined;
+      },
+    };
+    const server = withTransport((input) => {
+      const url = new URL(input instanceof Request ? input.url : input.toString());
+      return Promise.resolve(
+        url.pathname === "/api/enrichment"
+          ? Response.json({ ...emptyEnrichmentManifest, revision })
+          : respond(input),
+      );
+    });
+    Reflect.set(globalThis, "EventSource", Source);
+    try {
+      await Effect.gen(function* () {
+        const { home } = yield* signedIn(coordination);
+        const refreshed = home.enrichments.pipe(
+          Stream.filter((snapshot) => snapshot.manifest.revision === revision),
+          Stream.runHead,
+          Effect.timeout("3 seconds"),
+        );
+        yield* refreshed;
+        revision = 2;
+        const signal = listeners.get("enrichment");
+        expect(signal).toBeDefined();
+        signal?.();
+        yield* refreshed;
+        expect(opened).toEqual(busy ? [] : [`${origin}/api/sync/events?membership=m`]);
+      }).pipe(Effect.scoped, Effect.provide(server), Effect.runPromise);
+    } finally {
+      Reflect.set(globalThis, "EventSource", previous);
+    }
+  });
+}

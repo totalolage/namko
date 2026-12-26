@@ -3,7 +3,6 @@ import * as Base64 from "effect/encoding/Base64";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
-import * as Queue from "effect/Queue";
 import * as Rec from "effect/Record";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
@@ -35,19 +34,9 @@ import {
   type Refusal,
 } from "../household";
 
-interface EventSourceLike {
-  readonly addEventListener: (type: string, listener: () => void) => void;
-  readonly close: () => void;
-}
-type EventSourceCtor = new (
-  url: string,
-  init: { readonly withCredentials: boolean },
-) => EventSourceLike;
-
 interface EnrichmentState {
   manifest: EnrichmentManifest;
   scope: string;
-  stream: EventSourceLike | undefined;
   readonly blobUrls: Map<string, string>;
 }
 
@@ -57,6 +46,7 @@ export const makeEnrichmentClient = Effect.fn("Household.enrichment")(function* 
   readonly reconnects: Stream.Stream<unknown>;
   readonly http: HttpClient.HttpClient;
   readonly membership: Effect.Effect<string, HouseholdError>;
+  readonly enrichmentSignals: Stream.Stream<string>;
   readonly states: Stream.Stream<ClientState>;
   readonly latestMembership: () => string;
   readonly cache?: EnrichmentCache | undefined;
@@ -72,20 +62,13 @@ export const makeEnrichmentClient = Effect.fn("Household.enrichment")(function* 
   const state: EnrichmentState = {
     manifest: emptyEnrichmentManifest,
     scope: "",
-    stream: undefined,
     blobUrls: new Map(),
   };
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      state.stream?.close();
-      state.stream = undefined;
-      revokeAllBlobs(state.blobUrls);
-    }),
-  );
+  yield* Effect.addFinalizer(() => Effect.sync(() => revokeAllBlobs(state.blobUrls)));
   const refresh = (scope: string) =>
     refreshManifest({ origin: input.origin, http: input.http, cache, hub, state, scope });
-  const eventsQueue = yield* Queue.unbounded<string>();
-  yield* Stream.fromQueue(eventsQueue).pipe(
+  yield* input.enrichmentSignals.pipe(
+    Stream.filter((scope) => scope === state.scope && scope === input.latestMembership()),
     Stream.runForEach((scope) => Effect.ignore(refresh(scope))),
     Effect.forkScoped,
   );
@@ -101,7 +84,6 @@ export const makeEnrichmentClient = Effect.fn("Household.enrichment")(function* 
           hub,
           state,
           refresh,
-          onSignal: (scope) => Queue.offerUnsafe(eventsQueue, scope),
         }),
       ),
     ),
@@ -141,23 +123,15 @@ const syncState = Effect.fn("Household.syncEnrichmentState")(function* (input: {
   readonly hub: PubSub.PubSub<EnrichmentSnapshot>;
   readonly state: EnrichmentState;
   readonly refresh: (scope: string) => Effect.Effect<void>;
-  readonly onSignal: (scope: string) => void;
 }) {
   const scope = input.clientState.status === "ready" ? input.clientState.membership : "";
   if (scope === input.state.scope) return yield* input.refresh(scope);
-  input.state.stream?.close();
-  input.state.stream = undefined;
   revokeAllBlobs(input.state.blobUrls);
   if (input.state.scope !== "") yield* Effect.ignore(input.cache.forget(input.state.scope));
   input.state.scope = scope;
   input.state.manifest = yield* readCachedManifest(input.cache, scope);
   yield* PubSub.publish(input.hub, snapshotOf(input.state));
   yield* hydrateBlobs({ ...input, scope, allowNetwork: false });
-  const opened = openEvents(input.origin, scope);
-  if (opened !== undefined) {
-    opened.addEventListener("enrichment", () => input.onSignal(scope));
-    input.state.stream = opened;
-  }
   yield* input.refresh(scope);
 });
 
@@ -285,15 +259,6 @@ function manifestShas(manifest: EnrichmentManifest): readonly string[] {
     }
   }
   return [...seen];
-}
-
-function openEvents(origin: string, scope: string): EventSourceLike | undefined {
-  if (origin === "" || scope === "") return undefined;
-  const Source: EventSourceCtor | undefined = Reflect.get(globalThis, "EventSource");
-  if (Source === undefined) return undefined;
-  return new Source(`${origin}/api/sync/events?membership=${encodeURIComponent(scope)}`, {
-    withCredentials: true,
-  });
 }
 
 function enrichmentActions(input: {

@@ -9,6 +9,7 @@ import { initialState } from "./gate";
 
 /** The part of the shared sync client the app drives. */
 export interface ClientPort<E, R> {
+  readonly onEnrichment: (listener: (membership: string) => void) => () => void;
   readonly subscribe: (listener: (state: ClientState) => void) => () => void;
   readonly start: Effect.Effect<void, never, R>;
   readonly wake: Effect.Effect<void, never, R>;
@@ -43,6 +44,7 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
   let port: ClientPort<E, R> | undefined;
   let snapshot: HostSnapshot = { client: initialState, failed: false };
   const listeners = new Set<() => void>();
+  const enrichment = enrichmentPort(() => port);
   const publish = (next: HostSnapshot) => {
     snapshot = next;
     for (const listener of listeners) listener();
@@ -52,6 +54,7 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
       Effect.sync(() => {
         if (port === client) return;
         port = client;
+        enrichment.connect(client);
         client.subscribe((state) => publish({ ...snapshot, client: state }));
       }),
     ),
@@ -70,6 +73,7 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
         listeners.delete(listener);
       };
     },
+    onEnrichment: enrichment.onEnrichment,
     snapshot: () => snapshot,
     start,
     /** A first sync retry (A7) or an access recheck (A2). */
@@ -108,5 +112,29 @@ function signOutPort<E, R>(current: () => ClientPort<E, R> | undefined) {
       Effect.suspend(
         () => current()?.finishSignOut(token) ?? Effect.succeed<FinishSignOutResult>("expired"),
       ),
+  };
+}
+
+function enrichmentPort<E, R>(current: () => ClientPort<E, R> | undefined) {
+  const pending = new Set<(client: ClientPort<E, R>) => void>();
+  const onEnrichment: ClientPort<E, R>["onEnrichment"] = (listener) => {
+    const port = current();
+    if (port !== undefined) return port.onEnrichment(listener);
+    let unsubscribe: (() => void) | undefined;
+    const attach = (client: ClientPort<E, R>) => {
+      unsubscribe = client.onEnrichment(listener);
+    };
+    pending.add(attach);
+    return () => {
+      pending.delete(attach);
+      unsubscribe?.();
+    };
+  };
+  return {
+    onEnrichment,
+    connect(client: ClientPort<E, R>) {
+      for (const attach of pending) attach(client);
+      pending.clear();
+    },
   };
 }

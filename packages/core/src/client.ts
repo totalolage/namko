@@ -17,6 +17,7 @@ import {
 } from "./client-coordination";
 import {
   type ClientState,
+  checkUpgrade,
   drainPhotos,
   type Engine,
   type EventSourceLike,
@@ -84,6 +85,7 @@ export interface Client {
   ) => Effect.Effect<BeginSignOutResult, ClientError>;
   readonly cancelSignOut: (attemptId: string) => Effect.Effect<void, ClientError>;
   readonly finishSignOut: (token: Token) => Effect.Effect<FinishSignOutResult, ClientError>;
+  readonly onEnrichment: (listener: (membership: string) => void) => () => void;
   readonly subscribe: (listener: (state: ClientState) => void) => () => void;
   readonly start: Effect.Effect<void, never, HttpClient.HttpClient>;
   readonly sync: Effect.Effect<void, never, HttpClient.HttpClient>;
@@ -103,6 +105,10 @@ export function createClient(options: ClientOptions): Client {
   const engine = engineFor(options);
   const freshId = options.id ?? Effect.sync(() => SecureRandom.uuidV4Unsafe());
   return {
+    onEnrichment: (listener) => {
+      engine.enrichmentListeners.add(listener);
+      return () => engine.enrichmentListeners.delete(listener);
+    },
     subscribe: (listener) => {
       engine.listeners.add(listener);
       listener(engine.state);
@@ -154,6 +160,7 @@ const send = Effect.fn("Client.send")(function* (engine: Engine, sending: Sendin
       yield* target
         .record(operation, { now: at, locksAvailable: engine.coordination.locksAvailable })
         .pipe(
+          Effect.tapError(checkUpgrade(engine)),
           Effect.mapError((error) =>
             failed(error.reason === "signing-out" ? "not-ready" : "storage")(error),
           ),
@@ -304,7 +311,9 @@ const queuePhoto = Effect.fn("Client.photo")(function* (engine: Engine, queuing:
   const id = yield* queuing.freshId;
   const queued = { ...queuing.photo, id, membership: engine.state.membership };
   const target = yield* storage(engine).pipe(Effect.mapError(failed("storage")));
-  yield* target.queuePhoto(queued).pipe(Effect.mapError(failed("storage")));
+  yield* target
+    .queuePhoto(queued)
+    .pipe(Effect.tapError(checkUpgrade(engine)), Effect.mapError(failed("storage")));
   yield* Effect.forkDetach(drainPhotos(engine).pipe(Effect.ignore));
   return queued.id;
 });
@@ -330,6 +339,7 @@ function engineFor(options: ClientOptions): Engine {
     openEvents: options.events ?? defaultEvents,
     openStore: options.store ?? defaultStore(options.platform),
     listeners: new Set(),
+    enrichmentListeners: new Set(),
     state: {
       status: "loading",
       membership: "",

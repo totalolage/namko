@@ -55,7 +55,8 @@ export interface SignOutFence {
 export type BeginSignOutResult =
   | { readonly kind: "started"; readonly attemptId: string; readonly sessionEpoch: number }
   | { readonly kind: "changed"; readonly pending: number }
-  | { readonly kind: "busy" };
+  | { readonly kind: "busy" }
+  | { readonly kind: "stale" };
 
 export type FinishSignOutResult = "released" | "expired";
 
@@ -266,6 +267,7 @@ function forget(memory: Memory, membership: string) {
 }
 
 function beginSignOutIn(memory: Memory, input: BeginSignOutInput): BeginSignOutResult {
+  if (!Option.contains(memory.current, input.membership)) return { kind: "stale" };
   const existing = memory.signingOut;
   if (
     Option.isSome(existing) &&

@@ -130,6 +130,7 @@ const finish = { attemptId: "owner", sessionEpoch: 1, now: 15, lockHeld: false }
 test("SQLite page limit rolls back a record and a partial page including fence retirement", async () => {
   const disk = new Database(":memory:");
   const store = await run(createSqliteStore(bunDatabase(disk).wrapper));
+  await run(store.remember("m1"));
   await run(store.record(operation("pending")));
   await run(store.apply({ membership: "m1", operations: [theirs("before")], cursor: 1 }));
   const before = await run(store.open("m1"));
