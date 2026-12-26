@@ -22,7 +22,7 @@ import {
 import { openIndexedDbStore } from "./client-indexeddb";
 import { seenBy } from "./client-mirror";
 import type { ClientStore, StoreError } from "./client-store";
-import { project } from "./list";
+import { projectAt } from "./list";
 import { type Intent, NewOperation } from "./operations";
 
 export type { ClientState, EventSourceLike } from "./client-engine";
@@ -92,14 +92,14 @@ interface Sending {
   readonly freshId: Effect.Effect<string>;
 }
 
-/** Records the intent as a pending operation of the current trip, then syncs in the background. */
+/** Records the intent as a pending operation of the current session, then syncs in the background. */
 const send = Effect.fn("Client.send")(function* (engine: Engine, sending: Sending) {
   const { intent } = sending;
   const active = yield* ready(engine);
   const operations = active.operations();
-  const trip = project(operations).trip;
   const id = yield* sending.freshId;
   const at = yield* Clock.currentTimeMillis;
+  const trip = projectAt(at)(operations).trip;
   const membership = engine.state.membership;
   const operation = yield* decodeOperation({
     ...intent,

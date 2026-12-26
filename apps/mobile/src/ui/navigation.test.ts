@@ -27,9 +27,9 @@ test("the full rail dictates entry direction even when skipping sections", () =>
 test("nested routes belong to the same section on entry and back", () => {
   expect(sectionFor("/sync")).toBe("/list");
   expect(sectionFor("/")).toBe("/");
-  expect(entryDirection({ from: "/recipe", to: "/meals" })).toBe(0);
-  expect(entryDirection({ from: "/remove", to: "/batch" })).toBe(-1);
-  expect(entryDirection({ from: "/history", to: "/invite" })).toBe(1);
+  expect(entryDirection({ from: "/recipe", to: "/kitchen" })).toBe(0);
+  expect(entryDirection({ from: "/remove", to: "/recipe" })).toBe(-1);
+  expect(entryDirection({ from: "/merge", to: "/invite" })).toBe(1);
   expect(entryDirection({ from: "/add", to: "/recipe-edit" })).toBe(-1);
   expect(entryDirection({ from: "/auth/android", to: "/plan" })).toBe(0);
 });
@@ -52,16 +52,16 @@ test("phone tabs keep Home in the center and preserve destinations and icons acr
   try {
     setLocale("cs");
     expect(Arr.map(phoneTabs, ({ key, symbol, label }) => [key, symbol, label()])).toEqual([
+      ["/household", "people", "Domácnost"],
       ["/plan", "book", "Kuchařka"],
-      ["/cooking", "calendar", "Plán"],
       ["/", "home", "Domů"],
       ["/list", "cart", "Nákup"],
       ["/restock", "shelves", "Spíž"],
     ]);
     setLocale("uk");
     expect(Arr.map(phoneTabs, (tab) => tab.label())).toEqual([
+      "Домівка",
       "Рецепти",
-      "План",
       "Головна",
       "Покупки",
       "Комора",
@@ -73,11 +73,10 @@ test("phone tabs keep Home in the center and preserve destinations and icons acr
 
 test("section roots use custom motion without a second stack animation", () => {
   expect(isSectionRoot("(main)")).toBeTrue();
-  expect(isSectionRoot("household")).toBeTrue();
-  for (const name of ["recipe-edit", "batch", "history", "invite", "finish"])
+  for (const name of ["recipe-edit", "kitchen", "merge", "invite"])
     expect(isSectionRoot(name)).toBeFalse();
   expect(
-    sectionEntry({ from: "/recipe", to: "/cooking", enabled: true, focused: true, appeared: true })
+    sectionEntry({ from: "/recipe", to: "/list", enabled: true, focused: true, appeared: true })
       .offset,
   ).toBeGreaterThan(0);
 });
@@ -89,7 +88,7 @@ test("phone tab transitions follow phone bottom-bar order with Home centered", (
     }
   }
   expect(entryDirection({ from: "/plan", to: "/", rail: false })).toBe(1);
-  expect(entryDirection({ from: "/cooking", to: "/", rail: false })).toBe(1);
+  expect(entryDirection({ from: "/household", to: "/", rail: false })).toBe(1);
   expect(entryDirection({ from: "/", to: "/plan", rail: false })).toBe(-1);
   expect(entryDirection({ from: "/list", to: "/", rail: false })).toBe(-1);
   expect(

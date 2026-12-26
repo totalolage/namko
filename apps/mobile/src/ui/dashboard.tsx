@@ -25,11 +25,9 @@ export type HeroTone = keyof typeof heroTones;
 /** Flat-paper Home canvas: bottom-anchored on phones (above floating Home tab), top-down on desktop. */
 export function HomeCanvas({
   title,
-  top,
   children,
 }: {
   readonly title: string;
-  readonly top?: ReactNode;
   readonly children: ReactNode;
 }) {
   const { width } = useWindowDimensions();
@@ -55,23 +53,9 @@ export function HomeCanvas({
         >
           {title}
         </Text>
-        {top}
         {!rail && <View className="flex-1" />}
         {children}
       </ScrollView>
-    </View>
-  );
-}
-
-/** Compact non-CTA warning strip for pending offline trip closure. */
-export function OfflineStrip({ message }: { readonly message: string }) {
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      className="flex-row items-center gap-2 rounded-control bg-warn px-3.5 py-2.5"
-    >
-      <Icon name="cloud" size={18} color={warnInk} />
-      <Text className="flex-1 text-sm font-bold text-warn-ink">{message}</Text>
     </View>
   );
 }

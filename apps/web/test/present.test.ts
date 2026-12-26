@@ -4,9 +4,7 @@ import * as Option from "effect/Option";
 import {
   amountText,
   boughtNow,
-  checkIntent,
   combine,
-  defaultShare,
   groupNeeds,
   itemNamed,
   lookup,
@@ -14,16 +12,14 @@ import {
   type Need,
   parseAmount,
   pastBuys,
-  pendingClosure,
   projection,
   rowDetail,
-  shopping,
   sizeText,
   split,
   suggest,
   tap,
 } from "../src/present";
-import { by, op } from "./fixtures";
+import { by, op, yesterday } from "./fixtures";
 
 const { units } = projection([]);
 const need = (fields: Partial<Need>): Need => ({
@@ -32,10 +28,6 @@ const need = (fields: Partial<Need>): Need => ({
   unit: "l",
   amount: 2,
   current: null,
-  share: null,
-  proposed: null,
-  changed: false,
-  reviewed: false,
   ...fields,
 });
 
@@ -90,9 +82,11 @@ describe("taps follow the household's purchase sizes", () => {
 
   test("one usual size records it and shows both amounts on the row", () => {
     const shop = projection([
-      op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
-      usual(12, "12-pack"),
-      op({ kind: "finish", everyone: false }),
+      ...yesterday([
+        op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
+        usual(12, "12-pack"),
+      ]),
+
       by({ membership: "me", trip: 1 })({
         kind: "add",
         item: "milk",
@@ -108,10 +102,12 @@ describe("taps follow the household's purchase sizes", () => {
 
   test("competing sizes open the picker", () => {
     const shop = projection([
-      op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
-      usual(12, "12-pack"),
-      usual(2, "2-pack"),
-      op({ kind: "finish", everyone: false }),
+      ...yesterday([
+        op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
+        usual(12, "12-pack"),
+        usual(2, "2-pack"),
+      ]),
+
       by({ membership: "me", trip: 1 })({
         kind: "add",
         item: "milk",
@@ -125,9 +121,11 @@ describe("taps follow the household's purchase sizes", () => {
   });
   test("unmeasured rows always open the picker even with a usual size", () => {
     const shop = projection([
-      op({ kind: "add", item: "bread", name: "Chléb", unit: "", amount: null }),
-      op({ kind: "buy", item: "bread", unit: "ks", amount: 1, purchase: "pb1" }),
-      op({ kind: "finish", everyone: false }),
+      ...yesterday([
+        op({ kind: "add", item: "bread", name: "Chléb", unit: "", amount: null }),
+        op({ kind: "buy", item: "bread", unit: "ks", amount: 1, purchase: "pb1" }),
+      ]),
+
       by({ membership: "me", trip: 1 })({
         kind: "add",
         item: "bread",
@@ -142,9 +140,11 @@ describe("taps follow the household's purchase sizes", () => {
   });
 
   const eggs = (unit: string, amount: number) => [
-    op({ kind: "add", item: "eggs", name: "Vejce", unit, amount: 6 }),
-    op({ kind: "buy", item: "eggs", unit, amount: 6, purchase: "pe", label: "karton" }),
-    op({ kind: "finish", everyone: false }),
+    ...yesterday([
+      op({ kind: "add", item: "eggs", name: "Vejce", unit, amount: 6 }),
+      op({ kind: "buy", item: "eggs", unit, amount: 6, purchase: "pe", label: "karton" }),
+    ]),
+
     by({ membership: "me", trip: 1 })({ kind: "add", item: "eggs", name: "Vejce", unit, amount }),
   ];
 
@@ -209,11 +209,7 @@ describe("list order", () => {
   });
 
   test("ticking makes a shopper and editing alone does not", () => {
-    expect(shopping({ shop, me: "me" })).toBe("shopping");
-    expect(shopping({ shop, me: "other" })).toBe("idle");
-    expect(shopping({ shop: { participants: ["me"], finished: ["me"] }, me: "me" })).toBe(
-      "finished",
-    );
+    expect(shop.activeShoppers).toEqual(["me"]);
   });
   test("boughtNow matches unmeasured rows without capturing another measured row's buys", () => {
     const mixed = projection([
@@ -238,39 +234,6 @@ describe("list order", () => {
 });
 
 describe("kitchen check", () => {
-  test("adds the recipe share to amounts already listed", () => {
-    const fresh = need({ amount: 2, current: 1 });
-    expect(defaultShare(fresh)).toBe(2);
-    expect(checkIntent({ need: fresh, share: 2 })).toMatchObject({
-      amount: 3,
-      share: 2,
-      expected: 2,
-    });
-  });
-
-  test("a review replaces only the recipe contribution", () => {
-    const reviewed = need({
-      amount: 1,
-      current: 3,
-      share: 2,
-      proposed: 2,
-      changed: true,
-      reviewed: true,
-    });
-    expect(defaultShare(reviewed)).toBe(1);
-    expect(checkIntent({ need: reviewed, share: 1 })).toMatchObject({
-      amount: 2,
-      share: 1,
-      expected: 1,
-    });
-  });
-
-  test("unmeasured needs keep the listed amount", () => {
-    const salt = need({ item: "salt", name: "Sůl", unit: "", amount: null });
-    expect(defaultShare(salt)).toBeNull();
-    expect(checkIntent({ need: salt, share: null })).toMatchObject({ amount: null, share: null });
-  });
-
   test("groups needs by item and combines their units", () => {
     const groups = groupNeeds(units)([
       need({ item: "potato", name: "Brambory", unit: "g", amount: 500 }),
@@ -314,9 +277,11 @@ describe("household vocabulary", () => {
 
   test("past purchases are searchable newest first, one per size", () => {
     const shop = projection([
-      op({ kind: "add", item: "y", name: "Jogurt", unit: "ks", amount: 2 }),
-      op({ kind: "buy", item: "y", unit: "ks", amount: 2, purchase: "a" }),
-      op({ kind: "finish", everyone: false }),
+      ...yesterday([
+        op({ kind: "add", item: "y", name: "Jogurt", unit: "ks", amount: 2 }),
+        op({ kind: "buy", item: "y", unit: "ks", amount: 2, purchase: "a" }),
+      ]),
+
       by({ membership: "me", trip: 1 })({
         kind: "add",
         item: "y",
@@ -336,11 +301,5 @@ describe("household vocabulary", () => {
     expect(found).toHaveLength(1);
     expect(found[0]?.buy.purchase).toBe("b");
     expect(pastBuys({ shop, text: "sýr" })).toEqual([]);
-  });
-
-  test("an unacknowledged finish is a pending closure", () => {
-    const operations = [op({ kind: "join" }), op({ kind: "finish", everyone: true })];
-    expect(pendingClosure({ operations, pending: 1 })).toBe(true);
-    expect(pendingClosure({ operations, pending: 0 })).toBe(false);
   });
 });

@@ -1,20 +1,29 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
-import { measured } from "../../../packages/core/src/stock";
+import { kitchenNeeds } from "../../../packages/core/src/list";
+import { measured, needKey } from "../../../packages/core/src/stock";
 import type { UnitCatalog } from "../../../packages/core/src/unit-catalog";
-import { amountText, type Need, numberText, type Quantity } from "./present";
+import type { AppModel } from "./app/model";
+import { amountText, type Need, numberText, type Projection, type Quantity } from "./present";
 
 const rounded = (value: number) => Number(value.toFixed(9));
 
-/**
- * The needs a kitchen check asks about. A changed plan asks only about affected needs. A need the
- * plan dropped asks for nothing once that was confirmed.
- */
-export const kitchenNeeds = (kitchen: readonly Need[]) => {
-  const changed = Arr.filter(kitchen, (need) => need.changed);
-  return changed.length > 0
-    ? { reviewing: true, needs: changed }
-    : { reviewing: false, needs: Arr.filter(kitchen, (need) => need.amount !== 0) };
+export const remainder = ({ need, stock }: { readonly need: Need; readonly stock: number }) =>
+  need.amount === null ? null : Math.max(0, rounded(need.amount - stock));
+
+export const kitchenSelection = ({
+  model,
+  shop,
+}: {
+  readonly model: AppModel;
+  readonly shop: Projection;
+}) => {
+  const needs = Arr.filter(kitchenNeeds(model.cookbookPicks, shop), (need) => need.amount !== 0);
+  const chosen = Arr.filter(needs, (need) => {
+    const key = needKey(need);
+    return model.missing.includes(key) && remainder({ need, stock: model.stock[key] ?? 0 }) !== 0;
+  });
+  return { needs, chosen };
 };
 
 /** The stock a slider value stands for. Rounded steps still end on exactly the whole need. */
@@ -50,4 +59,4 @@ export const stockText = (units: UnitCatalog) => (quantity: Quantity & { amount:
   return `${whole === 0 ? "" : numberText(whole)}${fraction}${Str.slice(number.length)(text)}`;
 };
 
-export { needKey, remainder, toBuy } from "../../../packages/core/src/stock";
+export { needKey } from "../../../packages/core/src/stock";

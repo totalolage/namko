@@ -2,10 +2,10 @@ import * as Arr from "effect/Array";
 import type { Slot } from "./reorder";
 
 /**
- * Minimum height for the unchecked section so the basket starts below the fold
+ * Minimum height for the first section so the basket or history starts below the fold
  * even before the scroll viewport is measured, then hugs the fold once it is.
  */
-export const todoMinHeight = (layout: {
+export const foldMinHeight = (layout: {
   readonly viewport: number;
   readonly windowHeight: number;
 }) => (layout.viewport > 0 ? layout.viewport : Math.max(0, layout.windowHeight));

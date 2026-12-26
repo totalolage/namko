@@ -18,7 +18,6 @@ import {
   pendingMatches,
   suggestions,
 } from "./draft";
-import { finishIntent, finishView, joinIntent } from "./finish";
 import { arrivalOrder, basketAmount, findRow, listView, progress, rowAmount } from "./list-view";
 import {
   customPurchase,
@@ -214,7 +213,7 @@ describe("shared list (L0–L3, L7)", () => {
     expect(after.basket).toHaveLength(2);
     expect(progress(after)).toBeCloseTo(2 / 3);
     expect(after.othersShopping).toBe(1);
-    expect(after.joined).toBe(false);
+    expect(home.list().activeShoppers).toEqual(["o"]);
   });
 
   test("a partial purchase leaves the remainder, undo restores it and a re-tick is fresh", () => {
@@ -232,7 +231,7 @@ describe("shared list (L0–L3, L7)", () => {
     home.send("f", custom.value);
     const partial = listView("f")(home.list());
     expect(rowAmount(must(partial.next))).toBe("2 l");
-    expect(partial.joined).toBe(true);
+    expect(home.list().activeShoppers).toEqual(["f"]);
     home.send("f", undo(must(partial.basket[0])));
     expect(rowAmount(must(listView("f")(home.list()).next))).toBe("3 l");
     const again = buyOf(listView("f")(home.list()).next);
@@ -251,7 +250,7 @@ describe("shared list (L0–L3, L7)", () => {
     });
     if (!pack.ok) throw new Error(pack.error);
     home.send("f", pack.value);
-    home.send("f", finishIntent(false));
+    home.advance(21);
     home.send("f", add("Vejce", "8", "ks"));
     const row = must(listView("f")(home.list()).next);
     expect(buyOf(row)).toMatchObject({ amount: 8, unit: "ks" });
@@ -501,41 +500,23 @@ describe("add and edit (L2, L3)", () => {
   });
 });
 
-describe("finish (F1, F2, F5, L8)", () => {
-  test("editing alone does not make a shopper, joining does", () => {
-    const home = household();
-    home.send("f", add("Chléb", "1", "ks"));
-    expect(finishView("f")(home.list()).mode).toBe("unavailable");
-    home.send("f", joinIntent);
-    expect(finishView("f")(home.list()).mode).toBe("solo");
-  });
-
-  test("shared shoppers finish separately and the last closes the trip with carryover", () => {
-    const home = household();
-    home.send("f", add("Chléb", "1", "ks"));
-    home.send("f", add("Mléko", "3", "l"));
-    home.send("o", joinIntent);
-    home.send("f", buyOf(listView("f")(home.list()).next));
-    expect(finishView("f")(home.list())).toMatchObject({ mode: "shared", others: 1 });
-    expect(finishView("f")(home.list()).carry).toHaveLength(1);
-    home.send("f", finishIntent(false));
-    expect(finishView("f")(home.list()).mode).toBe("waiting");
-    expect(listView("f")(home.list()).finished).toBe(true);
-    home.send("o", finishIntent(false));
-    const next = listView("f")(home.list());
-    expect(home.list().trip).toBe(1);
-    expect(names(next.outstanding)).toEqual(["Chléb"]);
-    expect(next.basket).toHaveLength(0);
-  });
-
-  test("finish for everyone closes a shared trip from one phone", () => {
-    const home = household();
-    home.send("f", add("Chléb", "1", "ks"));
-    home.send("o", joinIntent);
-    home.send("f", joinIntent);
-    home.send("f", finishIntent(true));
-    expect(home.list().trip).toBe(1);
-  });
+test("idle sessions archive the basket and carry only outstanding quantities", () => {
+  const home = household();
+  home.send("f", add("Mléko", "3", "l"));
+  const milk = must(home.list().rows[0]);
+  home.send("o", { kind: "buy", item: milk.item, amount: 1, unit: "l", purchase: "p" });
+  home.advance(59);
+  expect(listView("f")(home.list()).othersShopping).toBe(1);
+  home.advance(2);
+  const next = listView("f")(home.list());
+  expect(next.basket).toEqual([]);
+  expect(next.next).toMatchObject({ amount: 2, due: 2 });
+  expect(next.othersShopping).toBe(0);
+  home.send("f", buyOf(next.next));
+  expect(listView("f")(home.list()).everythingBought).toBe(true);
+  home.advance(21);
+  expect(listView("f")(home.list()).empty).toBe(true);
+  expect(home.list().purchases).toHaveLength(2);
 });
 
 describe("Ukrainian copy", () => {

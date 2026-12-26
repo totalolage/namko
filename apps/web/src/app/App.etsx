@@ -1,16 +1,17 @@
 import type { View } from "@effect/ui";
 import * as Arr from "effect/Array";
+import * as DateTime from "effect/DateTime";
 import { t } from "../locale";
-import { numberText, type Projection, projection, split } from "../present";
+import { numberText, type Projection, shopOf, split } from "../present";
 import { Brand, Button, InstallLink, LanguageChoice, Notice } from "../ui/kit.etsx";
 import { AppDef } from "./def";
 import { HomeScreen } from "./home.etsx";
 import { HouseholdScreen } from "./household.etsx";
 import { ListScreen } from "./list.etsx";
-import { CookingScreen, PlanScreen } from "./meals.etsx";
+import { MealsScreen } from "./meals.etsx";
 import { type AppMessage, Msg, type Section } from "./messages";
 import { type AppModel, initial } from "./model";
-import { clientStates, enrichmentManifests } from "./perform";
+import { clientStates, enrichmentManifests, foreground } from "./perform";
 import { RestockScreen } from "./restock.etsx";
 import { UnitsScreen, unitsTitle } from "./units.etsx";
 import { appUpdates } from "./update-app";
@@ -20,10 +21,9 @@ import { unitUpdates } from "./update-units";
 
 const sections = (): ReadonlyArray<readonly [Section, string]> => [
   ["home", t("Domů", "Головна")],
-  ["list", t("Seznam", "Список")],
-  ["plan", t("Plán", "План")],
-  ["restock", t("Dochází", "Запаси")],
-  ["cooking", t("Vaříme", "Готуємо")],
+  ["meals", t("Kuchařka", "Книга рецептів")],
+  ["list", t("Nákup", "Покупки")],
+  ["restock", t("Spíž", "Комора")],
   ["household", t("Domácnost", "Домівка")],
 ];
 
@@ -191,7 +191,7 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
 const Navigation = (props: { readonly model: AppModel }) => (
   <nav
     aria-label={t("Sekce", "Розділи")}
-    class="grid grid-cols-6 border-t border-line bg-white lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-3"
+    class="grid grid-cols-5 border-t border-line bg-white lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-3"
   >
     {Arr.map(sections(), ([section, title]) => (
       <Button
@@ -223,24 +223,13 @@ const Context = (props: { readonly model: AppModel; readonly shop: Projection })
           )}
         </p>
         <p class="text-sm text-muted">
-          {props.shop.participants.length === 0
+          {props.shop.activeShoppers.length === 0
             ? t("Nikdo nenakupuje.", "Ніхто не купує.")
             : t(
-                `Nakupující: ${numberText(props.shop.participants.length)}`,
-                `Покупців: ${numberText(props.shop.participants.length)}`,
+                `Nakupující: ${numberText(props.shop.activeShoppers.length)}`,
+                `Покупців: ${numberText(props.shop.activeShoppers.length)}`,
               )}
         </p>
-      </section>
-      <section class="flex flex-col gap-1 rounded-2xl bg-white p-4">
-        <h2 class="font-bold">{t("Jídla", "Страви")}</h2>
-        {props.shop.plan.length === 0 && (
-          <p class="text-muted">{t("Nic naplánováno.", "Нічого не заплановано.")}</p>
-        )}
-        <ul>
-          {Arr.map(props.shop.plan, (batch) => (
-            <li key={batch.batch}>{batch.name}</li>
-          ))}
-        </ul>
       </section>
     </aside>
   );
@@ -250,15 +239,13 @@ const Screen = (props: { readonly model: AppModel; readonly shop: Projection }):
   switch (props.model.section) {
     case "home":
       return <HomeScreen model={props.model} shop={props.shop} />;
-    case "plan":
-      return <PlanScreen model={props.model} shop={props.shop} />;
+    case "meals":
+      return <MealsScreen model={props.model} shop={props.shop} />;
     case "restock":
       return <RestockScreen model={props.model} shop={props.shop} />;
-    case "cooking":
-      return <CookingScreen model={props.model} shop={props.shop} />;
     case "household":
       return props.model.units === null ? (
-        <HouseholdScreen model={props.model} />
+        <HouseholdScreen model={props.model} settings={props.shop.settings} />
       ) : (
         <UnitsScreen units={props.model.units} shop={props.shop} />
       );
@@ -270,16 +257,15 @@ const Screen = (props: { readonly model: AppModel; readonly shop: Projection }):
 const titles = (): Readonly<Record<Section, string>> => ({
   home: t("Domů", "Головна"),
   list: t("Nákup", "Покупки"),
-  plan: t("Plán jídel", "План страв"),
-  restock: t("Co dochází", "Що закінчується"),
-  cooking: t("Co vaříme", "Що готуємо"),
+  meals: t("Kuchařka", "Книга рецептів"),
+  restock: t("Spíž", "Комора"),
   household: t("Domácnost", "Домівка"),
 });
 
 const otherAccount = () => t("Přihlásit jiný účet", "Увійти з іншим обліковим записом");
 
 const Household = (props: { readonly model: AppModel }): Out => {
-  const shop = projection(props.model.client.operations);
+  const shop = shopOf(props.model);
   const home = props.model.section === "home";
   return (
     <div class="grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
@@ -315,9 +301,9 @@ const Household = (props: { readonly model: AppModel }): Out => {
 };
 
 const AppNoDeps = AppDef.make({
-  init: () => initial,
+  init: () => DateTime.nowUnsafe().pipe(DateTime.toEpochMillis, initial),
   update: { ...appUpdates, ...listUpdates, ...mealUpdates, ...unitUpdates },
-  subscriptions: () => [clientStates, enrichmentManifests],
+  subscriptions: () => [clientStates, enrichmentManifests, foreground],
   view: (_h, model) =>
     model.client.status === "ready" ? <Household model={model} /> : <AccessScreen model={model} />,
 });

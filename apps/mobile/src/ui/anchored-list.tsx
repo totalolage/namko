@@ -1,12 +1,10 @@
 import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
-  type LayoutChangeEvent,
   type ScrollView as NativeScrollView,
   PixelRatio,
   Platform,
   type ScrollViewProps,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
@@ -20,18 +18,56 @@ import {
   useSharedValue,
 } from "react-native-reanimated";
 import { runOnUISync } from "react-native-worklets";
-import {
-  type Anchored,
-  type AnchorLayout,
-  anchor,
-  moveTarget,
-  todoMinHeight,
-  unanchored,
-} from "./anchor";
+import { type Anchored, type AnchorLayout, anchor, moveTarget, unanchored } from "./anchor";
 import { followFrame, type Slot, stackedSlots } from "./reorder";
 import { ReorderContext, type ReorderList, restingDrag } from "./reorder-list";
 
-export interface AnchoredListProps {
+import { height, useFold } from "./use-fold";
+
+/** Both sections scroll together. Keep the optional shopping marker as the third child. */
+export function FoldedList({
+  fold,
+  label,
+  above,
+  below,
+  belowId,
+  children,
+  ref,
+  ...scroll
+}: {
+  readonly fold: ReturnType<typeof useFold>;
+  readonly label: string;
+  readonly above: ReactNode;
+  readonly below: ReactNode;
+  readonly belowId: string;
+  readonly children?: ReactNode;
+  readonly ref?: AnimatedRef<NativeScrollView>;
+} & Pick<
+  ScrollViewProps,
+  "contentOffset" | "maintainVisibleContentPosition" | "onContentSizeChange"
+>) {
+  return (
+    <ScrollView
+      {...scroll}
+      ref={ref}
+      accessibilityLabel={label}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      onLayout={fold.onLayout}
+      scrollEventThrottle={16}
+      style={styles.fill}
+    >
+      <View style={{ minHeight: fold.minHeight }}>{above}</View>
+      <View testID={belowId} className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
+        <View pointerEvents="none" style={styles.edge} />
+        {below}
+      </View>
+      {children}
+    </ScrollView>
+  );
+}
+
+interface AnchoredListProps {
   /** Unchecked rows, top to bottom, as direct children. The last one is the next to pick. */
   readonly todo: ReactNode;
   /** Bought rows, below the unchecked ones. */
@@ -52,14 +88,13 @@ export interface AnchoredListProps {
  */
 export function AnchoredList({ todo, basket, label, purchaseCount, rows }: AnchoredListProps) {
   const list = useAnimatedRef<NativeScrollView>();
-  const [viewport, setViewport] = useState(0);
+  const fold = useFold();
   const [todoHeight, setTodoHeight] = useState(0);
-  const minHeight = todoMinHeight({ viewport, windowHeight: useWindowDimensions().height });
   const [content, setContent] = useState(0);
   const reorder = useFollow(list, todoHeight);
   const { contentOffset, mark, markRef } = useAnchor(list, reorder, {
     todo: todoHeight,
-    viewport,
+    viewport: fold.viewport,
     rows,
     purchaseCount,
     content,
@@ -67,29 +102,23 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
   useSettleAfterDrop(reorder);
   return (
     <ReorderContext value={reorder}>
-      <ScrollView
-        accessibilityLabel={label}
-        contentContainerStyle={styles.content}
+      <FoldedList
+        fold={fold}
+        label={label}
+        ref={list}
         contentOffset={contentOffset}
         maintainVisibleContentPosition={followMark}
         onContentSizeChange={(_, size) => setContent(size)}
-        onLayout={height(setViewport)}
-        ref={list}
-        scrollEventThrottle={16}
-        style={styles.fill}
-      >
-        <View style={{ minHeight }}>
+        above={
           <View className="pb-3" onLayout={height(setTodoHeight)}>
             {todo}
           </View>
-        </View>
-        <View testID="shopping-basket" className="overflow-hidden bg-card px-5 pb-6 pt-4.5">
-          {/* The list's edge casts a soft shadow onto the basket. */}
-          <View pointerEvents="none" style={styles.edge} />
-          <View className="gap-1">{basket}</View>
-        </View>
+        }
+        below={<View className="gap-1">{basket}</View>}
+        belowId="shopping-basket"
+      >
         <View collapsable={false} pointerEvents="none" ref={markRef} style={[styles.mark, mark]} />
-      </ScrollView>
+      </FoldedList>
     </ReorderContext>
   );
 }
@@ -219,10 +248,6 @@ function useSlots() {
     slots.value = stackedSlots(known.current);
   };
   return { slots, place };
-}
-
-function height(set: (value: number) => void) {
-  return (event: LayoutChangeEvent) => set(event.nativeEvent.layout.height);
 }
 
 const styles = StyleSheet.create({

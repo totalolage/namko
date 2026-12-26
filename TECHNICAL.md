@@ -66,7 +66,7 @@ Membership decisions require server confirmation. A disconnected device learns a
 
 ## Local-first operation
 
-After initial sign-in and sync, household planning, recipes, cooking and shopping work offline, including closing a trip and starting the next list. Share the sync engine across all clients.
+After initial sign-in and sync, household recipes, pantry restock and shopping work offline, including automatic session rollover. Share the sync engine across all clients.
 
 Read from persisted local state and reflect edits immediately. Persist pending operations in a durable outbox. Use IndexedDB for the web UI and PWA. Target SQLite for the Android event journal, subject to the native checks below. Queue photo uploads separately from record changes.
 
@@ -74,13 +74,13 @@ Retry with stable operation IDs so delivery of the same operation twice has one 
 
 ## Reconciliation
 
-Keep **Finish shop** and **Finish for everyone** available offline. Apply the participation rules in the functional specification. Show offline closure as pending until synchronized and let shoppers start the next list immediately. Preserve each shopper’s tick and undo sequence independently of upload order.
+Shopping sessions are derived deterministically from non-undone purchase timestamps and the household’s synced session thresholds (`settings` operation), with no manual `join` or `finish` operations required. Legacy `finish` operations in historical logs still seal their trips during replay. Preserve each shopper’s tick and undo sequence independently of upload order.
 
 | Situation | Outcome |
 | --- | --- |
-| Milk carried over at closure, then a late purchase arrives | Remove only the purchased amount from the matching carryover. Preserve new additions. Ask if someone edited the carried quantity. |
-| Two devices independently record the same item as bought | Preserve both records and ask whether they represent one shared purchase or separate purchases. Distinguish this case from retrying one operation. |
-| Shoppers independently start the next list | Merge into one list, retain each addition and flag overlapping entries for review. |
+| Milk carried over at session rollover, then a late purchase arrives | Remove only the purchased amount from the matching carryover. Preserve new additions. Ask if someone edited the carried quantity. |
+| Two devices independently record the same item as bought in the same session | Preserve both records and ask whether they represent one shared purchase or separate purchases. Distinguish this case from retrying one operation. |
+| Shoppers independently add the same item in a new session | Merge into one list, retain each addition and flag overlapping entries for review. |
 | One person changes a recipe photo while another edits an amount | Merge the independent edits. Ask about conflicting edits to the same field. |
 
 Any active member can resolve a shared shopping conflict. The first resolution the server accepts wins. Show the outcome to everyone.

@@ -109,7 +109,7 @@ function makeAutosaveHarness(input: {
       }) === "home"
     ) {
       scene.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
-      scene.click(button("Seznam"));
+      scene.click(button("Nákup"));
     }
 
     const syncClient = () => {
@@ -216,7 +216,7 @@ describe("web recipe autosave integration", () => {
         const h = yield* makeAutosaveHarness({ operations: [base] });
         const { scene } = h;
 
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         // Type and save a brand-new ingredient "Mrkev".
         scene.type(combobox("Surovina"), "Mrkev").type(textbox("Množství"), "1");
         scene.resolve(EditDelay, Msg.EditPaused());
@@ -271,7 +271,7 @@ describe("web recipe autosave integration", () => {
         const { scene } = h;
 
         scene.expectMount(RevealNext({ key: "milk/l/1/0" }));
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         // Save 1: type translated alias "Молоко" and queue it WITHOUT draining Perform yet.
         scene
           .type(combobox("Surovina"), "Молоко")
@@ -324,7 +324,7 @@ describe("web recipe autosave integration", () => {
         const h = yield* makeAutosaveHarness({ operations: [base] });
         const { scene } = h;
 
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         // Queue Save 1 (new item Mrkev, qty 1) and Save 2 (qty 2) before Save 1 runs.
         scene.type(combobox("Surovina"), "Mrkev").type(textbox("Množství"), "1");
         scene.resolve(EditDelay, Msg.EditPaused());
@@ -365,7 +365,7 @@ describe("web recipe autosave integration", () => {
         const h = yield* makeAutosaveHarness({ operations: [base] });
         const { scene } = h;
 
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         scene.type(combobox("Surovina"), "Mrkev").type(textbox("Množství"), "1");
         scene.resolve(EditDelay, Msg.EditPaused());
 
@@ -412,7 +412,7 @@ describe("web recipe autosave integration", () => {
         const h = yield* makeAutosaveHarness({ operations: [base] });
         const { scene } = h;
 
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         // First save a new ingredient cleanly.
         scene.type(combobox("Surovina"), "Mrkev").type(textbox("Množství"), "1");
         scene.resolve(EditDelay, Msg.EditPaused());
@@ -462,7 +462,7 @@ describe("web recipe autosave integration", () => {
         const h = yield* makeAutosaveHarness({ operations: [base] });
         const { scene } = h;
 
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         // Remote membership renames recipe concurrently.
         h.remote("other", {
           kind: "recipe",
@@ -537,7 +537,7 @@ describe("web recipe autosave integration", () => {
           Msg.ChangedEnrichment({ manifest, blobs: { [heroSha]: "blob:hero-r1" } }),
         );
 
-        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
         // Start editing name (schedules EditDelay), then open & submit image adjustment.
         scene.type(textbox("Název jídla"), "Zlatavé bramboráky");
         scene.click(button("Upravit obrázek"));
@@ -571,7 +571,7 @@ test("retyping the current ingredient and finishing the field binds its ID even 
     Effect.gen(function* () {
       const h = yield* makeAutosaveHarness({ operations: [initialRecipe()] });
       const { scene } = h;
-      scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+      scene.click(button("Kuchařka")).click(button("Bramboráky")).click(button("Upravit"));
       const input = combobox("Surovina");
       scene
         .type(input, "brambory")

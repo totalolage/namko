@@ -43,7 +43,7 @@ const open = (state: ClientState) =>
       }) === "home"
     ) {
       if (!state.offline) performed(s, { _tag: "LoadMembers" });
-      s.click(button("Seznam"));
+      s.click(button("Nákup"));
     }
     return s;
   });
@@ -127,7 +127,7 @@ describe("recipe and ingredient read-only images", () => {
   const openRecipeDetail = Effect.map(open(ready([milk, recipe])), (s) =>
     s
       .expectMount(RevealNext({ key: "milk/l/1/0" }))
-      .click(button("Plán"))
+      .click(button("Kuchařka"))
       .click(button("Lívance")),
   );
 
@@ -379,7 +379,7 @@ describe("recipe and ingredient read-only images", () => {
           const offlineState: ClientState = { ...ready([milk, recipe]), offline: true };
           const s = yield* open(offlineState);
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Plán")).click(button("Lívance")).click(button("Upravit"));
+          s.click(button("Kuchařka")).click(button("Lívance")).click(button("Upravit"));
           const editor = dialog("Upravit recept");
           s.click(Locator.inside(editor, button("Přegenerovat obrázek")));
           const imageDialog = dialog("Obrázek receptu");

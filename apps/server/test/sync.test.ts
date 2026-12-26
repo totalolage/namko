@@ -198,12 +198,12 @@ test(
   "invalid batches store nothing",
   run(
     Effect.gen(function* () {
-      const good = op(root, { kind: "join" });
+      const good = op(root, { kind: "unit", unit: "balení" });
       const invalid = { status: 400, body: { error: "invalid" } };
       const batches = [
         [good, op(root, { kind: "add" })],
-        [good, op(ana, { kind: "join" })],
-        [good, { ...op(root, { kind: "join" }), v: 2 }],
+        [good, op(ana, { kind: "unit", unit: "balení" })],
+        [good, { ...op(root, { kind: "unit", unit: "balení" }), v: 2 }],
         [op(root, { kind: "teleport" })],
       ];
       const replies = yield* Effect.forEach(batches, (batch) => push(rootEmail, root, batch), {
@@ -234,10 +234,10 @@ test(
   "an operation ID owned by another membership rejects the whole batch",
   run(
     Effect.gen(function* () {
-      const shared = op(root, { kind: "join" });
+      const shared = op(root, { kind: "unit", unit: "balení" });
       yield* push(rootEmail, root, [shared]);
       const clash = yield* push(anaEmail, ana, [
-        op(ana, { kind: "join" }),
+        op(ana, { kind: "unit", unit: "balení" }),
         { ...shared, membership: ana },
       ]);
       expect(clash).toEqual({ status: 409, body: { error: "id-conflict", id: shared.id } });
@@ -304,7 +304,7 @@ test(
       const pair = Effect.all([nextLine, nextLine], { concurrency: 1 });
       const opened = yield* pair;
       expect(opened).toEqual(["event: cursor", 'data: {"cursor":0}']);
-      yield* push(rootEmail, root, [op(root, { kind: "join" })]);
+      yield* push(rootEmail, root, [op(root, { kind: "unit", unit: "balení" })]);
       const committed = yield* pair;
       expect(committed).toEqual(["event: cursor", 'data: {"cursor":1}']);
       yield* harness

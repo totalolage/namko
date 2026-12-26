@@ -22,7 +22,6 @@ test.describe("Ukrainian first visit", () => {
     for (const [tab, title] of [
       ["Рецепти", "Ваші рецепти"],
       ["Комора", "Поповнити запаси"],
-      ["План", "План страв"],
     ] as const) {
       await page.getByRole("tab", { name: tab }).click();
       await expect(page.getByText(title, { exact: true })).toBeVisible();
@@ -43,7 +42,6 @@ test.describe("language negotiation and persistence", () => {
     origin,
   }) => {
     await household.seedShoppingItem({ item: "item-milk", name: "Молоко" });
-    await household.push([{ kind: "join" }]);
 
     const response = await page.goto(origin);
     expect(response).not.toBeNull();

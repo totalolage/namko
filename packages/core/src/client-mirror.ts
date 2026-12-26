@@ -74,12 +74,11 @@ export function seenBy(decision: Decision) {
 }
 
 type Seen = (candidate: Operation, intent: Intent, trip: number) => boolean;
-// Only the events a concurrent edit or an offline closure can race with, to keep payloads per trip.
+// Only the events a concurrent edit or a session rollover can race with, to keep payloads per session.
 const seenRules: Partial<Record<Intent["kind"], Seen>> = {
   add: (o, intent, trip) => o.kind === "add" && o.trip === trip && sameItem(o, intent),
   buy: (o, intent, trip) => o.kind === "buy" && o.trip === trip && sameItem(o, intent),
   set: (o, intent, trip) => o.kind === "buy" && o.trip === trip - 1 && sameItem(o, intent),
-  finish: (o, _intent, trip) => (o.kind === "join" || o.kind === "buy") && o.trip === trip,
 };
 
 function sameItem(candidate: Operation, intent: Intent) {

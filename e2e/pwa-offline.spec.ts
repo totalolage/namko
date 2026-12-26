@@ -33,8 +33,7 @@ test.describe("installed PWA and offline shopping", () => {
   }) => {
     await household.seedShoppingItem({ item: "milk", name: "Mléko", amount: 1, unit: "l" });
     await household.seedShoppingItem({ item: "pears", name: "Hrušky", amount: 1, unit: "kg" });
-    await household.push([{ kind: "join" }]);
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     const list = page.getByLabel("Položky", { exact: true });
     await list.getByLabel("Koupeno Mléko", { exact: true }).click();
     await expect(list.getByLabel("Vrátit Mléko", { exact: true })).toBeVisible();
@@ -57,9 +56,8 @@ test.describe("installed PWA and offline shopping", () => {
   }) => {
     await household.seedShoppingItem({ item: "item-milk", name: "Молоко", amount: 1, unit: "l" });
     await household.seedShoppingItem({ item: "item-bread", name: "Chléb" });
-    await household.push([{ kind: "join" }]);
 
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     await expect(page.getByText("Молоко", { exact: true }).first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
 

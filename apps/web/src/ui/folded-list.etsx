@@ -1,0 +1,12 @@
+import type { View } from "@effect/ui";
+
+/** The first pane fills the available scrollport, even when it has no rows. */
+export const FoldedList = <M = never>(props: {
+  readonly children: View.Input<M>;
+  readonly secondary: View.Input<M>;
+}) => (
+  <div class="min-h-0 flex-1 overflow-y-auto px-4">
+    <div class="flex min-h-full flex-col gap-3 pt-3 pb-2">{props.children}</div>
+    {props.secondary}
+  </div>
+);

@@ -11,7 +11,7 @@ import { cn } from "../../ui/cn";
 import { GroceryRow } from "../../ui/grocery";
 import { EmptyState, Page, Progress } from "../../ui/layout";
 import { pageMetrics } from "../../ui/navigation";
-import { Note, type NoteProps } from "../../ui/note";
+import { Note } from "../../ui/note";
 import { Choice, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
 import type { Buy, List, Row } from "../core";
@@ -20,9 +20,7 @@ import { freshId } from "../ids";
 import { ItemIcon } from "../plan/photo-surface";
 import { useHousehold, useSend } from "../session/hooks";
 import { useTabNavigation } from "../session/tab-navigation";
-import { type SyncView, syncView } from "../sync/sync";
 import { Completion } from "./completion";
-import { joinIntent } from "./finish";
 import {
   arrivalOrder,
   basketAmount,
@@ -84,11 +82,11 @@ function ConflictButton() {
   );
 }
 
-function SaveFailure({ size }: Pick<NoteProps, "size">) {
+function SaveFailure() {
   return (
     <Note
       body={t("Zkuste to prosím znovu.", "Спробуйте ще раз.")}
-      {...(size !== undefined && { size })}
+      size="compact"
       title={t("Změnu se nepodařilo uložit", "Не вдалося зберегти зміну")}
       tone="warn"
     />
@@ -96,51 +94,9 @@ function SaveFailure({ size }: Pick<NoteProps, "size">) {
 }
 
 interface StatusProps {
-  readonly view: ListView;
-  readonly sync: SyncView;
+  readonly conflicts: boolean;
   /** The last local change could not be saved. */
   readonly failed: boolean;
-}
-
-function Notices({ view, sync, failed }: StatusProps) {
-  return (
-    <>
-      {sync.pendingClosure && (
-        <Note
-          body={t("Na nový seznam už můžete přidávat.", "До нового списку вже можна додавати.")}
-          title={t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
-          tone="warn"
-        />
-      )}
-      {/* While rows remain, the footer shows these without resizing the list. */}
-      {sync.conflicts.length > 0 && view.everythingBought && <ConflictButton />}
-      {failed && view.everythingBought && <SaveFailure />}
-    </>
-  );
-}
-
-/** Joining and finishing share one place, so a first tick never resizes the list. */
-function TripButton({ view }: { readonly view: ListView }) {
-  const send = useSend();
-  if (view.everythingBought) return null;
-  if (view.joined)
-    return (
-      <Button
-        label={t("Dokončit", "Завершити")}
-        onPress={() => router.push("/finish")}
-        size="fit"
-        variant="plain"
-      />
-    );
-  if (view.othersShopping === 0) return null;
-  return (
-    <Button
-      label={t("Přidat se k nákupu", "Приєднатися до покупки")}
-      onPress={() => send(joinIntent)}
-      size="fit"
-      variant="plain"
-    />
-  );
 }
 
 /** Stays on one line, so the list below keeps its size when someone starts shopping. */
@@ -149,22 +105,20 @@ function TripStatus({ view }: { readonly view: ListView }) {
     `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
     `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
   );
-  const invited = view.othersShopping > 0 && !view.joined && !view.everythingBought;
+  const shoppingTogether = view.othersShopping > 0 && !view.everythingBought;
   return (
     <Text lines={1} variant="small">
-      {invited ? `${counts} · ${t("Někdo už nakupuje", "Хтось уже купує")}` : counts}
+      {shoppingTogether ? `${counts} · ${t("Někdo už nakupuje", "Хтось уже купує")}` : counts}
     </Text>
   );
 }
 
-function ListTop({ view, sync, failed }: StatusProps) {
+function ListTop({ view }: { readonly view: ListView }) {
   return (
     <View className="gap-2 px-5 pb-1 pt-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
-        <TripButton view={view} />
       </View>
-      <Notices failed={failed} sync={sync} view={view} />
       <Progress
         label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
         value={progress(view)}
@@ -306,17 +260,9 @@ function Basket({
 }
 
 /** What the footer shows beside the add button, if anything. All have the same height. */
-function footerAction({ view, sync, failed }: StatusProps) {
-  if (view.everythingBought)
-    return (
-      <Button
-        variant="go"
-        label={t("Dokončit nákup", "Завершити покупку")}
-        onPress={() => router.push("/finish")}
-      />
-    );
-  if (failed) return <SaveFailure size="compact" />;
-  return sync.conflicts.length > 0 ? <ConflictButton /> : undefined;
+function footerAction({ conflicts, failed }: StatusProps) {
+  if (failed) return <SaveFailure />;
+  return conflicts ? <ConflictButton /> : undefined;
 }
 
 function Footer(status: StatusProps) {
@@ -349,18 +295,11 @@ export function ListScreen() {
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
   const basket = useArrivalOrder(view.basket);
-  const sync = syncView(snapshot.client)(list);
-  if (
-    view.empty &&
-    !sync.pendingClosure &&
-    sync.conflicts.length === 0 &&
-    !snapshot.failed &&
-    list.purchases.length === 0
-  )
+  if (view.empty && list.conflicts.length === 0 && !snapshot.failed && list.purchases.length === 0)
     return <EmptyList />;
   return (
     <View className="flex-1 bg-paper">
-      <ListTop failed={snapshot.failed} sync={sync} view={view} />
+      <ListTop view={view} />
       <AnchoredList
         basket={<Basket basket={basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
@@ -368,7 +307,7 @@ export function ListScreen() {
         rows={Arr.map(view.outstanding, rowKey)}
         todo={<Todo list={list} view={view} />}
       />
-      <Footer failed={snapshot.failed} sync={sync} view={view} />
+      <Footer failed={snapshot.failed} conflicts={list.conflicts.length > 0} />
     </View>
   );
 }

@@ -1,6 +1,6 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import { Redirect, router, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -10,7 +10,6 @@ import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { EmptyState, Page, Pair } from "../../ui/layout";
 import { pageMetrics } from "../../ui/navigation";
-import { Note } from "../../ui/note";
 import { Text } from "../../ui/text";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import type { List, Recipe } from "../core";
@@ -22,20 +21,19 @@ import { ActionRow } from "../shopping/shopping-row";
 import { quantityText, toTaste } from "../units/units";
 import { IngredientEditor, IngredientList } from "./ingredient-fields";
 import { ItemPhoto } from "./item-photo";
-import { changedNeeds } from "./kitchen";
 import { PantryItemSheet } from "./new-ingredient-sheet";
 import { TextureBackdrop } from "./photo-surface";
+import { usePicks } from "./picks";
 import {
   changeIngredients,
   cookbookColumns,
-  type Dish,
   dishes,
   ingredientRows,
   type RecipeDraft,
   recipeDraft,
   recipeTitle,
 } from "./plan";
-import { PlanControls } from "./plan-controls";
+import { PickControls } from "./plan-controls";
 import { ResolvedQuickPhoto } from "./quick-photo";
 import { RecipeCard } from "./recipe-card";
 import { RecipeImageField } from "./recipe-image-sheet";
@@ -50,7 +48,7 @@ import {
 } from "./shared-photo-flight";
 import { useRecipeAutosave, useRecipeCreate } from "./use-recipe-editor";
 
-function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
+function Cookbook({ shown }: { readonly shown: readonly Recipe[] }) {
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
 
@@ -68,12 +66,8 @@ function Cookbook({ shown }: { readonly shown: readonly Dish[] }) {
     >
       <View className="flex-row flex-wrap">
         {Arr.map(shown, (dish) => (
-          <View
-            key={dish.recipe.recipe}
-            className="px-1.5 pb-4"
-            style={{ width: `${100 / columns}%` }}
-          >
-            <RecipeCard dish={dish} />
+          <View key={dish.recipe} className="px-1.5 pb-4" style={{ width: `${100 / columns}%` }}>
+            <RecipeCard recipe={dish} />
           </View>
         ))}
       </View>
@@ -93,8 +87,8 @@ export function PlanScreen() {
 
 function CookbookPage() {
   const { list } = useHousehold();
-  const count = new Set(Arr.map(list.plan, (b) => b.recipe)).size;
-  const review = changedNeeds(list.kitchen).length;
+  const { picks, dispatch } = usePicks();
+  const count = picks.length;
   if (list.recipes.length === 0)
     return (
       <Page
@@ -113,7 +107,14 @@ function CookbookPage() {
     <Page
       footer={
         <View className="flex-row flex-wrap items-center gap-3">
-          <Text variant="strong">{t(`V plánu: ${count}`, `У плані: ${count}`)}</Text>
+          {count > 0 && (
+            <Button
+              label={t("Zrušit výběr", "Скасувати вибір")}
+              size="fit"
+              variant="plain"
+              onPress={() => dispatch("clear")}
+            />
+          )}
           <View className="grow basis-52">
             <Button
               disabled={count === 0}
@@ -133,20 +134,6 @@ function CookbookPage() {
       }
       title={t("Co uvaříme?", "Що приготуємо?")}
     >
-      {review > 0 && (
-        <Note
-          body={t("Plán se změnil po kontrole kuchyně.", "План змінився після перевірки кухні.")}
-          title={t("Zkontrolujte množství", "Перевірте кількість")}
-          tone="warn"
-        >
-          <Button
-            label={t("Zkontrolovat", "Перевірити")}
-            onPress={() => router.push("/review")}
-            size="fit"
-            variant="link"
-          />
-        </Note>
-      )}
       <RecipeList list={list} count={count} />
     </Page>
   );
@@ -154,9 +141,10 @@ function CookbookPage() {
 
 function RecipeList({ list, count }: { readonly list: List; readonly count: number }) {
   const [query, setQuery] = useState("");
-  const [plannedOnly, setPlannedOnly] = useState(false);
+  const [selectedOnly, setSelectedOnly] = useState(false);
 
-  const shown = dishes({ recipes: list.recipes, plan: list.plan, query, plannedOnly });
+  const { picks } = usePicks();
+  const shown = dishes({ recipes: list.recipes, picks, query, selectedOnly });
   return (
     <>
       <Field
@@ -168,25 +156,25 @@ function RecipeList({ list, count }: { readonly list: List; readonly count: numb
       <Pair>
         <Button
           size="fit"
-          selected={plannedOnly === false}
-          variant={plannedOnly === true ? "plain" : "go"}
+          selected={selectedOnly === false}
+          variant={selectedOnly === true ? "plain" : "go"}
           label={t("Všechny recepty", "Усі рецепти")}
-          onPress={() => setPlannedOnly(false)}
+          onPress={() => setSelectedOnly(false)}
         />
         <Button
           size="fit"
-          selected={plannedOnly === true}
-          variant={plannedOnly === true ? "go" : "plain"}
-          label={t(`V plánu (${count})`, `У плані (${count})`)}
+          selected={selectedOnly === true}
+          variant={selectedOnly === true ? "go" : "plain"}
+          label={t(`Vybráno (${count})`, `Вибрано (${count})`)}
           onPress={() => {
             setQuery("");
-            setPlannedOnly(true);
+            setSelectedOnly(true);
           }}
         />
       </Pair>
       {shown.length === 0 && (
         <Text>
-          {plannedOnly === true && query === ""
+          {selectedOnly === true && query === ""
             ? t("Zatím jste nevybrali žádné jídlo.", "Ви ще не вибрали жодної страви.")
             : t("Žádný recept neodpovídá hledání.", "Рецептів не знайдено.")}
         </Text>
@@ -317,7 +305,7 @@ export function RecipeScreen() {
   const recipe = Arr.findFirst(list.recipes, (r) => r.recipe === param(params.recipe));
   if (Option.isNone(recipe))
     return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
-  return <RecipeDetail key={recipe.value.recipe} dish={recipe.value} plan={list.plan} />;
+  return <RecipeDetail key={recipe.value.recipe} dish={recipe.value} />;
 }
 
 const hiddenStyle = { opacity: 0 };
@@ -325,7 +313,7 @@ const styles = StyleSheet.create({
   ingredientsClip: { overflow: "hidden" },
 });
 
-function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: List["plan"] }) {
+function RecipeDetail({ dish }: { readonly dish: Recipe }) {
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const title = useLocalizedName({ kind: "recipe", id: dish.recipe, fallbackName: dish.name });
@@ -336,9 +324,7 @@ function RecipeDetail({ dish, plan }: { readonly dish: Recipe; readonly plan: Li
     <Animated.View style={[{ flex: 1 }, fade]}>
       <Page
         reorderable
-        footer={
-          <PlanControls recipe={dish} batches={Arr.filter(plan, (b) => b.recipe === dish.recipe)} />
-        }
+        footer={<PickControls recipe={dish} />}
         onBack={back}
         onEdit={() => router.push({ pathname: "/recipe-edit", params: { recipe: dish.recipe } })}
         title={title}
@@ -428,8 +414,4 @@ export function RecipeEditScreen() {
   if (Option.isNone(recipe))
     return <Page onBack={router.back} title={t("Recept nenalezen", "Рецепт не знайдено")} />;
   return <EditRecipeEditor key={id} recipe={recipe.value} />;
-}
-
-export function MealsRedirect() {
-  return <Redirect href="/plan" />;
 }

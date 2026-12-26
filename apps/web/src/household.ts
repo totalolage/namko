@@ -138,7 +138,7 @@ const word = Random.nextIntBetween(0, 0xffff_ffff);
 const hex = (value: number, width: number) =>
   Str.slice(-width)(Str.padStart(width, "0")(value.toString(16)));
 
-/** A random version 4 UUID for a fresh item, purchase, batch or recipe identity. */
+/** A random version 4 UUID for a fresh item, purchase or recipe identity. */
 export const fresh = Effect.map(
   Effect.all([word, word, word, word], { concurrency: 1 }),
   ([a, b, c, d]) =>

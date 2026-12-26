@@ -7,7 +7,7 @@ import { pieceUnit } from "../units/units";
 export const rowKey = (row: Pick<Row, "item" | "unit">) => `${row.item}\u0000${row.unit}`;
 
 /** This trip's active purchases, newest first. */
-export const tripPurchases = (list: Pick<List, "purchases" | "trip">): Buy[] =>
+const tripPurchases = (list: Pick<List, "purchases" | "trip">): Buy[] =>
   Arr.reverse(Arr.filter(list.purchases, (buy) => buy.trip === list.trip));
 
 /**
@@ -29,11 +29,7 @@ export interface ListView {
   readonly basket: readonly Buy[];
   readonly done: number;
   readonly total: number;
-  readonly joined: boolean;
-  /** Someone else has joined or ticked and has not finished. */
   readonly othersShopping: number;
-  /** I finished and others are still shopping (F2). */
-  readonly finished: boolean;
   readonly empty: boolean;
   readonly everythingBought: boolean;
 }
@@ -42,19 +38,14 @@ export const listView =
   (membership: string) =>
   (list: List): ListView => {
     const outstanding = Arr.filter(list.rows, (row) => !row.done);
-    const others = Arr.filter(
-      list.participants,
-      (id) => id !== membership && !Arr.contains(list.finished, id),
-    );
+    const others = Arr.filter(list.activeShoppers, (id) => id !== membership);
     return {
       outstanding,
       next: outstanding.at(-1),
       basket: tripPurchases(list),
       done: list.rows.length - outstanding.length,
       total: list.rows.length,
-      joined: Arr.contains(list.participants, membership),
       othersShopping: others.length,
-      finished: Arr.contains(list.finished, membership),
       empty: list.rows.length === 0,
       everythingBought: list.rows.length > 0 && outstanding.length === 0,
     };

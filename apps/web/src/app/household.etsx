@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import { formatMicrousd } from "../../../../packages/core/src/enrichment";
 import type { Member, Members } from "../household";
 import { t } from "../locale";
+import { amountInput, type Projection } from "../present";
 import {
   Button,
   Dialog,
@@ -344,7 +345,56 @@ const AiSettings = (props: ScreenProps): View.Input<AppMessage> => {
   );
 };
 
-export const HouseholdScreen = (props: ScreenProps): Out => {
+type HouseholdProps = ScreenProps & { readonly settings: Projection["settings"] };
+
+const SessionSettings = (props: HouseholdProps) => {
+  const title = t("Automatické nákupy", "Автоматичні сеанси покупок");
+  const labels = {
+    activeIdleMinutes: t("Pauza při nákupu (min)", "Пауза під час покупок (хв)"),
+    doneIdleMinutes: t("Pauza po dokoupení (min)", "Пауза після останньої покупки (хв)"),
+    routeGapMinutes: t("Pauza mezi trasami (min)", "Пауза між маршрутами (хв)"),
+  };
+  return (
+    <section class="rounded-2xl bg-white p-3">
+      <Form label={title} onSubmit={Msg.SubmittedThresholds()} class="flex flex-col gap-3">
+        <h3 class="font-bold">{title}</h3>
+        <p class="text-sm text-muted">
+          {t(
+            "Po pauze bez dalšího zaškrtnutí se nákup přesune do historie. Delší pauza mezi položkami rozdělí trasu nakupujícího.",
+            "Після паузи без нових позначок покупки переходять в історію. Довша пауза між товарами розділяє маршрут покупця.",
+          )}
+        </p>
+        <div class="flex flex-col gap-2">
+          {Arr.map(
+            ["activeIdleMinutes", "doneIdleMinutes", "routeGapMinutes"] as const,
+            (field) => (
+              <Field
+                name={field}
+                label={labels[field]}
+                mode="decimal"
+                value={props.model.thresholds[field] ?? amountInput(props.settings[field])}
+                onInput={(value) => Msg.UpdatedThreshold({ field, value })}
+              />
+            ),
+          )}
+        </div>
+        {props.model.thresholdError && (
+          <Notice tone="error">
+            {t(
+              "Zadejte kladný počet minut do každého pole.",
+              "Введіть додатну кількість хвилин у кожному полі.",
+            )}
+          </Notice>
+        )}
+        <Button type="submit" class="self-end" variant="leaf">
+          {t("Uložit časy", "Зберегти час")}
+        </Button>
+      </Form>
+    </section>
+  );
+};
+
+export const HouseholdScreen = (props: HouseholdProps): Out => {
   const title = t("Domácnost", "Домівка");
   return (
     <section aria-label={title} class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3">
@@ -352,6 +402,7 @@ export const HouseholdScreen = (props: ScreenProps): Out => {
       <MembersStatus loading={props.model.members === null} offline={props.model.client.offline} />
       <Directory members={props.model.members} offline={props.model.client.offline} />
       <Invite model={props.model} />
+      <SessionSettings model={props.model} settings={props.settings} />
       <AiSettings model={props.model} />
       <UnitsLink />
       <Device />

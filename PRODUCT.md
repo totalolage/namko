@@ -14,28 +14,26 @@ Suggest existing household items as people type. Let them create new items and m
 
 Save valid edits to existing recipes and shopping items automatically after a short pause and when leaving the editor. Wait until the person finishes a field or leaves the editor before creating an ingredient or unit or moving a shopping row between units. Keep the editor open while typing. Show errors for invalid input and preserve the last valid value. Only creation needs an explicit save or add action. Separate decisions such as merging items, confirming shopping changes and recording purchases keep their own actions.
 
-## Plan the next shop
+## Cookbook and kitchen check
 
 In the recipe editor, select a suggestion or type a name directly. Suggestions float over the form and include names from other rows. Reuse matching household ingredients, including translated names. Save each distinct new name with the recipe without a creation button or details dialog. Selecting a different ingredient leaves the original household name and photo intact. On a recipe, tap an ingredient to edit that recipe line. Swipe left and tap the pencil to edit the shared household name. Use the shared bottom drawer on phones and centered dialog on unfolded devices and tablets.
 
 A recipe contains a dish name and its ingredients. An ingredient can be just a name, include an amount and unit, or be explicitly marked **Podle chuti** (to taste). To taste hides both quantity fields and never scales. Search existing units without requiring accents or add a new unit from the typed text. Display the appropriate Czech form as the amount changes. The server automatically translates new or edited recipe and ingredient names across the household’s configured languages, deduplicates visually equivalent ingredients onto shared illustration concepts (such as cream variants), and generates consistent multi-variant illustration packs (`profile`, `hero` for recipes, and `icon`) within a household-wide monthly spending cap. In the recipe editor, members can adjust the displayed illustration or regenerate it from scratch. Both actions accept optional instructions and require a connection. Adjust uses the displayed image as a reference. Regenerate uses the usual recipe prompt without a reference. Ingredient illustrations stay read-only. Members cannot upload photos or detach shared illustrations. Shopping rows and item editors show the same household icon, falling back to an existing photo. Loading dots indicate image retrieval only. Queued and budget-paused illustrations without a photo use a static placeholder.
 
-Pick dishes for the next shop without assigning dates. Selecting a dish adds its usual batch immediately at **1×**. Change the multiplier to scale the ingredients for a smaller or larger batch.
+Pick one or more dishes in the cookbook without assigning dates or maintaining a separate cooking queue. Selecting a dish adds it to the current check at **1×**, and the multiplier scales its ingredients for a smaller or larger batch.
 
 Start each kitchen check fresh. Group the selected recipes’ requirements by household item. Combine only quantities that convert exactly. For example, 500 g, 1 kg and 3 individual potatoes appear together as **1.5 kg + 3 potatoes**. Show an unmeasured ingredient once regardless of how many recipes or batches use it.
 
-When the household has defined a package size, show the matching package count and its equivalent quantity together. Select only what’s missing. For each selected measured ingredient, slide from zero to the required quantity to indicate how much is already at home. Show the remaining amount to buy immediately and leave fully stocked items off the shopping list. Unmeasured ingredients need only a check mark. Allow adjustments before adding to the list. Add the selected amount to any quantity already on the list. If the plan changes, flag only affected ingredients for review. Keep the shopping quantities unchanged until someone confirms. Propose replacing just the recipe contribution and allow the shopper to edit the resulting total.
-
-For example, adding 2 L for recipes to 1 L already listed gives 3 L. Halving the recipe batch proposes 2 L total. Confirming preserves the original 1 L and replaces the recipe contribution with 1 L.
+When the household has defined a package size, show the matching package count and its equivalent quantity together. Select only what’s missing. For each selected measured ingredient, slide from zero to the required quantity to indicate how much is already at home. Show the remaining amount to buy immediately and leave fully stocked items off the shopping list. Unmeasured ingredients need only a check mark. Allow adjustments before adding to the list. Add the selected amount to any quantity already on the list and clear the temporary selection. Changing a quantity later happens directly on the shopping list.
 
 ## Restock and add everyday items
 
 Start with recipes, restock suggestions or a typed item. All feed the same live list. Anyone can add an item at any time.
 
-- Make past purchases searchable even before there’s enough history to suggest a repeat purchase.
+- Make past purchases searchable below the fold in the pantry view (sharing the same above/below-the-fold layout as the shopping list), even before there’s enough history to suggest a repeat purchase.
 - Learn from all repeated purchases, including recipe ingredients. Estimate when each item may run out using actual purchase quantities and the household’s intervals between purchases.
 - Let people choose what to replenish. Show the current quantity for items already listed and let people increase it.
-- Skip a suggestion for this trip and reconsider it next shop. **Never suggest** hides it across trips.
+- Skip a suggestion for the current session and reconsider it after the next shop seals. **Never suggest** hides it permanently.
 
 ### Choose a shopping quantity
 
@@ -45,7 +43,7 @@ For an unfamiliar item, suggest pieces, packs (balení), g, kg, ml and l. For fa
 
 ## Shop from the bottom up
 
-Start short lists directly below the progress count. On long lists keep the last unchecked item near the bottom of the screen. Keep the basket below the initial view, even when no unchecked items remain. A ticked row disappears at once and only the rows between it and the nearer edge of the list close the gap: rows above move down when it was in the upper half of the list, rows below move up when it was in the lower half. The same holds when another shopper ticks. If the person is looking at the basket when a row off screen is ticked, the basket rows stay in place instead. Purchases that arrive while the list is open join the top of the basket, even when they were made earlier on a phone that was offline. Starting to shop, a shared decision or a failed save never resizes the list while items remain. Scroll down and tap a basket row to undo a tick. When everything is bought, keep the full progress bar and count, celebrate briefly and show one finish action next to Add.
+Start short lists directly below the progress count. On long lists keep the last unchecked item near the bottom of the screen. Keep the basket below the initial view, even when no unchecked items remain. A ticked row disappears at once and only the rows between it and the nearer edge of the list close the gap: rows above move down when it was in the upper half of the list, rows below move up when it was in the lower half. The same holds when another shopper ticks. If the person is looking at the basket when a row off screen is ticked, the basket rows stay in place instead. Purchases that arrive while the list is open join the top of the basket, even when they were made earlier on a phone that was offline. A shared decision or a failed save never resizes the list while items remain. Scroll down and tap a basket row to undo a tick. When everything is bought, keep the full progress bar and count and celebrate briefly.
 
 On mobile, swipe an unchecked item left to reveal edit and delete. The pencil edits the household name and this trip’s quantity and unit. Deleting shows a five-second Undo message above the bottom navigation, even after removing the last item. Tapping the message restores the need and keeps purchases already in the basket.
 
@@ -74,13 +72,15 @@ Learn from relative purchase frequency, giving recent purchases more weight. Kee
 | Four 12-packs, then two 2-packs | Offer both sizes. |
 | Both sizes were usual, then the household consistently buys only 12-packs | Eventually offer only the 12-pack. |
 
-## Finish the shop and cook
+## Automatic shopping sessions
 
-Ticking an item or choosing **Join shop** makes someone a participant. Adding or editing list items alone does not. Each participant taps **Finish shop** separately. Close the trip once everyone has finished. If someone forgets, another participant can review the unchecked items and choose **Finish for everyone**.
+Shoppers never start, join or finish a shop manually. Everyone ticks items off the same live shared list.
 
-On closure, record the household’s purchases at the actual quantities bought. Carry unchecked items and remaining quantities forward unless removed. Move planned batches to **What we’re cooking** and flag missing ingredients until bought or dismissed.
-
-Keep uncooked batches visible alongside new ones while the household plans its next shop. Keep separate batches of the same dish distinct so each can be marked cooked independently.
+- A household shopping session starts on the first active (non-undone) purchase and stays open while any household member keeps ticking within the configured idle window (default **60 minutes**, or **20 minutes** once no unchecked items remain).
+- Session rollover is evaluated on app open, foreground return or the next edit—never by a background timer while someone is looking at the screen.
+- When a session seals, bought items archive cleanly out of the basket into purchase history, partial purchases collapse into their remaining outstanding quantity, manual drag-reorders reset and the newly learned route takes effect on the next visit.
+- Store route learning splits each shopper’s personal walk across pauses longer than the configured route gap (default **40 minutes**) and incorporates only sealed household sessions.
+- Household settings allow adjusting all three thresholds (active idle window, completed-list idle window and route walk gap), synced across household devices.
 
 ## Scope
 

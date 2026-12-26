@@ -4,21 +4,29 @@ import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
 import { pieceUnit } from "../../../packages/core/src/item-units";
-import { type Buy, project, type Row } from "../../../packages/core/src/list";
+import {
+  type Buy,
+  type KitchenNeed,
+  type project,
+  projectAt,
+  type Row,
+} from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
 import { type Operation, packUnit } from "../../../packages/core/src/operations";
-import { baseAmount } from "../../../packages/core/src/stock";
 import { measure, type UnitCatalog, unitLabel } from "../../../packages/core/src/unit-catalog";
 import { locale, t } from "./locale";
 
-export type { Buy, Row } from "../../../packages/core/src/list";
+export type { Buy, Recipe, Row } from "../../../packages/core/src/list";
 
 export type Projection = ReturnType<typeof project>;
-export type Need = Projection["kitchen"][number];
-export type Batch = Projection["plan"][number];
-export type Recipe = Projection["recipes"][number];
+export type Need = KitchenNeed;
 
-export const projection = (operations: readonly Operation[]): Projection => project(operations);
+export { project as projection } from "../../../packages/core/src/list";
+
+export const shopOf = (model: {
+  readonly now: number;
+  readonly client: { readonly operations: readonly Operation[] };
+}) => projectAt(model.now)(model.client.operations);
 
 // Formatting reads the locale on each call, so text always follows the active language.
 /** The active language's BCP 47 tag. */
@@ -225,19 +233,6 @@ export const groupNeeds = (units: UnitCatalog) => (needs: readonly Need[]) => {
   }));
 };
 
-export { baseAmount, defaultShare } from "../../../packages/core/src/stock";
-
-/** Confirm a kitchen need: the full list total keeps non-recipe amounts and replaces the share. */
-export const checkIntent = (input: { readonly need: Need; readonly share: number | null }) => ({
-  kind: "check" as const,
-  item: input.need.item,
-  name: input.need.name,
-  unit: input.need.unit,
-  amount: input.share === null ? input.need.current : baseAmount(input.need) + input.share,
-  share: input.share,
-  expected: input.need.amount,
-});
-
 /** Parse a typed amount. Empty means unmeasured; anything else must be a finite, non-negative number. */
 export const parseAmount = (text: string): number | null | "invalid" => {
   const trimmed = Str.replace(",", ".")(Str.trim(text));
@@ -311,25 +306,6 @@ export const pastBuys = (input: {
   }
   return result;
 };
-
-export type Shopping = "idle" | "shopping" | "finished";
-
-/** Joining or ticking makes a shopper; editing alone does not. */
-export const shopping = (input: {
-  readonly shop: Pick<Projection, "participants" | "finished">;
-  readonly me: string;
-}): Shopping => {
-  if (input.shop.finished.includes(input.me)) return "finished";
-  return input.shop.participants.includes(input.me) ? "shopping" : "idle";
-};
-
-/** A finish recorded locally that the server has not acknowledged yet (S2). */
-export const pendingClosure = (input: {
-  readonly operations: readonly Operation[];
-  readonly pending: number;
-}) =>
-  input.pending > 0 &&
-  Arr.some(input.operations.slice(-input.pending), (operation) => operation.kind === "finish");
 
 export const multipliers = [0.5, 1, 1.5, 2, 3] as const;
 

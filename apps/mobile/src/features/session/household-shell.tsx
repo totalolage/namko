@@ -15,12 +15,13 @@ import { hasRail, sectionFor } from "../../ui/navigation";
 import { Choice, Section } from "../../ui/rows";
 import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
+import { Picks, useCookbookPicks } from "../plan/picks";
 import { createPhotoCache } from "../plan/stored-photo";
 import { PhotoCache } from "../plan/use-stored-photo";
 import { listView, progress } from "../shopping/list-view";
 import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
-import { loaded, useHousehold, useRequest, useSession } from "./hooks";
+import { loaded, Projection, useHousehold, useProjection, useRequest, useSession } from "./hooks";
 import {
   directoryOwner,
   HouseholdRequests,
@@ -131,7 +132,7 @@ function Aside() {
                 />
                 <Choice
                   icon="book"
-                  title={t("Upravit plán", "Змінити план")}
+                  title={t("Kuchařka", "Рецепти")}
                   onPress={() => router.navigate("/plan")}
                 />
               </Section>
@@ -142,6 +143,11 @@ function Aside() {
     </View>
   );
 }
+function CookbookPicks({ children }: { readonly children: ReactNode }) {
+  const value = useCookbookPicks();
+  return <Picks value={value}>{children}</Picks>;
+}
+
 export function HouseholdPhotos({ children }: { readonly children: ReactNode }) {
   const { membership } = useSession().client;
   const photos = useMemo(() => ({ membership, cache: createPhotoCache() }), [membership]);
@@ -149,6 +155,15 @@ export function HouseholdPhotos({ children }: { readonly children: ReactNode }) 
 }
 
 export function HouseholdShell({ children }: { readonly children: ReactNode }) {
+  const projection = useProjection();
+  return (
+    <Projection value={projection}>
+      <Shell>{children}</Shell>
+    </Projection>
+  );
+}
+
+function Shell({ children }: { readonly children: ReactNode }) {
   const { membership } = useSession().client;
   const path = usePathname();
   useSmartLaunch(path);
@@ -171,7 +186,9 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
         <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
           <HouseholdRequests.Provider value={requestsValue}>
             <TabNavigation.Provider value={motion.select}>
-              <ListRemovals key={membership}>{children}</ListRemovals>
+              <CookbookPicks key={membership}>
+                <ListRemovals>{children}</ListRemovals>
+              </CookbookPicks>
             </TabNavigation.Provider>
           </HouseholdRequests.Provider>
         </SectionPane>

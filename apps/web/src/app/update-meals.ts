@@ -3,14 +3,14 @@ import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
 import type { Intent } from "../household";
-import { kitchenNeeds, needKey, remainder, toBuy } from "../kitchen";
+import { kitchenSelection, needKey, remainder } from "../kitchen";
 import { t } from "../locale";
-import { amountInput, checkIntent, parseAmount, projection, type Recipe } from "../present";
+import { amountInput, parseAmount, type Recipe, shopOf } from "../present";
 import { canonicalUnitNamed } from "../units";
 import { scheduleRecipe, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { CommittedRecipe, DraftIngredient, RecipeBaseline, RecipeDraft } from "./messages";
-import type { AppModel } from "./model";
+import { type AppModel, freshKitchen } from "./model";
 import { Perform, RequestRecipeImage } from "./perform";
 import {
   applyCommittedBaseline,
@@ -36,8 +36,6 @@ const blank: DraftIngredient = {
   unit: "",
   toTaste: false,
 };
-
-const freshKitchen = { missing: [], stock: {}, shares: {} } as const;
 
 const draftOf = (recipe: Recipe): RecipeDraft => ({
   recipe: recipe.recipe,
@@ -73,7 +71,7 @@ export const recipeEdit = (model: AppModel) => {
   const { editor, savedRecipe } = model;
   const idle = { editor, savedRecipe, editorError: null, commands: [] };
   if (editor === null || savedRecipe === null) return idle;
-  const shop = projection(model.client.operations);
+  const shop = shopOf(model);
   const aliases = itemTranslationAliases({ manifest: model.enrichment, catalog: shop.catalog });
   const pendingCatalog = pendingCatalogOf(model.client.operations, savedRecipe);
   const unnamed = Str.trim(editor.name) === "";
@@ -123,7 +121,7 @@ const submittedRecipe = AppDef.update("SubmittedRecipe", ($) => {
   if (draft === null || draft.recipe !== "") return $.model;
   const name = Str.trim(draft.name);
   if (name === "") return $.evolve({ editorError: missingName() });
-  const shop = projection($.model.client.operations);
+  const shop = shopOf($.model);
   const aliases = itemTranslationAliases({ manifest: $.model.enrichment, catalog: shop.catalog });
   const parsed = parseIngredients(draft)({ ...shop, aliases });
   if (!parsed.ok) return $.evolve({ editorError: parsed.error });
@@ -172,7 +170,7 @@ const updatedIngredient = AppDef.update("UpdatedIngredient", ($, { index, field,
     }).run(...scheduleRecipe($.model));
   const lookup: Lookup = { line: index, field, active: -1, typed: value };
   if (field === "unit") {
-    const unit = canonicalUnitNamed(projection($.model.client.operations).units)(value) ?? value;
+    const unit = canonicalUnitNamed(shopOf($.model).units)(value) ?? value;
     return $.evolve({ editorError: null, editor: changingLine(index, lookup, { unit }) }).run(
       ...scheduleRecipe($.model),
     );
@@ -229,24 +227,24 @@ const clickedRemoveIngredient = AppDef.update("ClickedRemoveIngredient", ($, { i
 
 /** Only needs marked missing reach the list, less what is at home. */
 const confirmedKitchen = AppDef.update("ConfirmedKitchen", ($) => {
-  const { reviewing, needs } = kitchenNeeds(projection($.model.client.operations).kitchen);
+  const { chosen } = kitchenSelection({ model: $.model, shop: shopOf($.model) });
   const intents: Intent[] = [];
-  for (const need of needs) {
+  for (const need of chosen) {
     const key = needKey(need);
-    const stock = $.model.stock[key] ?? 0;
-    if (!($.model.missing.includes(key) && (reviewing || toBuy({ need, stock })))) continue;
     const typed = $.model.shares[key];
-    const share = typed === undefined ? remainder({ need, stock }) : parseAmount(typed);
-    if (share === "invalid")
+    const value = typed ?? amountInput(remainder({ need, stock: $.model.stock[key] ?? 0 }));
+    const amount = parseAmount(value);
+    if (amount === "invalid" || (need.amount !== null && amount === null))
       return $.evolve({
-        notice: t(
+        kitchenError: t(
           `Zkontrolujte množství u položky ${need.name}.`,
           `Перевірте кількість товару ${need.name}.`,
         ),
       });
-    intents.push(checkIntent({ need, share }));
+    if (amount !== 0)
+      intents.push({ kind: "add", item: need.item, name: need.name, unit: need.unit, amount });
   }
-  return $.evolve({ ...freshKitchen, kitchen: "closed" }).run(...Arr.map(intents, record));
+  return $.evolve({ ...freshKitchen, cookbookPicks: [] }).run(...Arr.map(intents, record));
 });
 
 const without = (shares: AppModel["shares"], key: string) => {
@@ -255,9 +253,13 @@ const without = (shares: AppModel["shares"], key: string) => {
 };
 
 const kitchenUpdates = {
-  /** Each check starts fresh. A changed plan starts with every affected need chosen. */
-  OpenedKitchen: AppDef.update("OpenedKitchen", ($) =>
-    $.evolve(openKitchenState($.model.client.operations)),
+  OpenedKitchen: AppDef.update("OpenedKitchen", ($, { recipe }) =>
+    $.evolve({
+      ...freshKitchen,
+      kitchen: "stock",
+      viewing: null,
+      cookbookPicks: recipe === undefined ? $.model.cookbookPicks : [{ recipe, multiplier: 1 }],
+    }),
   ),
   ToggledNeed: AppDef.update("ToggledNeed", ($, { key }) =>
     $.evolve({
@@ -273,19 +275,18 @@ const kitchenUpdates = {
     }),
   ),
   UpdatedNeedShare: AppDef.update("UpdatedNeedShare", ($, { key, value }) =>
-    $.evolve({ shares: (shares) => ({ ...shares, [key]: value }) }),
+    $.evolve({ kitchenError: null, shares: (shares) => ({ ...shares, [key]: value }) }),
   ),
   ClickedAmounts: AppDef.update("ClickedAmounts", ($) => $.evolve({ kitchen: "amounts" })),
-  ClickedBackToStock: AppDef.update("ClickedBackToStock", ($) => $.evolve({ kitchen: "check" })),
+  ClickedBackToStock: AppDef.update("ClickedBackToStock", ($) =>
+    $.evolve({ kitchen: "stock", kitchenError: null }),
+  ),
   ConfirmedKitchen: confirmedKitchen,
-  ClosedKitchen: AppDef.update("ClosedKitchen", ($) => $.evolve({ kitchen: "closed" })),
+  ClosedKitchen: AppDef.update("ClosedKitchen", ($) => $.evolve(freshKitchen)),
 } as const;
 
 const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => {
-  const found = Arr.findFirst(
-    projection($.model.client.operations).recipes,
-    (r) => r.recipe === recipe,
-  );
+  const found = Arr.findFirst(shopOf($.model).recipes, (r) => r.recipe === recipe);
   return Option.match(found, {
     onNone: () => $.model,
     onSome: (dish) =>
@@ -392,37 +393,27 @@ export const mealUpdates = {
     }).run(stopEditing(), ...edit.commands);
   }),
   ...recipeImageUpdates,
-  ClickedPlanRecipe: AppDef.update("ClickedPlanRecipe", ($, { recipe }) =>
-    $.run(perform({ _tag: "Plan", recipe })),
-  ),
-  ClickedMultiplier: AppDef.update("ClickedMultiplier", ($, { recipe, batch, multiplier }) =>
-    $.run(record({ kind: "plan", recipe, batch, multiplier })),
-  ),
-  ...kitchenUpdates,
-  ClickedHomeOpenKitchen: AppDef.update("ClickedHomeOpenKitchen", ($) =>
+  ToggledRecipe: AppDef.update("ToggledRecipe", ($, { recipe }) => {
+    const picks = $.model.cookbookPicks;
+    const rest = Arr.filter(picks, (pick) => pick.recipe !== recipe);
+    return $.evolve({
+      cookbookPicks: rest.length === picks.length ? [...picks, { recipe, multiplier: 1 }] : rest,
+    });
+  }),
+  ClickedMultiplier: AppDef.update("ClickedMultiplier", ($, { recipe, multiplier }) =>
     $.evolve({
-      section: "plan",
-      ...openKitchenState($.model.client.operations),
+      cookbookPicks: (picks) =>
+        Arr.map(picks, (pick) => (pick.recipe === recipe ? { recipe, multiplier } : pick)),
     }),
   ),
+  ...kitchenUpdates,
   ClickedHomeStartRecipe: AppDef.update("ClickedHomeStartRecipe", ($) =>
     $.evolve({
-      section: "plan",
+      section: "meals",
       editor: emptyRecipeDraft(),
       editorError: null,
       recipeImage: null,
     }),
-  ),
-  ClickedHomeOpenBatch: AppDef.update("ClickedHomeOpenBatch", ($, { batch }) =>
-    $.evolve({ section: "cooking", batch }),
-  ),
-  OpenedBatch: AppDef.update("OpenedBatch", ($, { batch }) => $.evolve({ batch })),
-  ClosedBatch: AppDef.update("ClosedBatch", ($) => $.evolve({ batch: null })),
-  ClickedCooked: AppDef.update("ClickedCooked", ($, { batch }) =>
-    $.evolve({ batch: null }).run(record({ kind: "cook", batch })),
-  ),
-  ClickedDismissMissing: AppDef.update("ClickedDismissMissing", ($, { batch, item }) =>
-    $.run(record({ kind: "dismiss", batch, item })),
   ),
   UpdatedHistorySearch: AppDef.update("UpdatedHistorySearch", ($, { query }) =>
     $.evolve({ historyQuery: query }),
@@ -432,20 +423,6 @@ export const mealUpdates = {
   ),
   ClickedSkip: AppDef.update("ClickedSkip", ($, { item, forever }) =>
     $.run(record({ kind: "skip", item, forever })),
-  ),
-  ClickedReAdd: AppDef.update("ClickedReAdd", ($, { item, name, unit, amount }) =>
-    $.evolve({
-      section: "list",
-      draft: {
-        active: null,
-        item,
-        name,
-        unit,
-        unitLookup: null,
-        amount: amountInput(amount),
-      },
-      draftError: null,
-    }),
   ),
   ClickedMerge: AppDef.update("ClickedMerge", ($) => $.evolve({ merge: { from: "", into: "" } })),
   PickedMerge: AppDef.update("PickedMerge", ($, { role, item }) =>
@@ -462,14 +439,5 @@ function emptyRecipeDraft(): RecipeDraft {
     name: "",
     ingredients: [blank],
     lookup: null,
-  };
-}
-
-function openKitchenState(operations: AppModel["client"]["operations"]) {
-  const { reviewing, needs } = kitchenNeeds(projection(operations).kitchen);
-  return {
-    ...freshKitchen,
-    kitchen: "check" as const,
-    missing: reviewing ? Arr.map(needs, needKey) : [],
   };
 }

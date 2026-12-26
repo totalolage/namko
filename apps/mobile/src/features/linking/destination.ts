@@ -9,9 +9,7 @@ export function destination({ url, origin }: { readonly url: string; readonly or
     case "/list":
     case "/plan":
     case "/restock":
-    case "/cooking":
     case "/household":
-    case "/history":
     case "/add":
     case "/sync":
       return path;

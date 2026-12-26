@@ -1,5 +1,6 @@
 import { Command, Subscription } from "@effect/ui";
 import * as Arr from "effect/Array";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -74,11 +75,6 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
         ...withLabel(action.label),
         ...withPack(action.pack),
       };
-      return intent;
-    }
-    case "Plan": {
-      const batch = yield* fresh;
-      const intent: Intent = { kind: "plan", recipe: action.recipe, batch, multiplier: 1 };
       return intent;
     }
     case "SaveRecipe": {
@@ -344,7 +340,9 @@ export const clientStates = Subscription.make(
   Stream.unwrap(
     Effect.gen(function* () {
       const household = yield* Household;
-      return Stream.map(household.states, (state) => AppMessage.ChangedClient({ state }));
+      return Stream.mapEffect(household.states, (state) =>
+        Effect.map(Clock.currentTimeMillis, (now) => AppMessage.ChangedClient({ state, now })),
+      );
     }),
   ),
 );
@@ -359,5 +357,20 @@ export const enrichmentManifests = Subscription.make(
         AppMessage.ChangedEnrichment({ manifest, blobs }),
       );
     }),
+  ),
+);
+
+/** Only a return to a visible page advances an idle list without an edit. */
+export const foreground = Subscription.make(
+  "foreground",
+  Stream.suspend(() =>
+    globalThis.document === undefined
+      ? Stream.empty
+      : Stream.fromEventListener(document, "visibilitychange").pipe(
+          Stream.filter(() => document.visibilityState === "visible"),
+          Stream.mapEffect(() =>
+            Effect.map(Clock.currentTimeMillis, (now) => AppMessage.ReturnedToForeground({ now })),
+          ),
+        ),
   ),
 );

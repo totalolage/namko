@@ -1,29 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { setLocale } from "../../locale";
-import type { Intent, Need, Recipe } from "../core";
+import { kitchenNeeds, type Need } from "../core";
 import { household, ids } from "../operations-fixture";
-import {
-  amountOf,
-  changedNeeds,
-  checkAll,
-  checkIntent,
-  needDetail,
-  needGroups,
-  needKey,
-  proposedTotal,
-  reviewIntent,
-  shortage,
-  shortages,
-  toggleKey,
-  withAmount,
-} from "./kitchen";
+import { kitchenAdditions, needDetail, needGroups, needKey, toggleKey } from "./kitchen";
 import { ingredientSuggestions } from "./new-ingredient";
 import {
   changeIngredients,
+  changePicks,
   chosen,
   cookbookColumns,
   dishes,
@@ -31,7 +17,6 @@ import {
   formatMultiplier,
   ingredientRows,
   nextFocusTarget,
-  planChange,
   type RecipeDraft,
   recipeChanges,
   recipeDraft,
@@ -40,17 +25,13 @@ import {
   removeIngredientLabel,
   rowExtraUnits,
   rowQuery,
-  scaled,
-  scaleIntent,
   searched,
-  selectIntent,
   withIngredient,
   withNewRow,
   withNewUnits,
   withoutRow,
   withRow,
 } from "./plan";
-import { makePlanWriter } from "./plan-writer";
 
 const must = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("missing value");
@@ -91,12 +72,9 @@ describe("recipes (P0–P3, P8)", () => {
     const recipe = saveRecipe(home, "Bramboráky", [{ name: "Brambory", amount: "", unit: "" }]);
     expect(recipe.ingredients).toMatchObject([{ name: "Brambory", amount: null, unit: "" }]);
     expect(
-      Arr.map(
-        dishes({ recipes: home.list().recipes, plan: [], query: "bramb" }),
-        (d) => d.recipe.name,
-      ),
+      Arr.map(dishes({ recipes: home.list().recipes, picks: [], query: "bramb" }), (d) => d.name),
     ).toEqual(["Bramboráky"]);
-    expect(dishes({ recipes: home.list().recipes, plan: [], query: "rýže" })).toEqual([]);
+    expect(dishes({ recipes: home.list().recipes, picks: [], query: "rýže" })).toEqual([]);
   });
 
   test("saving keeps chosen item identity, resolves typed catalog matches, mints new items and rejects stale or overlong ones", () => {
@@ -229,51 +207,43 @@ describe("recipes (P0–P3, P8)", () => {
       { name: "Mléko", amount: "2", unit: "l" },
       { name: "Skořice", amount: "", unit: "" },
     ]);
-    home.send("f", selectIntent(ids("b"))(recipe));
-    const batch = must(home.list().plan[0]);
-    expect(batch.multiplier).toBe(1);
-    expect(
-      dishes({ recipes: home.list().recipes, plan: home.list().plan, query: "" })[0]?.batches,
-    ).toHaveLength(1);
-    expect(scaled(0.5)(recipe.ingredients)).toMatchObject([{ amount: 1 }, { amount: null }]);
+    const more = { recipe: recipe.recipe, quantity: "more" } as const;
+    const one = changePicks(more)([]);
+    const two = changePicks(more)(one);
+    expect(one).toEqual([{ recipe: recipe.recipe, multiplier: 1 }]);
+    expect(kitchenNeeds(two, home.list())).toMatchObject([{ amount: 4 }, { amount: null }]);
+    expect(changePicks({ ...more, quantity: "less" })(two)).toEqual(one);
+    expect(changePicks({ ...more, quantity: "less" })(one)).toEqual([]);
+    const half = changePicks({ ...more, quantity: 0.5 })(two);
+    expect(kitchenNeeds(half, home.list())).toMatchObject([{ amount: 1 }, { amount: null }]);
     expect(formatMultiplier(0.5)).toBe("½×");
     expect(formatMultiplier(1.5)).toBe("1,5×");
-    home.send("f", scaleIntent(0)(batch));
-    expect(home.list().plan).toEqual([]);
+    expect(home.operations).toHaveLength(1);
+    expect(home.list().rows).toEqual([]);
   });
 });
 
-describe("kitchen check and changed needs (P5–P7)", () => {
-  test("adds 2 l for the recipe to 1 l listed, then halving proposes 2 l and keeps the 1 l", () => {
+describe("temporary kitchen check", () => {
+  test("only the chosen shortfall reaches the journal and clearing picks leaves the new total", () => {
     const home = household();
     home.send("f", { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 });
-    const recipe: Recipe = saveRecipe(home, "Mléčná rýže", [
-      { name: "Mléko", amount: "2", unit: "l" },
-    ]);
-    home.send("f", selectIntent(ids("b"))(recipe));
-    const need = milkOf(home.list().kitchen);
-    expect(need).toMatchObject({ amount: 2, current: 1, proposed: 3, reviewed: false });
-    expect(shortage(need)).toBe("2");
+    const recipe = saveRecipe(home, "Kaše", [{ name: "Mléko", amount: "2", unit: "l" }]);
+    const picks = changePicks({ recipe: recipe.recipe, quantity: "more" })([]);
+    const needs = kitchenNeeds(picks, home.list());
+    const need = milkOf(needs);
     expect(needDetail(need)).toBe("Na seznamu 1 l");
-    expect(amountOf(shortages([need]))(need)).toBe("2");
-    expect(amountOf(new Map())(need)).toBe("");
-    const typed = withAmount({ need, text: "x" })(shortages([need]));
-    expect(checkAll(typed)([need]).ok).toBe(false);
-    expect(checkAll(shortages([need]))([need])).toEqual({
-      ok: true,
-      value: [ok(checkIntent("2")(need))],
+    const additions = kitchenAdditions({
+      needs,
+      missing: new Set([needKey(need)]),
+      stock: new Map([[needKey(need), 0.5]]),
     });
-    home.send("f", ok(checkIntent(shortage(need))(need)));
-    expect(home.list().rows[0]?.amount).toBe(3);
-    expect(changedNeeds(home.list().kitchen)).toEqual([]);
-    home.send("f", scaleIntent(0.5)(must(home.list().plan[0])));
-    const changed = must(changedNeeds(home.list().kitchen)[0]);
-    expect(changed).toMatchObject({ amount: 1, current: 3, share: 2, proposed: 2 });
-    expect(home.list().rows[0]?.amount).toBe(3);
-    expect(proposedTotal(changed)).toBe("2");
-    home.send("f", ok(reviewIntent(proposedTotal(changed))(changed)));
-    expect(home.list().rows[0]?.amount).toBe(2);
-    expect(changedNeeds(home.list().kitchen)).toEqual([]);
+    expect(additions).toEqual([
+      { kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1.5 },
+    ]);
+    for (const addition of additions) home.send("f", addition);
+    expect(kitchenNeeds(changePicks("clear")(picks), home.list())).toEqual([]);
+    expect(home.list().rows[0]?.due).toBe(2.5);
+    expect(Arr.map(home.operations, (op) => op.kind)).toEqual(["add", "recipe", "add"]);
   });
 
   test("groups exact conversions by item, keeps counts apart and confirms a smaller shortfall", () => {
@@ -284,9 +254,13 @@ describe("kitchen check and changed needs (P5–P7)", () => {
       { name: "Brambory", amount: "3", unit: "ks" },
       { name: "Kopr", amount: "", unit: "" },
     ]);
-    home.send("f", selectIntent(ids("b"))(borsc));
-    home.send("f", selectIntent(ids("c"))(varenyky));
-    const groups = needGroups(home.list().kitchen);
+    const first = changePicks({ recipe: borsc.recipe, quantity: "more" })([]);
+    const picks = changePicks({ recipe: varenyky.recipe, quantity: "more" })(first);
+    expect(
+      dishes({ recipes: home.list().recipes, picks: first, query: "", selectedOnly: true }),
+    ).toEqual([borsc]);
+    const needs = kitchenNeeds(picks, home.list());
+    const groups = needGroups(needs);
     const potatoes = must(
       Arr.findFirst(groups, (g) => g.name === "Brambory").pipe(Option.getOrUndefined),
     );
@@ -294,25 +268,22 @@ describe("kitchen check and changed needs (P5–P7)", () => {
       [1.5, "kg"],
       [3, "ks"],
     ]);
-    const dill = must(
-      Arr.findFirst(home.list().kitchen, (n) => n.name === "Kopr").pipe(Option.getOrUndefined),
-    );
-    expect(shortage(dill)).toBe("");
+    const dill = must(Arr.findFirst(needs, (n) => n.name === "Kopr").pipe(Option.getOrUndefined));
     expect(needDetail(dill)).toBe("");
     const picked = toggleKey(needKey(dill))(new Set());
     expect([...picked]).toEqual([needKey(dill)]);
     expect([...toggleKey(needKey(dill))(picked)]).toEqual([]);
-    const intents: Intent[] = [
-      ok(checkIntent("1")(must(potatoes.needs[0]))),
-      ok(checkIntent("")(dill)),
-    ];
+    const key = needKey(must(potatoes.needs[0]));
+    const intents = kitchenAdditions({
+      needs,
+      missing: toggleKey(key)(picked),
+      stock: new Map([[key, 0.5]]),
+    });
     for (const intent of intents) home.send("f", intent);
     expect(Arr.map(home.list().rows, (r) => [r.name, r.amount, r.unit])).toEqual([
       ["Brambory", 1, "kg"],
       ["Kopr", null, ""],
     ]);
-    expect(checkIntent("x")(must(potatoes.needs[0])).ok).toBe(false);
-    expect(reviewIntent("x")(must(potatoes.needs[0])).ok).toBe(false);
   });
 });
 
@@ -510,77 +481,9 @@ describe("Ukrainian copy", () => {
       ok: false,
       error: "Інгредієнта «Sůl» вже немає в домівці. Виберіть його знову.",
     });
-    home.send("f", selectIntent(ids("b"))(recipe));
-    const need = milkOf(home.list().kitchen);
+    const need = milkOf(kitchenNeeds([{ recipe: recipe.recipe, multiplier: 1 }], home.list()));
     expect(needDetail(need)).toBe("У списку 1 l");
-    expect(checkIntent("x")(need)).toEqual({
-      ok: false,
-      error: "Кількість для «Mléko» має бути числом.",
-    });
-    expect(reviewIntent("x")(need).ok).toBe(false);
   });
-});
-
-test("rapid adds resize one batch, including half sizes and removal", () => {
-  const home = household();
-  const recipe = saveRecipe(home, "Salát", [{ name: "Mrkev", amount: "100", unit: "g" }]);
-  saveRecipe(home, "Polévka", []);
-  const id = ids("plan");
-  const more = planChange({ recipe: recipe.recipe, quantity: "more" });
-  for (const multiplier of [1, 2, 3]) {
-    home.send("f", must(more(home.list().plan, id)));
-    expect(home.list().plan).toMatchObject([{ multiplier }]);
-    expect(home.list().kitchen[0]?.amount).toBe(100 * multiplier);
-  }
-  expect(more(home.list().plan, id)).toBeUndefined();
-  const batch = must(home.list().plan[0]);
-  const change = (quantity: "more" | "less" | number) =>
-    planChange({ ...batch, quantity })(home.list().plan, id);
-  const selected = () => dishes({ ...home.list(), query: "", plannedOnly: true });
-  expect(Arr.map(selected(), (d) => d.recipe.name)).toEqual(["Salát"]);
-  for (const [quantity, expected] of [
-    ["less", 2],
-    [0.5, 0.5],
-    ["more", 1],
-  ] as const) {
-    home.send("f", must(change(quantity)));
-    expect(home.list().plan).toMatchObject([{ batch: batch.batch, multiplier: expected }]);
-  }
-  home.send("f", must(change("less")));
-  expect(selected()).toEqual([]);
-  expect(change("more")).toBeUndefined();
-});
-
-test("separate existing batches remain independently editable", () => {
-  const home = household();
-  const recipe = saveRecipe(home, "Salát", []);
-  const id = ids("b");
-  for (const actor of ["f", "s"]) home.send(actor, selectIntent(id)(recipe));
-  const [first, second] = home.list().plan;
-  const intent = planChange({ ...must(second), quantity: 2 })(home.list().plan, id);
-  home.send("f", must(intent));
-  expect(home.list().plan).toEqual([must(first), { ...must(second), multiplier: 2 }]);
-});
-
-test("concurrent taps wait for the preceding local plan write", async () => {
-  const home = household();
-  const recipe = saveRecipe(home, "Salát", []);
-  let membership = "f";
-  const write = makePlanWriter({
-    snapshot: () => ({ client: { membership, operations: home.operations } }),
-    send: (intent) =>
-      Effect.gen(function* () {
-        yield* Effect.yieldNow;
-        home.send(membership, intent);
-      }),
-  });
-  const more = () => write({ recipe: recipe.recipe, quantity: "more" });
-  await Effect.runPromise(Effect.all([more(), more(), more()], { concurrency: "unbounded" }));
-  expect(home.list().plan).toMatchObject([{ multiplier: 3 }]);
-  const stale = write({ recipe: recipe.recipe, quantity: "less" });
-  membership = "s";
-  await Effect.runPromise(stale);
-  expect(home.list().plan).toMatchObject([{ multiplier: 3 }]);
 });
 
 test("cookbook uses available space and keeps controls usable with large text", () => {

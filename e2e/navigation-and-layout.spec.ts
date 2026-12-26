@@ -22,7 +22,6 @@ async function expectRailTransitions(page: Page): Promise<void> {
 
   for (const [name, direction] of [
     ["Kuchařka", -1],
-    ["Plán", 1],
     ["Domácnost", 1],
     ["Spíž", -1],
     ["Nákup", -1],
@@ -50,7 +49,6 @@ async function expectAlignedEmptyTabs(page: Page): Promise<void> {
   const positions: string[] = [];
   for (const [name, message] of [
     ["Kuchařka", "Zatím žádné recepty"],
-    ["Plán", "Zatím žádná jídla v plánu"],
     ["Spíž", "Zatím žádné návrhy"],
     ["Nákup", "Nákupní seznam je prázdný"],
   ] as const) {

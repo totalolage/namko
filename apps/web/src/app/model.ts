@@ -7,9 +7,7 @@ import {
 import { ClientState, Members } from "../household";
 import { pieceUnit } from "../present";
 import {
-  Finishing,
   ItemDraft,
-  Kitchen,
   Picker,
   RecipeBaseline,
   RecipeDraft,
@@ -30,19 +28,26 @@ export const AppModel = Schema.Struct({
   row: Schema.NullOr(RowDraft),
   picker: Schema.NullOr(Picker),
   pickerError: Schema.NullOr(Schema.String),
-  finishing: Finishing,
+  now: Schema.Int,
   recipeQuery: Schema.String,
   viewing: Schema.NullOr(Schema.String),
   editor: Schema.NullOr(RecipeDraft),
   savedRecipe: Schema.NullOr(RecipeBaseline),
   editorError: Schema.NullOr(Schema.String),
   recipeImage: Schema.NullOr(RecipeImageState),
-  kitchen: Kitchen,
+  cookbookPicks: Schema.Array(Schema.Struct({ recipe: Schema.String, multiplier: Schema.Finite })),
+  kitchen: Schema.Literals(["closed", "stock", "amounts"]),
+  kitchenError: Schema.NullOr(Schema.String),
   /** Keys of the needs missing at home, and how much of each is in stock. */
   missing: Schema.Array(Schema.String),
   stock: Schema.Record(Schema.String, Schema.Finite),
   shares: Schema.Record(Schema.String, Schema.String),
-  batch: Schema.NullOr(Schema.String),
+  thresholds: Schema.Struct({
+    activeIdleMinutes: Schema.optionalKey(Schema.String),
+    doneIdleMinutes: Schema.optionalKey(Schema.String),
+    routeGapMinutes: Schema.optionalKey(Schema.String),
+  }),
+  thresholdError: Schema.Boolean,
   historyQuery: Schema.String,
   merge: Schema.NullOr(Schema.Struct({ from: Schema.String, into: Schema.String })),
   members: Schema.NullOr(Members),
@@ -66,7 +71,16 @@ export const emptyDraft = {
   unitLookup: null,
 } as const;
 
-export const initial: AppModel = {
+export const freshKitchen = {
+  kitchen: "closed",
+  kitchenError: null,
+  missing: [],
+  stock: {},
+  shares: {},
+} as const;
+
+export const initial = (now: number): AppModel => ({
+  now,
   client: { status: "loading", membership: "", operations: [], offline: false, pending: 0 },
   section: "home",
   landedFor: "",
@@ -76,18 +90,16 @@ export const initial: AppModel = {
   row: null,
   picker: null,
   pickerError: null,
-  finishing: "closed",
   recipeQuery: "",
   viewing: null,
   editor: null,
   savedRecipe: null,
   editorError: null,
   recipeImage: null,
-  kitchen: "closed",
-  missing: [],
-  stock: {},
-  shares: {},
-  batch: null,
+  ...freshKitchen,
+  cookbookPicks: [],
+  thresholds: {},
+  thresholdError: false,
   historyQuery: "",
   merge: null,
   members: null,
@@ -99,4 +111,4 @@ export const initial: AppModel = {
   enrichmentBlobs: {},
   aiSettings: null,
   aiCapInput: "",
-};
+});

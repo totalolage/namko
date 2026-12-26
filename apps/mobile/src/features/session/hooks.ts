@@ -1,20 +1,62 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { Platform } from "react-native";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { AppState, Platform } from "react-native";
 import { fork, type RequestServices } from "../../runtime/request-intent";
-import { type Intent, project } from "../core";
+import { type ClientState, type Intent, projectAt } from "../core";
 import { host } from "./app-session";
+import { watchForeground } from "./foreground";
+import { initialState } from "./gate";
 
 /** The client state and whether the last local write failed. */
 export const useSession = () => useSyncExternalStore(host.subscribe, host.snapshot, host.snapshot);
 
-/** The projected household for the active membership. */
-export function useHousehold() {
+const readClock = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
+
+function useForeground(refresh: () => void) {
+  useEffect(() => {
+    const page = Platform.OS === "web" ? Reflect.get(globalThis, "document") : undefined;
+    return watchForeground({ app: AppState, page })(refresh);
+  }, [refresh]);
+}
+
+function useSessionTime(operations: ClientState["operations"]) {
+  const [clock, setClock] = useState(() => ({ operations, now: readClock() }));
+  const refresh = useCallback(() => {
+    const now = readClock();
+    setClock((previous) => ({ ...previous, now }));
+  }, []);
+  useForeground(refresh);
+  if (clock.operations === operations) return clock.now;
+  const now = readClock();
+  setClock({ operations, now });
+  return now;
+}
+
+/** One shared clock for the whole stack. Navigating or rendering does not age a basket. */
+export function useProjection() {
   const snapshot = useSession();
   const { operations, membership } = snapshot.client;
-  const list = useMemo(() => project(operations), [operations]);
+  const now = useSessionTime(operations);
+  const list = useMemo(() => projectAt(now)(operations), [operations, now]);
   return { snapshot, list, membership };
 }
+
+export const Projection = createContext<ReturnType<typeof useProjection>>({
+  snapshot: { client: initialState, failed: false },
+  list: projectAt(0)([]),
+  membership: "",
+});
+
+export const useHousehold = () => useContext(Projection);
 
 /** Records intents locally in order. Sync happens in the background. */
 export function useSend() {

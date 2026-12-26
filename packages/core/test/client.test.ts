@@ -449,8 +449,7 @@ test("seen lists only the events each intent can race with", () => {
   expect(seen({ kind: "add", name: "Milk", ...quantity })).toEqual({ seen: ["a0"] });
   expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b1"] });
   expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0"] });
-  expect(seen({ kind: "finish", everyone: false })).toEqual({ seen: ["b1", "b2", "j1"] });
-  expect(seen({ kind: "join" })).toEqual({});
+  expect(seen({ kind: "remove", item: "milk", unit: "l" })).toEqual({});
 });
 
 test("browsers default to IndexedDB and a credentialed EventSource", async () => {
