@@ -125,3 +125,40 @@ test("a slow overlay decode skips motion without showing dots on the recipe scre
   expect(await page.evaluate(() => globalThis.photoFrames.moving)).toBe(false);
   await expect(page.getByTestId("recipe-hero").locator("img")).toBeVisible();
 });
+
+test("desktop editor sends the displayed illustration only when adjusting a recipe", async ({
+  connectedPage: page,
+  household,
+  origin,
+}) => {
+  await household.seedBramboraky({ recipePhoto: false, potatoPhoto: false });
+  await serveIllustration(page);
+  const endpoint = "**/api/enrichment/regenerate";
+  await page.route(endpoint, (route) => route.fulfill({ status: 202, json: { queued: true } }));
+  await page.goto(`${origin}/?desktop=1`);
+  await page.getByRole("button", { name: "Plán", exact: true }).click();
+  await page.getByRole("button", { name: "Bramboráky", exact: true }).click();
+  await page.getByRole("button", { name: "Upravit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Upravit recept" });
+  const image = page.getByRole("dialog", { name: "Obrázek receptu" });
+  for (const adjust of [true, false]) {
+    await editor.getByRole("button", { name: "Upravit obrázek" }).click();
+    const label = adjust ? "Upravit obrázek" : "Přegenerovat obrázek";
+    await image.getByRole("radio", { name: label }).check();
+    const instructions = adjust ? "Přidat pažitku" : "Modrý talíř";
+    await image.getByRole("textbox").fill(`  ${instructions}  `);
+    const request = page.waitForRequest(endpoint);
+    await image.getByRole("button", { name: label }).click();
+    const body = {
+      membership: expect.any(String),
+      entityKind: "recipe",
+      entityId: "recipe-bramboraky",
+      instructions,
+    };
+    expect((await request).postDataJSON()).toEqual(
+      adjust ? { ...body, referenceSha256: "b".repeat(64) } : body,
+    );
+    await expect(image).toBeHidden();
+    await expect(editor.getByText("Nový obrázek je ve frontě.", { exact: false })).toBeVisible();
+  }
+});

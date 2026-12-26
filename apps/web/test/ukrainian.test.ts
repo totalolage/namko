@@ -271,6 +271,67 @@ describe("Ukrainian shopping", () => {
       ),
     ).resolves.toBeUndefined());
 
+  test("recipe image adjustment and regeneration copy reads in Ukrainian", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const sha = Str.repeat(64)("a");
+          const dish = op({
+            kind: "recipe",
+            recipe: "r1",
+            base: "",
+            name: "Борщ",
+            photo: "old-photo",
+            ingredients: [{ item: "beet", name: "Буряк", unit: "kg", amount: 1 }],
+          });
+          const s = yield* open(ready([dish]));
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({
+              manifest: {
+                revision: 2,
+                locales: ["cs", "uk"],
+                entities: {
+                  "recipe:r1": {
+                    conceptId: "c-r1",
+                    source: "auto",
+                    status: "ready",
+                    sharedCount: 1,
+                  },
+                },
+                concepts: {
+                  "c-r1": {
+                    id: "c-r1",
+                    kind: "recipe",
+                    slug: "borscht",
+                    variants: {
+                      hero: { sha256: sha, contentType: "image/webp", width: 1200, height: 800 },
+                    },
+                  },
+                },
+                translations: {},
+              },
+              blobs: { [sha]: "blob:borscht" },
+            }),
+          );
+          s.click(button("План")).click(button("Борщ")).click(button("Змінити"));
+          const editor = dialog("Змінити рецепт");
+          s.click(Locator.inside(editor, button("Змінити зображення")));
+          const imageDialog = dialog("Зображення рецепта");
+          s.expect(
+            Locator.inside(imageDialog, HtmlLocator.role("radio", { name: "Змінити зображення" })),
+          ).toBeChecked();
+          s.expect(
+            Locator.inside(
+              imageDialog,
+              HtmlLocator.role("radio", { name: "Перегенерувати зображення" }),
+            ),
+          ).toBeChecked(false);
+          s.expect(Locator.inside(imageDialog, textbox("Побажання (необов’язково)"))).toExist();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("conflict choices show Ukrainian labels but record the stored choice", () =>
     expect(
       run(

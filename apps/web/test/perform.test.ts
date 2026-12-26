@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import {
   type EnrichmentManifest,
   emptyEnrichmentManifest,
@@ -11,7 +12,13 @@ import {
 import type { Operation } from "../../../packages/core/src/operations";
 import { AppMessage, type EditOrigin } from "../src/app/messages";
 import { Perform } from "../src/app/perform";
-import { fresh, Household, HouseholdError, type Intent } from "../src/household";
+import {
+  fresh,
+  Household,
+  HouseholdError,
+  type Intent,
+  type RecipeImageRegenerateInput,
+} from "../src/household";
 import { by, op, ready } from "./fixtures";
 
 const currentRecipe = op({
@@ -22,6 +29,7 @@ const currentRecipe = op({
   ingredients: [{ item: "salt", name: "Sůl", unit: "g", amount: 1 }],
 });
 const sent: Intent[] = [];
+const regenerated: RecipeImageRegenerateInput[] = [];
 const fake = Layer.succeed(
   Household,
   Household.of({
@@ -37,6 +45,13 @@ const fake = Layer.succeed(
     enrichmentSettings: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     updateEnrichmentSettings: () =>
       Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+    regenerateRecipeImage: (input) =>
+      input.recipe === "bad"
+        ? Effect.fail(HouseholdError.make({ reason: "invalid", detail: "stale reference" }))
+        : Effect.sync(() => {
+            regenerated.push(input);
+            return { queued: true };
+          }),
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -227,6 +242,8 @@ test("a queued edit resolves translated aliases from enrichments and refreshes r
           ),
           updateEnrichmentSettings: () =>
             Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+          regenerateRecipeImage: () =>
+            Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
           signIn: Effect.void,
           signOut: Effect.void,
           members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -322,6 +339,8 @@ test("a competing rename keeps the earlier base for conflict detection and does 
           ),
           updateEnrichmentSettings: () =>
             Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+          regenerateRecipeImage: () =>
+            Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
           signIn: Effect.void,
           signOut: Effect.void,
           members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -375,4 +394,25 @@ test("a queued edit cannot cross households, and failed writes retain their orig
     AppMessage.FailedEdit({ origin }),
   );
   expect(sent).toEqual([]);
+});
+
+test("RegenerateRecipeImage routes online through household boundary with exact fields and maps errors", async () => {
+  regenerated.length = 0;
+  const sha = Str.repeat(64)("a");
+  expect(
+    await perform({
+      _tag: "RegenerateRecipeImage",
+      recipe: "r1",
+      instructions: "světlejší",
+      referenceSha256: sha,
+    }),
+  ).toEqual(AppMessage.RecipeImageResult({ recipe: "r1", failure: null }));
+  expect(regenerated).toEqual([{ recipe: "r1", instructions: "světlejší", referenceSha256: sha }]);
+
+  expect(
+    await perform({
+      _tag: "RegenerateRecipeImage",
+      recipe: "bad",
+    }),
+  ).toEqual(AppMessage.RecipeImageResult({ recipe: "bad", failure: "invalid" }));
 });

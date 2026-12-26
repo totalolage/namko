@@ -180,9 +180,9 @@ Returns the current enrichment manifest (`revision`, `locales`, `entities`, `con
 
 Requires an active membership. Returns generated WebP bytes with `cache-control: private, no-store` so clients own per-membership offline storage and wipe blobs on revocation. 404 when unknown.
 
-### `POST /api/enrichment/regenerate` `{ membership, entityKind, entityId, instructions?, detach? }`
+### `POST /api/enrichment/regenerate` `{ membership, entityKind, entityId, instructions?, referenceSha256?, detach? }`
 
-Enqueues a high-priority regeneration job for an existing ingredient or recipe. Pass `detach: true` to split an ingredient off a shared visual concept onto its own dedicated pack. Returns `202 { "queued": true }`.
+Enqueues a high-priority regeneration job for an existing ingredient or recipe. Optional trimmed instructions are limited to 500 characters. For recipe adjustments, send the SHA-256 of the current hero or, when absent, its fallback profile. A stale or unrelated reference, an ingredient reference or a reference with detach returns 400. Omit the reference for a fresh image. Pass `detach: true` to split an ingredient off a shared visual concept onto its own dedicated pack. Returns `202 { "queued": true }`.
 
 ### `GET /api/enrichment/settings?membership=`
 

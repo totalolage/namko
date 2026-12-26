@@ -120,6 +120,7 @@ export interface JobPayload {
   readonly ingredients?: readonly string[] | undefined;
   readonly inputFingerprint?: string | undefined;
   readonly instructions?: string | undefined;
+  readonly referenceSha256?: string | undefined;
   readonly detach?: boolean | undefined;
   readonly forceRegenerate?: boolean | undefined;
   readonly missingLocales?: readonly string[] | undefined;
@@ -130,6 +131,7 @@ const JobPayloadSchema = Schema.Struct({
   ingredients: Schema.String.pipe(Schema.Array, Schema.optional),
   inputFingerprint: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
+  referenceSha256: Schema.optional(Schema.String),
   detach: Schema.optional(Schema.Boolean),
   forceRegenerate: Schema.optional(Schema.Boolean),
   missingLocales: Schema.String.pipe(Schema.Array, Schema.optional),
@@ -386,9 +388,11 @@ export const resumeBudgetPausedJobs = Effect.fn("EnrichmentStore.resumeBudgetPau
         WHERE status = 'paused_budget' AND kind = 'concept_assets' AND entity_kind = 'ingredient'`;
     }
     if (remainingMicrousd >= recipeCost) {
+      const adjustmentCost = estimatedConceptCostMicrousd("recipe", { profileReference: true });
       yield* sql`UPDATE enrichment_job
         SET status = 'pending', last_error = NULL, not_before = ${nowIso}::timestamp, updated_at = ${nowIso}::timestamp
-        WHERE status = 'paused_budget' AND kind = 'concept_assets' AND entity_kind = 'recipe'`;
+        WHERE status = 'paused_budget' AND kind = 'concept_assets' AND entity_kind = 'recipe'
+          AND (payload->>'referenceSha256' IS NULL OR ${remainingMicrousd >= adjustmentCost})`;
     }
   },
 );
@@ -549,8 +553,8 @@ function parseVariantName(value: string): AssetVariantName | undefined {
     : undefined;
 }
 
-function readyAsset(row: VariantRow): VariantAsset | undefined {
-  if (row.status !== "ready") return undefined;
+// A redraw changes the job status but retains the last published bytes until replacement.
+function publishedAsset(row: VariantRow): VariantAsset | undefined {
   if (row.sha256 === null || row.content_type === null) return undefined;
   if (row.width === null || row.height === null) return undefined;
   return {
@@ -578,7 +582,7 @@ function collectVariants(rows: readonly VariantRow[]) {
       list.push(row.status);
       statusesByConcept.set(row.concept_id, list);
     }
-    const asset = readyAsset(row);
+    const asset = publishedAsset(row);
     if (asset === undefined) continue;
     const bag = variantsByConcept.get(row.concept_id) ?? {};
     bag[name] = asset;

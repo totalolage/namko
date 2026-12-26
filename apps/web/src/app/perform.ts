@@ -137,6 +137,26 @@ const online = (
         }),
         (settings) => AppMessage.LoadedAiSettings({ settings }),
       );
+    case "RegenerateRecipeImage":
+      return Effect.match(
+        household.regenerateRecipeImage({
+          recipe: action.recipe,
+          instructions: action.instructions,
+          referenceSha256: action.referenceSha256,
+        }),
+        {
+          onSuccess: ({ queued }) =>
+            AppMessage.RecipeImageResult({
+              recipe: action.recipe,
+              failure: queued ? null : "rejected",
+            }),
+          onFailure: (error) =>
+            AppMessage.RecipeImageResult({
+              recipe: action.recipe,
+              failure: error.reason,
+            }),
+        },
+      );
     default:
       return Effect.succeed(done);
   }

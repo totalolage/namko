@@ -12,6 +12,7 @@ import {
   allVariants,
   type EnrichmentManifest,
   emptyEnrichmentManifest,
+  recipeImageRequest,
 } from "../../../../packages/core/src/enrichment";
 import {
   type CachedBlob,
@@ -23,12 +24,14 @@ import {
   fetchEnrichmentBlob,
   fetchEnrichmentManifest,
   fetchEnrichmentSettings,
+  requestRegenerate,
   updateEnrichmentSettings,
 } from "../../../../packages/core/src/enrichment-http";
 import {
   type EnrichmentSettingsPatch,
   type EnrichmentSnapshot,
   HouseholdError,
+  type RecipeImageRegenerateInput,
   type Refusal,
 } from "../household";
 
@@ -325,6 +328,25 @@ function enrichmentActions(input: {
       ).pipe(Effect.mapError((e) => mapHttpError(e.reason)));
       yield* Effect.ignore(input.refresh(scope));
       return updated;
+    }),
+    regenerateRecipeImage: Effect.fn("Household.regenerateRecipeImage")(function* (
+      request: RecipeImageRegenerateInput,
+    ) {
+      const scope = yield* input.membership;
+      const body = recipeImageRequest({
+        membership: scope,
+        recipe: request.recipe,
+        instructions: request.instructions,
+        referenceSha256: request.referenceSha256,
+      });
+      const result = yield* provideHttp(
+        requestRegenerate({
+          origin: input.origin,
+          body,
+        }),
+      ).pipe(Effect.mapError((e) => mapHttpError(e.reason)));
+      yield* Effect.ignore(input.refresh(scope));
+      return result;
     }),
   };
 }

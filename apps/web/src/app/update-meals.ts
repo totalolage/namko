@@ -20,6 +20,13 @@ import {
   parseIngredients,
   recipeChanges,
 } from "./recipe-changes";
+import {
+  closeRecipeImage,
+  openRecipeImage,
+  selectRecipeImageMode,
+  submitRecipeImage,
+  updateRecipeImageInstructions,
+} from "./recipe-image";
 import { perform, record } from "./update-list";
 
 const blank: DraftIngredient = {
@@ -282,7 +289,12 @@ const clickedEditRecipe = AppDef.update("ClickedEditRecipe", ($, { recipe }) => 
   return Option.match(found, {
     onNone: () => $.model,
     onSome: (dish) =>
-      $.evolve({ editor: draftOf(dish), savedRecipe: baselineOf(dish), editorError: null }),
+      $.evolve({
+        editor: draftOf(dish),
+        savedRecipe: baselineOf(dish),
+        editorError: null,
+        recipeImage: null,
+      }),
   });
 });
 
@@ -321,6 +333,29 @@ const lookupUpdates = {
   ClickedRemoveIngredient: clickedRemoveIngredient,
 } as const;
 
+const recipeImageUpdates = {
+  OpenedRecipeImage: AppDef.update("OpenedRecipeImage", ($) =>
+    $.evolve({ recipeImage: openRecipeImage($.model) }),
+  ),
+  ClosedRecipeImage: AppDef.update("ClosedRecipeImage", ($) =>
+    $.evolve({ recipeImage: closeRecipeImage($.model.recipeImage) }),
+  ),
+  SelectedRecipeImageMode: AppDef.update("SelectedRecipeImageMode", ($, { mode }) =>
+    $.evolve({ recipeImage: selectRecipeImageMode({ current: $.model.recipeImage, mode }) }),
+  ),
+  UpdatedRecipeImageInstructions: AppDef.update("UpdatedRecipeImageInstructions", ($, { value }) =>
+    $.evolve({
+      recipeImage: updateRecipeImageInstructions({ current: $.model.recipeImage, value }),
+    }),
+  ),
+  SubmittedRecipeImage: AppDef.update("SubmittedRecipeImage", ($) => {
+    const result = submitRecipeImage($.model);
+    if (result.kind === "noop") return $.model;
+    if (result.kind === "error") return $.evolve({ recipeImage: result.recipeImage });
+    return $.evolve({ recipeImage: result.recipeImage }).run(perform(result.action));
+  }),
+} as const;
+
 export const mealUpdates = {
   UpdatedRecipeSearch: AppDef.update("UpdatedRecipeSearch", ($, { query }) =>
     $.evolve({ recipeQuery: query }),
@@ -331,6 +366,7 @@ export const mealUpdates = {
     $.evolve({
       editor: emptyRecipeDraft(),
       editorError: null,
+      recipeImage: null,
     }),
   ),
   ClickedEditRecipe: clickedEditRecipe,
@@ -349,9 +385,11 @@ export const mealUpdates = {
       editor: null,
       savedRecipe: null,
       editorError: null,
+      recipeImage: null,
       notice: edit.editorError ?? $.model.notice,
     }).run(stopEditing(), ...edit.commands);
   }),
+  ...recipeImageUpdates,
   ClickedPlanRecipe: AppDef.update("ClickedPlanRecipe", ($, { recipe }) =>
     $.run(perform({ _tag: "Plan", recipe })),
   ),
@@ -370,6 +408,7 @@ export const mealUpdates = {
       section: "plan",
       editor: emptyRecipeDraft(),
       editorError: null,
+      recipeImage: null,
     }),
   ),
   ClickedHomeOpenBatch: AppDef.update("ClickedHomeOpenBatch", ($, { batch }) =>

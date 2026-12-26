@@ -22,6 +22,7 @@ import {
   heroPrompt,
   iconPrompt,
   type ProviderName,
+  profileAdjustPrompt,
   profilePrompt,
   textureBasePrompt,
   textureSeamPrompt,
@@ -259,7 +260,7 @@ const toPng = Effect.fn("Enrichment.toPng")(function* (bytes: Uint8Array) {
     return yield* providerError("failed", "Invalid image byte length");
   return yield* Effect.tryPromise({
     try: () => new Bun.Image(bytes, { maxPixels: 8_500_000 }).png().bytes(),
-    catch: () => providerError("failed", "Failed to decode PNG for tiling"),
+    catch: () => providerError("failed", "Failed to normalize image to PNG"),
   });
 });
 
@@ -281,11 +282,12 @@ const usageOf = (
   provider: ProviderName,
   model: string,
   operation: UsageOperation,
+  reference?: boolean,
 ): ProviderUsage => ({
   provider,
   model,
   operation,
-  costMicrousd: estimatedCostMicrousd(provider, operation),
+  costMicrousd: estimatedCostMicrousd(provider, operation, { reference }),
 });
 
 function hasRequestedLocales(result: AnalysisResult, locales: readonly string[]): boolean {
@@ -369,13 +371,14 @@ const makeDrawResult = (
   usage: ProviderUsage,
 ): DrawResult => ({ bytes, provider, usage });
 
-function callDraw(clients: ProviderClients, call: DrawCall, geminiFallback: boolean) {
-  const runOpenAI = withDeadline((signal) =>
+function drawOpenAI(openai: OpenAIEnrichmentClient, call: DrawCall) {
+  const hasReference = call.reference !== undefined;
+  return withDeadline((signal) =>
     Effect.tryPromise({
       try: () =>
         call.reference === undefined
-          ? clients.openai.generateImage({ prompt: call.prompt, size: call.size }, signal)
-          : clients.openai.editImage(
+          ? openai.generateImage({ prompt: call.prompt, size: call.size }, signal)
+          : openai.editImage(
               {
                 prompt: call.prompt,
                 image: call.reference,
@@ -389,42 +392,53 @@ function callDraw(clients: ProviderClients, call: DrawCall, geminiFallback: bool
     }),
   ).pipe(
     Effect.map((bytes) =>
-      makeDrawResult(bytes, "openai", usageOf("openai", clients.openai.imageModel, call.operation)),
+      makeDrawResult(
+        bytes,
+        "openai",
+        usageOf("openai", openai.imageModel, call.operation, hasReference),
+      ),
     ),
   );
+}
 
-  const gemini = clients.gemini;
-  const runGemini =
-    gemini === undefined
-      ? undefined
-      : withDeadline((signal) =>
-          Effect.tryPromise({
-            try: () =>
-              gemini.generateImage(
-                {
-                  prompt: call.prompt,
-                  aspectRatio: call.aspectRatio,
-                  reference: call.reference,
-                  mask: call.mask,
-                },
-                signal,
-              ),
-            catch: (error) =>
-              error instanceof Error
-                ? classifyGemini(error)
-                : providerError("failed", "Gemini failed"),
-          }),
-        ).pipe(
-          Effect.map((bytes) =>
-            makeDrawResult(bytes, "gemini", usageOf("gemini", gemini.imageModel, call.operation)),
-          ),
-        );
+function drawGemini(gemini: GeminiEnrichmentClient, call: DrawCall) {
+  const hasReference = call.reference !== undefined;
+  return withDeadline((signal) =>
+    Effect.tryPromise({
+      try: () =>
+        gemini.generateImage(
+          {
+            prompt: call.prompt,
+            aspectRatio: call.aspectRatio,
+            reference: call.reference,
+            mask: call.mask,
+          },
+          signal,
+        ),
+      catch: (error) =>
+        error instanceof Error ? classifyGemini(error) : providerError("failed", "Gemini failed"),
+    }),
+  ).pipe(
+    Effect.map((bytes) =>
+      makeDrawResult(
+        bytes,
+        "gemini",
+        usageOf("gemini", gemini.imageModel, call.operation, hasReference),
+      ),
+    ),
+  );
+}
 
+function callDraw(clients: ProviderClients, call: DrawCall, geminiFallback: boolean) {
+  const runOpenAI = drawOpenAI(clients.openai, call);
+  const runGemini = clients.gemini === undefined ? undefined : drawGemini(clients.gemini, call);
   return withFallback(runOpenAI, runGemini, geminiFallback);
 }
 
 function variantPrompt(input: GenerateVariantInput): string {
-  if (input.variant === "profile") return profilePrompt(input);
+  if (input.variant === "profile") {
+    return input.profileBytes === undefined ? profilePrompt(input) : profileAdjustPrompt(input);
+  }
   if (input.variant === "hero") return heroPrompt(input);
   if (input.variant === "icon") return iconPrompt(input);
   return textureBasePrompt(input);
@@ -504,7 +518,7 @@ const runSingleVariant = Effect.fn("Enrichment.runSingleVariant")(function* (
       operation: variantOperation(input.variant),
       size: spec.openaiSize,
       aspectRatio: spec.geminiAspectRatio,
-      reference: input.variant === "profile" ? undefined : input.profileBytes,
+      reference: input.profileBytes,
     },
     geminiFallback,
   );
@@ -526,8 +540,15 @@ const runGenerateVariant = Effect.fn("EnrichmentProviders.generateVariant")(func
   input: GenerateVariantInput,
   geminiFallback: boolean,
 ) {
-  if (input.variant === "profile")
-    return yield* runSingleVariant(clients, { ...input, variant: "profile" }, geminiFallback);
+  if (input.variant === "profile") {
+    // Reference images loaded from disk (e.g. current hero WebP) must be normalized to PNG first.
+    const pngRef = input.profileBytes === undefined ? undefined : yield* toPng(input.profileBytes);
+    return yield* runSingleVariant(
+      clients,
+      { ...input, variant: "profile", profileBytes: pngRef },
+      geminiFallback,
+    );
+  }
   if (input.profileBytes === undefined)
     return yield* providerError("failed", "Reference profile image is required");
   // Reference images loaded from disk are WebP; normalize to PNG before provider edit/inpaint calls.

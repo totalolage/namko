@@ -9,6 +9,7 @@ import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import {
   type EnrichmentManifest,
   emptyEnrichmentManifest,
@@ -82,6 +83,7 @@ function makeAutosaveHarness(input: {
     enrichmentSettings: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     updateEnrichmentSettings: () =>
       Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+    regenerateRecipeImage: () => Effect.succeed({ queued: true }),
     signIn: Effect.void,
     signOut: Effect.void,
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -491,6 +493,73 @@ describe("web recipe autosave integration", () => {
         scene.click(button("Zavřít"));
         yield* h.drainAll();
         expect(h.recipe("r1").ingredients[0]?.amount).toBe(5);
+      }),
+    ));
+
+  test("editing recipe fields preserves autosave while opening, adjusting, failing and closing recipe image dialog", () =>
+    run(
+      Effect.gen(function* () {
+        const heroSha = Str.repeat(64)("a");
+        const withPhoto = op({
+          kind: "recipe",
+          recipe: "r1",
+          base: "",
+          name: "Bramboráky",
+          photo: "legacy-1",
+          ingredients: [{ item: "potato", name: "Brambory", unit: "kg", amount: 1 }],
+        });
+        const manifest: EnrichmentManifest = {
+          ...emptyEnrichmentManifest,
+          revision: 2,
+          entities: {
+            "recipe:r1": {
+              conceptId: "c-r1",
+              source: "auto",
+              status: "ready",
+              sharedCount: 1,
+            },
+          },
+          concepts: {
+            "c-r1": {
+              id: "c-r1",
+              kind: "recipe",
+              slug: "bramboraky",
+              variants: {
+                hero: { sha256: heroSha, contentType: "image/webp", width: 1200, height: 800 },
+              },
+            },
+          },
+        };
+        const h = yield* makeAutosaveHarness({ operations: [withPhoto], manifest });
+        const { scene } = h;
+        scene.subscription(
+          "enrichment",
+          Msg.ChangedEnrichment({ manifest, blobs: { [heroSha]: "blob:hero-r1" } }),
+        );
+
+        scene.click(button("Plán")).click(button("Bramboráky")).click(button("Upravit"));
+        // Start editing name (schedules EditDelay), then open & submit image adjustment.
+        scene.type(textbox("Název jídla"), "Zlatavé bramboráky");
+        scene.click(button("Upravit obrázek"));
+        const imageDialog = HtmlLocator.role("dialog", { name: "Obrázek receptu" });
+        scene.type(
+          Locator.inside(imageDialog, textbox("Pokyny (nepovinné)")),
+          "  křupavější okraje  ",
+        );
+        scene.click(Locator.inside(imageDialog, button("Upravit obrázek")));
+        // Autosave fires while image request is queued/handled — both execute cleanly.
+        scene.resolve(EditDelay, Msg.EditPaused());
+        yield* h.drainAll();
+
+        expect(h.recipe("r1").name).toBe("Zlatavé bramboráky");
+        scene.expect(Locator.text("Nový obrázek je ve frontě.")).toExist();
+        scene.expect(textbox("Název jídla")).toHaveValue("Zlatavé bramboráky");
+
+        // Subsequent ingredient edit still autosaves cleanly on close.
+        scene.type(textbox("Množství"), "2");
+        scene.click(button("Zavřít"));
+        yield* h.drainAll();
+        expect(h.recipe("r1").ingredients[0]?.amount).toBe(2);
       }),
     ));
 });

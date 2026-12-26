@@ -13,6 +13,7 @@ import {
   Picker,
   RecipeBaseline,
   RecipeDraft,
+  RecipeImageState,
   Removal,
   RowDraft,
   Section,
@@ -35,6 +36,7 @@ export const AppModel = Schema.Struct({
   editor: Schema.NullOr(RecipeDraft),
   savedRecipe: Schema.NullOr(RecipeBaseline),
   editorError: Schema.NullOr(Schema.String),
+  recipeImage: Schema.NullOr(RecipeImageState),
   kitchen: Kitchen,
   /** Keys of the needs missing at home, and how much of each is in stock. */
   missing: Schema.Array(Schema.String),
@@ -80,6 +82,7 @@ export const initial: AppModel = {
   editor: null,
   savedRecipe: null,
   editorError: null,
+  recipeImage: null,
   kitchen: "closed",
   missing: [],
   stock: {},

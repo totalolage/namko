@@ -37,8 +37,10 @@ import {
   Form,
   Notice,
   Photo,
+  RadioGroup,
   Slider,
   SwitchBox,
+  Textarea,
 } from "../ui/kit.etsx";
 import { canonicalUnitNamed, unitName } from "../units";
 import { entityAssetUrl } from "./media";
@@ -47,8 +49,11 @@ import {
   type DraftIngredient,
   type IngredientLookup as IngredientLookupState,
   Msg,
+  type RecipeImageMode,
+  type RecipeImageState,
 } from "./messages";
 import type { AppModel } from "./model";
+import { displayedRecipeHero, recipeImageMaxInstructions } from "./recipe-image";
 import { UnitCombobox } from "./unit-combobox.etsx";
 
 type Out = View.Content<AppMessage>;
@@ -490,21 +495,168 @@ const IngredientEditor = (
 const otherRowNames = (lines: readonly DraftIngredient[], index: number) =>
   Arr.flatMap(lines, (line, at) => (at === index ? [] : [line.name]));
 
-const editorHeroSrc = (props: ScreenProps): string => {
+const RecipeEditorHero = (props: ScreenProps) => {
   const editor = props.model.editor;
-  if (editor === null || editor.recipe === "") return "";
-  const current = Option.getOrUndefined(
-    Arr.findFirst(props.shop.recipes, (r) => r.recipe === editor.recipe),
-  );
-  if (current === undefined) return "";
-  return entityAssetUrl({
-    manifest: props.model.enrichment,
+  if (editor === null || editor.recipe === "") return null;
+  const displayed = displayedRecipeHero({
+    operations: props.model.client.operations,
+    enrichment: props.model.enrichment,
     blobs: props.model.enrichmentBlobs,
-    kind: "recipe",
-    id: current.recipe,
-    variant: "hero",
-    legacy: current.photo,
+    recipeId: editor.recipe,
   });
+  if (displayed.src === "") return null;
+  const state = props.model.recipeImage?.recipe === editor.recipe ? props.model.recipeImage : null;
+  const pending = state?.status === "pending";
+  const queued = state?.status === "queued";
+  const actionLabel = pending
+    ? t("Odesílám…", "Надсилаю…")
+    : displayed.referenceSha256 !== undefined
+      ? t("Upravit obrázek", "Змінити зображення")
+      : t("Přegenerovat obrázek", "Перегенерувати зображення");
+  return (
+    <div class="flex flex-col gap-2">
+      <div class="relative">
+        <Photo src={displayed.src} alt="" size="banner" />
+        <Button
+          variant="overlay"
+          size="compact"
+          hasPopup="dialog"
+          disabled={pending}
+          onClick={Msg.OpenedRecipeImage()}
+          class="absolute top-2 end-2"
+        >
+          <span aria-hidden="true" class="icon-mask icon-image size-4 shrink-0" />
+          <span>{actionLabel}</span>
+        </Button>
+      </div>
+      {queued && (
+        <Notice tone="info">
+          {t(
+            "Nový obrázek je ve frontě. Zobrazí se automaticky, až bude hotový.",
+            "Нове зображення в черзі. Воно з’явиться автоматично, коли буде готове.",
+          )}
+        </Notice>
+      )}
+      {state !== null && !state.open && state.error !== null && (
+        <Notice tone="error">{state.error}</Notice>
+      )}
+    </div>
+  );
+};
+
+const imageModeOptions = (): ReadonlyArray<{
+  readonly value: RecipeImageMode;
+  readonly label: string;
+  readonly detail: string;
+}> => [
+  {
+    value: "adjust",
+    label: t("Upravit obrázek", "Змінити зображення"),
+    detail: t(
+      "Vychází ze zobrazeného obrázku a upraví ho podle pokynů.",
+      "Бере за основу показане зображення та змінює його за побажаннями.",
+    ),
+  },
+  {
+    value: "regenerate",
+    label: t("Přegenerovat obrázek", "Перегенерувати зображення"),
+    detail: t(
+      "Vytvoří nový obrázek podle receptu bez odkazu na současný.",
+      "Створить нове зображення за рецептом без прив’язки до поточного.",
+    ),
+  },
+];
+
+const imageSubmitLabel = (state: RecipeImageState): string => {
+  if (state.status === "pending") return t("Odesílám…", "Надсилаю…");
+  return state.mode === "adjust"
+    ? t("Upravit obrázek", "Змінити зображення")
+    : t("Přegenerovat obrázek", "Перегенерувати зображення");
+};
+
+const RecipeImageDialog = (props: ScreenProps) => {
+  const state = props.model.recipeImage;
+  const open = state?.open === true && props.model.editor?.recipe === state.recipe;
+  const pending = state?.status === "pending";
+  const canAdjust = state?.referenceSha256 !== null;
+  const length = Str.trim(state?.instructions ?? "").length;
+  const title = t("Obrázek receptu", "Зображення рецепта");
+  return (
+    <Dialog open={open} variant="responsive" title={title} onClose={Msg.ClosedRecipeImage()}>
+      {state !== null && (
+        <Form label={title} onSubmit={Msg.SubmittedRecipeImage()} class="flex flex-col gap-4">
+          {canAdjust ? (
+            <RadioGroup
+              id="recipe-image-mode"
+              name="recipe-image-mode"
+              legend={t("Co s obrázkem udělat", "Що зробити із зображенням")}
+              value={state.mode}
+              options={imageModeOptions()}
+              disabled={pending}
+              onChange={(mode) => Msg.SelectedRecipeImageMode({ mode })}
+            />
+          ) : (
+            <p class="text-sm text-muted">
+              {t(
+                "Původní fotku lze jen přegenerovat jako novou ilustraci podle receptu.",
+                "Початкове фото можна лише перегенерувати як нову ілюстрацію за рецептом.",
+              )}
+            </p>
+          )}
+          <Textarea
+            id="recipe-image-instructions"
+            name="instructions"
+            label={t("Pokyny (nepovinné)", "Побажання (необов’язково)")}
+            placeholder={
+              state.mode === "adjust"
+                ? t(
+                    "Např. světlejší pozadí, přidat čerstvé bylinky…",
+                    "Напр. світліший фон, додати свіжу зелень…",
+                  )
+                : t(
+                    "Např. servírovat v hlubokém talíři na dřevěném stole…",
+                    "Напр. подавати в глибокій тарілці на дерев’яному столі…",
+                  )
+            }
+            value={state.instructions}
+            maxLength={recipeImageMaxInstructions}
+            disabled={pending}
+            hint={t(
+              `${numberText(length)} / ${numberText(recipeImageMaxInstructions)} znaků`,
+              `${numberText(length)} / ${numberText(recipeImageMaxInstructions)} символів`,
+            )}
+            onInput={(value) => Msg.UpdatedRecipeImageInstructions({ value })}
+          />
+          {props.model.client.offline && (
+            <Notice tone="warning">
+              {t(
+                "Změna obrázku vyžaduje připojení k serveru.",
+                "Зміна зображення потребує з’єднання із сервером.",
+              )}
+            </Notice>
+          )}
+          {pending && (
+            <Notice tone="info">
+              {t("Odesílám požadavek na obrázek…", "Надсилаю запит на зображення…")}
+            </Notice>
+          )}
+          {state.error !== null && <Notice tone="error">{state.error}</Notice>}
+          <div class="flex flex-wrap justify-end gap-2">
+            <Button variant="quiet" onClick={Msg.ClosedRecipeImage()}>
+              {cancel()}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={pending || props.model.client.offline}
+            >
+              {imageSubmitLabel(state)}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </Dialog>
+  );
 };
 
 const RecipeEditor = (props: ScreenProps) => {
@@ -514,7 +666,6 @@ const RecipeEditor = (props: ScreenProps) => {
     manifest: props.model.enrichment,
     catalog: props.shop.catalog,
   });
-  const heroSrc = editorHeroSrc(props);
   return (
     <Dialog
       open={editor !== null}
@@ -525,12 +676,12 @@ const RecipeEditor = (props: ScreenProps) => {
       }
       onClose={Msg.CancelledRecipe()}
     >
+      <RecipeEditorHero model={props.model} shop={props.shop} />
       <Form
         label={t("Recept", "Рецепт")}
         onSubmit={Msg.SubmittedRecipe()}
         class="flex flex-col gap-3"
       >
-        {heroSrc !== "" && <Photo src={heroSrc} alt="" size="banner" />}
         <Field
           label={t("Název jídla", "Назва страви")}
           value={editor?.name ?? ""}
@@ -948,6 +1099,7 @@ export const PlanScreen = (props: ScreenProps): Out => (
     <Recipes model={props.model} shop={props.shop} />
     <RecipeDetail model={props.model} shop={props.shop} />
     <RecipeEditor model={props.model} shop={props.shop} />
+    <RecipeImageDialog model={props.model} shop={props.shop} />
     <KitchenCheck model={props.model} shop={props.shop} />
   </section>
 );
