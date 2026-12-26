@@ -82,6 +82,7 @@ test("SQLite executes journal and photo queries with indexed membership lookups"
     attemptId: "a",
     now: 0,
     expiresAt: 1,
+    expectedSessionEpoch: 1,
     expectedPending: 0,
     lockHeld: false,
   };

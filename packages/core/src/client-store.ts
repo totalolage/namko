@@ -62,6 +62,7 @@ export type FinishSignOutResult = "released" | "expired";
 
 export interface BeginSignOutInput {
   readonly membership: string;
+  readonly expectedSessionEpoch: number;
   readonly expectedPending: number;
   readonly attemptId: string;
   readonly now: number;
@@ -88,6 +89,7 @@ export interface ClientStore {
    * since then.
    */
   readonly session: Effect.Effect<Option.Option<string>, StoreError>;
+  readonly sessionEpoch: Effect.Effect<number, StoreError>;
   /** Makes the membership the offline session and advances the durable session epoch. */
   readonly remember: (membership: string) => Effect.Effect<void, StoreError>;
   /** Clears the offline session after a confirmed sign-out and keeps every journal. */
@@ -145,6 +147,7 @@ export function createMemoryStore(): ClientStore {
     signingOut: Option.none(),
   };
   return {
+    sessionEpoch: Effect.sync(() => memory.sessionEpoch),
     session: Effect.sync(() => memory.current),
     remember: (membership) => Effect.sync(() => rememberIn(memory, membership)),
     release: Effect.sync(() => releaseIn(memory)),
@@ -267,7 +270,11 @@ function forget(memory: Memory, membership: string) {
 }
 
 function beginSignOutIn(memory: Memory, input: BeginSignOutInput): BeginSignOutResult {
-  if (!Option.contains(memory.current, input.membership)) return { kind: "stale" };
+  if (
+    memory.sessionEpoch !== input.expectedSessionEpoch ||
+    !Option.contains(memory.current, input.membership)
+  )
+    return { kind: "stale" };
   const existing = memory.signingOut;
   if (
     Option.isSome(existing) &&

@@ -162,6 +162,7 @@ test("two IndexedDB connections serialize competing fences and count changes", a
   const attempt = {
     membership: "m1",
     attemptId: "a",
+    expectedSessionEpoch: 1,
     expectedPending: 0,
     now: 1,
     expiresAt: 10,

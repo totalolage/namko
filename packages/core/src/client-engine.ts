@@ -87,6 +87,7 @@ export interface Engine {
   worker: Option.Option<Fiber.Fiber<void>>;
   /** Increments whenever a membership opens or closes, fencing off stale event streams. */
   session: number;
+  durableEpoch: number;
 }
 
 /** Opens the remembered session offline, then checks access and syncs. */
@@ -145,7 +146,7 @@ export const releaseAttempt = Effect.fn("Client.releaseAttempt")(function* (
   yield* current.value.lease.release;
 });
 
-export const signedOut = Effect.fn("Client.signedOut")(function* (engine: Engine) {
+export const detachStale = Effect.fn("Client.detachStale")(function* (engine: Engine) {
   yield* leave(engine, "switch");
   yield* emit(engine, { status: "login", membership: "", offline: false });
 });
@@ -243,16 +244,16 @@ const reload = Effect.fn("Client.reload")(
 const receive = Effect.fn("Client.receive")(function* (engine: Engine, notice: Notice) {
   if (notice.kind === "session") {
     const remembered = yield* (yield* storage(engine)).session;
-    if (Option.isNone(remembered)) return yield* signedOut(engine);
+    if (Option.isNone(remembered)) return yield* detachStale(engine);
     if (engine.state.membership !== "" && !Option.contains(remembered, engine.state.membership))
-      yield* signedOut(engine);
+      yield* detachStale(engine);
     return yield* handleRefresh(engine);
   }
   if (notice.membership !== engine.state.membership) return;
   if (notice.kind === "enrichment") return yield* enriched(engine);
   if (notice.kind === "logout") {
     const session = yield* (yield* storage(engine)).session;
-    if (Option.isNone(session)) yield* signedOut(engine);
+    if (Option.isNone(session)) yield* detachStale(engine);
     return;
   }
   engine.lastNotice = yield* Clock.currentTimeMillis;
@@ -441,7 +442,9 @@ const pullAll = Effect.fn("Client.pullAll")(function* (
 /** Becomes ready, and remembered for offline start, only after a complete pull. */
 const settle = Effect.fn("Client.settle")(function* (engine: Engine, membership: string) {
   if (engine.state.status !== "ready") {
-    yield* (yield* storage(engine)).remember(membership);
+    const target = yield* storage(engine);
+    yield* target.remember(membership);
+    engine.durableEpoch = yield* target.sessionEpoch;
     yield* notify(engine, "session", membership);
   }
   engine.failures = 0;
@@ -496,11 +499,18 @@ const refresh = Effect.fn("Client.refresh")(function* (engine: Engine) {
     case "login":
       yield* leave(engine, "release");
       return yield* emit(engine, { status: "login", membership: "", offline: false });
-    default:
-      yield* leave(engine, "forget");
+    default: {
+      const remembered = yield* (yield* storage(engine)).session;
+      yield* leave(
+        engine,
+        engine.state.membership !== "" && Option.contains(remembered, engine.state.membership)
+          ? "forget"
+          : "switch",
+      );
       yield* emit(engine, { status: access.kind, membership: "", offline: false });
       if (access.kind === "waiting")
         yield* schedule(engine, { ms: engine.pollMs, next: "refresh" });
+    }
   }
 });
 
@@ -537,7 +547,9 @@ const admit = Effect.fn("Client.admit")(function* (engine: Engine, membership: s
 });
 
 const use = Effect.fn("Client.use")(function* (engine: Engine, membership: string) {
-  const journal = yield* (yield* storage(engine)).open(membership);
+  const target = yield* storage(engine);
+  const journal = yield* target.open(membership);
+  engine.durableEpoch = yield* target.sessionEpoch;
   engine.session++;
   engine.mirror = Option.some(new Mirror(journal));
   yield* closeEvents(engine);

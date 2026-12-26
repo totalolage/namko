@@ -120,6 +120,7 @@ export const createSqliteStore = Effect.fn("createSqliteStore")(function* (db: S
 
 function storeOver(sql: Sql): ClientStore {
   return {
+    sessionEpoch: sql.serial(state(sql)).pipe(Effect.map((row) => row.epoch)),
     session: sql
       .serial(sql.first(Session, "SELECT membership FROM session"))
       .pipe(Effect.map(Option.map((row) => row.membership))),
@@ -262,6 +263,7 @@ const beginSignOut = Effect.fn("beginSignOut")(function* (
   const session = yield* sql.first(Session, "SELECT membership FROM session");
   if (!Option.exists(session, (row) => row.membership === membership)) return { kind: "stale" };
   const current = yield* state(sql);
+  if (current.epoch !== input.expectedSessionEpoch) return { kind: "stale" };
   if (
     current.signing_membership === membership &&
     !input.lockHeld &&

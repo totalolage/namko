@@ -18,6 +18,7 @@ import {
 import {
   type ClientState,
   checkUpgrade,
+  detachStale,
   drainPhotos,
   type Engine,
   type EventSourceLike,
@@ -25,7 +26,6 @@ import {
   notify,
   publish,
   releaseAttempt,
-  signedOut,
   start,
   stop,
   storage,
@@ -121,11 +121,16 @@ export function createClient(options: ClientOptions): Client {
     cancelSignOut: (id) => cancelSignOut(engine, id),
     finishSignOut: (token) => finishSignOut(engine, token),
     sync: Effect.suspend(() => (engine.state.status === "ready" ? sync(engine) : start(engine))),
-    logout: logout(engine).pipe(Effect.mapError(failed("storage"))),
+    logout: logout(engine).pipe(storageErrors(engine)),
     send: (intent) => send(engine, { intent, freshId }),
     photo: (photo) => queuePhoto(engine, { photo, freshId }),
     stop: stop(engine),
   };
+}
+
+function storageErrors(engine: Engine) {
+  return <A>(effect: Effect.Effect<A, StoreError>) =>
+    effect.pipe(Effect.tapError(checkUpgrade(engine)), Effect.mapError(failed("storage")));
 }
 
 interface Sending {
@@ -152,7 +157,7 @@ const send = Effect.fn("Client.send")(function* (engine: Engine, sending: Sendin
     trip,
     at,
   }).pipe(Effect.mapError(failed("invalid")));
-  const target = yield* storage(engine).pipe(Effect.mapError(failed("storage")));
+  const target = yield* storage(engine).pipe(storageErrors(engine));
   const online = yield* engine.coordination.online;
   yield* engine.journal.withPermits(1)(
     Effect.gen(function* () {
@@ -222,10 +227,8 @@ const SIGN_OUT_LEASE_MS = 30_000;
 
 const pendingCount = Effect.fn("Client.pendingCount")(function* (engine: Engine) {
   yield* ready(engine);
-  const target = yield* storage(engine).pipe(Effect.mapError(failed("storage")));
-  return yield* target
-    .pendingCount(engine.state.membership)
-    .pipe(Effect.mapError(failed("storage")));
+  const target = yield* storage(engine).pipe(storageErrors(engine));
+  return yield* target.pendingCount(engine.state.membership).pipe(storageErrors(engine));
 });
 
 const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
@@ -234,7 +237,7 @@ const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
 ) {
   const active = yield* ready(engine);
   const membership = engine.state.membership;
-  const target = yield* storage(engine).pipe(Effect.mapError(failed("storage")));
+  const target = yield* storage(engine).pipe(storageErrors(engine));
   const lease = yield* hold(engine.coordination, `signout:${membership}`);
   if (lease.kind === "busy") return { kind: "busy" } satisfies BeginSignOutResult;
   if (!Option.contains(engine.mirror, active) || engine.stopped) {
@@ -247,6 +250,7 @@ const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
     .beginSignOut({
       membership,
       expectedPending,
+      expectedSessionEpoch: engine.durableEpoch,
       attemptId,
       now,
       expiresAt: now + SIGN_OUT_LEASE_MS,
@@ -254,12 +258,15 @@ const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
     })
     .pipe(
       Effect.onError(() => lease.release),
-      Effect.mapError(failed("storage")),
+      storageErrors(engine),
     );
   if (result.kind === "started") {
     engine.signOut = Option.some({ attemptId, lease });
     yield* notify(engine, "session", membership);
-  } else yield* lease.release;
+  } else {
+    yield* lease.release;
+    if (result.kind === "stale") yield* detachStale(engine).pipe(storageErrors(engine));
+  }
   return result;
 }, Effect.uninterruptible);
 
@@ -272,7 +279,7 @@ const cancelSignOut = Effect.fn("Client.cancelSignOut")(
   (effect, engine, id) =>
     effect.pipe(
       Effect.ensuring(releaseAttempt(engine, id)),
-      Effect.mapError(failed("storage")),
+      storageErrors(engine),
       Effect.uninterruptible,
     ),
 );
@@ -289,14 +296,14 @@ const finishSignOut = Effect.fn("Client.finishSignOut")(
     const remembered = yield* target.session;
     if (Option.isNone(remembered)) {
       yield* notify(engine, "logout");
-      yield* signedOut(engine);
+      yield* detachStale(engine);
     }
     return result;
   },
   (effect, engine, token) =>
     effect.pipe(
       Effect.ensuring(releaseAttempt(engine, token.attemptId)),
-      Effect.mapError(failed("storage")),
+      storageErrors(engine),
       Effect.uninterruptible,
     ),
 );
@@ -310,10 +317,8 @@ const queuePhoto = Effect.fn("Client.photo")(function* (engine: Engine, queuing:
   yield* ready(engine);
   const id = yield* queuing.freshId;
   const queued = { ...queuing.photo, id, membership: engine.state.membership };
-  const target = yield* storage(engine).pipe(Effect.mapError(failed("storage")));
-  yield* target
-    .queuePhoto(queued)
-    .pipe(Effect.tapError(checkUpgrade(engine)), Effect.mapError(failed("storage")));
+  const target = yield* storage(engine).pipe(storageErrors(engine));
+  yield* target.queuePhoto(queued).pipe(storageErrors(engine));
   yield* Effect.forkDetach(drainPhotos(engine).pipe(Effect.ignore));
   return queued.id;
 });
@@ -360,6 +365,7 @@ function engineFor(options: ClientOptions): Engine {
     signals: Option.none(),
     timer: Option.none(),
     worker: Option.none(),
+    durableEpoch: 0,
     session: 0,
   };
 }

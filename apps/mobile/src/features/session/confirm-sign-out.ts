@@ -8,7 +8,7 @@ import type { ClientPort } from "./host";
 interface Consent<E, R> {
   readonly host: Pick<
     ClientPort<E, R>,
-    "wake" | "pendingCount" | "beginSignOut" | "cancelSignOut" | "finishSignOut"
+    "pendingCount" | "beginSignOut" | "cancelSignOut" | "finishSignOut"
   >;
   readonly config: ApiConfig;
   readonly android: boolean;
@@ -46,8 +46,7 @@ export const signOutWithConsent = Effect.fn("session.signOutWithConsent")(functi
     if (!(yield* confirm(warning(attempt.pending, android)))) return;
     attempt = yield* host.beginSignOut(attempt.pending);
   }
-  if (attempt.kind === "stale") return yield* host.wake;
-  if (attempt.kind === "busy") return;
+  if (attempt.kind !== "started") return;
   const { attemptId, sessionEpoch } = attempt;
   const result = yield* Effect.result(revoke(config, android));
   if (result._tag === "Failure") {

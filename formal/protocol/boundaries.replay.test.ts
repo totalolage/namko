@@ -110,6 +110,7 @@ test("revocation after lease retirement preserves a peer write and fences the ol
     const consent = yield* store.beginSignOut({
       membership: "writer",
       attemptId: "old",
+      expectedSessionEpoch: yield* store.sessionEpoch,
       expectedPending: 0,
       now: 0,
       expiresAt: 10,

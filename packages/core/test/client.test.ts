@@ -1016,7 +1016,6 @@ test("a stale tab cannot start sign-out for a newer account", async () => {
     await stale.start();
     await peer.start();
     await peer.run(peer.client.logout);
-    expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
     server.member("m2");
     await peer.start();
     expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
@@ -1122,3 +1121,100 @@ test("access refresh preserves pending edits when logout cleared the durable ses
     await tab.stop();
   }
 });
+
+for (const status of ["waiting", "declined", "removed"]) {
+  test(`rejected push after a missed logout preserves the journal for a ${status} account`, async () => {
+    const server = createFakeServer();
+    const stale = device(server);
+    const peer = device(server, stale.store);
+    try {
+      await stale.start();
+      await peer.start();
+      await Effect.runPromise(stale.store.record(operation("unsent")));
+      await peer.run(peer.client.logout);
+      server.active.delete("m1");
+      server.refuse({ status: 200, body: { status } });
+      await peer.start();
+      expect(stale.state()?.status).toBe("ready");
+      await stale.sync();
+      expect(stale.state()).toMatchObject({ status, operations: [] });
+      expect((await journal(stale.store)).pending).toEqual(["unsent"]);
+    } finally {
+      await stale.stop();
+      await peer.stop();
+    }
+  });
+}
+
+test("offline stale sign-out immediately detaches the mirror after a missed logout", async () => {
+  const server = createFakeServer();
+  server.log.push(operation("private"));
+  const stale = device(server);
+  const peer = device(server, stale.store);
+  try {
+    await stale.start();
+    await peer.start();
+    await peer.run(peer.client.logout);
+    server.faults.offline = true;
+    expect(stale.state()?.operations).toHaveLength(1);
+    expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
+    expect(stale.state()).toMatchObject({
+      status: "login",
+      membership: "",
+      offline: false,
+      operations: [],
+    });
+  } finally {
+    await stale.stop();
+    await peer.stop();
+  }
+});
+
+test("consent from a previous sign-in cannot fence a replacement edit at the same count", async () => {
+  const server = createFakeServer();
+  const stale = device(server);
+  const peer = device(server, stale.store);
+  try {
+    await stale.start();
+    await peer.start();
+    await Effect.runPromise(stale.store.record(operation("first")));
+    const pending = await stale.run(stale.client.pendingCount);
+    expect(pending).toBe(1);
+    await peer.run(peer.client.logout);
+    await peer.start();
+    await Effect.runPromise(stale.store.record(operation("replacement")));
+    expect(await peer.run(peer.client.pendingCount)).toBe(pending);
+    expect(await stale.run(stale.client.beginSignOut(pending))).toEqual({ kind: "stale" });
+    expect(stale.state()?.status).toBe("login");
+    expect(await session(stale.store)).toEqual(Option.some("m1"));
+    expect((await journal(stale.store)).pending).toEqual(["replacement"]);
+    await peer.send(milk);
+  } finally {
+    await stale.stop();
+    await peer.stop();
+  }
+});
+
+for (const action of ["pendingCount", "beginSignOut"]) {
+  test(`${action} reports incompatible storage after an IndexedDB upgrade`, async () => {
+    const fake = createFakeIndexedDb();
+    const name = "namko-signout";
+    const tab = device(createFakeServer(), undefined, {
+      store: openIndexedDbStore({ name, factory: fake.factory, keyRange: fakeKeyRange }),
+    });
+    try {
+      await tab.start();
+      const upgraded = Promise.withResolvers<void>();
+      fake.factory.open(name, indexedDbVersion + 1).onsuccess = () => upgraded.resolve();
+      await upgraded.promise;
+      const failure =
+        action === "pendingCount"
+          ? await tab.run(Effect.flip(tab.client.pendingCount))
+          : await tab.run(Effect.flip(tab.client.beginSignOut(0)));
+      expect(failure.reason).toBe("storage");
+      expect(tab.state()).toMatchObject({ status: "incompatible", offline: false });
+    } finally {
+      await tab.stop();
+    }
+  });
+}

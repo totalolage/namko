@@ -136,7 +136,6 @@ function account(context: {
     else {
       const attempt = yield* client.beginSignOut(expectedPending).pipe(Effect.mapError(stale));
       if (attempt.kind === "stale") {
-        yield* Effect.provideService(client.wake, HttpClient.HttpClient, http);
         return yield* refuse("stale", "Session changed");
       }
       if (attempt.kind !== "started") return attempt;

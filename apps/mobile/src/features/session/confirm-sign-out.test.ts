@@ -44,7 +44,6 @@ async function run(input: Scenario) {
       android: input.android ?? false,
       confirm: (message) => Effect.sync(() => prompts.push(message) !== input.cancelAt),
       host: {
-        wake: Effect.sync(() => calls.push("wake")),
         pendingCount: Effect.succeed(input.pending),
         beginSignOut: (expected) =>
           Effect.sync((): BeginSignOutResult => {
@@ -118,13 +117,13 @@ test("Android warns about local credentials and removes them even without a conn
   expect(calls).toEqual(["begin:3", "post", `remove:${sessionKey}`, "finish:owner:7"]);
 });
 
-test("stale consent wakes the current session without posting or removing Android credentials", async () => {
+test("stale consent skips revocation and preserves Android credentials", async () => {
   const attempts = await Promise.all([
     run({ pending: 1, stale: true }),
     run({ pending: 1, android: true, stale: true }),
   ]);
   for (const { calls, result } of attempts) {
     expect(result._tag).toBe("Success");
-    expect(calls).toEqual(["begin:1", "wake"]);
+    expect(calls).toEqual(["begin:1"]);
   }
 });

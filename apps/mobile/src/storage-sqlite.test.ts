@@ -119,6 +119,7 @@ const run = Effect.runPromise;
 const failure = <A>(effect: Effect.Effect<A, StoreError>) => effect.pipe(Effect.flip, run);
 const attempt = {
   membership: "m1",
+  expectedSessionEpoch: 1,
   expectedPending: 0,
   attemptId: "owner",
   now: 10,
@@ -287,14 +288,15 @@ test("expired revocation cannot release a newer session or clear another attempt
   await run(store.beginSignOut(attempt));
   await run(store.release);
   await run(store.remember("m1"));
-  expect(await run(store.beginSignOut({ ...attempt, attemptId: "new" }))).toEqual({
+  const renewed = { ...attempt, expectedSessionEpoch: 2 };
+  expect(await run(store.beginSignOut({ ...renewed, attemptId: "new" }))).toEqual({
     kind: "started",
     attemptId: "new",
     sessionEpoch: 2,
   });
   expect(await run(store.finishSignOut(finish))).toBe("expired");
   expect(await run(store.session)).toEqual(Option.some("m1"));
-  expect(await run(store.beginSignOut(attempt))).toEqual({ kind: "busy" });
+  expect(await run(store.beginSignOut(renewed))).toEqual({ kind: "busy" });
   await run(store.cancelSignOut("new"));
   await run(store.record(operation("allowed"), { now: 15 }));
 });
@@ -306,15 +308,16 @@ test("lease expiry isolates offline access while lock takeover allows recovery",
   expect(await run(store.finishSignOut({ ...finish, now: 20 }))).toBe("expired");
   expect(await run(store.session)).toEqual(Option.none());
   await run(store.remember("m1"));
-  await run(store.beginSignOut(attempt));
+  const renewed = { ...attempt, expectedSessionEpoch: 2 };
+  await run(store.beginSignOut(renewed));
   await run(store.clearStaleSignOut({ now: 15, force: true }));
-  expect(await run(store.beginSignOut(attempt))).toEqual({
+  expect(await run(store.beginSignOut(renewed))).toEqual({
     kind: "started",
     attemptId: "owner",
     sessionEpoch: 2,
   });
   await run(store.forget("m2"));
-  expect(await run(store.beginSignOut(attempt))).toEqual({ kind: "busy" });
+  expect(await run(store.beginSignOut(renewed))).toEqual({ kind: "busy" });
   await run(store.forget("m1"));
   await run(store.record(operation("new"), { now: 15 }));
 });

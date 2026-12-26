@@ -41,6 +41,7 @@ export function storeContract(contract: Contract) {
   const { name, fresh } = contract;
   const attempt = {
     membership: "m1",
+    expectedSessionEpoch: 1,
     expectedPending: 1,
     attemptId: "a",
     now: 10,
@@ -62,6 +63,35 @@ export function storeContract(contract: Contract) {
         yield* store.record(operation("unfenced"), { now: 11 });
         const remembered = yield* store.session;
         expect(remembered).toEqual(Option.some("m2"));
+        yield* store.close;
+      }),
+    ));
+  test(`${name}: old consent cannot fence a new session with the same membership and count`, () =>
+    run(
+      Effect.gen(function* () {
+        const { store } = yield* fresh;
+        yield* store.remember("m1");
+        yield* store.record(operation("first"));
+        const expectedSessionEpoch = yield* store.sessionEpoch;
+        const expectedPending = yield* store.pendingCount("m1");
+        expect(expectedPending).toBe(1);
+        yield* store.release;
+        yield* store.remember("m1");
+        yield* store.acknowledge([operation("first")]);
+        yield* store.record(operation("replacement"));
+        const replacementCount = yield* store.pendingCount("m1");
+        expect(replacementCount).toBe(expectedPending);
+        const renewedEpoch = yield* store.sessionEpoch;
+        expect(renewedEpoch).toBe(expectedSessionEpoch + 1);
+        const stale = yield* store.beginSignOut({
+          ...attempt,
+          expectedPending,
+          expectedSessionEpoch,
+        });
+        expect(stale).toEqual({ kind: "stale" });
+        yield* store.record(operation("unfenced"), { now: 11 });
+        const remembered = yield* store.session;
+        expect(remembered).toEqual(Option.some("m1"));
         yield* store.close;
       }),
     ));

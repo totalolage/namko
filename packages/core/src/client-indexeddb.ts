@@ -337,6 +337,13 @@ function storeOver(connection: Connection): ClientStore {
       return done;
     });
   return {
+    sessionEpoch: transact(connection, [meta], "readonly", (tx) => {
+      let epoch = 0;
+      withEpoch(tx, (value) => {
+        epoch = value;
+      });
+      return () => epoch;
+    }),
     session: transact(connection, [meta], "readonly", readSession),
     remember: (membership) => write([meta], (tx) => rememberIn(tx, membership)),
     release: write([meta], (tx) => {
@@ -420,8 +427,10 @@ function countIn(tx: IdbTransaction, scope: Rows, next?: (pending: number) => vo
 function beginIn(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput) {
   let read = (): BeginSignOutResult => ({ kind: "stale" });
   after(tx.objectStore(meta).get("session"), (value) => {
-    if (decodeMeta(value).pipe(sessionOf, Option.contains(input.membership)))
-      read = beginCurrent(tx, scope, input);
+    if (!decodeMeta(value).pipe(sessionOf, Option.contains(input.membership))) return;
+    withEpoch(tx, (epoch) => {
+      if (epoch === input.expectedSessionEpoch) read = beginCurrent(tx, scope, input);
+    });
   });
   return () => read();
 }
@@ -435,17 +444,15 @@ function beginCurrent(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput)
         result = { kind: "changed", pending };
         return;
       }
-      withEpoch(tx, (sessionEpoch) => {
-        const { membership, attemptId, expiresAt } = input;
-        tx.objectStore(meta).put({
-          key: "signingOut",
-          membership,
-          attemptId,
-          expiresAt,
-          sessionEpoch,
-        });
-        result = { kind: "started", attemptId, sessionEpoch };
+      const { membership, attemptId, expiresAt, expectedSessionEpoch: sessionEpoch } = input;
+      tx.objectStore(meta).put({
+        key: "signingOut",
+        membership,
+        attemptId,
+        expiresAt,
+        sessionEpoch,
       });
+      result = { kind: "started", attemptId, sessionEpoch };
     });
   });
   return (): BeginSignOutResult => result;
