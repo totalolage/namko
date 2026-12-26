@@ -102,3 +102,36 @@ test("rollback is offered only to the targeted runtime running a downloaded bund
       }
   }
 });
+
+test("revocation after lease retirement preserves a peer write and fences the old offline session", () =>
+  Effect.gen(function* () {
+    const store = createMemoryStore();
+    yield* store.remember("writer");
+    const consent = yield* store.beginSignOut({
+      membership: "writer",
+      attemptId: "old",
+      expectedSessionEpoch: yield* store.sessionEpoch,
+      expectedPending: 0,
+      now: 0,
+      expiresAt: 10,
+      lockHeld: false,
+    });
+    expect(consent.kind).toBe("started");
+    if (consent.kind !== "started") return;
+    for (const operation of changes) {
+      const fenced = yield* Effect.result(store.record(operation, { now: 9 }));
+      expect(fenced).toMatchObject({ _tag: "Failure", failure: { reason: "signing-out" } });
+    }
+    for (const operation of changes) yield* store.record(operation, { now: 10 });
+    const finish = { ...consent, now: 11, lockHeld: false };
+    const revoked = yield* store.finishSignOut(finish);
+    expect(revoked).toBe("expired");
+    const session = yield* store.session;
+    expect(session._tag).toBe("None");
+    const durable = yield* store.open("writer");
+    expect(durable.pending).toEqual(["add", "remove"]);
+    yield* store.remember("writer");
+    yield* store.finishSignOut(finish);
+    const newer = yield* store.session;
+    expect(newer._tag).toBe("Some");
+  }).pipe(Effect.runPromise));

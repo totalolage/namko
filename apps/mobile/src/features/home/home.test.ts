@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import { locale, setLocale } from "../../locale";
 import { project } from "../core";
+import { initialState } from "../session/gate";
 import {
   directoryOwner,
   retainDirectory,
@@ -9,6 +10,7 @@ import {
   smartLaunchRoute,
   summarizeDirectory,
 } from "../session/household-requests";
+import { syncView } from "../sync/sync";
 import {
   buildHomeDashboard,
   cookingTileMeta,
@@ -288,4 +290,22 @@ describe("mobile home presentation", () => {
       }),
     ).toBeNull();
   });
+});
+
+test("a deferred closure leaves Home on the same dashboard", () => {
+  const list = project([]);
+  const home = { list, membership: "me", pendingRequests: [] };
+  for (const deferredClosure of [false, true]) {
+    const client = {
+      ...initialState,
+      pending: 1,
+      deferred: deferredClosure ? 1 : 0,
+      deferredClosure,
+    };
+    const { pendingClosure } = syncView(client)(list);
+    expect(buildHomeDashboard({ ...home, pendingClosure })).toEqual({
+      state: "empty",
+      pendingClosure: deferredClosure,
+    });
+  }
 });

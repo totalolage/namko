@@ -39,6 +39,129 @@ const run = (effect: Effect.Effect<void, StoreError>) => Effect.runPromise(effec
 /** Durability rules every ClientStore adapter must meet. */
 export function storeContract(contract: Contract) {
   const { name, fresh } = contract;
+  const attempt = {
+    membership: "m1",
+    expectedSessionEpoch: 1,
+    expectedPending: 1,
+    attemptId: "a",
+    now: 10,
+    expiresAt: 20,
+    lockHeld: false,
+  };
+  test(`${name}: stale sign-out cannot fence or release another session`, () =>
+    run(
+      Effect.gen(function* () {
+        const { store } = yield* fresh;
+        yield* store.remember("m1");
+        yield* store.record(operation("mine"));
+        yield* store.release;
+        const absent = yield* store.beginSignOut(attempt);
+        expect(absent).toEqual({ kind: "stale" });
+        yield* store.remember("m2");
+        const stale = yield* store.beginSignOut({ ...attempt, lockHeld: true });
+        expect(stale).toEqual({ kind: "stale" });
+        yield* store.record(operation("unfenced"), { now: 11 });
+        const remembered = yield* store.session;
+        expect(remembered).toEqual(Option.some("m2"));
+        yield* store.close;
+      }),
+    ));
+  test(`${name}: old consent cannot fence a new session with the same membership and count`, () =>
+    run(
+      Effect.gen(function* () {
+        const { store } = yield* fresh;
+        yield* store.remember("m1");
+        yield* store.record(operation("first"));
+        const expectedSessionEpoch = yield* store.sessionEpoch;
+        const expectedPending = yield* store.pendingCount("m1");
+        expect(expectedPending).toBe(1);
+        yield* store.release;
+        yield* store.remember("m1");
+        yield* store.acknowledge([operation("first")]);
+        yield* store.record(operation("replacement"));
+        const replacementCount = yield* store.pendingCount("m1");
+        expect(replacementCount).toBe(expectedPending);
+        const renewedEpoch = yield* store.sessionEpoch;
+        expect(renewedEpoch).toBe(expectedSessionEpoch + 1);
+        const stale = yield* store.beginSignOut({
+          ...attempt,
+          expectedPending,
+          expectedSessionEpoch,
+        });
+        expect(stale).toEqual({ kind: "stale" });
+        yield* store.record(operation("unfenced"), { now: 11 });
+        const remembered = yield* store.session;
+        expect(remembered).toEqual(Option.some("m1"));
+        yield* store.close;
+      }),
+    ));
+  test(`${name}: sign-out checks durable count and blocks writes but permits acknowledgements`, () =>
+    run(
+      Effect.gen(function* () {
+        const { store, reopen } = yield* fresh;
+        yield* store.remember("m1");
+        const changed = yield* store.beginSignOut(attempt);
+        expect(changed).toEqual({ kind: "changed", pending: 0, membership: "m1", sessionEpoch: 1 });
+        yield* store.record(operation("mine"));
+        const before = yield* store.pendingCount("m1");
+        expect(before).toBe(1);
+        const started = yield* store.beginSignOut(attempt);
+        expect(started.kind).toBe("started");
+        if (started.kind !== "started") return;
+        yield* store.cancelSignOut("wrong");
+        yield* store.clearStaleSignOut({ now: 19, force: false });
+        const competing = yield* store.beginSignOut({ ...attempt, attemptId: "b" });
+        expect(competing).toEqual({ kind: "busy" });
+        const live = yield* Effect.result(store.record(operation("blocked"), { now: 19 }));
+        expect(live).toMatchObject({ _tag: "Failure", failure: { reason: "signing-out" } });
+        const locked = yield* Effect.result(
+          store.record(operation("blocked"), { now: 21, locksAvailable: true }),
+        );
+        expect(locked).toMatchObject({ _tag: "Failure", failure: { reason: "signing-out" } });
+        yield* store.acknowledge([operation("mine")]);
+        const after = yield* store.pendingCount("m1");
+        expect(after).toBe(0);
+        const finished = yield* store.finishSignOut({ ...started, now: 21, lockHeld: true });
+        expect(finished).toBe("released");
+        yield* store.close;
+        const again = yield* reopen;
+        const restarted = yield* again.session;
+        expect(restarted).toEqual(Option.none());
+        expect(ids((yield* again.open("m1")).operations)).toEqual(["mine"]);
+        yield* again.close;
+      }),
+    ));
+  test(`${name}: cancellation, stale takeover and expiry preserve subsequent sign-ins`, () =>
+    run(
+      Effect.gen(function* () {
+        const { store } = yield* fresh;
+        yield* store.remember("m1");
+        yield* store.record(operation("first"));
+        yield* store.beginSignOut(attempt);
+        yield* store.cancelSignOut("a");
+        expect((yield* store.beginSignOut(attempt)).kind).toBe("started");
+        yield* store.clearStaleSignOut({ now: 11, force: true });
+        expect((yield* store.beginSignOut(attempt)).kind).toBe("started");
+        yield* store.clearStaleSignOut({ now: 20, force: false });
+        const started = yield* store.beginSignOut(attempt);
+        expect(started.kind).toBe("started");
+        if (started.kind !== "started") return;
+        yield* store.record(operation("late"), { now: 20 });
+        const finish = { ...started, now: 21, lockHeld: false };
+        const retired = yield* store.finishSignOut({ ...finish, now: 11 });
+        expect(retired).toBe("expired");
+        const released = yield* store.session;
+        expect(released).toEqual(Option.none());
+        const count = yield* store.pendingCount("m1");
+        expect(count).toBe(2);
+        yield* store.remember("m1");
+        const delayed = yield* store.finishSignOut(finish);
+        expect(delayed).toBe("expired");
+        const newer = yield* store.session;
+        expect(newer).toEqual(Option.some("m1"));
+        yield* store.close;
+      }),
+    ));
   test(`${name}: pending operations and cursor survive a restart`, () =>
     run(
       Effect.gen(function* () {

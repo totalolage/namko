@@ -74,10 +74,7 @@ export const buildHomeDashboard = (input: {
   homeDashboard({
     projection: input.shop,
     membership: input.model.client.membership,
-    pendingClosure: pendingClosure({
-      operations: input.model.client.operations,
-      pending: input.model.client.pending,
-    }),
+    pendingClosure: pendingClosure(input.model.client),
     pendingRequests: pendingRequestsOf(input.model.members),
   });
 

@@ -31,10 +31,12 @@ interface Database {
   version: number;
   readonly tables: Map<string, Table>;
   readonly connections: Set<Connection>;
+  readonly transactions: Array<() => void>;
 }
 interface Tracker {
   open: number;
   readonly settle: () => void;
+  readonly enqueue: (work: () => void) => void;
 }
 
 const isList = (key: Key): key is readonly Key[] => Arr.isArray(key);
@@ -82,7 +84,7 @@ function request<T>(work: () => T, track: Tracker): IdbRequest<T> {
     onerror: null,
   };
   track.open++;
-  queueMicrotask(() => {
+  track.enqueue(() => {
     result = Option.some(work());
     req.onsuccess?.();
     track.open--;
@@ -133,6 +135,10 @@ function objectStore(table: Table, track: Tracker): IdbObjectStore {
 export function createFakeIndexedDb() {
   const databases = new Map<string, Database>();
   let interrupting = false;
+  const history: Array<{ names: string[]; durability: string | undefined }> = [];
+  const errors: Error[] = [];
+  let opens = 0;
+  let abortError: Error | null = null;
   /** While on, every transaction aborts at commit, as if the process died. */
   const interrupt = (on: boolean) => {
     interrupting = on;
@@ -143,11 +149,17 @@ export function createFakeIndexedDb() {
     for (const name of names) {
       const table = database.tables.get(name);
       if (table === undefined) throw new Error(`No store ${name}`);
-      staged.set(name, { keyPath: table.keyPath, rows: new Map(table.rows) });
+      staged.set(name, { keyPath: table.keyPath, rows: new Map() });
     }
     let done = false;
     const tx: IdbTransaction = {
-      error: null,
+      get error() {
+        return abortError;
+      },
+      abort: () => {
+        done = true;
+        tx.onabort?.();
+      },
       oncomplete: null,
       onerror: null,
       onabort: null,
@@ -157,9 +169,15 @@ export function createFakeIndexedDb() {
         return objectStore(table, track);
       },
     };
+    let settled = false;
     const commit = () => {
-      if (done || track.open > 0) return;
+      if (settled || track.open > 0) return;
+      settled = true;
+      database.transactions.shift();
+      database.transactions[0]?.();
+      if (done) return;
       done = true;
+      if (abortError !== null) return tx.onerror?.();
       if (interrupting) return tx.onabort?.();
       for (const [name, table] of staged) {
         const target = database.tables.get(name);
@@ -167,8 +185,24 @@ export function createFakeIndexedDb() {
       }
       tx.oncomplete?.();
     };
-    const track: Tracker = { open: 0, settle: () => queueMicrotask(commit) };
-    track.settle();
+    const waiting: Array<() => void> = [];
+    let active = false;
+    const track: Tracker = {
+      open: 0,
+      settle: () => queueMicrotask(commit),
+      enqueue: (work) => {
+        if (active) queueMicrotask(work);
+        else waiting.push(work);
+      },
+    };
+    const start = () =>
+      queueMicrotask(() => {
+        active = true;
+        for (const [name, table] of staged) table.rows = new Map(database.tables.get(name)?.rows);
+        for (const work of waiting) queueMicrotask(work);
+        track.settle();
+      });
+    if (database.transactions.push(start) === 1) start();
     return tx;
   }
 
@@ -176,6 +210,7 @@ export function createFakeIndexedDb() {
     const db: Connection = {
       closed: false,
       onversionchange: null,
+      onclose: null,
       close: () => {
         db.closed = true;
         database.connections.delete(db);
@@ -183,7 +218,10 @@ export function createFakeIndexedDb() {
       createObjectStore: (name, options) => {
         database.tables.set(name, { keyPath: options.keyPath, rows: new Map() });
       },
-      transaction: (names) => {
+      transaction: (names, _mode, options) => {
+        history.push({ names, durability: options?.durability });
+        const error = errors.shift();
+        if (error !== undefined) throw error;
         if (db.closed) throw new Error("Connection is closed");
         return transaction(database, names);
       },
@@ -202,6 +240,7 @@ export function createFakeIndexedDb() {
       version: 0,
       tables: new Map(),
       connections: new Set(),
+      transactions: [],
     };
     databases.set(name, database);
     if (version < database.version) return req.onerror?.();
@@ -220,12 +259,15 @@ export function createFakeIndexedDb() {
 
   const factory: IndexedDbFactory = {
     open: (name, version) => {
+      opens++;
       let db = Option.none<Connection>();
       const req: IdbOpenRequest = {
         get result() {
           return Option.getOrThrow(db);
         },
-        error: null,
+        get error() {
+          return Object.assign(new Error("newer"), { name: "VersionError" });
+        },
         onsuccess: null,
         onerror: null,
         onupgradeneeded: null,
@@ -240,5 +282,24 @@ export function createFakeIndexedDb() {
     },
   };
 
-  return { factory, interrupt, databases };
+  return {
+    factory,
+    interrupt,
+    databases,
+    history,
+    errors,
+    get opens() {
+      return opens;
+    },
+    failCommit: (error: Error | null) => {
+      abortError = error;
+    },
+    evict: () => {
+      for (const database of databases.values())
+        for (const db of database.connections) {
+          db.close();
+          db.onclose?.();
+        }
+    },
+  };
 }

@@ -49,6 +49,8 @@ const readyState = (membership: string): ClientState => ({
   membership,
   operations: [],
   pending: 0,
+  deferred: 0,
+  deferredClosure: false,
   offline: false,
 });
 
@@ -57,6 +59,8 @@ const signedOutState: ClientState = {
   membership: "",
   operations: [],
   pending: 0,
+  deferred: 0,
+  deferredClosure: false,
   offline: false,
 };
 
@@ -120,6 +124,7 @@ test("web local enrichment client caches manifest and blobs per membership, wipe
     const service = yield* makeEnrichmentClient({
       origin: "https://namko.test",
       platform: "web",
+      enrichmentSignals: Stream.empty,
       reconnects: Stream.fromQueue(reconnects),
       http,
       membership: Effect.suspend(() =>
@@ -181,21 +186,8 @@ test("web local enrichment client caches manifest and blobs per membership, wipe
   }).pipe(Effect.scoped, Effect.runPromise);
 });
 
-test("web local enrichment client refreshes on enrichment SSE signal and closes stream on leave", async () => {
-  const listeners = new Map<string, () => void>();
-  let closed = false;
+test("web enrichment refreshes only for signals matching the active membership", async () => {
   let fetches = 0;
-  const prevSource = Reflect.get(globalThis, "EventSource");
-  class FakeEventSource {
-    addEventListener(type: string, listener: () => void) {
-      listeners.set(type, listener);
-    }
-    close() {
-      closed = true;
-    }
-  }
-  Reflect.set(globalThis, "EventSource", FakeEventSource);
-
   const http = HttpClient.make((request, url) => {
     if (url.pathname === "/api/enrichment") {
       fetches += 1;
@@ -209,34 +201,32 @@ test("web local enrichment client refreshes on enrichment SSE signal and closes 
     return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })));
   });
 
-  try {
-    await Effect.gen(function* () {
-      const states = yield* Queue.unbounded<ClientState>();
-      const reconnects = yield* Queue.unbounded<void>();
-      yield* makeEnrichmentClient({
-        origin: "https://namko.test",
-        platform: "web",
-        reconnects: Stream.fromQueue(reconnects),
-        http,
-        membership: Effect.succeed("m1"),
-        states: Stream.fromQueue(states),
-        latestMembership: () => "m1",
-      });
-      yield* Queue.offer(states, readyState("m1"));
-      yield* Effect.sleep("25 millis");
-      const before = fetches;
-      const fire = listeners.get("enrichment");
-      expect(fire).toBeDefined();
-      fire?.();
-      yield* Effect.sleep("25 millis");
-      expect(fetches).toBeGreaterThan(before);
-      yield* Queue.offer(states, signedOutState);
-      yield* Effect.sleep("25 millis");
-      expect(closed).toBe(true);
-    }).pipe(Effect.scoped, Effect.runPromise);
-  } finally {
-    Reflect.set(globalThis, "EventSource", prevSource);
-  }
+  await Effect.gen(function* () {
+    const states = yield* Queue.unbounded<ClientState>();
+    const signals = yield* Queue.unbounded<string>();
+    const service = yield* makeEnrichmentClient({
+      origin: "https://namko.test",
+      platform: "web",
+      reconnects: Stream.empty,
+      enrichmentSignals: Stream.fromQueue(signals),
+      http,
+      membership: Effect.succeed("m1"),
+      states: Stream.fromQueue(states),
+      latestMembership: () => "m1",
+    });
+    const revision = (next: number) =>
+      service.enrichments.pipe(
+        Stream.filter((snapshot) => snapshot.manifest.revision === next),
+        Stream.runHead,
+        Effect.timeout("3 seconds"),
+      );
+    yield* Queue.offer(states, readyState("m1"));
+    yield* revision(sample.revision + 1);
+    yield* Queue.offer(signals, "other");
+    yield* Queue.offer(signals, "m1");
+    yield* revision(sample.revision + 2);
+    expect(fetches).toBe(2);
+  }).pipe(Effect.scoped, Effect.runPromise);
 });
 
 test("regenerateRecipeImage sends exact body for adjust vs regenerate, trims/omits blank instructions, never detaches and maps errors", async () => {
@@ -276,6 +266,7 @@ test("regenerateRecipeImage sends exact body for adjust vs regenerate, trims/omi
     const service = yield* makeEnrichmentClient({
       origin: "https://namko.test",
       platform: "web",
+      enrichmentSignals: Stream.empty,
       reconnects: Stream.fromQueue(reconnects),
       http,
       membership: Effect.succeed("m1"),

@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
+import type { SignOutConsent } from "../../../../packages/core/src/client-store";
 import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
 import { searchKey } from "../../../../packages/core/src/ingredient-lookup";
 import { fresh, Household, HouseholdError, type Intent } from "../household";
@@ -109,6 +110,26 @@ const loadMembersWithAi = Effect.fn("Perform.loadMembers")(function* (
   });
 });
 
+const signOut = Effect.fn("Perform.signOut")(function* (
+  household: Household["Service"],
+  consent: SignOutConsent | undefined,
+) {
+  const snapshot = consent ?? (yield* household.signOutSnapshot);
+  if (consent === undefined && snapshot.pending > 0)
+    return AppMessage.SignOutNeedsConfirm({ consent: snapshot });
+  const outcome = yield* household.signOut(snapshot);
+  if (outcome.kind === "changed") {
+    const { pending, membership, sessionEpoch } = outcome;
+    return AppMessage.SignOutNeedsConfirm({ consent: { pending, membership, sessionEpoch } });
+  }
+  if (outcome.kind === "busy")
+    return yield* HouseholdError.make({
+      reason: "rejected",
+      detail: "Sign-out already in progress",
+    });
+  return AppMessage.SucceededAction({ action: "SignOut" });
+});
+
 const online = (
   household: Household["Service"],
   action: Action,
@@ -120,7 +141,7 @@ const online = (
     case "SignIn":
       return Effect.as(household.signIn, done);
     case "SignOut":
-      return Effect.as(household.signOut, done);
+      return signOut(household, action.consent);
     case "LoadMembers":
       return loadMembersWithAi(household);
     case "Invite":

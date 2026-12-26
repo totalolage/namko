@@ -20,7 +20,7 @@ import { freshId } from "../ids";
 import { ItemIcon } from "../plan/photo-surface";
 import { useHousehold, useSend } from "../session/hooks";
 import { useTabNavigation } from "../session/tab-navigation";
-import { type SyncView, syncView } from "../sync/sync";
+import { listStatus, syncView } from "../sync/sync";
 import { Completion } from "./completion";
 import { joinIntent } from "./finish";
 import {
@@ -97,24 +97,15 @@ function SaveFailure({ size }: Pick<NoteProps, "size">) {
 
 interface StatusProps {
   readonly view: ListView;
-  readonly sync: SyncView;
-  /** The last local change could not be saved. */
-  readonly failed: boolean;
+  readonly status: ReturnType<typeof listStatus>;
 }
 
-function Notices({ view, sync, failed }: StatusProps) {
+function Notices({ status }: Pick<StatusProps, "status">) {
   return (
     <>
-      {sync.pendingClosure && (
-        <Note
-          body={t("Na nový seznam už můžete přidávat.", "До нового списку вже можна додавати.")}
-          title={t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
-          tone="warn"
-        />
-      )}
       {/* While rows remain, the footer shows these without resizing the list. */}
-      {sync.conflicts.length > 0 && view.everythingBought && <ConflictButton />}
-      {failed && view.everythingBought && <SaveFailure />}
+      {status.showConflict && <ConflictButton />}
+      {status.showFailure && <SaveFailure />}
     </>
   );
 }
@@ -157,14 +148,14 @@ function TripStatus({ view }: { readonly view: ListView }) {
   );
 }
 
-function ListTop({ view, sync, failed }: StatusProps) {
+function ListTop({ view, status }: StatusProps) {
   return (
     <View className="gap-2 px-5 pb-1 pt-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
         <TripButton view={view} />
       </View>
-      <Notices failed={failed} sync={sync} view={view} />
+      <Notices status={status} />
       <Progress
         label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
         value={progress(view)}
@@ -306,7 +297,7 @@ function Basket({
 }
 
 /** What the footer shows beside the add button, if anything. All have the same height. */
-function footerAction({ view, sync, failed }: StatusProps) {
+function footerAction({ view, status }: StatusProps) {
   if (view.everythingBought)
     return (
       <Button
@@ -315,8 +306,8 @@ function footerAction({ view, sync, failed }: StatusProps) {
         onPress={() => router.push("/finish")}
       />
     );
-  if (failed) return <SaveFailure size="compact" />;
-  return sync.conflicts.length > 0 ? <ConflictButton /> : undefined;
+  if (status.failed) return <SaveFailure size="compact" />;
+  return status.conflict ? <ConflictButton /> : undefined;
 }
 
 function Footer(status: StatusProps) {
@@ -350,17 +341,16 @@ export function ListScreen() {
   const view = listView(membership)(list);
   const basket = useArrivalOrder(view.basket);
   const sync = syncView(snapshot.client)(list);
-  if (
-    view.empty &&
-    !sync.pendingClosure &&
-    sync.conflicts.length === 0 &&
-    !snapshot.failed &&
-    list.purchases.length === 0
-  )
-    return <EmptyList />;
+  const status = listStatus({
+    view,
+    sync,
+    failed: snapshot.failed,
+    purchases: list.purchases.length,
+  });
+  if (status.empty) return <EmptyList />;
   return (
     <View className="flex-1 bg-paper">
-      <ListTop failed={snapshot.failed} sync={sync} view={view} />
+      <ListTop status={status} view={view} />
       <AnchoredList
         basket={<Basket basket={basket} catalog={list.catalog} photos={list.itemPhotos} />}
         label={t("Položky", "Товари")}
@@ -368,7 +358,7 @@ export function ListScreen() {
         rows={Arr.map(view.outstanding, rowKey)}
         todo={<Todo list={list} view={view} />}
       />
-      <Footer failed={snapshot.failed} sync={sync} view={view} />
+      <Footer status={status} view={view} />
     </View>
   );
 }

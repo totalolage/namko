@@ -323,13 +323,8 @@ export const shopping = (input: {
   return input.shop.participants.includes(input.me) ? "shopping" : "idle";
 };
 
-/** A finish recorded locally that the server has not acknowledged yet (S2). */
-export const pendingClosure = (input: {
-  readonly operations: readonly Operation[];
-  readonly pending: number;
-}) =>
-  input.pending > 0 &&
-  Arr.some(input.operations.slice(-input.pending), (operation) => operation.kind === "finish");
+export const pendingClosure = (input: { readonly deferredClosure: boolean }) =>
+  input.deferredClosure;
 
 export const multipliers = [0.5, 1, 1.5, 2, 3] as const;
 

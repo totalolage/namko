@@ -150,53 +150,68 @@ export function Hero({ symbol }: { readonly symbol: SymbolName }) {
 }
 
 export function Header({
+  deferredClosure,
   onHousehold,
   onHome,
   initials,
 }: {
+  readonly deferredClosure: boolean;
   readonly onHousehold: () => void;
   readonly onHome: () => void;
   readonly initials: readonly string[];
 }) {
   const { height, width } = useWindowDimensions();
   return (
-    <View
-      className={cn(
-        "flex-row items-center justify-between bg-cream",
-        height < 700 ? "py-1" : "py-2.5",
-        width <= 365 ? "px-3.5" : "px-5",
-      )}
-    >
-      <Pressable
-        accessibilityLabel={t("Ňamko", "Нямко")}
-        accessibilityRole="button"
-        onPress={onHome}
-        className="min-h-11 justify-center"
+    <View className="shrink-0 bg-cream">
+      <View
+        className={cn(
+          "flex-row items-center justify-between",
+          height < 700 ? "py-1" : "py-2.5",
+          width <= 365 ? "px-3.5" : "px-5",
+        )}
       >
-        <Brand />
-      </Pressable>
-      <Pressable
-        accessibilityLabel={t("Domácnost", "Домівка")}
-        accessibilityRole="button"
-        onPress={onHousehold}
-        className="min-h-11 flex-row items-center"
-      >
-        {initials.length === 0 && <Icon name="people" color={leaf} />}
-        {Arr.map(initials, (letter, index) => (
-          <View
-            key={index === 0 ? "first" : "second"}
-            className={cn(
-              "size-9.5 items-center justify-center rounded-full border-2 border-cream",
-              index === 0 ? "bg-apricot" : "-ml-2 bg-mint",
-            )}
+        <Pressable
+          accessibilityLabel={t("Ňamko", "Нямко")}
+          accessibilityRole="button"
+          onPress={onHome}
+          className="min-h-11 justify-center"
+        >
+          <Brand />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t("Domácnost", "Домівка")}
+          accessibilityRole="button"
+          onPress={onHousehold}
+          className="min-h-11 flex-row items-center"
+        >
+          {initials.length === 0 && <Icon name="people" color={leaf} />}
+          {Arr.map(initials, (letter, index) => (
+            <View
+              key={index === 0 ? "first" : "second"}
+              className={cn(
+                "size-9.5 items-center justify-center rounded-full border-2 border-cream",
+                index === 0 ? "bg-apricot" : "-ml-2 bg-mint",
+              )}
+            >
+              <Text className={cn("text-sm font-bold", index === 0 ? "text-cocoa" : "text-pine")}>
+                {letter}
+              </Text>
+            </View>
+          ))}
+          <Text className="ml-2 text-home font-bold text-leaf">{t("Doma", "Вдома")}</Text>
+        </Pressable>
+      </View>
+      <View accessibilityLiveRegion="polite" className="h-6 justify-center px-2">
+        {deferredClosure && (
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            className="text-center text-sm font-bold text-warn-ink"
           >
-            <Text className={cn("text-sm font-bold", index === 0 ? "text-cocoa" : "text-pine")}>
-              {letter}
-            </Text>
-          </View>
-        ))}
-        <Text className="ml-2 text-home font-bold text-leaf">{t("Doma", "Вдома")}</Text>
-      </Pressable>
+            {t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }

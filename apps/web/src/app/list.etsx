@@ -701,12 +701,21 @@ const TripBar = (props: ScreenProps) => {
   const state = shopping({ shop: props.shop, me });
   const others = Arr.filter(props.shop.participants, (p) => p !== me);
   const closing = pendingClosure(props.model.client);
+  const closure = t(
+    " Uzavření nákupu čeká na připojení.",
+    " Закриття покупок очікує на підключення.",
+  );
   return (
     <div class="flex flex-wrap items-center gap-2">
       <p class="grow text-sm text-muted" role="status">
         {tripStatus({ participants: props.shop.participants.length, state, others: others.length })}
-        {closing &&
-          t(" Uzavření nákupu čeká na připojení.", " Закриття покупок очікує на підключення.")}
+        <span
+          title={closing ? undefined : closure}
+          class={closing ? "" : "invisible after:content-[attr(title)]"}
+          aria-hidden={closing ? undefined : "true"}
+        >
+          {closing ? closure : ""}
+        </span>
       </p>
       {state === "idle" && (
         <Button size="compact" onClick={Msg.ClickedJoin()}>

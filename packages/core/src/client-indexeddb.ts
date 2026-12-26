@@ -1,10 +1,26 @@
 import * as Arr from "effect/Array";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
-import { type ClientStore, type Journal, type Page, type Photo, StoreError } from "./client-store";
+import * as Semaphore from "effect/Semaphore";
+import {
+  type BeginSignOutInput,
+  type BeginSignOutResult,
+  type ClientStore,
+  type FinishSignOutInput,
+  type FinishSignOutResult,
+  type Journal,
+  type Page,
+  type Photo,
+  type RecordOptions,
+  type SignOutFence,
+  StoreError,
+  type StoreErrorReason,
+} from "./client-store";
 import { Operation } from "./operations";
 
 // Structural subset of the IndexedDB API, so the adapter type-checks without DOM types.
@@ -26,7 +42,7 @@ interface Meta {
   readonly cursor: number;
   readonly seq: number;
 }
-export type Stored = Row | Meta | Photo;
+export type Stored = Row | Meta | Photo | (SignOutFence & { readonly key: string });
 export interface IdbRequest<T> {
   readonly result: T;
   readonly error: Error | null;
@@ -42,14 +58,20 @@ export interface IdbObjectStore {
 export interface IdbTransaction {
   readonly error: Error | null;
   readonly objectStore: (name: string) => IdbObjectStore;
+  readonly abort: () => void;
   oncomplete: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { target?: { error?: Error | null } }) => void) | null;
   onabort: (() => void) | null;
 }
 export interface IdbDatabase {
   readonly createObjectStore: (name: string, options: { keyPath: string | string[] }) => void;
-  readonly transaction: (names: string[], mode: "readonly" | "readwrite") => IdbTransaction;
+  readonly transaction: (
+    names: string[],
+    mode: "readonly" | "readwrite",
+    options?: { durability: "strict" },
+  ) => IdbTransaction;
   readonly close: () => void;
+  onclose: (() => void) | null;
   onversionchange: (() => void) | null;
 }
 export interface IdbOpenRequest extends IdbRequest<IdbDatabase> {
@@ -113,38 +135,129 @@ function upgrade(db: IdbDatabase, oldVersion: number) {
   }
 }
 
-const storeError = (cause: Error | null) =>
-  StoreError.make({ cause: cause ?? new Error("Storage transaction aborted") });
+function failure(reason: StoreErrorReason) {
+  return StoreError.make({ reason, cause: new Error(`IndexedDB: ${reason}`) });
+}
 
-function connect(factory: IndexedDbFactory, name: string) {
+function storeError(cause: unknown) {
+  const name = Predicate.hasProperty(cause, "name") ? cause.name : "";
+  switch (name) {
+    case "QuotaExceededError":
+      return failure("quota");
+    case "VersionError":
+      return failure("version-changed");
+    case "InvalidStateError":
+    case "UnknownError":
+      return failure("unavailable");
+    default:
+      return failure("aborted");
+  }
+}
+
+function connect(connection: Connection) {
   return Effect.callback<IdbDatabase, StoreError>((resume) => {
-    const request = factory.open(name, indexedDbVersion);
+    let abandoned = false;
+    const request = connection.factory.open(connection.name, indexedDbVersion);
     request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
-    request.onblocked = () =>
-      resume(Effect.fail(storeError(new Error("Close other Namko tabs to upgrade storage"))));
+    request.onblocked = () => {
+      abandoned = true;
+      resume(Effect.fail(failure("aborted")));
+    };
     request.onerror = () => resume(Effect.fail(storeError(request.error)));
     request.onsuccess = () => {
       const db = request.result;
-      // A newer tab is upgrading. Step aside so it is not blocked.
-      db.onversionchange = () => db.close();
+      if (abandoned) return db.close();
+      connection.db = db;
+      db.onclose = () => {
+        if (connection.db === db) {
+          connection.db = undefined;
+          connection.evicted = true;
+        }
+      };
+      db.onversionchange = () => {
+        connection.closed = "version-changed";
+        db.close();
+      };
       resume(Effect.succeed(db));
     };
-  });
+    return Effect.sync(() => {
+      abandoned = true;
+    });
+  }).pipe(Effect.catchDefect((cause) => Effect.fail(storeError(cause))));
 }
 
-/** Runs work in one transaction and succeeds with its result only after commit. */
+interface Connection {
+  readonly name: string;
+  readonly factory: IndexedDbFactory;
+  readonly keyRange: KeyRangeFactory;
+  readonly guard: Semaphore.Semaphore;
+  db: IdbDatabase | undefined;
+  closed: StoreErrorReason | undefined;
+  evicted: boolean;
+}
+
+const handle = Effect.fn("IndexedDB.handle")(function* (connection: Connection, attempt: number) {
+  if (connection.closed !== undefined) return yield* failure(connection.closed);
+  if (connection.db !== undefined) return connection.db;
+  if (attempt > 0 || connection.evicted) yield* Effect.sleep(25 * 2 ** Math.max(0, attempt - 1));
+  connection.evicted = false;
+  return yield* connect(connection);
+});
+
+function useDatabase<T>(
+  connection: Connection,
+  work: (db: IdbDatabase) => Effect.Effect<T, StoreError>,
+  attempt = 0,
+): Effect.Effect<T, StoreError> {
+  const guarded = connection.guard.withPermits(1);
+  return guarded(handle(connection, attempt)).pipe(
+    Effect.flatMap((db) =>
+      work(db).pipe(
+        Effect.tapError((error) =>
+          guarded(
+            Effect.sync(() => {
+              if (error.reason === "unavailable" && connection.db === db) {
+                db.close();
+                connection.db = undefined;
+              }
+            }),
+          ),
+        ),
+      ),
+    ),
+    Effect.catchIf(
+      (error) => error.reason === "unavailable" && attempt < 3 && connection.closed === undefined,
+      () => useDatabase(connection, work, attempt + 1),
+    ),
+  );
+}
+
+type Mode = "readonly" | "readwrite";
+/** All requests are queued synchronously in the transaction's native callbacks. */
 function transact<T>(
-  db: IdbDatabase,
-  mode: "readonly" | "readwrite",
+  connection: Connection,
+  names: string[],
+  mode: Mode,
   work: (tx: IdbTransaction) => () => T,
 ) {
-  return Effect.callback<T, StoreError>((resume) => {
-    const tx = db.transaction(stores, mode);
-    const result = work(tx);
-    tx.oncomplete = () => resume(Effect.sync(result));
-    tx.onerror = () => resume(Effect.fail(storeError(tx.error)));
-    tx.onabort = () => resume(Effect.fail(storeError(tx.error)));
-  }).pipe(Effect.catchDefect((cause) => Effect.fail(StoreError.make({ cause }))));
+  return useDatabase(connection, (db) =>
+    Effect.callback<T, StoreError>((resume) => {
+      const tx = beginTransaction(db, names, mode);
+      const result = work(tx);
+      tx.oncomplete = () => resume(Effect.sync(result));
+      tx.onerror = (event) => resume(Effect.fail(storeError(event?.target?.error ?? tx.error)));
+      tx.onabort = () => resume(Effect.fail(storeError(tx.error)));
+      return Effect.try({ try: () => tx.abort(), catch: storeError }).pipe(Effect.ignore);
+    }).pipe(
+      Effect.catchDefect((cause) => Effect.fail(storeError(cause))),
+      Effect.provideService(References.PreventSchedulerYield, true),
+    ),
+  );
+}
+
+function beginTransaction(db: IdbDatabase, names: string[], mode: Mode) {
+  if (mode === "readonly") return db.transaction(names, mode);
+  return db.transaction(names, mode, { durability: "strict" });
 }
 
 function after<T>(request: IdbRequest<T>, next: (value: T) => void) {
@@ -201,40 +314,183 @@ export const openIndexedDbStore = Effect.fn("openIndexedDbStore")(function* (
   const factory = options.factory ?? (browserFactory(available) ? available : undefined);
   const keyRange: KeyRangeFactory | undefined =
     options.keyRange ?? Reflect.get(globalThis, "IDBKeyRange");
-  if (factory === undefined || keyRange === undefined)
-    return yield* StoreError.make({ cause: new Error("IndexedDB is unavailable") });
-  const db = yield* connect(factory, options.name);
-  return storeOver({ db, keyRange });
+  if (factory === undefined || keyRange === undefined) return yield* failure("unavailable");
+  const connection: Connection = {
+    name: options.name,
+    factory,
+    keyRange,
+    guard: yield* Semaphore.make(1),
+    db: undefined,
+    closed: undefined,
+    evicted: false,
+  };
+  yield* useDatabase(connection, () => Effect.void);
+  return storeOver(connection);
 });
 
-interface Connection {
-  readonly db: IdbDatabase;
-  readonly keyRange: KeyRangeFactory;
-}
+const journalStores = [operations, meta];
 
 function storeOver(connection: Connection): ClientStore {
-  const { db } = connection;
-  const write = (work: (tx: IdbTransaction) => void) =>
-    transact(db, "readwrite", (tx) => {
+  const write = (names: string[], work: (tx: IdbTransaction) => void) =>
+    transact(connection, names, "readwrite", (tx) => {
       work(tx);
       return done;
     });
   return {
-    session: transact(db, "readonly", readSession),
-    remember: (membership) =>
-      write((tx) => tx.objectStore(meta).put({ ...emptyMeta("session"), value: membership })),
-    release: write((tx) => tx.objectStore(meta).delete("session")),
+    sessionEpoch: transact(connection, [meta], "readonly", (tx) => {
+      let epoch = 0;
+      withEpoch(tx, (value) => {
+        epoch = value;
+      });
+      return () => epoch;
+    }),
+    session: transact(connection, [meta], "readonly", readSession),
+    remember: (membership) => write([meta], (tx) => rememberIn(tx, membership)),
+    release: write([meta], (tx) => {
+      tx.objectStore(meta).delete("session");
+      tx.objectStore(meta).delete("signingOut");
+    }),
     open: (membership) =>
-      transact(db, "readonly", (tx) => readJournal(tx, rows(connection, membership))),
-    record: (operation) => write((tx) => recordIn(tx, operation)),
-    acknowledge: (acknowledged) => write((tx) => acknowledgeIn(tx, acknowledged)),
-    apply: (page) => write((tx) => applyIn(tx, page)),
-    forget: (membership) => write((tx) => forgetIn(tx, rows(connection, membership))),
-    queuePhoto: (photo) => write((tx) => tx.objectStore(photos).put(photo)),
-    photos: (membership) => transact(db, "readonly", (tx) => readPhotos(tx, membership)),
-    removePhoto: (id) => write((tx) => tx.objectStore(photos).delete(id)),
-    close: Effect.sync(() => db.close()),
+      transact(connection, journalStores, "readonly", (tx) =>
+        readJournal(tx, rows(connection, membership)),
+      ),
+    pendingCount: (membership) =>
+      transact(connection, [operations], "readonly", (tx) =>
+        countIn(tx, rows(connection, membership)),
+      ),
+    record: (operation, options) => record(connection, operation, options),
+    acknowledge: (acknowledged) => write([operations], (tx) => acknowledgeIn(tx, acknowledged)),
+    apply: (page) => write(journalStores, (tx) => applyIn(tx, page)),
+    forget: (membership) => write(stores, (tx) => forgetIn(tx, rows(connection, membership))),
+    ...fencing(connection, write),
+    queuePhoto: (photo) => write([photos], (tx) => tx.objectStore(photos).put(photo)),
+    photos: (membership) =>
+      transact(connection, [photos], "readonly", (tx) => readPhotos(tx, membership)),
+    removePhoto: (id) => write([photos], (tx) => tx.objectStore(photos).delete(id)),
+    close: connection.guard.withPermits(1)(
+      Effect.sync(() => {
+        connection.closed = "unavailable";
+        connection.db?.close();
+      }),
+    ),
   };
+}
+
+const decodeFence = Schema.decodeUnknownOption(
+  Schema.Struct({
+    membership: Schema.String,
+    attemptId: Schema.String,
+    sessionEpoch: Schema.Int,
+    expiresAt: Schema.Finite,
+  }),
+);
+
+function withFence(tx: IdbTransaction, next: (fence: SignOutFence | undefined) => void) {
+  after(tx.objectStore(meta).get("signingOut"), (value) =>
+    next(Option.getOrUndefined(decodeFence(value))),
+  );
+}
+
+function removeFence(tx: IdbTransaction, matches: (fence: SignOutFence) => boolean) {
+  withFence(tx, (fence) => {
+    if (fence !== undefined && matches(fence)) tx.objectStore(meta).delete("signingOut");
+  });
+}
+
+function withEpoch(tx: IdbTransaction, next: (epoch: number) => void) {
+  after(tx.objectStore(meta).get("sessionEpoch"), (value) =>
+    next(Option.getOrUndefined(decodeMeta(value))?.seq ?? 0),
+  );
+}
+
+function rememberIn(tx: IdbTransaction, membership: string) {
+  const table = tx.objectStore(meta);
+  after(table.get("session"), (value) => {
+    if (decodeMeta(value).pipe(sessionOf, Option.contains(membership))) return;
+    withEpoch(tx, (epoch) => table.put({ ...emptyMeta("sessionEpoch"), seq: epoch + 1 }));
+    table.put({ ...emptyMeta("session"), value: membership });
+  });
+}
+
+function countIn(tx: IdbTransaction, scope: Rows, next?: (pending: number) => void) {
+  let pending = 0;
+  after(tx.objectStore(operations).getAll(scope.range), (found) => {
+    pending = Arr.filter(
+      found,
+      (row) => Predicate.hasProperty(row, "pending") && row.pending === true,
+    ).length;
+    next?.(pending);
+  });
+  return () => pending;
+}
+
+function beginIn(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput) {
+  let read = (): BeginSignOutResult => ({ kind: "stale" });
+  after(tx.objectStore(meta).get("session"), (value) => {
+    if (!decodeMeta(value).pipe(sessionOf, Option.contains(input.membership))) return;
+    withEpoch(tx, (epoch) => {
+      if (epoch === input.expectedSessionEpoch) read = beginCurrent(tx, scope, input);
+    });
+  });
+  return () => read();
+}
+
+function beginCurrent(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput) {
+  let result: BeginSignOutResult = { kind: "busy" };
+  withFence(tx, (fence) => {
+    if (fence !== undefined && !input.lockHeld && input.now < fence.expiresAt) return;
+    countIn(tx, scope, (pending) => {
+      if (pending !== input.expectedPending) {
+        result = {
+          kind: "changed",
+          pending,
+          membership: input.membership,
+          sessionEpoch: input.expectedSessionEpoch,
+        };
+        return;
+      }
+      const { membership, attemptId, expiresAt, expectedSessionEpoch: sessionEpoch } = input;
+      tx.objectStore(meta).put({
+        key: "signingOut",
+        membership,
+        attemptId,
+        expiresAt,
+        sessionEpoch,
+      });
+      result = { kind: "started", attemptId, sessionEpoch };
+    });
+  });
+  return (): BeginSignOutResult => result;
+}
+
+function finishIn(tx: IdbTransaction, input: FinishSignOutInput) {
+  let result: FinishSignOutResult = "expired";
+  withFence(tx, (fence) => {
+    if (fence?.attemptId !== input.attemptId) return;
+    if (input.lockHeld || input.now < fence.expiresAt) result = "released";
+    tx.objectStore(meta).delete("signingOut");
+  });
+  withEpoch(tx, (epoch) => {
+    if (epoch === input.sessionEpoch) tx.objectStore(meta).delete("session");
+  });
+  return (): FinishSignOutResult => result;
+}
+
+function guardRecord(
+  tx: IdbTransaction,
+  operation: Operation,
+  options: RecordOptions & { now: number },
+) {
+  let blocked = false;
+  withFence(tx, (fence) => {
+    if (fence?.membership === operation.membership) {
+      blocked = options.locksAvailable === true || options.now < fence.expiresAt;
+      if (blocked) return;
+      tx.objectStore(meta).delete("signingOut");
+    }
+    recordIn(tx, operation);
+  });
+  return () => blocked;
 }
 
 interface Rows {
@@ -298,6 +554,7 @@ function applyIn(tx: IdbTransaction, page: Page) {
 
 function forgetIn(tx: IdbTransaction, scope: Rows) {
   const { membership } = scope;
+  removeFence(tx, (fence) => fence.membership === membership);
   tx.objectStore(operations).delete(scope.range);
   tx.objectStore(meta).delete(journalKey(membership));
   after(tx.objectStore(meta).get("session"), (found) => {
@@ -317,4 +574,36 @@ function readPhotos(tx: IdbTransaction, membership: string) {
     queued = Arr.filter(decodePhotos(found), (p) => p.membership === membership);
   });
   return () => queued;
+}
+
+const record = Effect.fn("IndexedDB.record")(function* (
+  connection: Connection,
+  operation: Operation,
+  options?: RecordOptions,
+) {
+  const now = yield* Clock.currentTimeMillis;
+  const blocked = yield* transact(connection, journalStores, "readwrite", (tx) =>
+    guardRecord(tx, operation, { now, ...options }),
+  );
+  if (blocked) return yield* failure("signing-out");
+});
+
+function fencing(
+  connection: Connection,
+  write: (names: string[], work: (tx: IdbTransaction) => void) => Effect.Effect<void, StoreError>,
+): Pick<ClientStore, "beginSignOut" | "cancelSignOut" | "finishSignOut" | "clearStaleSignOut"> {
+  return {
+    beginSignOut: (input) =>
+      transact(connection, journalStores, "readwrite", (tx) =>
+        beginIn(tx, rows(connection, input.membership), input),
+      ),
+    cancelSignOut: (id) =>
+      write([meta], (tx) => removeFence(tx, (fence) => fence.attemptId === id)),
+    finishSignOut: (input) =>
+      transact(connection, [meta], "readwrite", (tx) => finishIn(tx, input)),
+    clearStaleSignOut: (input) =>
+      write([meta], (tx) =>
+        removeFence(tx, (fence) => input.force || input.now >= fence.expiresAt),
+      ),
+  };
 }

@@ -1,9 +1,10 @@
 import * as Effect from "effect/Effect";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { fork, type RequestServices } from "../../runtime/request-intent";
 import { type Intent, project } from "../core";
 import { host } from "./app-session";
+import { browserWake, canWake, foregroundWake } from "./wake";
 
 /** The client state and whether the last local write failed. */
 export const useSession = () => useSyncExternalStore(host.subscribe, host.snapshot, host.snapshot);
@@ -26,16 +27,26 @@ export function useSend() {
 /** Starts the session for the app's lifetime and stops it on unmount. */
 export const startSession = () => {
   const cancel = fork(host.start);
-  const reconnect = () => {
-    if (host.snapshot().client.status === "ready") fork(host.retry);
+  const wake = () => {
+    if (canWake(host.snapshot().client.status)) fork(host.wake);
   };
-  if (Platform.OS === "web") globalThis.addEventListener("online", reconnect);
+  const unsubscribe = subscribeWake(wake);
   return () => {
-    if (Platform.OS === "web") globalThis.removeEventListener("online", reconnect);
+    unsubscribe();
     cancel();
     fork(host.stop);
   };
 };
+
+function subscribeWake(wake: () => void) {
+  if (Platform.OS === "web")
+    return browserWake({ window: globalThis, page: Reflect.get(globalThis, "document"), wake });
+  const subscription = AppState.addEventListener(
+    "change",
+    foregroundWake({ initial: AppState.currentState, wake }),
+  );
+  return () => subscription.remove();
+}
 
 /** Rechecks access or retries the first sync. */
 export const retrySession = () => {

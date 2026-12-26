@@ -1,4 +1,3 @@
-import * as Arr from "effect/Array";
 import { choiceLabel } from "../../../../../packages/core/src/locale";
 import { locale, t } from "../../locale";
 import type { ClientState, Conflict, Intent, List } from "../core";
@@ -12,18 +11,10 @@ export interface SyncView {
 
 export const syncView =
   (state: ClientState) =>
-  (list: Pick<List, "trip" | "conflicts">): SyncView => {
-    // The journal mirror places pending operations after confirmed ones.
-    const closedHere = Arr.some(
-      Arr.takeRight(state.operations, state.pending),
-      (op) =>
-        op.kind === "finish" && op.trip === list.trip - 1 && op.membership === state.membership,
-    );
-    return {
-      conflicts: list.conflicts,
-      pendingClosure: closedHere && state.offline,
-    };
-  };
+  (list: Pick<List, "conflicts">): SyncView => ({
+    conflicts: list.conflicts,
+    pendingClosure: state.deferredClosure,
+  });
 
 /** Any active member can resolve. The first resolution the server accepts wins. */
 export const resolveIntent =
@@ -46,4 +37,22 @@ export function settledMessage(chosen: string) {
     `Vaše volba: ${label}. Pokud někdo rozhodl dřív, platí jeho volba.`,
     `Ваш вибір: ${label}. Якщо хтось вирішив раніше, діє його вибір.`,
   );
+}
+
+/** Only unresolved decisions and failed saves can change the list layout. */
+export function listStatus(input: {
+  readonly view: { readonly empty: boolean; readonly everythingBought: boolean };
+  readonly sync: Pick<SyncView, "conflicts">;
+  readonly failed: boolean;
+  readonly purchases: number;
+}) {
+  const { view, sync, failed, purchases } = input;
+  const conflict = sync.conflicts.length > 0;
+  return {
+    empty: view.empty && !conflict && !failed && purchases === 0,
+    showConflict: view.everythingBought && conflict,
+    showFailure: view.everythingBought && failed,
+    conflict,
+    failed,
+  };
 }

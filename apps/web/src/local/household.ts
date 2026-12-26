@@ -12,7 +12,14 @@ import {
   clientHttp,
   createClient,
 } from "../../../../packages/core/src/client";
-import { Household, HouseholdError, Members, type Refusal } from "../household";
+import type { SignOutConsent } from "../../../../packages/core/src/client-store";
+import {
+  Household,
+  HouseholdError,
+  Members,
+  type Refusal,
+  type SignOutOutcome,
+} from "../household";
 import { makeEnrichmentClient } from "./enrichment";
 
 /** The household origin and how the app was opened. Supplied by the browser entry. */
@@ -20,7 +27,7 @@ export interface Place {
   readonly origin: string;
   readonly platform: "web" | "pwa";
   readonly navigate: (url: string) => void;
-  /** Emits when the browser regains a connection, so queued work uploads without waiting. */
+  /** Emits on reconnect, page show or return to the foreground, so queued work uploads without waiting. */
   readonly reconnects: Stream.Stream<unknown>;
 }
 
@@ -111,33 +118,60 @@ function account(context: {
   readonly client: Client;
   readonly http: HttpClient.HttpClient;
   readonly url: Address;
+  readonly withoutMembership: () => boolean;
 }) {
   const { place, client, http, url } = context;
+  const revoke = http
+    .execute(
+      HttpClientRequest.post(url("/api/auth/sign-out")).pipe(HttpClientRequest.bodyJsonUnsafe({})),
+    )
+    .pipe(
+      Effect.flatMap(checked),
+      Effect.timeout("20 seconds"),
+      Effect.mapError(() => refuse("offline", "Sign-out needs a connection")),
+    );
+  const stale = () => refuse("stale", "Could not access the current session");
+  const signOut = Effect.fn("Household.signOut")(function* (consent: SignOutConsent) {
+    // Waiting, declined and removed accounts have no household journal to fence.
+    if (context.withoutMembership()) {
+      if (consent.membership !== "") return yield* stale();
+      yield* revoke;
+    } else {
+      const attempt = yield* client.beginSignOut(consent).pipe(Effect.mapError(stale));
+      if (attempt.kind === "stale") {
+        return yield* refuse("stale", "Session changed");
+      }
+      if (attempt.kind !== "started") return attempt;
+      const { attemptId, sessionEpoch } = attempt;
+      yield* revoke.pipe(Effect.onError(() => client.cancelSignOut(attemptId).pipe(Effect.ignore)));
+      yield* client.finishSignOut({ attemptId, sessionEpoch }).pipe(Effect.mapError(stale));
+    }
+    yield* Effect.sync(() => place.navigate("/"));
+    return { kind: "signed-out" } satisfies SignOutOutcome;
+  });
   return {
-    signIn: http
-      .execute(
-        HttpClientRequest.post(url("/api/auth/sign-in/social")).pipe(
-          HttpClientRequest.bodyJsonUnsafe({ provider: "google", callbackURL: "/?desktop=1" }),
-        ),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(SignIn)),
-        Effect.flatMap(({ url: target }) => Effect.sync(() => place.navigate(target))),
-        Effect.mapError(() => refuse("offline", "Google sign-in could not start")),
-      ),
-    signOut: http
-      .execute(
-        HttpClientRequest.post(url("/api/auth/sign-out")).pipe(
-          HttpClientRequest.bodyJsonUnsafe({}),
-        ),
-      )
-      .pipe(
-        Effect.flatMap(checked),
-        Effect.andThen(client.logout),
-        Effect.andThen(Effect.sync(() => place.navigate("/"))),
-        Effect.mapError(() => refuse("offline", "Sign-out needs a connection")),
-      ),
+    signIn: signIn(place, http, url),
+    signOutSnapshot: Effect.suspend(() =>
+      context.withoutMembership()
+        ? Effect.succeed({ pending: 0, membership: "", sessionEpoch: 0 })
+        : client.signOutSnapshot.pipe(Effect.mapError(stale)),
+    ),
+    signOut,
   };
+}
+
+function signIn(place: Place, http: HttpClient.HttpClient, url: Address) {
+  return http
+    .execute(
+      HttpClientRequest.post(url("/api/auth/sign-in/social")).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ provider: "google", callbackURL: "/?desktop=1" }),
+      ),
+    )
+    .pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(SignIn)),
+      Effect.flatMap(({ url: target }) => Effect.sync(() => place.navigate(target))),
+      Effect.mapError(() => refuse("offline", "Google sign-in could not start")),
+    );
 }
 
 function journal(
@@ -145,15 +179,8 @@ function journal(
   http: HttpClient.HttpClient,
 ): Pick<Services, "states" | "send" | "sync"> {
   const provideHttp = Effect.provideService(HttpClient.HttpClient, http);
-  const states = Stream.callback<ClientState>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => client.subscribe((state) => Queue.offerUnsafe(queue, state))),
-      (unsubscribe) => Effect.sync(unsubscribe),
-    ),
-  );
-
   return {
-    states,
+    states: clientStream(client.subscribe),
     send: Effect.fn("Household.send")((intent) =>
       provideHttp(client.send(intent)).pipe(
         Effect.mapError((error) =>
@@ -176,6 +203,10 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
   yield* Effect.forkScoped(client.start);
 
   const provideHttp = Effect.provideService(HttpClient.HttpClient, http);
+  const withoutMembership = () => {
+    const status = latest?.status;
+    return status === "waiting" || status === "declined" || status === "removed";
+  };
   const membership = Effect.suspend(() => activeMembership(latest));
   const request = Effect.fn("Household.request")(
     function* (build: (membership: string) => HttpClientRequest.HttpClientRequest) {
@@ -190,8 +221,11 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     ),
   );
   yield* place.reconnects.pipe(
-    Stream.filter(() => latest?.status === "ready"),
-    Stream.runForEach(() => provideHttp(client.sync)),
+    Stream.filter(
+      () =>
+        latest?.status === "ready" || latest?.status === "waiting" || latest?.status === "error",
+    ),
+    Stream.runForEach(() => provideHttp(client.wake)),
     Effect.forkScoped,
   );
   const url = (path: string) => `${place.origin}${path}`;
@@ -203,16 +237,32 @@ export const makeHousehold = Effect.fn("Household.open")(function* (place: Place
     http,
     membership,
     states: journalServices.states,
+    enrichmentSignals: clientStream(client.onEnrichment),
     latestMembership: () => (latest?.status === "ready" ? latest.membership : ""),
   });
 
   return Household.of({
     ...directory(request, url),
-    ...account({ place, client, http, url }),
+    ...account({
+      place,
+      client,
+      http,
+      url,
+      withoutMembership,
+    }),
     ...journalServices,
     ...enrichment,
   });
 });
+
+function clientStream<A>(subscribe: (listener: (value: A) => void) => () => void) {
+  return Stream.callback<A>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => subscribe((value) => Queue.offerUnsafe(queue, value))),
+      (unsubscribe) => Effect.sync(unsubscribe),
+    ),
+  );
+}
 
 function activeMembership(latest: ClientState | null) {
   if (latest === null || latest.status !== "ready" || latest.membership === "")

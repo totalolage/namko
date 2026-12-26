@@ -17,25 +17,6 @@ import { openEnrichmentCache } from "../../enrichment-storage";
 import { fork } from "../../runtime/request-intent";
 import { api, host } from "../session/app-session";
 
-interface EventSourceLike {
-  readonly addEventListener: (type: string, listener: () => void) => void;
-  readonly close: () => void;
-}
-
-type EventSourceCtor = new (
-  url: string,
-  init?: { readonly withCredentials?: boolean },
-) => EventSourceLike;
-
-function openEnrichmentStream(origin: string, membership: string): EventSourceLike | undefined {
-  if (origin === "" || membership === "") return undefined;
-  const Source: EventSourceCtor | undefined = Reflect.get(globalThis, "EventSource");
-  if (Source === undefined) return undefined;
-  return new Source(`${origin}/api/sync/events?membership=${encodeURIComponent(membership)}`, {
-    withCredentials: true,
-  });
-}
-
 export interface EnrichmentSnapshot {
   readonly membership: string;
   readonly manifest: EnrichmentManifest;
@@ -45,7 +26,6 @@ const listeners = new Set<() => void>();
 const blobMemory = new Map<string, string>();
 let state: EnrichmentSnapshot = { membership: "", manifest: emptyEnrichmentManifest };
 let cachePromise: EnrichmentCache | undefined;
-let stream: EventSourceLike | undefined;
 let started = false;
 let lastMembership = "";
 
@@ -62,11 +42,6 @@ const getCache = Effect.fn("EnrichmentClient.getCache")(function* () {
   return opened;
 });
 
-function closeStream() {
-  stream?.close();
-  stream = undefined;
-}
-
 const refreshEnrichment = Effect.fn("EnrichmentClient.refresh")(function* (membership: string) {
   if (api.origin === "" || membership === "") return;
   const since = state.membership === membership ? state.manifest.revision : undefined;
@@ -81,15 +56,6 @@ const refreshEnrichment = Effect.fn("EnrichmentClient.refresh")(function* (membe
   const cache = yield* getCache();
   yield* Effect.ignore(cache.writeManifest(membership, result));
 });
-
-function attachStream(membership: string) {
-  const opened = openEnrichmentStream(api.origin, membership);
-  if (opened === undefined) return;
-  opened.addEventListener("enrichment", () => {
-    fork(refreshEnrichment(membership));
-  });
-  stream = opened;
-}
 
 const forgetPrevious = Effect.fn("EnrichmentClient.forgetPrevious")(function* (
   cache: EnrichmentCache,
@@ -107,7 +73,6 @@ const activateMembership = Effect.fn("EnrichmentClient.activate")(function* (
 ) {
   const cache = yield* getCache();
   yield* forgetPrevious(cache, previous, membership);
-  closeStream();
   if (membership === "") {
     state = { membership: "", manifest: emptyEnrichmentManifest };
     emit();
@@ -118,7 +83,6 @@ const activateMembership = Effect.fn("EnrichmentClient.activate")(function* (
     .pipe(Effect.orElseSucceed(() => emptyEnrichmentManifest));
   state = { membership, manifest: cached };
   emit();
-  attachStream(membership);
   yield* refreshEnrichment(membership);
 });
 
@@ -138,6 +102,9 @@ function ensureEnrichmentStarted() {
   if (started) return;
   started = true;
   host.subscribe(handleHostSnapshot);
+  host.onEnrichment((membership) => {
+    if (membership === lastMembership) fork(refreshEnrichment(membership));
+  });
   handleHostSnapshot();
 }
 
