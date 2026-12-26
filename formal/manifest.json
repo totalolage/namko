@@ -246,7 +246,7 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "38b80122450d69e4c33b7cb06df4b1e2d2f8ec9c73480764054aaaa2a385a185"
+          "sha256": "c37e231fd54617f12273f651552fef09439b8d39412c066003804ba7949433ab"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "6a0e7fc8f8528193c50e6b2ac11db1b7acf2967c820239ef3d43e7608bb0b9ad"
+          "sha256": "7ce410d80f71802ba46edd99f5879195faebed2eb6fdb3eb0d14d4452d4bf95d"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -310,7 +310,7 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "38b80122450d69e4c33b7cb06df4b1e2d2f8ec9c73480764054aaaa2a385a185"
+          "sha256": "c37e231fd54617f12273f651552fef09439b8d39412c066003804ba7949433ab"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -318,7 +318,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "6a0e7fc8f8528193c50e6b2ac11db1b7acf2967c820239ef3d43e7608bb0b9ad"
+          "sha256": "7ce410d80f71802ba46edd99f5879195faebed2eb6fdb3eb0d14d4452d4bf95d"
         },
         {
           "path": "packages/core/src/pack-sizes.ts",
