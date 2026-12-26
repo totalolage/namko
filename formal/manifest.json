@@ -407,27 +407,27 @@
         },
         {
           "path": "packages/core/src/client-store.ts",
-          "sha256": "6d2a7715fff43f511b2e9dcdee3a31b8fec98ca8aa8add2c71d5a4a951b89ee1"
+          "sha256": "6e9a724a21af6dafa89102054e6d8a4bf94044c6ba0883eced0de294b22b3e38"
         },
         {
           "path": "packages/core/src/client.ts",
-          "sha256": "d1ac60ee30b1cb3dc39b6afbfcb34d9bfbe4810b479ac323eb73bb226de06fdf"
+          "sha256": "dd1feec59d92f4702bc59508ba41608ff8cfe037ade54c4aea37d851d1bb2e59"
         },
         {
           "path": "packages/core/src/client-engine.ts",
-          "sha256": "3846d047d793736b3830db7471197a6918536d7574275804780755087311f458"
+          "sha256": "42a64576d5e8e35da25cf9bdd66a812d056e9289d4c06dbaf0bd30951e6a57bd"
         },
         {
           "path": "packages/core/src/client-indexeddb.ts",
-          "sha256": "ef05c1be2a21a0fc66a1a5a573f984533547b57ef7479cd8aaefc627dcb4384b"
+          "sha256": "6825adc68d84fd955b9cdae9ea7cda0ee6cc52c345ef07b97a3faaf11a9a5c48"
         },
         {
           "path": "packages/core/src/client-mirror.ts",
-          "sha256": "fe3ab2905085d26856c95814481fdfc6c2636dc124ca4cad8614d093a77cdbb6"
+          "sha256": "b7d9331b29b460683af684a6e6e1318d604bad89ecc4b4cec0e0bb6964ff584b"
         },
         {
           "path": "apps/mobile/src/storage-sqlite.ts",
-          "sha256": "39c5420fec6e47207a39bced8220bc1806b578fbc9700eb5c688b0636cfe5d1b"
+          "sha256": "cf93dafdac43e07e41cd0507cd4cd15f4d92c392aad74aa7e89ef6b2ed0cdd27"
         },
         {
           "path": "apps/server/src/sync/service.ts",
@@ -595,11 +595,11 @@
       "coveredFiles": [
         {
           "path": "formal/protocol/boundaries.replay.test.ts",
-          "sha256": "56ef3b4e5317364b6ad1d080b9bb639217197a9396028b39c68bdd44d655dd26"
+          "sha256": "57d78a708cb780ac1eb6a64c789960e3010f796aef06243f19779cabde2d72b1"
         },
         {
           "path": "packages/core/test/client.test.ts",
-          "sha256": "7ae98af3e0fbaef8d38196fa83d151580dee6b9491869e317c8289f6478c282f"
+          "sha256": "1d54f46654d8537de86c707d5ea2670095c0bfa52f1ecb1d15924e453ee65a5f"
         },
         {
           "path": "apps/server/test/release-set.test.ts",
@@ -607,27 +607,27 @@
         },
         {
           "path": "packages/core/src/client-store.ts",
-          "sha256": "6d2a7715fff43f511b2e9dcdee3a31b8fec98ca8aa8add2c71d5a4a951b89ee1"
+          "sha256": "6e9a724a21af6dafa89102054e6d8a4bf94044c6ba0883eced0de294b22b3e38"
         },
         {
           "path": "packages/core/src/client.ts",
-          "sha256": "d1ac60ee30b1cb3dc39b6afbfcb34d9bfbe4810b479ac323eb73bb226de06fdf"
+          "sha256": "dd1feec59d92f4702bc59508ba41608ff8cfe037ade54c4aea37d851d1bb2e59"
         },
         {
           "path": "packages/core/src/client-engine.ts",
-          "sha256": "3846d047d793736b3830db7471197a6918536d7574275804780755087311f458"
+          "sha256": "42a64576d5e8e35da25cf9bdd66a812d056e9289d4c06dbaf0bd30951e6a57bd"
         },
         {
           "path": "packages/core/src/client-indexeddb.ts",
-          "sha256": "ef05c1be2a21a0fc66a1a5a573f984533547b57ef7479cd8aaefc627dcb4384b"
+          "sha256": "6825adc68d84fd955b9cdae9ea7cda0ee6cc52c345ef07b97a3faaf11a9a5c48"
         },
         {
           "path": "packages/core/src/client-mirror.ts",
-          "sha256": "fe3ab2905085d26856c95814481fdfc6c2636dc124ca4cad8614d093a77cdbb6"
+          "sha256": "b7d9331b29b460683af684a6e6e1318d604bad89ecc4b4cec0e0bb6964ff584b"
         },
         {
           "path": "apps/mobile/src/storage-sqlite.ts",
-          "sha256": "39c5420fec6e47207a39bced8220bc1806b578fbc9700eb5c688b0636cfe5d1b"
+          "sha256": "cf93dafdac43e07e41cd0507cd4cd15f4d92c392aad74aa7e89ef6b2ed0cdd27"
         },
         {
           "path": "apps/server/src/sync/service.ts",
