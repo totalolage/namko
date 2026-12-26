@@ -42,6 +42,8 @@ export const ClientState = Schema.Struct({
   operations: Schema.Array(Operation),
   offline: Schema.Boolean,
   pending: Schema.Int,
+  deferred: Schema.Int,
+  deferredClosure: Schema.Boolean,
 });
 export type ClientState = typeof ClientState.Type;
 
@@ -106,6 +108,11 @@ export interface EnrichmentSnapshot {
   readonly blobs: Readonly<Record<string, string>>;
 }
 
+export type SignOutOutcome =
+  | { readonly kind: "changed"; readonly pending: number }
+  | { readonly kind: "busy" }
+  | { readonly kind: "signed-out" };
+
 /** The single boundary between the web UI and the sync engine and household API. */
 export class Household extends Context.Service<
   Household,
@@ -122,7 +129,8 @@ export class Household extends Context.Service<
       input: RecipeImageRegenerateInput,
     ) => Effect.Effect<{ readonly queued: boolean }, HouseholdError>;
     readonly signIn: Effect.Effect<void, HouseholdError>;
-    readonly signOut: Effect.Effect<void, HouseholdError>;
+    readonly pendingCount: Effect.Effect<number, HouseholdError>;
+    signOut: (expectedPending: number) => Effect.Effect<SignOutOutcome, HouseholdError>;
     /** Household management is online-only and acts as the active membership. */
     readonly members: Effect.Effect<Members, HouseholdError>;
     invite: (email: string) => Effect.Effect<void, HouseholdError>;

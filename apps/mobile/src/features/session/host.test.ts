@@ -16,6 +16,19 @@ function fakeClient(fail = false) {
       calls.push("start");
       listener({ ...initialState, status: "ready", membership: "m" });
     }),
+    wake: Effect.sync(() => calls.push("wake")),
+    pendingCount: Effect.succeed(2),
+    beginSignOut: (expected) =>
+      Effect.sync(() => {
+        calls.push(`begin:${expected}`);
+        return { kind: "started", attemptId: "a", sessionEpoch: 5 };
+      }),
+    cancelSignOut: (id) => Effect.sync(() => calls.push(`cancel:${id}`)),
+    finishSignOut: ({ attemptId, sessionEpoch }) =>
+      Effect.sync(() => {
+        calls.push(`finish:${attemptId}:${sessionEpoch}`);
+        return "released";
+      }),
     sync: Effect.sync(() => calls.push("sync")),
     send: (intent: Intent) =>
       fail ? Effect.fail("storage") : Effect.sync(() => calls.push(`send:${intent.kind}`)),
@@ -70,4 +83,22 @@ test("an unavailable client opens the first-sync retry state, and writes wait fo
   await Effect.runPromise(host.retry);
   expect(host.snapshot().client.status).toBe("error");
   expect(host.snapshot().failed).toBe(false);
+});
+
+test("the unopened host cannot authorize sign-out and delegates after opening", async () => {
+  const { port, calls } = fakeClient();
+  const host = makeHost(Effect.succeed(port));
+  const token = { attemptId: "a", sessionEpoch: 5 };
+  expect(await Effect.runPromise(host.pendingCount)).toBe(0);
+  expect(await Effect.runPromise(host.beginSignOut(0))).toEqual({ kind: "busy" });
+  await Effect.runPromise(host.cancelSignOut("a"));
+  expect(await Effect.runPromise(host.finishSignOut(token))).toBe("expired");
+  expect(calls).toEqual([]);
+  await Effect.runPromise(host.start);
+  await Effect.runPromise(host.wake);
+  expect(await Effect.runPromise(host.pendingCount)).toBe(2);
+  expect(await Effect.runPromise(host.beginSignOut(2))).toEqual({ kind: "started", ...token });
+  await Effect.runPromise(host.cancelSignOut("a"));
+  expect(await Effect.runPromise(host.finishSignOut(token))).toBe("released");
+  expect(calls).toEqual(["start", "wake", "begin:2", "cancel:a", "finish:a:5"]);
 });

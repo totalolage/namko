@@ -149,7 +149,7 @@ export function HouseholdPhotos({ children }: { readonly children: ReactNode }) 
 }
 
 export function HouseholdShell({ children }: { readonly children: ReactNode }) {
-  const { membership } = useSession().client;
+  const { client } = useSession();
   const path = usePathname();
   useSmartLaunch(path);
   const current = sectionFor(path);
@@ -162,6 +162,7 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
   return (
     <View className="flex-1 bg-paper">
       <Header
+        deferredClosure={client.deferredClosure}
         initials={initials}
         onHome={() => motion.select("/")}
         onHousehold={() => router.navigate("/household")}
@@ -171,7 +172,7 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
         <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
           <HouseholdRequests.Provider value={requestsValue}>
             <TabNavigation.Provider value={motion.select}>
-              <ListRemovals key={membership}>{children}</ListRemovals>
+              <ListRemovals key={client.membership}>{children}</ListRemovals>
             </TabNavigation.Provider>
           </HouseholdRequests.Provider>
         </SectionPane>

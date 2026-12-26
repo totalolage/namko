@@ -49,6 +49,35 @@ const DAY = 86_400_000;
 const stamped = (operation: Operation, at: number): Operation => ({ ...operation, at });
 
 describe("web home dashboard", () => {
+  test("a fast finish stays quiet and only a deferred finish fills the reserved header slot", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const state = {
+            ...ready([op({ kind: "join" }), op({ kind: "finish", everyone: false })]),
+            pending: 1,
+          };
+          const s = yield* open(state);
+          settleLoadMembers(s);
+          const slot = Locator.inside(Locator.tag("header"), Locator.tag("div"));
+          const notice = Locator.text("Minulý nákup čeká na spojení");
+          s.expect(slot).toHaveAttribute("aria-hidden", "true");
+          s.expect(notice).toBeAbsent();
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...state, offline: true, deferred: 1 } }),
+          );
+          s.expect(notice).toBeAbsent();
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...state, deferred: 1, deferredClosure: true } }),
+          );
+          s.expect(slot).toHaveText("Minulý nákup čeká na spojení");
+          s.expect(Locator.inside(Locator.tag("main"), notice)).toBeAbsent();
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
   test("empty household lands on Home onboarding and hides right-hand Context aside", () =>
     expect(
       run(
@@ -332,6 +361,8 @@ describe("web home dashboard", () => {
               op({ kind: "finish", everyone: false }),
             ]),
             pending: 1,
+            deferred: 1,
+            deferredClosure: true,
           });
           settleLoadMembers(changed);
           changed.expect(heading("Změněné suroviny")).toExist();

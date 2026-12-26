@@ -222,7 +222,7 @@ export const Action = Schema.Union([
   }),
   Schema.TaggedStruct("Sync", {}),
   Schema.TaggedStruct("SignIn", {}),
-  Schema.TaggedStruct("SignOut", {}),
+  Schema.TaggedStruct("SignOut", { expectedPending: Schema.optional(Schema.Int) }),
   Schema.TaggedStruct("LoadMembers", {}),
   Schema.TaggedStruct("Invite", { email: Schema.String }),
   Schema.TaggedStruct("Decide", { request: Schema.String, decision: Decision }),
@@ -275,6 +275,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedSignIn: {},
   ClickedSignOut: {},
+  ConfirmedSignOut: {},
+  CancelledSignOut: {},
+  SignOutNeedsConfirm: { pending: Schema.Int },
   ChoseLanguage: { language: Language },
   // List (L0–L9)
   HighlightedDraftMatch: { active: Schema.NullOr(Schema.Int) },

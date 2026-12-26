@@ -30,6 +30,8 @@ const potatoShare = /Brambory · 1 kg/;
 const alreadyMember = /už je členem/;
 const martaMoves = /Pod Filip přejdou: Marta/;
 const janaInvitation = /jana@example.com/;
+const oneUnsent = /Počet neodeslaných změn: 1\./;
+const twoUnsent = /Počet neodeslaných změn: 2\./;
 const needsConnection = /vyžaduje připojení/;
 const pendingClose = "Uzavření nákupu čeká na připojení.";
 const centeredDialogClass = /\bm-auto\b/;
@@ -449,13 +451,22 @@ describe("shared list (L0–L3, S1)", () => {
       run(
         Effect.gen(function* () {
           const operations = [milk, op({ kind: "join" }), op({ kind: "finish", everyone: false })];
-          const s = yield* open({ ...ready(operations), offline: true, pending: 2 });
+          const s = yield* open({
+            ...ready(operations),
+            offline: true,
+            pending: 2,
+            deferred: 2,
+            deferredClosure: true,
+          });
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
           s.expect(Locator.text(pendingClose)).toExist();
           s.expect(Locator.text("Offline")).toBeAbsent();
           s.expect(Locator.text("Čeká na odeslání")).toBeAbsent();
           s.expect(button("Synchronizovat")).toBeAbsent();
-          s.subscription("client", Msg.ChangedClient({ state: ready(operations) }));
+          s.subscription(
+            "client",
+            Msg.ChangedClient({ state: { ...ready(operations), pending: 1 } }),
+          );
           s.expect(Locator.text(pendingClose)).toBeAbsent();
         }),
       ),
@@ -1338,6 +1349,43 @@ describe("household (H1–H6)", () => {
       s.resolve(Perform, Msg.LoadedMembers({ members }));
       return s;
     });
+
+  test("sign-out cancellation keeps the household open and changed counts require new consent", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* household(ready([]));
+        const prompt = dialog("Odhlásit se?");
+        const confirm = button("Potvrdit odhlášení");
+        s.click(button("Odhlásit se"));
+        s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 1 }));
+        s.expect(prompt).toHaveText(oneUnsent);
+        s.click(Locator.inside(prompt, button("Zrušit")));
+        s.expect(prompt).toBeAbsent();
+        expect(s.pending).toHaveLength(0);
+        s.click(button("Odhlásit se"));
+        s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 1 }));
+        s.click(confirm);
+        s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 2 }));
+        s.expect(prompt).toHaveText(twoUnsent);
+        s.click(confirm);
+        performed(s, { _tag: "SignOut", expectedPending: 2 });
+        s.expect(prompt).toBeAbsent();
+      }),
+    ));
+
+  test("losing connectivity disables sign-out confirmation", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* household(ready([]));
+          s.click(button("Odhlásit se"));
+          s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 3 }));
+          s.subscription("client", Msg.ChangedClient({ state: { ...ready([]), offline: true } }));
+          s.expect(dialog("Odhlásit se?")).toHaveText(needsConnection);
+          s.expect(button("Potvrdit odhlášení")).toBeDisabled();
+        }),
+      ),
+    ).resolves.toBeUndefined());
 
   test("shows the invitation tree and decides requests (H1, H3)", () =>
     expect(

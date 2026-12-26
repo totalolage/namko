@@ -1,4 +1,9 @@
 import * as Effect from "effect/Effect";
+import type {
+  BeginSignOutResult,
+  FinishSignOutResult,
+  SignOutFence,
+} from "../../../../../packages/core/src/client-store";
 import type { ClientState, Intent } from "../core";
 import { initialState } from "./gate";
 
@@ -6,6 +11,13 @@ import { initialState } from "./gate";
 export interface ClientPort<E, R> {
   readonly subscribe: (listener: (state: ClientState) => void) => () => void;
   readonly start: Effect.Effect<void, never, R>;
+  readonly wake: Effect.Effect<void, never, R>;
+  readonly pendingCount: Effect.Effect<number, E>;
+  readonly beginSignOut: (expected: number) => Effect.Effect<BeginSignOutResult, E>;
+  readonly cancelSignOut: (id: string) => Effect.Effect<void, E>;
+  readonly finishSignOut: (
+    token: Pick<SignOutFence, "attemptId" | "sessionEpoch">,
+  ) => Effect.Effect<FinishSignOutResult, E>;
   readonly sync: Effect.Effect<void, never, R>;
   readonly send: (intent: Intent) => Effect.Effect<void, E, R>;
   readonly photo: (input: {
@@ -65,6 +77,8 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
     record: (intent: Intent) => connect.pipe(Effect.flatMap((client) => client.send(intent))),
     photo: (input: Parameters<ClientPort<E, R>["photo"]>[0]) =>
       connect.pipe(Effect.flatMap((client) => client.photo(input))),
+    wake: Effect.suspend(() => port?.wake ?? start),
+    ...signOutPort(() => port),
     logout: Effect.suspend(() => (port === undefined ? Effect.void : port.logout)),
     stop: Effect.suspend(() => (port === undefined ? Effect.void : port.stop)),
     send: (intent: Intent) =>
@@ -75,6 +89,24 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
             if (snapshot.failed) publish({ ...snapshot, failed: false });
           },
         }),
+      ),
+  };
+}
+
+// A disconnected host cannot acquire a sign-out fence.
+function signOutPort<E, R>(current: () => ClientPort<E, R> | undefined) {
+  return {
+    pendingCount: Effect.suspend(() => current()?.pendingCount ?? Effect.succeed(0)),
+    beginSignOut: (expected: number) =>
+      Effect.suspend(
+        () =>
+          current()?.beginSignOut(expected) ?? Effect.succeed<BeginSignOutResult>({ kind: "busy" }),
+      ),
+    cancelSignOut: (id: string) =>
+      Effect.suspend(() => current()?.cancelSignOut(id) ?? Effect.void),
+    finishSignOut: (token: Parameters<ClientPort<E, R>["finishSignOut"]>[0]) =>
+      Effect.suspend(
+        () => current()?.finishSignOut(token) ?? Effect.succeed<FinishSignOutResult>("expired"),
       ),
   };
 }

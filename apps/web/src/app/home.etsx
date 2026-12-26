@@ -341,17 +341,7 @@ const SecondaryList = (props: {
     </ul>
   );
 
-const OfflineStatus = () => (
-  <p
-    role="status"
-    class="flex items-center gap-2 rounded-2xl bg-warn px-3.5 py-2.5 text-sm font-bold text-warn-ink"
-  >
-    <Glyph name="cloud" class="size-4" />
-    <span>{t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}</span>
-  </p>
-);
-
-const EmptyHome = (props: { readonly pendingClosure: boolean }): Out => {
+const EmptyHome = (): Out => {
   const secondary: readonly SecondaryPresentation[] = [
     {
       key: "add-item",
@@ -383,7 +373,6 @@ const EmptyHome = (props: { readonly pendingClosure: boolean }): Out => {
       aria-label={t("Domů", "Головна")}
       class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
     >
-      {props.pendingClosure && <OfflineStatus />}
       <div class="flex grow flex-col items-center justify-center gap-2 py-4 text-center lg:hidden">
         <Glyph name="pot" class="size-16 text-line" />
         <h2 class="text-lg font-extrabold">{t("Kde začít?", "З чого почати?")}</h2>
@@ -396,10 +385,7 @@ const EmptyHome = (props: { readonly pendingClosure: boolean }): Out => {
   );
 };
 
-const CaughtUpHome = (props: {
-  readonly planned: number;
-  readonly pendingClosure: boolean;
-}): Out => {
+const CaughtUpHome = (props: { readonly planned: number }): Out => {
   const rows: readonly SecondaryPresentation[] = [
     {
       key: "plan",
@@ -421,7 +407,6 @@ const CaughtUpHome = (props: {
       aria-label={t("Domů", "Головна")}
       class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
     >
-      {props.pendingClosure && <OfflineStatus />}
       <div class="flex grow flex-col items-center justify-center gap-2 py-6 text-center">
         <span class="inline-flex size-16 items-center justify-center rounded-full bg-sage text-leaf">
           <Glyph name="check" class="size-8" />
@@ -440,9 +425,8 @@ const CaughtUpHome = (props: {
 
 export const HomeScreen = (props: { readonly model: AppModel; readonly shop: Projection }): Out => {
   const dashboard = buildHomeDashboard({ model: props.model, shop: props.shop });
-  if (dashboard.state === "empty") return <EmptyHome pendingClosure={dashboard.pendingClosure} />;
-  if (dashboard.state === "caughtUp")
-    return <CaughtUpHome planned={dashboard.planned} pendingClosure={dashboard.pendingClosure} />;
+  if (dashboard.state === "empty") return <EmptyHome />;
+  if (dashboard.state === "caughtUp") return <CaughtUpHome planned={dashboard.planned} />;
 
   const heroCards = Arr.map(dashboard.heroes, heroPresentation);
   const secondaryItems = Arr.map(dashboard.secondary, secondaryPresentation);
@@ -453,7 +437,6 @@ export const HomeScreen = (props: { readonly model: AppModel; readonly shop: Pro
       aria-label={t("Domů", "Головна")}
       class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3"
     >
-      {dashboard.pendingClosure && <OfflineStatus />}
       <div class="mt-auto flex flex-col-reverse gap-4 lg:mt-0 lg:flex-col">
         {heroCards.length > 0 && (
           <div class="flex flex-col-reverse gap-3 lg:flex-col">

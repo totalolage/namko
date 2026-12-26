@@ -15,7 +15,6 @@ import {
   type FlatRowItem,
   HeroActionCard,
   HomeCanvas,
-  OfflineStrip,
   QuietHero,
   StripSection,
   StripTile,
@@ -63,26 +62,18 @@ export function HomeScreen() {
     pendingRequests,
   });
 
-  const top = dashboard.pendingClosure ? (
-    <OfflineStrip
-      message={t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
-    />
-  ) : null;
-
-  if (dashboard.state === "empty") return <EmptyHome rail={rail} top={top} />;
+  if (dashboard.state === "empty") return <EmptyHome rail={rail} />;
   if (dashboard.state === "caughtUp")
-    return <CaughtUpHome planned={dashboard.planned} rail={rail} top={top} />;
-  return <ActiveHome dashboard={dashboard} rail={rail} top={top} />;
+    return <CaughtUpHome planned={dashboard.planned} rail={rail} />;
+  return <ActiveHome dashboard={dashboard} rail={rail} />;
 }
 
 function ActiveHome({
   dashboard,
   rail,
-  top,
 }: {
   readonly dashboard: Extract<HomeDashboard, { readonly state: "active" }>;
   readonly rail: boolean;
-  readonly top: React.ReactNode;
 }) {
   const ordered = layoutOrder({
     heroes: dashboard.heroes,
@@ -96,7 +87,7 @@ function ActiveHome({
     <SecondaryRows items={dashboard.secondary} topRule={ordered.secondaryTopRule} />
   );
   return (
-    <HomeCanvas title={t("Domů", "Головна")} top={top}>
+    <HomeCanvas title={t("Domů", "Головна")}>
       {rail ? (
         <>
           {heroes}
@@ -343,7 +334,7 @@ function StripBlock({ strip }: { readonly strip: StripRecommendation }) {
   );
 }
 
-function EmptyHome({ rail, top }: { readonly rail: boolean; readonly top: React.ReactNode }) {
+function EmptyHome({ rail }: { readonly rail: boolean }) {
   const secondary: readonly FlatRowItem[] = [
     {
       key: "add-item",
@@ -372,7 +363,7 @@ function EmptyHome({ rail, top }: { readonly rail: boolean; readonly top: React.
     />
   );
   return (
-    <HomeCanvas title={rail ? t("Kde začít?", "З чого почати?") : t("Domů", "Головна")} top={top}>
+    <HomeCanvas title={rail ? t("Kde začít?", "З чого почати?") : t("Domů", "Головна")}>
       {!rail && <QuietHero title={t("Kde začít?", "З чого почати?")} variant="empty" />}
       {rail ? (
         <>
@@ -389,15 +380,7 @@ function EmptyHome({ rail, top }: { readonly rail: boolean; readonly top: React.
   );
 }
 
-function CaughtUpHome({
-  planned,
-  rail,
-  top,
-}: {
-  readonly planned: number;
-  readonly rail: boolean;
-  readonly top: React.ReactNode;
-}) {
+function CaughtUpHome({ planned, rail }: { readonly planned: number; readonly rail: boolean }) {
   const navigate = useTabNavigation();
   const rows: readonly FlatRowItem[] = [
     {
@@ -416,7 +399,7 @@ function CaughtUpHome({
     },
   ];
   return (
-    <HomeCanvas title={t("Domů", "Головна")} top={top}>
+    <HomeCanvas title={t("Domů", "Головна")}>
       <QuietHero
         subtitle={
           planned > 0 ? t(`${mealsCount(planned)} v plánu`, `${mealsCount(planned)} у плані`) : ""

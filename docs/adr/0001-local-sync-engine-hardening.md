@@ -1,6 +1,6 @@
 # ADR 0001. Local sync-engine hardening
 
-Status: Proposed
+Status: Accepted
 
 Date: 2026-12-26
 

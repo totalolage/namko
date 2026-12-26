@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { destination } from "../linking/destination";
-import { type ApiConfig, decodeReply, json, send } from "./api";
+import { type ApiConfig, decodeReply, json, send, Unexpected } from "./api";
 
 const Redirect = Schema.Struct({ url: Schema.String });
 
@@ -29,5 +29,9 @@ export const signIn = Effect.fn("namko.auth.signIn")(function* (
 
 /** Ends the session. Local household data stays hidden until the same membership signs in. */
 export const signOut = Effect.fn("namko.auth.signOut")(function* (config: ApiConfig) {
-  yield* send(config, json({ method: "POST", path: "/api/auth/sign-out", body: {} }));
+  const { status } = yield* send(
+    config,
+    json({ method: "POST", path: "/api/auth/sign-out", body: {} }),
+  );
+  if (status < 200 || status >= 300) return yield* Unexpected.make({ status });
 });

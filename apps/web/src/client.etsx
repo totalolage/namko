@@ -22,7 +22,16 @@ const page = wantsInstall(search)
             origin,
             platform: standalone ? "pwa" : "web",
             navigate: (url) => globalThis.location.assign(url),
-            reconnects: Stream.fromEventListener(globalThis, "online"),
+            reconnects: Stream.mergeAll(
+              [
+                Stream.fromEventListener(globalThis, "online"),
+                Stream.fromEventListener(globalThis, "pageshow"),
+                Stream.fromEventListener(document, "visibilitychange").pipe(
+                  Stream.filter(() => document.visibilityState === "visible"),
+                ),
+              ],
+              { concurrency: "unbounded" },
+            ),
           }),
         ),
       ),

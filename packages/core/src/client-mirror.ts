@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import { pushLimit } from "./client-http";
 import type { Journal } from "./client-store";
+import { project } from "./list";
 import type { Intent, Operation } from "./operations";
 
 interface Entry {
@@ -21,8 +22,13 @@ const entryOrder = Order.combine(
 export class Mirror {
   private readonly entries = new Map<string, Entry>();
   private seq = 0;
-  cursor: number;
+  cursor = 0;
   constructor(journal: Journal) {
+    this.replace(journal);
+  }
+  replace(journal: Journal) {
+    this.entries.clear();
+    this.seq = 0;
     const pending = new Set(journal.pending);
     for (const operation of journal.operations) this.put(operation, pending.has(operation.id));
     this.cursor = journal.cursor;
@@ -39,8 +45,24 @@ export class Mirror {
   outbox() {
     return Arr.map(Arr.take(this.waiting(), pushLimit), (entry) => entry.operation);
   }
-  pending() {
-    return this.waiting().length;
+  pending(id: string) {
+    return this.entries.get(id)?.pending === true;
+  }
+  snapshot(membership: string, awaited: ReadonlyMap<string, number>) {
+    const operations = this.operations();
+    const waiting = Arr.filter(operations, (o) => this.pending(o.id));
+    const deferred = Arr.filter(waiting, (o) => !awaited.has(o.id));
+    const closures = Arr.filter(
+      deferred,
+      (o) => o.kind === "finish" && o.membership === membership,
+    );
+    const trip = closures.length === 0 ? 0 : project(operations).trip;
+    return {
+      operations,
+      pending: waiting.length,
+      deferred: deferred.length,
+      deferredClosure: Arr.some(closures, (o) => o.trip === trip - 1),
+    };
   }
   private confirm(id: string) {
     const entry = this.entries.get(id);

@@ -42,4 +42,6 @@ export const initialState: ClientState = {
   operations: [],
   offline: false,
   pending: 0,
+  deferred: 0,
+  deferredClosure: false,
 };

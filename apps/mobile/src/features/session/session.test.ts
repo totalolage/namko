@@ -3,6 +3,7 @@ import type { ClientState } from "../core";
 import { gate, initialState } from "./gate";
 import { stateStore } from "./state-store";
 import { clientTarget } from "./target";
+import { browserWake, canWake, foregroundWake } from "./wake";
 
 const state = (status: ClientState["status"], offline = false): ClientState => ({
   ...initialState,
@@ -68,4 +69,72 @@ describe("state store", () => {
     expect(calls).toBe(1);
     expect(store.snapshot().status).toBe("login");
   });
+});
+
+test("only recoverable states wake and startup has no deferred status", () => {
+  expect(initialState).toMatchObject({ deferred: 0, deferredClosure: false });
+  expect(canWake("ready")).toBe(true);
+  expect(canWake("error")).toBe(true);
+  expect(canWake("waiting")).toBe(true);
+  expect(canWake("loading")).toBe(false);
+  expect(canWake("login")).toBe(false);
+  expect(canWake("declined")).toBe(false);
+  expect(canWake("removed")).toBe(false);
+  expect(canWake("incompatible")).toBe(false);
+});
+
+function eventHub() {
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    addEventListener: (type: string, listener: () => void) => {
+      const set = listeners.get(type) ?? new Set<() => void>();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    removeEventListener: (type: string, listener: () => void) => {
+      listeners.get(type)?.delete(listener);
+    },
+    emit: (type: string) => {
+      for (const listener of listeners.get(type) ?? []) listener();
+    },
+  };
+}
+
+test("browser wakes on reconnect, restore and visible pages until unmount", () => {
+  const window = eventHub();
+  const page = Object.assign(eventHub(), { visibilityState: "hidden" });
+  let wakes = 0;
+  const unsubscribe = browserWake({
+    window,
+    page,
+    wake: () => {
+      wakes += 1;
+    },
+  });
+  page.emit("visibilitychange");
+  expect(wakes).toBe(0);
+  page.visibilityState = "visible";
+  const signal = () => {
+    window.emit("online");
+    window.emit("pageshow");
+    page.emit("visibilitychange");
+  };
+  signal();
+  expect(wakes).toBe(3);
+  unsubscribe();
+  signal();
+  expect(wakes).toBe(3);
+});
+
+test("native wake requires returning from background or inactive", () => {
+  let wakes = 0;
+  const change = foregroundWake({
+    initial: null,
+    wake: () => {
+      wakes += 1;
+    },
+  });
+  for (const phase of ["active", "active", "background", "active", "inactive", "active", "active"])
+    change(phase);
+  expect(wakes).toBe(2);
 });

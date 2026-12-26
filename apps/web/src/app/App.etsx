@@ -290,6 +290,14 @@ const Household = (props: { readonly model: AppModel }): Out => {
             ? titles()[props.model.section]
             : unitsTitle(props.model.units)}
         </h1>
+        <div
+          role="status"
+          aria-hidden={props.model.client.deferredClosure ? undefined : "true"}
+          class="flex h-8 w-full min-w-0 items-center justify-center text-center text-xs font-bold leading-4 text-warn-ink sm:justify-end sm:text-right"
+        >
+          {props.model.client.deferredClosure &&
+            t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
+        </div>
       </header>
       <main
         class={

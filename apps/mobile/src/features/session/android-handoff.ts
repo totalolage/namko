@@ -203,7 +203,7 @@ export const signOutAndroid = Effect.fn("namko.android.signOut")(function* (conf
     const request = json({ method: "POST", path: "/api/auth/sign-out", body: {} }).pipe(
       HttpClientRequest.setHeader("authorization", `Bearer ${token.value}`),
     );
-    yield* send(config, request).pipe(Effect.ignore);
+    yield* send(config, request).pipe(Effect.timeout(15_000), Effect.ignore);
   }
   yield* forgetAndroidSession;
 });

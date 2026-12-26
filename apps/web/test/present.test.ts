@@ -338,9 +338,8 @@ describe("household vocabulary", () => {
     expect(pastBuys({ shop, text: "sýr" })).toEqual([]);
   });
 
-  test("an unacknowledged finish is a pending closure", () => {
-    const operations = [op({ kind: "join" }), op({ kind: "finish", everyone: true })];
-    expect(pendingClosure({ operations, pending: 1 })).toBe(true);
-    expect(pendingClosure({ operations, pending: 0 })).toBe(false);
+  test("only a deferred finish is a pending closure", () => {
+    expect(pendingClosure({ deferredClosure: true })).toBe(true);
+    expect(pendingClosure({ deferredClosure: false })).toBe(false);
   });
 });

@@ -48,6 +48,7 @@ export const AppModel = Schema.Struct({
   members: Schema.NullOr(Members),
   inviteEmail: Schema.String,
   inviteError: Schema.NullOr(Schema.String),
+  signOutConfirm: Schema.NullOr(Schema.Int),
   removal: Schema.NullOr(Removal),
   units: Schema.NullOr(UnitsDraft),
   enrichment: EnrichmentManifest,
@@ -67,7 +68,15 @@ export const emptyDraft = {
 } as const;
 
 export const initial: AppModel = {
-  client: { status: "loading", membership: "", operations: [], offline: false, pending: 0 },
+  client: {
+    status: "loading",
+    membership: "",
+    operations: [],
+    offline: false,
+    pending: 0,
+    deferred: 0,
+    deferredClosure: false,
+  },
   section: "home",
   landedFor: "",
   notice: null,
@@ -93,6 +102,7 @@ export const initial: AppModel = {
   members: null,
   inviteEmail: "",
   inviteError: null,
+  signOutConfirm: null,
   removal: null,
   units: null,
   enrichment: emptyEnrichmentManifest,

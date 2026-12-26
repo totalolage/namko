@@ -31,4 +31,6 @@ export const ready = (operations: readonly Operation[]): ClientState => ({
   operations,
   offline: false,
   pending: 0,
+  deferred: 0,
+  deferredClosure: false,
 });

@@ -109,6 +109,24 @@ const loadMembersWithAi = Effect.fn("Perform.loadMembers")(function* (
   });
 });
 
+const signOut = Effect.fn("Perform.signOut")(function* (
+  household: Household["Service"],
+  expectedPending: number | undefined,
+) {
+  const pending = expectedPending ?? (yield* household.pendingCount);
+  if (expectedPending === undefined && pending > 0)
+    return AppMessage.SignOutNeedsConfirm({ pending });
+  const outcome = yield* household.signOut(pending);
+  if (outcome.kind === "changed")
+    return AppMessage.SignOutNeedsConfirm({ pending: outcome.pending });
+  if (outcome.kind === "busy")
+    return yield* HouseholdError.make({
+      reason: "rejected",
+      detail: "Sign-out already in progress",
+    });
+  return AppMessage.SucceededAction({ action: "SignOut" });
+});
+
 const online = (
   household: Household["Service"],
   action: Action,
@@ -120,7 +138,7 @@ const online = (
     case "SignIn":
       return Effect.as(household.signIn, done);
     case "SignOut":
-      return Effect.as(household.signOut, done);
+      return signOut(household, action.expectedPending);
     case "LoadMembers":
       return loadMembersWithAi(household);
     case "Invite":

@@ -18,7 +18,7 @@ import { param } from "../params";
 import { api } from "../session/app-session";
 import { loaded, retrySession, useHousehold, useRequest } from "../session/hooks";
 import { useRefreshRequests } from "../session/household-requests";
-import { signOut } from "../session/provider";
+import { confirmSignOut } from "../session/provider";
 import {
   type AccessRequest,
   type DecisionOutcome,
@@ -140,7 +140,7 @@ function DirectoryView({ directory }: { readonly directory: Directory }) {
 export function HouseholdScreen() {
   const rail = hasRail(useWindowDimensions().width);
   const { state, offline } = useDirectory();
-  const [, leave] = useRequest<void>();
+  const [leaving, leave] = useRequest<void>();
   return (
     <Page
       footer={
@@ -160,8 +160,21 @@ export function HouseholdScreen() {
           onPress={() => router.push("/units")}
           title={t("Jednotky", "Одиниці")}
         />
-        <Row onPress={() => leave(signOut(api))} title={t("Odhlásit se", "Вийти")} />
+        <Row
+          {...(leaving._tag !== "pending" && { onPress: () => leave(confirmSignOut(api)) })}
+          title={t("Odhlásit se", "Вийти")}
+        />
       </Section>
+      {leaving._tag === "failed" && (
+        <Note
+          tone="warn"
+          title={t("Odhlášení se nepodařilo", "Не вдалося вийти")}
+          body={t(
+            "Zkontrolujte připojení a zkuste to znovu.",
+            "Перевірте з’єднання і спробуйте ще раз.",
+          )}
+        />
+      )}
       <AiSettingsSection />
       <Text variant="title">Jazyk · Мова</Text>
       <LanguageChoice />

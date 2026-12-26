@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as References from "effect/References";
 import {
   type IndexedDbFactory,
   indexedDbVersion,
@@ -82,3 +84,117 @@ test("a newer stored version or a missing factory fails to open", async () => {
   const missing = await Effect.runPromiseExit(openIndexedDbStore({ name: "namko-test" }));
   expect(missing._tag).toBe("Failure");
 });
+
+const driverError = (name: string) =>
+  Object.assign(new Error("secret-photo-and-operation"), { name });
+test("strict writes use narrow scopes even with forced scheduler yields", async () => {
+  const fake = createFakeIndexedDb();
+  const store = await Effect.runPromise(idb(fake.factory));
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* store.remember("m1");
+      yield* store.record(operation("a"));
+      yield* store.queuePhoto({
+        membership: "m1",
+        id: "x",
+        type: "image/png",
+        bytes: new Uint8Array(),
+      });
+      yield* store.open("m1");
+      yield* store.forget("m1");
+    }).pipe(Effect.provideService(References.MaxOpsBeforeYield, 1)),
+  );
+  expect(fake.history).toEqual([
+    { names: ["meta"], durability: "strict" },
+    { names: ["operations", "meta"], durability: "strict" },
+    { names: ["photos"], durability: "strict" },
+    { names: ["operations", "meta"], durability: undefined },
+    { names: ["operations", "meta", "photos"], durability: "strict" },
+  ]);
+});
+
+test("quota aborts redact driver payloads and keep the previous journal", async () => {
+  const fake = createFakeIndexedDb();
+  const store = await Effect.runPromise(idb(fake.factory));
+  fake.failCommit(driverError("QuotaExceededError"));
+  const error = await store.record(operation("private")).pipe(Effect.flip, Effect.runPromise);
+  expect(error.reason).toBe("quota");
+  expect(String(error.cause)).not.toContain("secret-photo-and-operation");
+  fake.failCommit(null);
+  expect(await Effect.runPromise(store.pendingCount("m1"))).toBe(0);
+});
+
+test("eviction reopens once for concurrent readers and bounds Safari retries", async () => {
+  const fake = createFakeIndexedDb();
+  const store = await Effect.runPromise(idb(fake.factory));
+  await Effect.runPromise(store.record(operation("a")));
+  fake.evict();
+  await Effect.runPromise(
+    Effect.all([store.session, store.open("m1")], { concurrency: "unbounded" }),
+  );
+  expect(fake.opens).toBe(2);
+  fake.errors.push(driverError("UnknownError"), driverError("InvalidStateError"));
+  expect(await Effect.runPromise(store.pendingCount("m1"))).toBe(1);
+  expect(fake.opens).toBe(4);
+  for (let i = 0; i < 4; i++) fake.errors.push(driverError("InvalidStateError"));
+  expect((await store.session.pipe(Effect.flip, Effect.runPromise)).reason).toBe("unavailable");
+  expect(fake.opens).toBe(7);
+});
+
+test("a version change closes synchronously and never retries the obsolete schema", async () => {
+  const fake = createFakeIndexedDb();
+  const store = await Effect.runPromise(idb(fake.factory));
+  await rawOpen(fake.factory, indexedDbVersion + 1);
+  expect((await store.record(operation("x")).pipe(Effect.flip, Effect.runPromise)).reason).toBe(
+    "version-changed",
+  );
+  expect((await idb(fake.factory).pipe(Effect.flip, Effect.runPromise)).reason).toBe(
+    "version-changed",
+  );
+  expect(fake.opens).toBe(3);
+});
+
+test("two IndexedDB connections serialize competing fences and count changes", async () => {
+  const fake = createFakeIndexedDb();
+  const first = await Effect.runPromise(idb(fake.factory));
+  const second = await Effect.runPromise(idb(fake.factory));
+  await Effect.runPromise(first.remember("m1"));
+  const attempt = {
+    membership: "m1",
+    attemptId: "a",
+    expectedPending: 0,
+    now: 1,
+    expiresAt: 10,
+    lockHeld: false,
+  };
+  const results = await Effect.runPromise(
+    Effect.all([first.beginSignOut(attempt), second.beginSignOut({ ...attempt, attemptId: "b" })], {
+      concurrency: "unbounded",
+    }),
+  );
+  expect(results).toMatchObject([{ kind: "started" }, { kind: "busy" }]);
+  const rejected = await second
+    .record(operation("peer"), { now: 2 })
+    .pipe(Effect.flip, Effect.runPromise);
+  expect(rejected.reason).toBe("signing-out");
+  await Effect.runPromise(first.cancelSignOut("a"));
+  await Effect.runPromise(second.record(operation("peer")));
+  expect(await Effect.runPromise(first.beginSignOut(attempt))).toEqual({
+    kind: "changed",
+    pending: 1,
+  });
+});
+
+test("interrupting a live transaction aborts its staged writes", () =>
+  Effect.gen(function* () {
+    const fake = createFakeIndexedDb();
+    const store = yield* idb(fake.factory);
+    const writer = yield* Effect.forkChild(store.record(operation("cancelled")), {
+      startImmediately: true,
+    });
+    expect(fake.history).toHaveLength(1);
+    yield* Fiber.interrupt(writer);
+    const pending = yield* store.pendingCount("m1");
+    expect(pending).toBe(0);
+    yield* store.close;
+  }).pipe(Effect.runPromise));

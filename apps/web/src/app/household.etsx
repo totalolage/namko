@@ -76,6 +76,43 @@ const Tree = (props: {
   );
 };
 
+const SignOutDialog = (props: ScreenProps) => {
+  const count = props.model.signOutConfirm;
+  const offline = props.model.client.offline;
+  return (
+    <Dialog
+      open={count !== null}
+      title={t("Odhlásit se?", "Вийти?")}
+      onClose={Msg.CancelledSignOut()}
+    >
+      {count !== null && (
+        <p>
+          {t(
+            `Počet neodeslaných změn: ${count}. Změny zůstanou v zařízení. Odhlášení uzamkne offline přístup, dokud se stejným účtem znovu nepřihlásíte online.`,
+            `Кількість невідправлених змін: ${count}. Зміни залишаться на пристрої. Вихід заблокує офлайн-доступ, доки ви знову не ввійдете онлайн із цим самим обліковим записом.`,
+          )}
+        </p>
+      )}
+      {offline && (
+        <Notice tone="warning">
+          {t(
+            "Odhlášení vyžaduje připojení k serveru.",
+            "Для виходу потрібне з’єднання із сервером.",
+          )}
+        </Notice>
+      )}
+      <div class="flex justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.CancelledSignOut()}>
+          {t("Zrušit", "Скасувати")}
+        </Button>
+        <Button variant="primary" disabled={offline} onClick={Msg.ConfirmedSignOut()}>
+          {t("Potvrdit odhlášení", "Підтвердити вихід")}
+        </Button>
+      </div>
+    </Dialog>
+  );
+};
+
 const RemoveDialog = (props: ScreenProps) => {
   const removal = props.model.removal;
   const members = props.model.members;
@@ -358,6 +395,7 @@ export const HouseholdScreen = (props: ScreenProps): Out => {
       <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
         {t("Odhlásit se", "Вийти")}
       </Button>
+      {props.model.signOutConfirm !== null && <SignOutDialog model={props.model} />}
       <RemoveDialog model={props.model} />
     </section>
   );
