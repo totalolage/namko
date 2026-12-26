@@ -13,7 +13,7 @@ import { AppState, Platform } from "react-native";
 import { fork, type RequestServices } from "../../runtime/request-intent";
 import { type ClientState, type Intent, projectAt } from "../core";
 import { host } from "./app-session";
-import { watchForeground } from "./foreground";
+import { sameJournal, watchForeground } from "./foreground";
 import { initialState } from "./gate";
 
 /** The client state and whether the last local write failed. */
@@ -35,7 +35,7 @@ function useSessionTime(operations: ClientState["operations"]) {
     setClock((previous) => ({ ...previous, now }));
   }, []);
   useForeground(refresh);
-  if (clock.operations === operations) return clock.now;
+  if (sameJournal({ previous: clock.operations, next: operations })) return clock.now;
   const now = readClock();
   setClock({ operations, now });
   return now;

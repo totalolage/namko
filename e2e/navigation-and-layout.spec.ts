@@ -68,17 +68,19 @@ async function expectAlignedEmptyTabs(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: "no-preference" });
 }
 
-test.describe("empty history screen", () => {
+test.describe("empty pantry history below the fold", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("keeps empty history message close to search field", async ({
+  test("keeps empty history message close to search field below the fold on Spíž", async ({
     connectedPage: page,
     origin,
   }) => {
-    await page.goto(`${origin}/app/history`);
+    await page.goto(`${origin}/app/restock`);
+    const search = page.getByPlaceholder("Hledat v nákupech");
+    await search.scrollIntoViewIfNeeded();
     const message = page.getByText("Zatím tu nejsou žádné nákupy.", { exact: true });
     await expect(message).toBeVisible();
-    const field = await requireBox(page.getByPlaceholder("Hledat v nákupech"), "history search");
+    const field = await requireBox(search, "history search");
     const text = await requireBox(message, "empty history message");
     expect(text.y - field.y - field.height).toBeLessThanOrEqual(32);
   });

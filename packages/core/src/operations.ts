@@ -95,20 +95,23 @@ export const Operation = Schema.Union([
   ),
 ]);
 
-/** Write schema for newly recorded and pushed operations. New purchases require a positive amount. */
-export const NewOperation = Schema.Union([
-  ...sharedOperations,
-  event("buy", {
-    item: text,
-    unit: Schema.String,
-    amount: positive,
-    purchase: text,
-    label: Schema.optional(text),
-    pack,
-  }).check(packedInPacks),
-]);
+/** Positive-amount buy schema for new writes. */
+const newBuy = event("buy", {
+  item: text,
+  unit: Schema.String,
+  amount: positive,
+  purchase: text,
+  label: Schema.optional(text),
+  pack,
+}).check(packedInPacks);
+
+/** Write schema for newly pushed operations. Keeps retired kinds pushable so pending offline journals drain cleanly after upgrade. */
+export const NewOperation = Schema.Union([...sharedOperations, ...legacyOperations, newBuy]);
+
+/** Active operation kinds that current clients may emit. */
+type ActiveOperation = (typeof sharedOperations)[number]["Type"] | (typeof newBuy)["Type"];
 
 export type Operation = typeof Operation.Type;
 export type NewOperation = typeof NewOperation.Type;
-type Payload<T> = T extends NewOperation ? Omit<T, keyof typeof meta> : never;
-export type Intent = Payload<NewOperation>;
+type Payload<T> = T extends ActiveOperation ? Omit<T, keyof typeof meta> : never;
+export type Intent = Payload<ActiveOperation>;

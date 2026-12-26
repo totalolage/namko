@@ -23,3 +23,17 @@ export const watchForeground =
     });
     return () => subscription.remove();
   };
+
+/** Empty polls emit a fresh array with identical operations; keep the session clock stable. */
+export function sameJournal(input: {
+  readonly previous: ReadonlyArray<{ readonly id: string }>;
+  readonly next: ReadonlyArray<{ readonly id: string }>;
+}): boolean {
+  const { previous, next } = input;
+  if (previous === next) return true;
+  if (previous.length !== next.length) return false;
+  for (let i = 0; i < previous.length; i++) {
+    if (previous[i]?.id !== next[i]?.id) return false;
+  }
+  return true;
+}

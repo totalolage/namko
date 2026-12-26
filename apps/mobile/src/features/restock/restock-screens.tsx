@@ -7,7 +7,7 @@ import { FoldedList } from "../../ui/anchored-list";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
 import { Field } from "../../ui/field";
-import { EmptyState, Page, Pair } from "../../ui/layout";
+import { EmptyState, Page, PageHeader, Pair } from "../../ui/layout";
 import { pageMetrics } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
@@ -87,7 +87,7 @@ export function RestockScreen() {
         belowId="pantry-history"
         above={
           <View style={{ padding: metrics.padding, gap: metrics.gap }}>
-            <Text variant="heading">{title}</Text>
+            <PageHeader title={title} />
             {due.length === 0 ? (
               <EmptyState
                 symbol="emptyPantry"

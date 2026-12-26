@@ -96,6 +96,8 @@ async function createHouseholdFixture(
     return active;
   };
 
+  const seedBase = Date.now() - 60_000;
+
   const pushAs = async (
     email: string,
     intents: ReadonlyArray<Intent>,
@@ -109,7 +111,7 @@ async function createHouseholdFixture(
         id: `seed-op-${sequence}`,
         membership: member,
         trip: 0,
-        at: 1_700_000_000_000 + sequence - operationsAgo,
+        at: seedBase + sequence - operationsAgo,
         ...intent,
       };
     });

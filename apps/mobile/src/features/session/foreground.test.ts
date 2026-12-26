@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { household } from "../operations-fixture";
-import { watchForeground } from "./foreground";
+import { sameJournal, watchForeground } from "./foreground";
 
 function nativeSource() {
   let listener: (state: string) => void = () => undefined;
@@ -60,4 +60,15 @@ test("web refreshes on visibility return only and unregisters on unmount", () =>
   expect(updates).toBe(1);
   stop();
   expect(listeners.size).toBe(0);
+});
+
+test("unchanged polling emissions keep the session clock stable while new operations advance it", () => {
+  const first = [{ id: "op-1" }, { id: "op-2" }];
+  const polledCopy = [{ id: "op-1" }, { id: "op-2" }];
+  const extended = [{ id: "op-1" }, { id: "op-2" }, { id: "op-3" }];
+  const replaced = [{ id: "op-1" }, { id: "op-x" }];
+  expect(sameJournal({ previous: first, next: first })).toBe(true);
+  expect(sameJournal({ previous: first, next: polledCopy })).toBe(true);
+  expect(sameJournal({ previous: first, next: extended })).toBe(false);
+  expect(sameJournal({ previous: first, next: replaced })).toBe(false);
 });

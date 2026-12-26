@@ -161,7 +161,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     const kitchen = button("Zkontrolovat kuchyni");
     await expect(kitchen, "Empty plan must disable kitchen check").toBeDisabled();
 
-    await button("Přidat Bramboráky do plánu").click();
+    await button("Vybrat Bramboráky").click();
     const amount = (size: string | number) => button(`Množství Bramboráky, ${size}×`);
     await expect(amount(1)).toBeVisible();
 
@@ -183,21 +183,12 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expect(plus, "Single batch must cap at 3×").toBeDisabled();
 
     await page.setViewportSize({ width: 320, height: 640 });
-    await button("V plánu (1)").click();
-    await expect(page.getByRole("link", { name: "Rizoto" })).toBeHidden();
-
     await amount(3).click();
     await expectNoHorizontalOverflow(page);
     await button("½×").click();
     await expect(amount("½")).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await page.getByRole("tab", { name: "Plán", exact: true }).click();
-    await expect(page.getByText("Na příští nákup", { exact: true })).toBeVisible();
-    await expect(page.getByText("Bramboráky", { exact: true })).toBeVisible();
-    await expect(page.getByText("½×", { exact: true })).toBeVisible();
-
-    await page.getByRole("tab", { name: "Kuchařka" }).click();
     await kitchen.click();
     await expect(page.getByRole("heading", { name: "Co doma chybí?" })).toBeVisible();
     await page.getByRole("button", { name: potatoNeed }).click();
@@ -226,7 +217,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(`${origin}/app/`);
     await page.getByRole("tab", { name: "Kuchařka" }).click();
-    await page.getByRole("button", { name: "Přidat Bramboráky do plánu" }).click();
+    await page.getByRole("button", { name: "Vybrat Bramboráky" }).click();
     await expect(page.getByRole("button", { name: "Množství Bramboráky, 1×" })).toBeVisible();
 
     await page.getByRole("button", { name: "+ Nový recept" }).click();

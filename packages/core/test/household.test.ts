@@ -74,6 +74,44 @@ test("sessions seal automatically after active or completed idle windows and hon
   expect(projectAt(15 * MINUTE)([custom, ...completed]).trip).toBe(1);
 });
 
+test("resolved duplicate purchases do not trigger premature completed-list rollover", () => {
+  const needTwo = event(1, { kind: "add", ...milk, amount: 2 });
+  const buyA = tick(10 * MINUTE, 1, "milk", 0, "m");
+  const buyB = tick(10 * MINUTE + 1000, 1, "milk", 0, "b");
+  const conflict = projectAt(11 * MINUTE)([needTwo, buyA, buyB]).conflicts[0]?.id ?? "";
+  const resolved = [
+    needTwo,
+    buyA,
+    buyB,
+    event(11 * MINUTE, { kind: "resolve", conflict, choice: "Jeden nákup" }),
+  ];
+  // Only 1 of 2 litres counts after "Jeden nákup", so at 21 min the session must stay open.
+  const at21 = projectAt(31 * MINUTE)(resolved);
+  expect(at21.trip).toBe(0);
+  expect(at21.rows[0]).toMatchObject({ amount: 2, due: 1, done: false });
+  expect(at21.activeShoppers).toEqual(["m"]);
+  // After activeIdleMinutes (60 min), it seals and carries the 1 L remainder.
+  const at70 = projectAt(70 * MINUTE)(resolved);
+  expect(at70.trip).toBe(1);
+  expect(at70.rows[0]).toMatchObject({ amount: 1, due: 1, done: false });
+});
+
+test("historical finish operations still seal legacy trips during replay", () => {
+  const legacyJoin: Operation = { v: 1, id: "j", membership: "m", trip: 0, at: 2, kind: "join" };
+  const legacyFinish: Operation = {
+    v: 1,
+    id: "f",
+    membership: "m",
+    trip: 0,
+    at: 5,
+    kind: "finish",
+    everyone: true,
+  };
+  const state = projectAt(10)([add, legacyJoin, tick(3, 1), legacyFinish]);
+  expect(state.trip).toBe(1);
+  expect(state.rows[0]).toMatchObject({ amount: 2, due: 2, done: false });
+});
+
 test("retries deduplicate and independent purchases remain until first resolution", () => {
   const ops = [add, tick(2, 1), tick(2, 1), tick(3, 1, "milk", 0, "b")];
   const state = projectAt(10)(ops);

@@ -518,3 +518,23 @@ test(
     }),
   ),
 );
+
+test(
+  "pending retired operations queued before upgrade still drain cleanly alongside new edits",
+  run(
+    Effect.gen(function* () {
+      const legacyJoin = op(root, { kind: "join" });
+      const added = op(root, { kind: "add", item: "tea", name: "Čaj", unit: "ks", amount: 1 });
+      const pushed = yield* push(rootEmail, root, [legacyJoin, added]);
+      expect(pushed).toEqual({
+        status: 200,
+        body: { accepted: [legacyJoin.id, added.id], duplicate: [], superseded: [] },
+      });
+      const pulled = yield* page(anaEmail, ana, 0);
+      expect(pulled.operations).toMatchObject([
+        { id: legacyJoin.id, kind: "join" },
+        { id: added.id, kind: "add" },
+      ]);
+    }),
+  ),
+);

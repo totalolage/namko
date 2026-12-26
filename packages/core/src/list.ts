@@ -91,25 +91,33 @@ function settingsOf(ops: readonly Operation[]): SessionSettings {
   return current;
 }
 
+function duplicateBuy(active: readonly Buy[], op: Buy) {
+  return Option.getOrUndefined(
+    Arr.findFirst(
+      active,
+      (b) =>
+        b.trip === op.trip &&
+        b.item === op.item &&
+        b.unit === op.unit &&
+        op.seen?.includes(b.id) !== true &&
+        b.seen?.includes(op.id) !== true &&
+        (b.membership !== op.membership || op.seen !== undefined),
+    ),
+  );
+}
+
+function duplicateConflictId(a: string, b: string) {
+  return parts(["buy", ...[a, b].sort((x, y) => (x < y ? -1 : 1))]);
+}
+
 function historyOf(ops: Operation[], review: Decisions) {
   const undone = new Set(Arr.flatMap(ops, (o) => (o.kind === "undo" ? [o.purchase] : [])));
   const active = new Map<string, Buy>();
   for (const op of ops) {
     if (op.kind !== "buy" || undone.has(op.purchase) || active.has(op.purchase)) continue;
-    const other = Option.getOrUndefined(
-      Arr.findFirst(
-        [...active.values()],
-        (b) =>
-          b.trip === op.trip &&
-          b.item === op.item &&
-          b.unit === op.unit &&
-          op.seen?.includes(b.id) !== true &&
-          b.seen?.includes(op.id) !== true &&
-          (b.membership !== op.membership || op.seen !== undefined),
-      ),
-    );
+    const other = duplicateBuy([...active.values()], op);
     if (other !== undefined) {
-      const id = parts(["buy", ...[op.purchase, other.purchase].sort((a, b) => (a < b ? -1 : 1))]);
+      const id = duplicateConflictId(op.purchase, other.purchase);
       const choice = review.choices.get(id);
       if (choice === "Jeden nákup") continue;
       if (choice === undefined)
@@ -306,6 +314,16 @@ interface SessionCursor {
   session: number;
 }
 
+function isCollapsedDuplicate(
+  buys: readonly Buy[],
+  buy: Buy,
+  choices: ReadonlyMap<string, string>,
+) {
+  const other = duplicateBuy(buys, buy);
+  if (other === undefined) return false;
+  return choices.get(duplicateConflictId(buy.purchase, other.purchase)) === "Jeden nákup";
+}
+
 function advanceSessionOp(
   cursor: SessionCursor,
   op: Operation,
@@ -315,6 +333,7 @@ function advanceSessionOp(
     readonly catalog: Map<string, string>;
     readonly undone: ReadonlySet<string>;
     readonly seenPurchases: Set<string>;
+    readonly choices: ReadonlyMap<string, string>;
   },
 ) {
   cursor.ops.push(stamped);
@@ -330,8 +349,10 @@ function advanceSessionOp(
   if (op.kind === "buy") {
     cursor.joined.add(op.membership);
     if (deps.undone.has(op.purchase) || deps.seenPurchases.has(op.purchase)) return;
+    const candidate: Buy = { ...op, trip: cursor.session };
+    if (isCollapsedDuplicate(cursor.buys, candidate, deps.choices)) return;
     deps.seenPurchases.add(op.purchase);
-    cursor.buys.push({ ...op, trip: cursor.session });
+    cursor.buys.push(candidate);
     cursor.lastBuyAt = op.at;
     return;
   }
@@ -352,9 +373,10 @@ function sessionize(input: {
   readonly root: (item: string) => string;
   readonly catalog: Map<string, string>;
   readonly settings: SessionSettings;
+  readonly choices: ReadonlyMap<string, string>;
   readonly now: number;
 }) {
-  const { ops, root, catalog, settings, now } = input;
+  const { ops, root, catalog, settings, choices, now } = input;
   const undone = new Set(Arr.flatMap(ops, (o) => (o.kind === "undo" ? [o.purchase] : [])));
   const timeline = quantities({ ops, root });
   const cursor: SessionCursor = {
@@ -398,7 +420,7 @@ function sessionize(input: {
       seal();
     const stamped = { ...op, trip: cursor.session };
     assigned.push(stamped);
-    advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases });
+    advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases, choices });
   }
 
   const finalRows =
@@ -490,7 +512,14 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
     if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
   }
   const settings = settingsOf(normalized);
-  const { ops, currentSession } = sessionize({ ops: normalized, root, catalog, settings, now });
+  const { ops, currentSession } = sessionize({
+    ops: normalized,
+    root,
+    catalog,
+    settings,
+    choices: review.choices,
+    now,
+  });
   const timeline = quantities({ ops, root });
   const q = timeline.current;
   const purchases = historyOf(ops, review);

@@ -40,7 +40,7 @@ export interface PageProps {
 }
 
 /** Equal side insets keep the title centered independently of the back label. */
-function PageHeader({ title, action, onBack, onEdit, titleRef, titleStyle }: PageProps) {
+export function PageHeader({ title, action, onBack, onEdit, titleRef, titleStyle }: PageProps) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 380;
   const inset = compact ? 44 : 76;
