@@ -21,13 +21,15 @@ export interface ButtonProps<M> {
     | "warn"
     | "subtle"
     | "link"
-    | "row";
+    | "row"
+    | "overlay";
   readonly size?: "regular" | "compact" | "tab" | "tile" | "row" | "inline";
   readonly type?: "button" | "submit";
   readonly onClick?: M;
   readonly disabled?: boolean;
   readonly label?: string;
   readonly current?: boolean;
+  readonly hasPopup?: "dialog" | undefined;
   readonly class?: string;
   readonly children?: Child<M>;
 }
@@ -42,6 +44,7 @@ const variants = {
   subtle: "bg-cream text-muted",
   link: "bg-transparent text-leaf font-bold text-sm",
   row: "bg-transparent text-ink rounded-none text-left",
+  overlay: "bg-white/95 text-ink shadow-md ring-1 ring-ink/15",
 } as const;
 
 const sizes = {
@@ -67,6 +70,7 @@ export const Button = <M = never>(props: ButtonProps<M>) => (
     disabled={props.disabled === true}
     aria-label={props.label}
     aria-current={props.current === true ? "page" : undefined}
+    aria-haspopup={props.hasPopup}
     on:click={props.onClick}
   >
     {props.children}
@@ -154,6 +158,138 @@ export const Field = <M = never>(props: FieldProps<M>) => {
     </div>
   );
 };
+
+export interface TextareaProps<M> {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+  readonly onInput: (value: string) => M;
+  readonly name?: string;
+  readonly placeholder?: string;
+  readonly maxLength?: number;
+  readonly hint?: string | undefined;
+  readonly invalid?: string | null;
+  readonly disabled?: boolean;
+  readonly class?: string;
+}
+
+const describedBy = (ids: ReadonlyArray<string | undefined>): string | undefined => {
+  const present = Arr.filter(ids, (id): id is string => id !== undefined);
+  return present.length === 0 ? undefined : Arr.join(present, " ");
+};
+
+/** Multi-line text field with explicit label association, hint and error descriptions. */
+export const Textarea = <M = never>(props: TextareaProps<M>) => {
+  const invalid = props.invalid !== undefined && props.invalid !== null;
+  const hintId = props.hint === undefined ? undefined : `${props.id}-hint`;
+  const errorId = invalid ? `${props.id}-error` : undefined;
+  return (
+    <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
+      <div class={Html.classNames("group relative pt-2", props.disabled === true && "opacity-50")}>
+        <label
+          for={props.id}
+          class={Html.classNames(
+            outlinedLabelClass,
+            invalid ? "text-tomato" : "text-muted group-has-focus-visible:text-leaf",
+          )}
+        >
+          {props.label}
+        </label>
+        <textarea
+          id={props.id}
+          name={props.name}
+          placeholder={props.placeholder}
+          maxlength={props.maxLength === undefined ? undefined : String(props.maxLength)}
+          value={props.value}
+          disabled={props.disabled === true}
+          aria-describedby={describedBy([hintId, errorId])}
+          aria-invalid={invalid ? "true" : undefined}
+          class="min-h-24 w-full resize-y rounded-xl bg-white px-control py-3 text-base font-normal text-ink placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed"
+          on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
+        />
+        <NotchedBorder label={props.label} invalid={invalid} />
+      </div>
+      {hintId !== undefined && (
+        <span id={hintId} class="text-muted">
+          {props.hint}
+        </span>
+      )}
+      {errorId !== undefined && (
+        <span id={errorId} role="alert" class="text-tomato">
+          {props.invalid}
+        </span>
+      )}
+    </div>
+  );
+};
+
+interface RadioOption<V extends string> {
+  readonly value: V;
+  readonly label: string;
+  readonly detail?: string;
+}
+
+export interface RadioGroupProps<V extends string, M> {
+  readonly id: string;
+  readonly name: string;
+  readonly legend: string;
+  readonly value: V;
+  readonly options: ReadonlyArray<RadioOption<V>>;
+  readonly onChange: (value: V) => M;
+  readonly disabled?: boolean;
+  readonly class?: string;
+}
+
+/** Mutually exclusive choices exposed as native radio buttons with associated descriptions. */
+export const RadioGroup = <V extends string, M = never>(props: RadioGroupProps<V, M>) => (
+  <fieldset class={Html.classNames("flex flex-col gap-2", props.class)}>
+    <legend class="mb-2 text-sm font-bold text-ink">{props.legend}</legend>
+    {Arr.map(props.options, (option) => {
+      const inputId = `${props.id}-${option.value}`;
+      const detailId = option.detail === undefined ? undefined : `${inputId}-detail`;
+      const chosen = option.value === props.value;
+      return (
+        <div
+          key={option.value}
+          class={Html.classNames(
+            "flex items-start gap-3 rounded-2xl border px-3 py-2",
+            chosen ? "border-leaf bg-sage" : "border-line bg-white",
+            props.disabled === true && "opacity-50",
+          )}
+        >
+          <input
+            id={inputId}
+            type="radio"
+            name={props.name}
+            value={option.value}
+            checked={chosen}
+            disabled={props.disabled === true}
+            aria-describedby={detailId}
+            class="mt-3 size-5 shrink-0 cursor-pointer accent-leaf focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed"
+            on:change={props.onChange(option.value)}
+          />
+          <div class="flex min-w-0 grow flex-col gap-0.5">
+            <label
+              for={inputId}
+              class={Html.classNames(
+                "inline-flex min-h-11 cursor-pointer items-center",
+                chosen ? "font-bold text-leaf" : "font-semibold text-ink",
+                props.disabled === true && "cursor-not-allowed",
+              )}
+            >
+              {option.label}
+            </label>
+            {detailId !== undefined && (
+              <span id={detailId} class="pb-1 text-sm text-muted">
+                {option.detail}
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    })}
+  </fieldset>
+);
 
 interface ComboboxOption<M> {
   readonly key: string;

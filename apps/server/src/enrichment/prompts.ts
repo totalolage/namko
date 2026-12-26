@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Fn from "effect/Function";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import {
@@ -84,13 +85,37 @@ const costTable = {
   },
 } as const satisfies Record<ProviderName, Record<UsageOperation, number>>;
 
+// Additional input allowance when `profile` adjusts an existing reference image.
+// Derivative variants (`hero`, `icon`, `texture_*`) already include their reference/mask inputs.
+const profileReferenceSurcharge = {
+  openai: 15_000,
+  gemini: 5_000,
+} as const satisfies Record<ProviderName, number>;
+
 /** Conservative estimated spend in micro-USD (1e-6 USD) for monthly cap accounting. */
 export const estimatedCostMicrousd: {
-  (operation: UsageOperation): (provider: ProviderName) => number;
-  (provider: ProviderName, operation: UsageOperation): number;
+  (
+    operation: UsageOperation,
+    options?: { readonly reference?: boolean | undefined },
+  ): (provider: ProviderName) => number;
+  (
+    provider: ProviderName,
+    operation: UsageOperation,
+    options?: { readonly reference?: boolean | undefined },
+  ): number;
 } = Fn.dual(
-  2,
-  (provider: ProviderName, operation: UsageOperation): number => costTable[provider][operation],
+  (args) => args[0] === "openai" || args[0] === "gemini",
+  (
+    provider: ProviderName,
+    operation: UsageOperation,
+    options?: { readonly reference?: boolean | undefined },
+  ): number => {
+    const extra =
+      operation === "profile" && options?.reference === true
+        ? profileReferenceSurcharge[provider]
+        : 0;
+    return costTable[provider][operation] + extra;
+  },
 );
 
 const variantOperations = {
@@ -101,20 +126,47 @@ const variantOperations = {
 } as const satisfies Record<AssetVariantName, readonly UsageOperation[]>;
 
 /** Priced at the costlier provider so the cap check stays conservative under fallback. */
-export const conservativeCostMicrousd = (operation: UsageOperation): number =>
-  Math.max(costTable.openai[operation], costTable.gemini[operation]);
+export const conservativeCostMicrousd: {
+  (options?: { readonly reference?: boolean | undefined }): (operation: UsageOperation) => number;
+  (operation: UsageOperation, options?: { readonly reference?: boolean | undefined }): number;
+} = Fn.dual(
+  (args) => Predicate.isString(args[0]),
+  (operation: UsageOperation, options?: { readonly reference?: boolean | undefined }): number =>
+    Math.max(
+      estimatedCostMicrousd("openai", operation, options),
+      estimatedCostMicrousd("gemini", operation, options),
+    ),
+);
 
 /** Image spend for the eager variants only; deferred variants (texture) are not budgeted. */
-export const estimatedConceptCostMicrousd = (kind: EntityKind): number =>
-  Arr.reduce(
-    Arr.flatMap(eagerVariantsFor(kind), (variant) => variantOperations[variant]),
-    0,
-    (total, operation) => total + conservativeCostMicrousd(operation),
-  );
+export const estimatedConceptCostMicrousd: {
+  (options?: { readonly profileReference?: boolean | undefined }): (kind: EntityKind) => number;
+  (kind: EntityKind, options?: { readonly profileReference?: boolean | undefined }): number;
+} = Fn.dual(
+  (args) => Predicate.isString(args[0]),
+  (kind: EntityKind, options?: { readonly profileReference?: boolean | undefined }): number =>
+    Arr.reduce(
+      Arr.flatMap(eagerVariantsFor(kind), (variant) => variantOperations[variant]),
+      0,
+      (total, operation) =>
+        total +
+        conservativeCostMicrousd(
+          operation,
+          operation === "profile" ? { reference: options?.profileReference } : undefined,
+        ),
+    ),
+);
 
 const extraNote = (instructions: string | undefined): string => {
   const trimmed = instructions === undefined ? "" : Str.trim(instructions);
   return trimmed === "" ? "" : `\nAdditional visual direction from the household:\n${trimmed}`;
+};
+
+const adjustmentNote = (instructions: string | undefined): string => {
+  const trimmed = instructions === undefined ? "" : Str.trim(instructions);
+  return trimmed === ""
+    ? ""
+    : `\nRequested adjustments from the household (apply only these changes while keeping unaffected details intact):\n${trimmed}`;
 };
 
 export function profilePrompt(input: {
@@ -138,6 +190,25 @@ ${framing}
 Use a high three-quarter angle centered on a plain warm cream background (#FFF8EA).
 Keep the entire subject inside the central 72% of the square with calm margins.
 No text, logos, borders, cutlery, hands or extra props.${ingredientLine}${extraNote(input.instructions)}
+Subject: ${input.canonicalSubject}
+Visual brief: ${input.visualBrief}`;
+}
+
+export function profileAdjustPrompt(input: {
+  readonly kind: EntityKind;
+  readonly canonicalSubject: string;
+  readonly visualBrief: string;
+  readonly ingredients?: readonly string[] | undefined;
+  readonly instructions?: string | undefined;
+}): string {
+  const ingredientLine =
+    input.kind === "recipe" && (input.ingredients?.length ?? 0) > 0
+      ? `\nKey ingredients to reflect naturally: ${Arr.join(input.ingredients ?? [], ", ")}.`
+      : "";
+  return `Adjust the food illustration shown in the reference image and output one square 1:1 cookbook profile anchor illustration for a household meal and grocery app.
+Preserve all unaffected details from the reference image: keep the same dish/ingredient, vessel, colors, hand-painted gouache brushwork, lighting and high three-quarter angle, changing only what the adjustment instructions request.
+Reframe cleanly into a square 1:1 composition with the entire subject centered inside the central 72% of the square on a plain warm cream background (#FFF8EA), calm margins and a small soft grounding shadow.
+No text, logos, borders, cutlery, hands or extra props.${ingredientLine}${adjustmentNote(input.instructions)}
 Subject: ${input.canonicalSubject}
 Visual brief: ${input.visualBrief}`;
 }

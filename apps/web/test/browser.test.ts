@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { Window } from "happy-dom";
 import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
-import { Perform } from "../src/app/perform";
+import { Perform, RequestRecipeImage } from "../src/app/perform";
 import { Household, HouseholdError, type Intent } from "../src/household";
 import { ChooseLanguage } from "../src/ui/language";
 import { load } from "./etsx";
@@ -57,6 +57,7 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
       ),
       updateEnrichmentSettings: () =>
         Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
+      regenerateRecipeImage: () => Effect.succeed({ queued: true }),
       signIn: Effect.void,
       signOut: Effect.void,
       members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
@@ -67,7 +68,11 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
   );
   return components.App.pipe(
     Component.provide(
-      Layer.merge(Perform.layer.pipe(Layer.provideMerge(layer)), ChooseLanguage.layer),
+      Perform.layer.pipe(
+        Layer.merge(RequestRecipeImage.layer),
+        Layer.provideMerge(layer),
+        Layer.merge(ChooseLanguage.layer),
+      ),
     ),
   );
 };
@@ -290,6 +295,62 @@ test("typing an unknown ingredient keeps the suggestions listbox closed and open
       Effect.sync(() => {
         expect(find("#ingredient-0-options")).toBeUndefined();
         expect(find('dialog[aria-label="Nová surovina"]')).toBeUndefined();
+      }),
+    ),
+    Effect.scoped,
+    Effect.runPromise,
+  );
+});
+
+test("existing recipe editor image exposes accessible corner control opening the image modal", async () => {
+  const body = document.body;
+  body.replaceChildren();
+  const dish = op({
+    kind: "recipe",
+    recipe: "r1",
+    base: "",
+    name: "Lívance",
+    photo: "cover-1",
+    ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 1 }],
+  });
+  const press = (name: string) =>
+    Arr.findFirst(
+      Array.from(body.querySelectorAll("button")),
+      (button) => Str.trim(button.textContent ?? "") === name,
+    )
+      .pipe(Option.getOrUndefined)
+      ?.click();
+  const settle = Effect.sleep("20 millis");
+  await BrowserHost.mount(appFor([milk, dish]), {}, body).pipe(
+    Layer.build,
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("Lívance"))),
+    Effect.andThen(settle),
+    Effect.andThen(Effect.sync(() => press("Upravit"))),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const corner = Arr.findFirst(
+          Array.from(body.querySelectorAll("button")),
+          (button) => Str.trim(button.textContent ?? "") === "Přegenerovat obrázek",
+        ).pipe(Option.getOrUndefined);
+        expect(corner).toBeDefined();
+        expect(corner?.getAttribute("aria-haspopup")).toBe("dialog");
+        corner?.click();
+      }),
+    ),
+    Effect.andThen(settle),
+    Effect.andThen(
+      Effect.sync(() => {
+        const modal = body.querySelector('dialog[aria-label="Obrázek receptu"]');
+        expect(modal?.hasAttribute("open")).toBe(true);
+        const textarea = modal?.querySelector("textarea#recipe-image-instructions");
+        expect(textarea?.getAttribute("maxlength")).toBe("500");
+        // Legacy photo offers regenerate only (no adjust radio button) and no file upload or detach.
+        expect(modal?.querySelector('input[type="radio"]')).toBeNull();
+        expect(modal?.querySelector('input[type="file"]')).toBeNull();
       }),
     ),
     Effect.scoped,

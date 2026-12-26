@@ -34,8 +34,8 @@ import { startHarness } from "./harness";
 const rootEmail = "root@example.test";
 const rootViewer: Viewer = { userId: "u-root", email: rootEmail, name: "Root" };
 
-const tinyPng = () => {
-  const pixels = new Uint8Array(16 * 16 * 4).fill(230);
+const tinyPng = (shade = 230) => {
+  const pixels = new Uint8Array(16 * 16 * 4).fill(shade);
   return Effect.runPromise(encodePng({ width: 16, height: 16, pixels }));
 };
 
@@ -45,9 +45,10 @@ const existingCreamPattern = /"id":"([^"]+)","slug":"cream"/u;
 const entityNamePattern = /\nName: "([^"]+)"/u;
 
 function makeFakeProviders() {
-  let imageCalls = 0;
+  const images: { prompt: string; edit: boolean }[] = [];
   let analyzeCalls = 0;
   const pngPromise = tinyPng();
+  const heroPromise = tinyPng(150);
   const openai: OpenAIEnrichmentClient = {
     textModel: "gpt-6-luna",
     imageModel: "gpt-image-2",
@@ -118,18 +119,19 @@ function makeFakeProviders() {
         }),
       );
     },
-    generateImage: () => {
-      imageCalls += 1;
+    generateImage: ({ prompt }) => {
+      images.push({ prompt, edit: false });
       return pngPromise;
     },
-    editImage: () => {
-      imageCalls += 1;
-      return pngPromise;
+    editImage: ({ prompt, size }) => {
+      images.push({ prompt, edit: true });
+      return size === "1536x1024" ? heroPromise : pngPromise;
     },
   };
   return {
     layer: Layer.succeed(EnrichmentProviders, makeEnrichmentProviders({ openai })),
-    counts: () => ({ analyzeCalls, imageCalls }),
+    images,
+    counts: () => ({ analyzeCalls, imageCalls: images.length }),
   };
 }
 
@@ -144,6 +146,65 @@ const drainWorker = Effect.gen(function* () {
 
 test("dedupes cream items into one concept, generates recipe hero, retranslates on edit, detaches and backfills locales", async () => {
   const fake = makeFakeProviders();
+  const checkRecipeEdits = Effect.fn("checkRecipeEdits")(function* (
+    membership: string,
+    referenceSha256: string,
+    profileSha256: string,
+  ) {
+    expect(profileSha256).not.toBe(referenceSha256);
+    const enrichment = yield* Enrichment;
+    const recipe = { membership, entityKind: "recipe", entityId: "r-goulash" } as const;
+    const stale = yield* enrichment
+      .regenerate(rootViewer, {
+        ...recipe,
+        referenceSha256: profileSha256,
+      })
+      .pipe(Effect.result);
+    expect(stale._tag).toBe("Failure");
+    const before = yield* enrichment.getSettings(rootViewer, membership);
+    // A normal pack fits, but supplying the extra image would exceed the cap.
+    yield* enrichment.updateSettings(rootViewer, {
+      membership,
+      monthlyCapMicrousd:
+        before.spentMicrousd +
+        conservativeCostMicrousd("analyze") +
+        estimatedConceptCostMicrousd("recipe"),
+    });
+    const start = fake.images.length;
+    yield* enrichment.regenerate(rootViewer, {
+      ...recipe,
+      referenceSha256,
+      instructions: "Keep the bowl but remove the garnish",
+    });
+    yield* enrichment.processNext();
+    const pending = yield* enrichment.manifest(rootViewer, membership);
+    if (pending === "unchanged") return yield* Effect.die("expected manifest");
+    const binding = pending.entities[entityKey("recipe", recipe.entityId)];
+    expect(binding?.status).toBe("pending");
+    expect(pending.concepts[binding?.conceptId ?? ""]?.variants.hero?.sha256).toBe(referenceSha256);
+    yield* enrichment.blob(rootViewer, referenceSha256);
+    const paused = yield* enrichment.processNext();
+    expect(paused).toBe(true);
+    const idle = yield* enrichment.processNext();
+    expect(idle).toBe(false);
+    expect(fake.images.length).toBe(start);
+    yield* enrichment.updateSettings(rootViewer, {
+      membership,
+      monthlyCapMicrousd: before.settings.monthlyCapMicrousd,
+    });
+    yield* drainWorker;
+    expect(fake.images[start]?.edit).toBe(true);
+    expect(fake.images[start]?.prompt).toContain("Keep the bowl but remove the garnish");
+    expect(fake.images.length - start).toBe(3);
+
+    yield* enrichment.regenerate(rootViewer, { ...recipe, instructions: "Use a blue plate" });
+    yield* drainWorker;
+    expect(fake.images[start + 3]?.edit).toBe(false);
+    expect(fake.images[start + 3]?.prompt).toContain("Use a blue plate");
+    expect(fake.images[start + 3]?.prompt).not.toContain("remove the garnish");
+    expect(fake.images.length - start).toBe(6);
+  });
+
   const program = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* fs.makeTempDirectory({ prefix: "namko-enrich-test-" });
@@ -263,6 +324,12 @@ test("dedupes cream items into one concept, generates recipe hero, retranslates 
       // Unchanged check returns "unchanged".
       const unchanged = yield* enrichment.manifest(rootViewer, membership, manifest.revision);
       expect(unchanged).toBe("unchanged");
+
+      yield* checkRecipeEdits(
+        membership,
+        recipeConcept?.variants.hero?.sha256 ?? "",
+        recipeConcept?.variants.profile?.sha256 ?? "",
+      );
 
       // A texture generated before deferral survives a forced regenerate and is not redrawn.
       const creamId = cookBinding?.conceptId ?? "";
@@ -417,6 +484,16 @@ test("enrichment HTTP endpoints require membership and serve settings and manife
     );
     expect(initial.status).toBe(200);
     expect(initial.body).toMatchObject({ revision: 0, locales: ["cs", "uk"] });
+
+    const malformed = await Effect.runPromise(
+      member.call("POST", "/api/enrichment/regenerate", {
+        membership,
+        entityKind: "recipe",
+        entityId: "recipe",
+        referenceSha256: "../file",
+      }),
+    );
+    expect(malformed.status).toBe(400);
 
     const notModified = await Effect.runPromise(
       member.request("GET", `/api/enrichment?membership=${encodeURIComponent(membership)}&since=0`),

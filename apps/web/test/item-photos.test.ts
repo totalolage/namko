@@ -8,7 +8,7 @@ import type * as Scope from "effect/Scope";
 import * as Str from "effect/String";
 import type { EnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { smartLaunchTarget } from "../../../packages/core/src/home";
-import { Action } from "../src/app/messages";
+import { Action, RecipeImageAction } from "../src/app/messages";
 import type { ClientState } from "../src/household";
 import { projection } from "../src/present";
 import { load } from "./etsx";
@@ -16,17 +16,19 @@ import { op, ready } from "./fixtures";
 
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
-const { Perform } = await import("../src/app/perform");
+const { Perform, RequestRecipeImage } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
-const sameAction = Schema.toEquivalence(Action);
-const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
+const TestAction = Schema.Union([Action, RecipeImageAction]);
+const sameAction = Schema.toEquivalence(TestAction);
+const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: TestAction }));
 
 const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.runPromise);
 const button = (name: string) => HtmlLocator.role("button", { name });
 const textbox = (name: string) => HtmlLocator.role("textbox", { name });
 const combobox = (name: string) => HtmlLocator.role("combobox", { name });
+const radio = (name: string) => HtmlLocator.role("radio", { name });
 const dialog = (name: string) => HtmlLocator.role("dialog", { name });
 const form = (name: string) => HtmlLocator.role("form", { name });
 
@@ -47,13 +49,19 @@ const open = (state: ClientState) =>
   });
 type Scene = Effect.Success<ReturnType<typeof open>>;
 
-const performed = (s: Scene, action: Action) => {
-  s.expectHas(Perform);
+const performed = (s: Scene, action: typeof TestAction.Type) => {
+  const command = action._tag === "RegenerateRecipeImage" ? RequestRecipeImage : Perform;
+  s.expectHas(command);
   const sent = Option.getOrUndefined(sentAction(s.pending.at(-1)?.command.args));
   if (sent === undefined || !sameAction(sent.action, action)) {
     throw new Error(`Expected ${action._tag} as sent, got ${sent?.action._tag ?? "nothing"}`);
   }
-  s.resolve(Perform, Msg.SucceededAction({ action: action._tag }));
+  s.resolve(
+    command,
+    action._tag === "RegenerateRecipeImage"
+      ? Msg.RecipeImageResult({ recipe: action.recipe, failure: null })
+      : Msg.SucceededAction({ action: action._tag }),
+  );
 };
 
 const milk = op({
@@ -179,6 +187,225 @@ describe("recipe and ingredient read-only images", () => {
             name: "Nové lívance",
             ingredients: null,
           });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("enrichment hero image supports Adjust (with exact SHA) and Regenerate (without SHA), instructions trim/max/omit, pending, queued and live refresh", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* openRecipeDetail;
+          s.click(button("Upravit"));
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({
+              manifest: enrichmentManifest,
+              blobs: { [milkSha]: "blob:milk-icon", [recipeSha]: "blob:recipe-hero" },
+            }),
+          );
+
+          const editor = dialog("Upravit recept");
+          s.click(Locator.inside(editor, button("Upravit obrázek")));
+          const imageDialog = dialog("Obrázek receptu");
+          s.expect(Locator.inside(imageDialog, radio("Upravit obrázek"))).toBeChecked();
+          s.expect(Locator.inside(imageDialog, radio("Přegenerovat obrázek"))).toBeChecked(false);
+
+          // Over 500 characters after trim is rejected inline without sending.
+          const instructions = Locator.inside(imageDialog, textbox("Pokyny (nepovinné)"));
+          s.type(instructions, Str.repeat(501)("x"));
+          s.click(Locator.inside(imageDialog, button("Upravit obrázek")));
+          s.expect(
+            Locator.inside(imageDialog, Locator.text("Pokyny mohou mít nejvýše 500 znaků.")),
+          ).toExist();
+          s.expectNone();
+
+          // Adjust trims instructions and sends the exact displayed hero SHA.
+          s.type(instructions, "   víc malin a javorového sirupu   ");
+          s.click(Locator.inside(imageDialog, button("Upravit obrázek")));
+          s.expect(Locator.inside(imageDialog, button("Odesílám…"))).toBeDisabled();
+          s.expect(Locator.inside(editor, button("Odesílám…"))).toBeDisabled();
+          performed(s, {
+            _tag: "RegenerateRecipeImage",
+            recipe: "r1",
+            instructions: "víc malin a javorového sirupu",
+            referenceSha256: recipeSha,
+          });
+
+          // Accepted request closes dialog and displays queued status until a new SHA arrives.
+          s.expect(imageDialog).toBeAbsent();
+          s.expect(Locator.inside(editor, Locator.text("Nový obrázek je ve frontě."))).toExist();
+
+          // Unrelated enrichment update with same recipe SHA keeps queued indicator visible.
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({
+              manifest: { ...enrichmentManifest, revision: 4 },
+              blobs: { [milkSha]: "blob:milk-icon", [recipeSha]: "blob:recipe-hero" },
+            }),
+          );
+          s.expect(Locator.inside(editor, Locator.text("Nový obrázek je ve frontě."))).toExist();
+
+          // New hero SHA clears queued indicator automatically.
+          const nextSha = Str.repeat(64)("f");
+          const updatedManifest: EnrichmentManifest = {
+            ...enrichmentManifest,
+            revision: 5,
+            concepts: {
+              ...enrichmentManifest.concepts,
+              "c-recipe": {
+                id: "c-recipe",
+                kind: "recipe",
+                slug: "livance",
+                variants: {
+                  hero: { sha256: nextSha, contentType: "image/webp", width: 1200, height: 800 },
+                },
+              },
+            },
+          };
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({
+              manifest: updatedManifest,
+              blobs: { [milkSha]: "blob:milk-icon", [nextSha]: "blob:recipe-hero-2" },
+            }),
+          );
+          s.expect(Locator.inside(editor, Locator.text("Nový obrázek je ve frontě."))).toBeAbsent();
+
+          // Switching to Regenerate omits referenceSha256 and omits blank instructions.
+          s.click(Locator.inside(editor, button("Upravit obrázek")));
+          s.click(Locator.inside(imageDialog, radio("Přegenerovat obrázek")));
+          s.expect(Locator.inside(imageDialog, radio("Přegenerovat obrázek"))).toBeChecked();
+          s.type(Locator.inside(imageDialog, textbox("Pokyny (nepovinné)")), "   ");
+          s.click(Locator.inside(imageDialog, button("Přegenerovat obrázek")));
+          performed(s, {
+            _tag: "RegenerateRecipeImage",
+            recipe: "r1",
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("profile fallback uses fallback SHA for Adjust, while legacy photo allows Regenerate only and failure preserves instructions", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const profileSha = Str.repeat(64)("9");
+          const s = yield* openRecipeDetail;
+          s.click(button("Upravit"));
+          const editor = dialog("Upravit recept");
+
+          // Legacy photo displayed initially -> Regenerate only, no Adjust radio option.
+          s.click(Locator.inside(editor, button("Přegenerovat obrázek")));
+          const imageDialog = dialog("Obrázek receptu");
+          s.expect(Locator.inside(imageDialog, radio("Upravit obrázek"))).toBeAbsent();
+          s.type(Locator.inside(imageDialog, textbox("Pokyny (nepovinné)")), "teplé světlo");
+          s.click(Locator.inside(imageDialog, button("Přegenerovat obrázek")));
+          s.expectHas(RequestRecipeImage);
+          const sent = Option.getOrUndefined(sentAction(s.pending.at(-1)?.command.args));
+          expect(sent?.action).toEqual({
+            _tag: "RegenerateRecipeImage",
+            recipe: "r1",
+            instructions: "teplé světlo",
+          });
+          // Failure keeps dialog open, shows contextual error (not email error) and preserves instructions.
+          s.resolve(
+            RequestRecipeImage,
+            Msg.RecipeImageResult({ recipe: "r1", failure: "invalid" }),
+          );
+          s.expect(
+            Locator.inside(
+              imageDialog,
+              Locator.text("Obrázek se mezitím změnil nebo požadavek není platný."),
+            ),
+          ).toExist();
+          s.expect(Locator.inside(imageDialog, textbox("Pokyny (nepovinné)"))).toHaveValue(
+            "teplé světlo",
+          );
+          s.click(Locator.inside(imageDialog, button("Zrušit")));
+          s.expect(imageDialog).toBeAbsent();
+
+          // Enrichment manifest with profile fallback (no hero) and cached blob -> Adjust sends profile SHA.
+          const profileOnlyManifest: EnrichmentManifest = {
+            ...enrichmentManifest,
+            revision: 6,
+            concepts: {
+              ...enrichmentManifest.concepts,
+              "c-recipe": {
+                id: "c-recipe",
+                kind: "recipe",
+                slug: "livance",
+                variants: {
+                  profile: {
+                    sha256: profileSha,
+                    contentType: "image/webp",
+                    width: 768,
+                    height: 768,
+                  },
+                },
+              },
+            },
+          };
+          // Without cached blob, legacy photo is still displayed -> Regenerate only!
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({ manifest: profileOnlyManifest, blobs: {} }),
+          );
+          s.expect(Locator.inside(editor, button("Přegenerovat obrázek"))).toExist();
+
+          // Once profile blob is cached and displayed, Adjust sends profileSha.
+          s.subscription(
+            "enrichment",
+            Msg.ChangedEnrichment({
+              manifest: profileOnlyManifest,
+              blobs: { [profileSha]: "blob:recipe-profile" },
+            }),
+          );
+          s.click(Locator.inside(editor, button("Upravit obrázek")));
+          s.click(Locator.inside(imageDialog, button("Upravit obrázek")));
+          performed(s, {
+            _tag: "RegenerateRecipeImage",
+            recipe: "r1",
+            referenceSha256: profileSha,
+          });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("offline disables image submission and failures after closing editor surface via notice", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const offlineState: ClientState = { ...ready([milk, recipe]), offline: true };
+          const s = yield* open(offlineState);
+          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+          s.click(button("Plán")).click(button("Lívance")).click(button("Upravit"));
+          const editor = dialog("Upravit recept");
+          s.click(Locator.inside(editor, button("Přegenerovat obrázek")));
+          const imageDialog = dialog("Obrázek receptu");
+          s.expect(
+            Locator.inside(
+              imageDialog,
+              Locator.text("Změna obrázku vyžaduje připojení k serveru."),
+            ),
+          ).toExist();
+          s.expect(Locator.inside(imageDialog, button("Přegenerovat obrázek"))).toBeDisabled();
+          s.click(Locator.inside(imageDialog, button("Zrušit")));
+
+          // Online request whose failure returns after closing recipe editor surfaces a notice.
+          s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe]) }));
+          s.click(Locator.inside(editor, button("Přegenerovat obrázek")));
+          s.click(Locator.inside(imageDialog, button("Přegenerovat obrázek")));
+          s.expectHas(RequestRecipeImage);
+          s.click(Locator.inside(imageDialog, button("Zrušit")));
+          s.click(Locator.inside(editor, button("Zavřít")));
+          s.resolve(
+            RequestRecipeImage,
+            Msg.RecipeImageResult({ recipe: "r1", failure: "rejected" }),
+          );
+          s.expect(
+            Locator.text("Požadavek na obrázek se nepodařilo odeslat. Zkuste to znovu."),
+          ).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

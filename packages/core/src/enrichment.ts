@@ -4,6 +4,7 @@ import * as Rec from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import { searchKey } from "./ingredient-lookup";
+import { dishLimits } from "./recipe-image";
 
 export const EntityKind = Schema.Literals(["ingredient", "recipe"]);
 export type EntityKind = typeof EntityKind.Type;
@@ -103,11 +104,31 @@ export const RegenerateRequest = Schema.Struct({
   entityKind: EntityKind,
   entityId: Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(256)),
   instructions: Schema.optionalKey(
-    Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
+    Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(dishLimits.instructions)),
   ),
+  referenceSha256: Schema.optionalKey(VariantAsset.fields.sha256),
   detach: Schema.optional(Schema.Boolean),
 });
 export type RegenerateRequest = typeof RegenerateRequest.Type;
+
+/** Only a displayed recipe illustration can supply a reference for adjustment. */
+export function recipeImageRequest(input: {
+  readonly membership: string;
+  readonly recipe: string;
+  readonly instructions?: string | undefined;
+  readonly referenceSha256?: string | undefined;
+}): RegenerateRequest {
+  const instructions = Str.trim(input.instructions ?? "");
+  const recipe = {
+    membership: input.membership,
+    entityKind: "recipe",
+    entityId: input.recipe,
+  } as const;
+  const body = instructions === "" ? recipe : { ...recipe, instructions };
+  return input.referenceSha256 === undefined
+    ? body
+    : { ...body, referenceSha256: input.referenceSha256 };
+}
 
 export const UpdateSettingsRequest = Schema.Struct({
   membership: Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(256)),

@@ -37,7 +37,7 @@ import {
   promptVersion,
   styleVersion,
 } from "./prompts";
-import { type EnrichmentProviderError, EnrichmentProviders, type ProviderUsage } from "./providers";
+import { EnrichmentProviderError, EnrichmentProviders, type ProviderUsage } from "./providers";
 import {
   bumpRevision,
   type ClaimedJob,
@@ -497,6 +497,7 @@ const bindAndQueueConceptAssets = Effect.fn("Enrichment.bindAndQueueConceptAsset
       payload: {
         ingredients: input.job.payload.ingredients,
         instructions: input.job.payload.instructions,
+        referenceSha256: input.job.payload.referenceSha256,
         forceRegenerate: force,
       },
       priority: input.job.priority,
@@ -670,17 +671,49 @@ interface ConceptRecord {
   readonly visualBrief: string;
 }
 
-const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* (input: {
+interface ProfileJob {
   readonly job: ClaimedJob;
   readonly month: string;
   readonly concept: ConceptRecord;
   readonly force: boolean;
   readonly geminiFallback: boolean;
   readonly retryBackoffMs: number;
-}) {
+}
+
+const drawProfile = Effect.fn("Enrichment.drawProfile")(function* (input: ProfileJob) {
+  const providers = yield* EnrichmentProviders;
+  const files = yield* PhotoFiles;
+  const reference = input.job.payload.referenceSha256;
+  const profileBytes =
+    reference === undefined
+      ? undefined
+      : yield* files.read(reference).pipe(
+          Effect.mapError(() =>
+            EnrichmentProviderError.make({
+              reason: "failed",
+              detail: "Missing recipe reference",
+            }),
+          ),
+        );
+  return yield* providers.generateVariant(
+    {
+      kind: input.concept.kind,
+      variant: "profile",
+      profileBytes,
+      canonicalSubject: input.concept.canonicalSubject,
+      visualBrief: input.concept.visualBrief,
+      ingredients: input.job.payload.ingredients,
+      instructions: input.job.payload.instructions,
+    },
+    { geminiFallback: input.geminiFallback },
+  );
+});
+
+const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* (
+  input: ProfileJob,
+) {
   const sql = yield* SqlClient.SqlClient;
   const files = yield* PhotoFiles;
-  const providers = yield* EnrichmentProviders;
   const random = yield* SecureRandom.SecureRandom;
   const [existing] = yield* sql<{ sha256: string | null; status: string }>`
     SELECT sha256, status FROM asset_variant WHERE concept_id = ${input.concept.id} AND variant = 'profile'`;
@@ -688,19 +721,7 @@ const ensureProfileBytes = Effect.fn("Enrichment.ensureProfileBytes")(function* 
     const bytesOpt = yield* files.read(existing.sha256).pipe(Effect.option);
     if (Option.isSome(bytesOpt)) return bytesOpt;
   }
-  const drawn = yield* providers
-    .generateVariant(
-      {
-        kind: input.concept.kind,
-        variant: "profile",
-        canonicalSubject: input.concept.canonicalSubject,
-        visualBrief: input.concept.visualBrief,
-        ingredients: input.job.payload.ingredients,
-        instructions: input.job.payload.instructions,
-      },
-      { geminiFallback: input.geminiFallback },
-    )
-    .pipe(Effect.result);
+  const drawn = yield* drawProfile(input).pipe(Effect.result);
   if (drawn._tag === "Failure") {
     yield* markVariantFailed(input.concept.id, "profile");
     yield* settleJobFailure({
@@ -765,7 +786,10 @@ const runConceptAssetsJob = Effect.fn("Enrichment.runConceptAssetsJob")(function
     visualBrief: row.visual_brief,
   };
   const spent = yield* readMonthSpend(month);
-  if (spent + estimatedConceptCostMicrousd(concept.kind) > settings.monthlyCapMicrousd) {
+  const estimate = estimatedConceptCostMicrousd(concept.kind, {
+    profileReference: job.payload.referenceSha256 !== undefined,
+  });
+  if (spent + estimate > settings.monthlyCapMicrousd) {
     return yield* finishJob(job.id, "paused_budget", "monthly-cap-reached");
   }
   const forceProfile = job.payload.forceRegenerate === true && job.attempts === 1;
@@ -939,10 +963,26 @@ const readBlobFor = Effect.fn("Enrichment.blob")(function* (viewer: Viewer, sha2
   if (!shaPattern.test(sha256)) return yield* invalid;
   const [row] = yield* sql<{ content_type: string }>`
     SELECT content_type FROM asset_variant
-    WHERE sha256 = ${sha256} AND status = 'ready' LIMIT 1`;
+    WHERE sha256 = ${sha256} AND content_type IS NOT NULL LIMIT 1`;
   if (row === undefined) return yield* notFound;
   const bytes = yield* files.read(sha256);
   return { bytes, contentType: row.content_type };
+});
+
+const validateReference = Effect.fn("Enrichment.validateReference")(function* (
+  request: RegenerateRequest,
+) {
+  const sha = request.referenceSha256;
+  if (sha === undefined) return;
+  if (request.entityKind !== "recipe" || request.detach === true || !shaPattern.test(sha))
+    return yield* invalid;
+  const sql = yield* SqlClient.SqlClient;
+  const [current] = yield* sql<{ sha256: string }>`
+    SELECT a.sha256 FROM entity_visual e JOIN asset_variant a ON a.concept_id = e.concept_id
+    WHERE e.entity_kind = 'recipe' AND e.entity_id = ${request.entityId}
+      AND a.variant IN ('hero', 'profile') AND a.sha256 IS NOT NULL
+    ORDER BY (a.variant = 'hero') DESC LIMIT 1`;
+  if (current?.sha256 !== sha) return yield* invalid;
 });
 
 const queueRegenerateFor = Effect.fn("Enrichment.regenerate")(function* (
@@ -957,6 +997,7 @@ const queueRegenerateFor = Effect.fn("Enrichment.regenerate")(function* (
     Arr.findFirst(entities, (e) => e.kind === request.entityKind && e.id === request.entityId),
   );
   if (target === undefined) return yield* notFound;
+  yield* validateReference(request);
   const fp = yield* fingerprint(target.kind, target.name, target.ingredients);
   const id = yield* random.uuidV4();
   const now = yield* Clock.currentTimeMillis;
@@ -971,6 +1012,7 @@ const queueRegenerateFor = Effect.fn("Enrichment.regenerate")(function* (
       ingredients: target.ingredients,
       inputFingerprint: fp,
       instructions: request.instructions,
+      referenceSha256: request.referenceSha256,
       detach: request.detach === true,
       forceRegenerate: true,
     },

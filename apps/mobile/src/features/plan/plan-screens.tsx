@@ -36,8 +36,9 @@ import {
   recipeTitle,
 } from "./plan";
 import { PlanControls } from "./plan-controls";
-import { QuickPhoto, ResolvedQuickPhoto } from "./quick-photo";
+import { ResolvedQuickPhoto } from "./quick-photo";
 import { RecipeCard } from "./recipe-card";
+import { RecipeImageField } from "./recipe-image-sheet";
 import { heroFrames } from "./shared-photo";
 import {
   flights,
@@ -410,11 +411,7 @@ function EditRecipeEditor({ recipe }: { readonly recipe: Recipe }) {
         placeholder={t("Např. Bramboráky", "Напр., Деруни")}
         value={draft.name}
       />
-      <QuickPhoto
-        className="aspect-video overflow-hidden rounded-2xl"
-        target={{ recipe }}
-        id={recipe.photo}
-      />
+      <RecipeImageField recipe={recipe} />
       <IngredientList draft={draft} onFinish={editor.finishField} update={update} />
       <ErrorNote error={editor.error} />
     </Page>

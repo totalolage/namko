@@ -63,6 +63,21 @@ export const RecipeDraft = Schema.Struct({
 });
 export type RecipeDraft = typeof RecipeDraft.Type;
 
+export const RecipeImageMode = Schema.Literals(["adjust", "regenerate"]);
+export type RecipeImageMode = typeof RecipeImageMode.Type;
+
+export const RecipeImageState = Schema.Struct({
+  recipe: Schema.String,
+  open: Schema.Boolean,
+  mode: RecipeImageMode,
+  referenceSha256: Schema.NullOr(Schema.String),
+  instructions: Schema.String,
+  status: Schema.Literals(["idle", "pending", "queued"]),
+  error: Schema.NullOr(Schema.String),
+  queuedSha: Schema.NullOr(Schema.String),
+});
+export type RecipeImageState = typeof RecipeImageState.Type;
+
 /** One ingredient as resolved and sent by the recipe editor. */
 export const SavedIngredient = Schema.Struct({
   item: Schema.String,
@@ -220,6 +235,13 @@ export const Action = Schema.Union([
 ]);
 export type Action = typeof Action.Type;
 
+export const RecipeImageAction = Schema.TaggedStruct("RegenerateRecipeImage", {
+  recipe: Schema.String,
+  instructions: Schema.optionalKey(Schema.String),
+  referenceSha256: Schema.optionalKey(Schema.String),
+});
+export type RecipeImageAction = typeof RecipeImageAction.Type;
+
 export const EditOrigin = Schema.Struct({
   membership: Schema.String,
   previous: Schema.Union([RecipeBaseline, RowDraft]),
@@ -237,6 +259,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedToggleAi: {},
   ClickedToggleGemini: {},
   SubmittedAiCap: {},
+  RecipeImageResult: { recipe: Schema.String, failure: Schema.NullOr(Refusal) },
   SucceededAction: {
     action: Schema.String,
     committed: Schema.optionalKey(CommittedRecipe),
@@ -331,6 +354,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRemoveIngredient: { index: Schema.Int },
   SubmittedRecipe: {},
   CancelledRecipe: {},
+  OpenedRecipeImage: {},
+  ClosedRecipeImage: {},
+  SelectedRecipeImageMode: { mode: RecipeImageMode },
+  UpdatedRecipeImageInstructions: { value: Schema.String },
+  SubmittedRecipeImage: {},
   ClickedPlanRecipe: { recipe: Schema.String },
   ClickedMultiplier: { recipe: Schema.String, batch: Schema.String, multiplier: Schema.Finite },
   OpenedKitchen: {},

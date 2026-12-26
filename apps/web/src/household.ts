@@ -95,6 +95,12 @@ export interface EnrichmentSettingsPatch {
   readonly locales?: readonly string[] | undefined;
 }
 
+export interface RecipeImageRegenerateInput {
+  readonly recipe: string;
+  readonly instructions?: string | undefined;
+  readonly referenceSha256?: string | undefined;
+}
+
 export interface EnrichmentSnapshot {
   readonly manifest: EnrichmentManifest;
   readonly blobs: Readonly<Record<string, string>>;
@@ -112,6 +118,9 @@ export class Household extends Context.Service<
     updateEnrichmentSettings: (
       patch: EnrichmentSettingsPatch,
     ) => Effect.Effect<EnrichmentSettingsResponse, HouseholdError>;
+    regenerateRecipeImage: (
+      input: RecipeImageRegenerateInput,
+    ) => Effect.Effect<{ readonly queued: boolean }, HouseholdError>;
     readonly signIn: Effect.Effect<void, HouseholdError>;
     readonly signOut: Effect.Effect<void, HouseholdError>;
     /** Household management is online-only and acts as the active membership. */

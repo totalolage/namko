@@ -15,6 +15,7 @@ import {
   AppMessage,
   type CommittedRecipe,
   EditOrigin,
+  RecipeImageAction,
   type SavedIngredient,
 } from "./messages";
 import { rebaseRecipe, sameIngredients, toSavedIngredient } from "./recipe-changes";
@@ -265,6 +266,37 @@ const queuedAction = Effect.fn("queuedAction")(function* (
     return yield* HouseholdError.make({ reason: "stale", detail: "Recipe removed" });
   return rebased;
 });
+
+/** Slow image requests must never queue ahead of journal writes. */
+export class RequestRecipeImage extends Command.Service<RequestRecipeImage>()(
+  "namko/RequestRecipeImage",
+  {
+    args: { action: RecipeImageAction },
+    success: AppMessage,
+    mode: "queue",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const household = yield* Household;
+      return Effect.fn("RequestRecipeImage")(function* ({
+        action,
+      }: {
+        readonly action: RecipeImageAction;
+      }) {
+        const { recipe, instructions, referenceSha256 } = action;
+        return yield* Effect.match(
+          household.regenerateRecipeImage({ recipe, instructions, referenceSha256 }),
+          {
+            onSuccess: ({ queued }) =>
+              AppMessage.RecipeImageResult({ recipe, failure: queued ? null : "rejected" }),
+            onFailure: (error) => AppMessage.RecipeImageResult({ recipe, failure: error.reason }),
+          },
+        );
+      });
+    }),
+  );
+}
 
 /** Runs one household action. Journal writes never wait for the network. */
 export class Perform extends Command.Service<Perform>()("namko/Perform", {

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
+import { RegenerateRequest } from "../packages/core/src/enrichment";
 import { expect, test } from "./fixtures";
 import {
   expectNoHorizontalOverflow,
@@ -8,10 +9,20 @@ import {
   pieceOption,
   requireBox,
   sleep,
+  tinyJpegBytes,
   waitForSyncPush,
 } from "./helpers";
 
 const manualImageAction = /fotku|obrázek|ilustraci/;
+const adjustOption = /Upravit obrázek/;
+const regenerateOption = /Přegenerovat obrázek/;
+const forbiddenImageAction = /odpojit|nahrát/i;
+const decodeRegenerateBody = Schema.decodeUnknownSync(RegenerateRequest);
+
+interface CapturedRegenerate {
+  readonly raw: string;
+  readonly body: RegenerateRequest;
+}
 
 const packOption = /^balení$/;
 const canOption = /^konzerva( |$)/;
@@ -552,5 +563,357 @@ test.describe("mobile recipe editor", () => {
     await expect(listbox).toBeVisible();
     await expect(existingGroup).toHaveCount(0);
     await expect(otherGroup).toHaveCount(0);
+  });
+
+  test("adjusts or regenerates an existing recipe illustration via shared drawer/dialog while preserving autosave", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    const heroSha = "a".repeat(64);
+    const profileSha = "b".repeat(64);
+    const requests: CapturedRegenerate[] = [];
+    let mode: "delay-ok" | "ok" | "invalid" = "delay-ok";
+    let releasePending: (() => void) | undefined;
+
+    await household.seedBramboraky();
+    await page.route(`${origin}/api/enrichment**`, async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      if (pathname === "/api/enrichment") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            revision: 1,
+            locales: ["cs", "uk"],
+            entities: {
+              "recipe:recipe-bramboraky": {
+                conceptId: "concept-bramboraky",
+                source: "auto",
+                status: "ready",
+                sharedCount: 1,
+              },
+            },
+            concepts: {
+              "concept-bramboraky": {
+                id: "concept-bramboraky",
+                kind: "recipe",
+                slug: "bramboraky",
+                variants: {
+                  hero: { sha256: heroSha, contentType: "image/jpeg", width: 1, height: 1 },
+                  profile: { sha256: profileSha, contentType: "image/jpeg", width: 1, height: 1 },
+                },
+              },
+            },
+            translations: {},
+            translationMeta: {},
+          }),
+        });
+        return;
+      }
+      if (pathname === `/api/enrichment/blobs/${heroSha}`) {
+        await route.fulfill({
+          status: 200,
+          contentType: "image/jpeg",
+          body: Buffer.from(tinyJpegBytes),
+        });
+        return;
+      }
+      if (pathname === "/api/enrichment/regenerate" && request.method() === "POST") {
+        requests.push({
+          raw: request.postData() ?? "",
+          body: decodeRegenerateBody(request.postDataJSON()),
+        });
+        if (mode === "delay-ok") {
+          await new Promise<void>((resolve) => {
+            releasePending = resolve;
+          });
+          await route.fulfill({
+            status: 202,
+            contentType: "application/json",
+            body: JSON.stringify({ queued: true }),
+          });
+          return;
+        }
+        if (mode === "invalid") {
+          await route.fulfill({
+            status: 400,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "invalid" }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 202,
+          contentType: "application/json",
+          body: JSON.stringify({ queued: true }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByText("Bramboráky", { exact: true }).click();
+    await page.getByRole("button", { name: "Upravit", exact: true }).click();
+
+    const image = page.getByTestId("recipe-editor-image").locator('img[alt="Fotka receptu"]');
+    await expect(image).toBeVisible();
+    const trigger = page.getByRole("button", { name: "Obrázek receptu", exact: true });
+    await expect(trigger).toBeVisible();
+    const imageBox = await requireBox(image, "recipe editor image");
+    const triggerBox = await requireBox(trigger, "recipe image corner control");
+    expect(triggerBox.width).toBeGreaterThanOrEqual(44);
+    expect(triggerBox.height).toBeGreaterThanOrEqual(44);
+    expect(triggerBox.x).toBeGreaterThanOrEqual(imageBox.x);
+    expect(triggerBox.y).toBeGreaterThanOrEqual(imageBox.y);
+    expect(triggerBox.x + triggerBox.width).toBeLessThanOrEqual(imageBox.x + imageBox.width + 1);
+    expect(triggerBox.y + triggerBox.height).toBeLessThanOrEqual(imageBox.y + imageBox.height + 1);
+    await expectNoHorizontalOverflow(page);
+
+    // Phone bottom drawer: Adjust image with trimmed instructions and pending -> queued transition.
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Obrázek receptu", { exact: true })).toBeVisible();
+    const adjustRadio = dialog.getByRole("radio", { name: adjustOption });
+    const regenRadio = dialog.getByRole("radio", { name: regenerateOption });
+    await expect(adjustRadio).toBeChecked();
+    await expect(regenRadio).not.toBeChecked();
+    await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+    await expect(dialog.getByText(forbiddenImageAction)).toHaveCount(0);
+
+    const instructions = dialog.getByLabel("Pokyny (volitelné)", { exact: true });
+    await instructions.fill("  víc bylinek  ");
+    await dialog.getByRole("button", { name: "Odeslat úpravu", exact: true }).click();
+
+    await expect(dialog.getByText("Odesílám požadavek…", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Odesílám…", exact: true })).toBeDisabled();
+    releasePending?.();
+
+    await expect(dialog.getByText("Úprava obrázku je ve frontě", { exact: true })).toBeVisible();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({
+      entityKind: "recipe",
+      entityId: "recipe-bramboraky",
+      instructions: "víc bylinek",
+      referenceSha256: heroSha,
+    });
+    expect(requests[0]?.body.membership.length ?? 0).toBeGreaterThan(0);
+    expect(requests[0]?.raw).not.toContain('"detach"');
+
+    await dialog.getByRole("button", { name: "Hotovo", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Úprava obrázku je ve frontě", { exact: true })).toBeVisible();
+
+    // Wide/unfolded centered dialog: Regenerate image with blank instructions omits both optional fields.
+    mode = "ok";
+    await page.setViewportSize({ width: 965, height: 810 });
+    await trigger.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("radio", { name: regenerateOption }).click();
+    await dialog.getByLabel("Pokyny (volitelné)", { exact: true }).fill("   \n  ");
+    await dialog.getByRole("button", { name: "Přegenerovat", exact: true }).click();
+    await expect(dialog.getByText("Nový obrázek je ve frontě", { exact: true })).toBeVisible();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body).toMatchObject({
+      entityKind: "recipe",
+      entityId: "recipe-bramboraky",
+    });
+    expect(requests[1]?.raw).not.toContain('"instructions"');
+    expect(requests[1]?.raw).not.toContain('"referenceSha256"');
+    expect(requests[1]?.raw).not.toContain('"detach"');
+    await dialog.getByRole("button", { name: "Hotovo", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    // Failure preserves instructions and lets the user switch to Regenerate and retry cleanly.
+    await page.setViewportSize({ width: 390, height: 844 });
+    mode = "invalid";
+    await trigger.click();
+    const retryInstructions = dialog.getByLabel("Pokyny (volitelné)", { exact: true });
+    await retryInstructions.fill("světlejší pozadí");
+    await dialog.getByRole("button", { name: "Odeslat úpravu", exact: true }).click();
+    await expect(dialog.getByText("Obrázek se mezitím změnil", { exact: true })).toBeVisible();
+    await expect(retryInstructions).toHaveValue("světlejší pozadí");
+
+    mode = "ok";
+    await dialog.getByRole("radio", { name: regenerateOption }).click();
+    await expect(dialog.getByText("Obrázek se mezitím změnil", { exact: true })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Přegenerovat", exact: true }).click();
+    await expect(dialog.getByText("Nový obrázek je ve frontě", { exact: true })).toBeVisible();
+    expect(requests).toHaveLength(4);
+    expect(requests[3]?.body).toMatchObject({
+      entityKind: "recipe",
+      entityId: "recipe-bramboraky",
+      instructions: "světlejší pozadí",
+    });
+    expect(requests[3]?.raw).not.toContain('"referenceSha256"');
+    expect(requests[3]?.raw).not.toContain('"detach"');
+    await dialog.getByRole("button", { name: "Hotovo", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    // Recipe editor autosave continues working normally after image sheet interactions.
+    const saved = waitForSyncPush(page, "recipe", "Bramboráky s bylinkami");
+    await page.getByLabel("Název jídla", { exact: true }).fill("Bramboráky s bylinkami");
+    await saved;
+  });
+
+  test("uses fallback profile SHA for adjust when hero variant is absent", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    const profileSha = "c".repeat(64);
+    const requests: CapturedRegenerate[] = [];
+
+    await household.seedBramboraky({ recipePhoto: false });
+    await page.route(`${origin}/api/enrichment**`, async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      if (pathname === "/api/enrichment") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            revision: 1,
+            locales: ["cs", "uk"],
+            entities: {
+              "recipe:recipe-bramboraky": {
+                conceptId: "concept-fallback",
+                source: "auto",
+                status: "ready",
+                sharedCount: 1,
+              },
+            },
+            concepts: {
+              "concept-fallback": {
+                id: "concept-fallback",
+                kind: "recipe",
+                slug: "bramboraky",
+                variants: {
+                  profile: { sha256: profileSha, contentType: "image/jpeg", width: 1, height: 1 },
+                },
+              },
+            },
+            translations: {},
+            translationMeta: {},
+          }),
+        });
+        return;
+      }
+      if (pathname === `/api/enrichment/blobs/${profileSha}`) {
+        await route.fulfill({
+          status: 200,
+          contentType: "image/jpeg",
+          body: Buffer.from(tinyJpegBytes),
+        });
+        return;
+      }
+      if (pathname === "/api/enrichment/regenerate" && request.method() === "POST") {
+        requests.push({
+          raw: request.postData() ?? "",
+          body: decodeRegenerateBody(request.postDataJSON()),
+        });
+        await route.fulfill({
+          status: 202,
+          contentType: "application/json",
+          body: JSON.stringify({ queued: true }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByText("Bramboráky", { exact: true }).click();
+    await page.getByRole("button", { name: "Upravit", exact: true }).click();
+
+    await expect(
+      page.getByTestId("recipe-editor-image").locator('img[alt="Fotka receptu"]'),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Obrázek receptu", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("radio", { name: adjustOption })).toBeChecked();
+    await dialog.getByRole("button", { name: "Odeslat úpravu", exact: true }).click();
+    await expect(dialog.getByText("Úprava obrázku je ve frontě", { exact: true })).toBeVisible();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({
+      entityKind: "recipe",
+      entityId: "recipe-bramboraky",
+      referenceSha256: profileSha,
+    });
+    expect(requests[0]?.raw).not.toContain('"instructions"');
+    expect(requests[0]?.raw).not.toContain('"detach"');
+  });
+
+  test("limits legacy recipe photo to regenerate only without referenceSha256", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    const requests: CapturedRegenerate[] = [];
+
+    await household.seedBramboraky({ recipePhoto: true });
+    await page.route(`${origin}/api/enrichment**`, async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      if (pathname === "/api/enrichment") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            revision: 1,
+            locales: ["cs", "uk"],
+            entities: {},
+            concepts: {},
+            translations: {},
+            translationMeta: {},
+          }),
+        });
+        return;
+      }
+      if (pathname === "/api/enrichment/regenerate" && request.method() === "POST") {
+        requests.push({
+          raw: request.postData() ?? "",
+          body: decodeRegenerateBody(request.postDataJSON()),
+        });
+        await route.fulfill({
+          status: 202,
+          contentType: "application/json",
+          body: JSON.stringify({ queued: true }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("tab", { name: "Kuchařka" }).click();
+    await page.getByText("Bramboráky", { exact: true }).click();
+    await page.getByRole("button", { name: "Upravit", exact: true }).click();
+
+    await expect(
+      page.getByTestId("recipe-editor-image").locator('img[alt="Fotka receptu"]'),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Obrázek receptu", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("radio", { name: adjustOption })).toBeDisabled();
+    await expect(dialog.getByRole("radio", { name: regenerateOption })).toBeChecked();
+    await expect(
+      dialog.getByText("Původní fotku nelze upravit, můžete ji jen přegenerovat.", { exact: true }),
+    ).toBeVisible();
+    await dialog.getByLabel("Pokyny (volitelné)", { exact: true }).fill("křupavé okraje");
+    await dialog.getByRole("button", { name: "Přegenerovat", exact: true }).click();
+    await expect(dialog.getByText("Nový obrázek je ve frontě", { exact: true })).toBeVisible();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({
+      entityKind: "recipe",
+      entityId: "recipe-bramboraky",
+      instructions: "křupavé okraje",
+    });
+    expect(requests[0]?.raw).not.toContain('"referenceSha256"');
+    expect(requests[0]?.raw).not.toContain('"detach"');
   });
 });

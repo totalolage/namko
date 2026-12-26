@@ -4,10 +4,15 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import type { ClientState } from "../../../packages/core/src/client";
-import { type EnrichmentManifest, entityKey } from "../../../packages/core/src/enrichment";
+import {
+  type EnrichmentManifest,
+  entityKey,
+  RegenerateRequest,
+} from "../../../packages/core/src/enrichment";
 import { createMemoryEnrichmentCache } from "../../../packages/core/src/enrichment-cache";
 import { HouseholdError } from "../src/household";
 import { makeEnrichmentClient } from "../src/local/enrichment";
@@ -232,4 +237,95 @@ test("web local enrichment client refreshes on enrichment SSE signal and closes 
   } finally {
     Reflect.set(globalThis, "EventSource", prevSource);
   }
+});
+
+test("regenerateRecipeImage sends exact body for adjust vs regenerate, trims/omits blank instructions, never detaches and maps errors", async () => {
+  const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(RegenerateRequest));
+  const rawBodies: string[] = [];
+  const bodies: Array<Option.Option<RegenerateRequest>> = [];
+  let status = 202;
+  const heroSha = Str.repeat(64)("d");
+
+  const http = HttpClient.make((request, url) => {
+    if (url.pathname === "/api/enrichment") {
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, Response.json(sample, { status: 200 })),
+      );
+    }
+    if (url.pathname === "/api/enrichment/regenerate") {
+      return Effect.sync(() => {
+        const raw =
+          request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "{}";
+        rawBodies.push(raw);
+        bodies.push(decodeBody(raw));
+        if (status !== 202) {
+          return HttpClientResponse.fromWeb(request, new Response(null, { status }));
+        }
+        return HttpClientResponse.fromWeb(
+          request,
+          Response.json({ queued: true }, { status: 202 }),
+        );
+      });
+    }
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })));
+  });
+
+  await Effect.gen(function* () {
+    const states = yield* Queue.unbounded<ClientState>();
+    const reconnects = yield* Queue.unbounded<void>();
+    const service = yield* makeEnrichmentClient({
+      origin: "https://namko.test",
+      platform: "web",
+      reconnects: Stream.fromQueue(reconnects),
+      http,
+      membership: Effect.succeed("m1"),
+      states: Stream.fromQueue(states),
+      latestMembership: () => "m1",
+    });
+
+    const adjustRes = yield* service.regenerateRecipeImage({
+      recipe: "r1",
+      instructions: "   víc čerstvých bylinek   ",
+      referenceSha256: heroSha,
+    });
+    expect(adjustRes).toEqual({ queued: true });
+    expect(bodies[0]).toEqual(
+      Option.some({
+        membership: "m1",
+        entityKind: "recipe",
+        entityId: "r1",
+        instructions: "víc čerstvých bylinek",
+        referenceSha256: heroSha,
+      }),
+    );
+    expect(rawBodies[0]).not.toContain("detach");
+
+    const regenRes = yield* service.regenerateRecipeImage({
+      recipe: "r1",
+      instructions: "   \n\t  ",
+    });
+    expect(regenRes).toEqual({ queued: true });
+    expect(bodies[1]).toEqual(
+      Option.some({
+        membership: "m1",
+        entityKind: "recipe",
+        entityId: "r1",
+      }),
+    );
+    expect(rawBodies[1]).not.toContain("instructions");
+    expect(rawBodies[1]).not.toContain("referenceSha256");
+    expect(rawBodies[1]).not.toContain("detach");
+
+    status = 400;
+    const invalidErr = yield* service.regenerateRecipeImage({ recipe: "r1" }).pipe(Effect.flip);
+    expect(invalidErr.reason).toBe("invalid");
+
+    status = 401;
+    const staleErr = yield* service.regenerateRecipeImage({ recipe: "r1" }).pipe(Effect.flip);
+    expect(staleErr.reason).toBe("stale");
+
+    status = 500;
+    const rejectedErr = yield* service.regenerateRecipeImage({ recipe: "r1" }).pipe(Effect.flip);
+    expect(rejectedErr.reason).toBe("rejected");
+  }).pipe(Effect.scoped, Effect.runPromise);
 });

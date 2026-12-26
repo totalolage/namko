@@ -7,6 +7,11 @@ import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import { restoreBaseline } from "./recipe-changes";
+import {
+  recipeImageEnrichmentChanged,
+  recipeImageFailed,
+  recipeImageSucceeded,
+} from "./recipe-image";
 import { closingRowEdit, perform, record, rowEdit } from "./update-list";
 import { committedRecipe, recipeEdit } from "./update-meals";
 
@@ -104,6 +109,7 @@ const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
       editor: null,
       viewing: null,
       savedRecipe: null,
+      recipeImage: null,
       row: null,
     }).run(stopEditing());
   }
@@ -171,6 +177,7 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     notice: recipe.editorError ?? item.row?.error ?? $.model.notice,
     viewing: null,
     editor: null,
+    recipeImage: null,
     batch: null,
     row: null,
     picker: null,
@@ -184,9 +191,28 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
 });
 
 const aiUpdates = {
-  ChangedEnrichment: AppDef.update("ChangedEnrichment", ($, { manifest, blobs }) =>
-    $.evolve({ enrichment: manifest, enrichmentBlobs: blobs ?? {} }),
-  ),
+  RecipeImageResult: AppDef.update("RecipeImageResult", ($, { recipe, failure }) => {
+    const current = $.model.recipeImage;
+    if (current !== null && (current.recipe !== recipe || current.status !== "pending"))
+      return $.model;
+    if (failure === null) return $.evolve({ recipeImage: recipeImageSucceeded($.model) });
+    const failed = recipeImageFailed({ model: $.model, reason: failure });
+    return failed.notice === undefined
+      ? $.evolve({ recipeImage: failed.recipeImage })
+      : $.evolve({ recipeImage: failed.recipeImage, notice: failed.notice });
+  }),
+  ChangedEnrichment: AppDef.update("ChangedEnrichment", ($, { manifest, blobs }) => {
+    const nextBlobs = blobs ?? {};
+    return $.evolve({
+      enrichment: manifest,
+      enrichmentBlobs: nextBlobs,
+      recipeImage: recipeImageEnrichmentChanged({
+        model: $.model,
+        manifest,
+        blobs: nextBlobs,
+      }),
+    });
+  }),
   LoadedAiSettings: AppDef.update("LoadedAiSettings", ($, { settings }) =>
     $.evolve({
       aiSettings: settings,
