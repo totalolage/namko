@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import type {
   BeginSignOutResult,
   FinishSignOutResult,
+  SignOutConsent,
   SignOutFence,
 } from "../../../../../packages/core/src/client-store";
 import type { ClientState, Intent } from "../core";
@@ -13,8 +14,8 @@ export interface ClientPort<E, R> {
   readonly subscribe: (listener: (state: ClientState) => void) => () => void;
   readonly start: Effect.Effect<void, never, R>;
   readonly wake: Effect.Effect<void, never, R>;
-  readonly pendingCount: Effect.Effect<number, E>;
-  readonly beginSignOut: (expected: number) => Effect.Effect<BeginSignOutResult, E>;
+  readonly signOutSnapshot: Effect.Effect<SignOutConsent, E>;
+  readonly beginSignOut: (expected: SignOutConsent) => Effect.Effect<BeginSignOutResult, E>;
   readonly cancelSignOut: (id: string) => Effect.Effect<void, E>;
   readonly finishSignOut: (
     token: Pick<SignOutFence, "attemptId" | "sessionEpoch">,
@@ -100,8 +101,12 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
 // A disconnected host cannot acquire a sign-out fence.
 function signOutPort<E, R>(current: () => ClientPort<E, R> | undefined) {
   return {
-    pendingCount: Effect.suspend(() => current()?.pendingCount ?? Effect.succeed(0)),
-    beginSignOut: (expected: number) =>
+    signOutSnapshot: Effect.suspend(
+      () =>
+        current()?.signOutSnapshot ??
+        Effect.succeed({ pending: 0, membership: "", sessionEpoch: 0 }),
+    ),
+    beginSignOut: (expected: SignOutConsent) =>
       Effect.suspend(
         () =>
           current()?.beginSignOut(expected) ?? Effect.succeed<BeginSignOutResult>({ kind: "busy" }),

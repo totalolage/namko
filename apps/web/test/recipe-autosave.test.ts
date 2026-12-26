@@ -85,7 +85,7 @@ function makeAutosaveHarness(input: {
       Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     regenerateRecipeImage: () => Effect.succeed({ queued: true }),
     signIn: Effect.void,
-    pendingCount: Effect.succeed(0),
+    signOutSnapshot: Effect.succeed({ pending: 0, membership: "me", sessionEpoch: 1 }),
     signOut: () => Effect.succeed({ kind: "signed-out" }),
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     invite: () => Effect.void,

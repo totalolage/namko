@@ -52,9 +52,15 @@ export interface SignOutFence {
   readonly expiresAt: number;
 }
 
+export interface SignOutConsent {
+  readonly pending: number;
+  readonly membership: string;
+  readonly sessionEpoch: number;
+}
+
 export type BeginSignOutResult =
   | { readonly kind: "started"; readonly attemptId: string; readonly sessionEpoch: number }
-  | { readonly kind: "changed"; readonly pending: number }
+  | (SignOutConsent & { readonly kind: "changed" })
   | { readonly kind: "busy" }
   | { readonly kind: "stale" };
 
@@ -284,7 +290,13 @@ function beginSignOutIn(memory: Memory, input: BeginSignOutInput): BeginSignOutR
     return { kind: "busy" };
   }
   const pending = countPending(journal(memory, input.membership));
-  if (pending !== input.expectedPending) return { kind: "changed", pending };
+  if (pending !== input.expectedPending)
+    return {
+      kind: "changed",
+      pending,
+      membership: input.membership,
+      sessionEpoch: memory.sessionEpoch,
+    };
   const sessionEpoch = memory.sessionEpoch;
   memory.signingOut = Option.some({
     attemptId: input.attemptId,

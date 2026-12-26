@@ -53,7 +53,7 @@ const fake = Layer.succeed(
             return { queued: true };
           }),
     signIn: Effect.void,
-    pendingCount: Effect.succeed(0),
+    signOutSnapshot: Effect.succeed({ pending: 0, membership: "me", sessionEpoch: 1 }),
     signOut: () => Effect.succeed({ kind: "signed-out" }),
     members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
     invite: () => Effect.void,
@@ -246,7 +246,7 @@ test("a queued edit resolves translated aliases from enrichments and refreshes r
           regenerateRecipeImage: () =>
             Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
           signIn: Effect.void,
-          pendingCount: Effect.succeed(0),
+          signOutSnapshot: Effect.succeed({ pending: 0, membership: "me", sessionEpoch: 1 }),
           signOut: () => Effect.succeed({ kind: "signed-out" }),
           members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
           invite: () => Effect.void,
@@ -344,7 +344,7 @@ test("a competing rename keeps the earlier base for conflict detection and does 
           regenerateRecipeImage: () =>
             Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
           signIn: Effect.void,
-          pendingCount: Effect.succeed(0),
+          signOutSnapshot: Effect.succeed({ pending: 0, membership: "me", sessionEpoch: 1 }),
           signOut: () => Effect.succeed({ kind: "signed-out" }),
           members: Effect.fail(HouseholdError.make({ reason: "offline", detail: "offline" })),
           invite: () => Effect.void,

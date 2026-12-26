@@ -77,7 +77,8 @@ const Tree = (props: {
 };
 
 const SignOutDialog = (props: ScreenProps) => {
-  const count = props.model.signOutConfirm;
+  const consent = props.model.signOutConfirm;
+  const count = consent?.pending ?? null;
   const offline = props.model.client.offline;
   return (
     <Dialog
@@ -105,9 +106,11 @@ const SignOutDialog = (props: ScreenProps) => {
         <Button variant="quiet" onClick={Msg.CancelledSignOut()}>
           {t("Zrušit", "Скасувати")}
         </Button>
-        <Button variant="primary" disabled={offline} onClick={Msg.ConfirmedSignOut()}>
-          {t("Potvrdit odhlášení", "Підтвердити вихід")}
-        </Button>
+        {consent !== null && (
+          <Button variant="primary" disabled={offline} onClick={Msg.ConfirmedSignOut({ consent })}>
+            {t("Potvrdit odhlášení", "Підтвердити вихід")}
+          </Button>
+        )}
       </div>
     </Dialog>
   );

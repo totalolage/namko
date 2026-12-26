@@ -101,7 +101,7 @@ export function storeContract(contract: Contract) {
         const { store, reopen } = yield* fresh;
         yield* store.remember("m1");
         const changed = yield* store.beginSignOut(attempt);
-        expect(changed).toEqual({ kind: "changed", pending: 0 });
+        expect(changed).toEqual({ kind: "changed", pending: 0, membership: "m1", sessionEpoch: 1 });
         yield* store.record(operation("mine"));
         const before = yield* store.pendingCount("m1");
         expect(before).toBe(1);

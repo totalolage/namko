@@ -17,6 +17,7 @@ import {
   Removal,
   RowDraft,
   Section,
+  SignOutConfirm,
   UnitsDraft,
 } from "./messages";
 
@@ -48,7 +49,7 @@ export const AppModel = Schema.Struct({
   members: Schema.NullOr(Members),
   inviteEmail: Schema.String,
   inviteError: Schema.NullOr(Schema.String),
-  signOutConfirm: Schema.NullOr(Schema.Int),
+  signOutConfirm: Schema.NullOr(SignOutConfirm),
   removal: Schema.NullOr(Removal),
   units: Schema.NullOr(UnitsDraft),
   enrichment: EnrichmentManifest,

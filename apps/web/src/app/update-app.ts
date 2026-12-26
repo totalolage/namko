@@ -118,7 +118,7 @@ const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
     client: state,
     section: target,
     landedFor,
-    signOutConfirm: (count) => (rejoined ? null : count),
+    signOutConfirm: (consent) => (rejoined ? null : consent),
     members: (members) => (rejoined ? null : members),
   });
   const reload = shouldReloadMembers({
@@ -277,13 +277,19 @@ export const appUpdates = {
   ),
   ClickedRetry: AppDef.update("ClickedRetry", ($) => $.run(perform({ _tag: "Sync" }))),
   ClickedSignIn: AppDef.update("ClickedSignIn", ($) => $.run(perform({ _tag: "SignIn" }))),
-  SignOutNeedsConfirm: AppDef.update("SignOutNeedsConfirm", ($, { pending }) =>
-    $.evolve({ signOutConfirm: pending }),
+  SignOutNeedsConfirm: AppDef.update("SignOutNeedsConfirm", ($, { consent }) =>
+    $.evolve({ signOutConfirm: consent.membership === $.model.client.membership ? consent : null }),
   ),
-  ConfirmedSignOut: AppDef.update("ConfirmedSignOut", ($) => {
-    const expectedPending = $.model.signOutConfirm;
-    if (expectedPending === null || $.model.client.offline) return $.model;
-    return $.evolve({ signOutConfirm: null }).run(perform({ _tag: "SignOut", expectedPending }));
+  ConfirmedSignOut: AppDef.update("ConfirmedSignOut", ($, { consent }) => {
+    const shown = $.model.signOutConfirm;
+    if (
+      shown?.membership !== consent.membership ||
+      shown.sessionEpoch !== consent.sessionEpoch ||
+      shown.pending !== consent.pending ||
+      $.model.client.offline
+    )
+      return $.model;
+    return $.evolve({ signOutConfirm: null }).run(perform({ _tag: "SignOut", consent }));
   }),
   CancelledSignOut: AppDef.update("CancelledSignOut", ($) => $.evolve({ signOutConfirm: null })),
   ClickedSignOut: AppDef.update("ClickedSignOut", ($) => $.run(perform({ _tag: "SignOut" }))),

@@ -189,6 +189,12 @@ export type UnitsDraft = typeof UnitsDraft.Type;
 
 export const Removal = Schema.Struct({ membership: Schema.String, name: Schema.String });
 
+export const SignOutConfirm = Schema.Struct({
+  pending: Schema.Int,
+  membership: Schema.String,
+  sessionEpoch: Schema.Int,
+});
+
 /** Work the UI asks of the household boundary. Fresh identities are minted there. */
 export const Action = Schema.Union([
   Schema.TaggedStruct("Record", { intent: Intent }),
@@ -222,7 +228,7 @@ export const Action = Schema.Union([
   }),
   Schema.TaggedStruct("Sync", {}),
   Schema.TaggedStruct("SignIn", {}),
-  Schema.TaggedStruct("SignOut", { expectedPending: Schema.optional(Schema.Int) }),
+  Schema.TaggedStruct("SignOut", { consent: Schema.optional(SignOutConfirm) }),
   Schema.TaggedStruct("LoadMembers", {}),
   Schema.TaggedStruct("Invite", { email: Schema.String }),
   Schema.TaggedStruct("Decide", { request: Schema.String, decision: Decision }),
@@ -275,9 +281,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedSignIn: {},
   ClickedSignOut: {},
-  ConfirmedSignOut: {},
+  ConfirmedSignOut: { consent: SignOutConfirm },
   CancelledSignOut: {},
-  SignOutNeedsConfirm: { pending: Schema.Int },
+  SignOutNeedsConfirm: { consent: SignOutConfirm },
   ChoseLanguage: { language: Language },
   // List (L0–L9)
   HighlightedDraftMatch: { active: Schema.NullOr(Schema.Int) },

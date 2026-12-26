@@ -755,11 +755,12 @@ for (const supported of [true, false]) {
     const peer = tab();
     try {
       await first.start();
-      const token = await first.run(first.client.beginSignOut(0));
+      const consent = await first.run(first.client.signOutSnapshot);
+      const token = await first.run(first.client.beginSignOut(consent));
       expect(token.kind).toBe("started");
       if (token.kind !== "started") return;
       await peer.start();
-      expect(await peer.run(peer.client.beginSignOut(0))).toEqual({ kind: "busy" });
+      expect(await peer.run(peer.client.beginSignOut(consent))).toEqual({ kind: "busy" });
       const blocked = await first.run(
         Effect.all(
           [Effect.result(first.client.send(milk)), Effect.result(peer.client.send(milk))],
@@ -771,12 +772,13 @@ for (const supported of [true, false]) {
       server.faults.offline = true;
       await first.run(first.client.cancelSignOut(token.attemptId));
       await peer.send(milk);
-      expect(await first.run(first.client.pendingCount)).toBe(1);
-      expect(await first.run(first.client.beginSignOut(0))).toEqual({
+      const nextConsent = await first.run(first.client.signOutSnapshot);
+      expect(nextConsent.pending).toBe(1);
+      expect(await first.run(first.client.beginSignOut(consent))).toEqual({
         kind: "changed",
-        pending: 1,
+        ...nextConsent,
       });
-      const next = await first.run(first.client.beginSignOut(1));
+      const next = await first.run(first.client.beginSignOut(nextConsent));
       expect(next.kind).toBe("started");
       if (next.kind !== "started") return;
       const pending = await journal(store);
@@ -806,7 +808,8 @@ test("expired sign-out isolates the session even after a peer retires its fence"
     Effect.gen(function* () {
       yield* owner.client.start;
       yield* peer.client.start;
-      const token = yield* owner.client.beginSignOut(0);
+      const consent = yield* owner.client.signOutSnapshot;
+      const token = yield* owner.client.beginSignOut(consent);
       expect(token.kind).toBe("started");
       if (token.kind !== "started") return;
       server.faults.offline = true;
@@ -1015,10 +1018,11 @@ test("a stale tab cannot start sign-out for a newer account", async () => {
   try {
     await stale.start();
     await peer.start();
+    const consent = await stale.run(stale.client.signOutSnapshot);
     await peer.run(peer.client.logout);
     server.member("m2");
     await peer.start();
-    expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
+    expect(await stale.run(stale.client.beginSignOut(consent))).toEqual({ kind: "stale" });
     expect(await session(stale.store)).toEqual(Option.some("m2"));
     await peer.send(milk);
   } finally {
@@ -1111,10 +1115,13 @@ test("access refresh preserves pending edits when logout cleared the durable ses
   try {
     await tab.start();
     await Effect.runPromise(tab.store.record(operation("unsent")));
+    const consent = await tab.run(tab.client.signOutSnapshot);
     await Effect.runPromise(tab.store.release);
     server.active.delete("m1");
     server.member("m2");
     await tab.sync();
+    expect(tab.state()).toMatchObject({ status: "ready", membership: "m2" });
+    expect(await tab.run(tab.client.beginSignOut(consent))).toEqual({ kind: "stale" });
     expect(tab.state()).toMatchObject({ status: "ready", membership: "m2" });
     expect((await journal(tab.store)).pending).toEqual(["unsent"]);
   } finally {
@@ -1154,10 +1161,11 @@ test("offline stale sign-out immediately detaches the mirror after a missed logo
   try {
     await stale.start();
     await peer.start();
+    const consent = await stale.run(stale.client.signOutSnapshot);
     await peer.run(peer.client.logout);
     server.faults.offline = true;
     expect(stale.state()?.operations).toHaveLength(1);
-    expect(await stale.run(stale.client.beginSignOut(0))).toEqual({ kind: "stale" });
+    expect(await stale.run(stale.client.beginSignOut(consent))).toEqual({ kind: "stale" });
     expect(stale.state()).toMatchObject({
       status: "login",
       membership: "",
@@ -1178,13 +1186,13 @@ test("consent from a previous sign-in cannot fence a replacement edit at the sam
     await stale.start();
     await peer.start();
     await Effect.runPromise(stale.store.record(operation("first")));
-    const pending = await stale.run(stale.client.pendingCount);
-    expect(pending).toBe(1);
+    const consent = await stale.run(stale.client.signOutSnapshot);
+    expect(consent.pending).toBe(1);
     await peer.run(peer.client.logout);
     await peer.start();
     await Effect.runPromise(stale.store.record(operation("replacement")));
-    expect(await peer.run(peer.client.pendingCount)).toBe(pending);
-    expect(await stale.run(stale.client.beginSignOut(pending))).toEqual({ kind: "stale" });
+    expect((await peer.run(peer.client.signOutSnapshot)).pending).toBe(consent.pending);
+    expect(await stale.run(stale.client.beginSignOut(consent))).toEqual({ kind: "stale" });
     expect(stale.state()?.status).toBe("login");
     expect(await session(stale.store)).toEqual(Option.some("m1"));
     expect((await journal(stale.store)).pending).toEqual(["replacement"]);
@@ -1195,7 +1203,46 @@ test("consent from a previous sign-in cannot fence a replacement edit at the sam
   }
 });
 
-for (const action of ["pendingCount", "beginSignOut"]) {
+test("a same-membership refresh during confirmation keeps the replacement session signed in", async () => {
+  const server = createFakeServer();
+  let unauthorized = false;
+  const client = HttpClient.make((request) => {
+    if (unauthorized && new URL(request.url).pathname === "/api/sync/push") {
+      unauthorized = false;
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, Response.json({}, { status: 401 })),
+      );
+    }
+    return server.client.execute(request);
+  });
+  const tab = device({ ...server, client });
+  const peer = device(server, tab.store);
+  try {
+    await tab.start();
+    await peer.start();
+    await tab.run(tab.store.record(operation("first")));
+    const consent = await tab.run(tab.client.signOutSnapshot);
+    expect(consent).toEqual({ membership: "m1", sessionEpoch: 1, pending: 1 });
+    await peer.run(peer.client.logout);
+    unauthorized = true;
+    await tab.sync();
+    expect(unauthorized).toBe(false);
+    await tab.sync();
+    await tab.run(tab.store.record(operation("replacement")));
+    const replacement = { ...consent, sessionEpoch: 2 };
+    expect(await tab.run(tab.client.signOutSnapshot)).toEqual(replacement);
+    expect(await tab.run(tab.client.beginSignOut(consent))).toEqual({ kind: "stale" });
+    expect(tab.state()).toMatchObject({ status: "ready", membership: "m1" });
+    expect(await tab.run(tab.client.signOutSnapshot)).toEqual(replacement);
+    expect((await journal(tab.store)).pending).toEqual(["replacement"]);
+    await tab.send(milk);
+  } finally {
+    await tab.stop();
+    await peer.stop();
+  }
+});
+
+for (const action of ["signOutSnapshot", "beginSignOut"]) {
   test(`${action} reports incompatible storage after an IndexedDB upgrade`, async () => {
     const fake = createFakeIndexedDb();
     const name = "namko-signout";
@@ -1208,9 +1255,13 @@ for (const action of ["pendingCount", "beginSignOut"]) {
       fake.factory.open(name, indexedDbVersion + 1).onsuccess = () => upgraded.resolve();
       await upgraded.promise;
       const failure =
-        action === "pendingCount"
-          ? await tab.run(Effect.flip(tab.client.pendingCount))
-          : await tab.run(Effect.flip(tab.client.beginSignOut(0)));
+        action === "signOutSnapshot"
+          ? await tab.run(Effect.flip(tab.client.signOutSnapshot))
+          : await tab.run(
+              Effect.flip(
+                tab.client.beginSignOut({ pending: 0, membership: "m1", sessionEpoch: 1 }),
+              ),
+            );
       expect(failure.reason).toBe("storage");
       expect(tab.state()).toMatchObject({ status: "incompatible", offline: false });
     } finally {

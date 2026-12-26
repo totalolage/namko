@@ -12,6 +12,7 @@ import {
   clientHttp,
   createClient,
 } from "../../../../packages/core/src/client";
+import type { SignOutConsent } from "../../../../packages/core/src/client-store";
 import {
   Household,
   HouseholdError,
@@ -130,11 +131,13 @@ function account(context: {
       Effect.mapError(() => refuse("offline", "Sign-out needs a connection")),
     );
   const stale = () => refuse("stale", "Could not access the current session");
-  const signOut = Effect.fn("Household.signOut")(function* (expectedPending: number) {
+  const signOut = Effect.fn("Household.signOut")(function* (consent: SignOutConsent) {
     // Waiting, declined and removed accounts have no household journal to fence.
-    if (context.withoutMembership()) yield* revoke;
-    else {
-      const attempt = yield* client.beginSignOut(expectedPending).pipe(Effect.mapError(stale));
+    if (context.withoutMembership()) {
+      if (consent.membership !== "") return yield* stale();
+      yield* revoke;
+    } else {
+      const attempt = yield* client.beginSignOut(consent).pipe(Effect.mapError(stale));
       if (attempt.kind === "stale") {
         return yield* refuse("stale", "Session changed");
       }
@@ -148,10 +151,10 @@ function account(context: {
   });
   return {
     signIn: signIn(place, http, url),
-    pendingCount: Effect.suspend(() =>
+    signOutSnapshot: Effect.suspend(() =>
       context.withoutMembership()
-        ? Effect.succeed(0)
-        : client.pendingCount.pipe(Effect.mapError(stale)),
+        ? Effect.succeed({ pending: 0, membership: "", sessionEpoch: 0 })
+        : client.signOutSnapshot.pipe(Effect.mapError(stale)),
     ),
     signOut,
   };

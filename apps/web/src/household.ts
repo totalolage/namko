@@ -6,6 +6,7 @@ import type * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import * as Struct from "effect/Struct";
 import * as Tuple from "effect/Tuple";
+import type { SignOutConsent } from "../../../packages/core/src/client-store";
 import type {
   EnrichmentManifest,
   EnrichmentSettingsResponse,
@@ -109,7 +110,7 @@ export interface EnrichmentSnapshot {
 }
 
 export type SignOutOutcome =
-  | { readonly kind: "changed"; readonly pending: number }
+  | (SignOutConsent & { readonly kind: "changed" })
   | { readonly kind: "busy" }
   | { readonly kind: "signed-out" };
 
@@ -129,8 +130,8 @@ export class Household extends Context.Service<
       input: RecipeImageRegenerateInput,
     ) => Effect.Effect<{ readonly queued: boolean }, HouseholdError>;
     readonly signIn: Effect.Effect<void, HouseholdError>;
-    readonly pendingCount: Effect.Effect<number, HouseholdError>;
-    signOut: (expectedPending: number) => Effect.Effect<SignOutOutcome, HouseholdError>;
+    readonly signOutSnapshot: Effect.Effect<SignOutConsent, HouseholdError>;
+    signOut: (consent: SignOutConsent) => Effect.Effect<SignOutOutcome, HouseholdError>;
     /** Household management is online-only and acts as the active membership. */
     readonly members: Effect.Effect<Members, HouseholdError>;
     invite: (email: string) => Effect.Effect<void, HouseholdError>;

@@ -21,6 +21,7 @@ interface Scenario {
 
 async function run(input: Scenario) {
   const calls: string[] = [];
+  const snapshots: string[] = [];
   const prompts: string[] = [];
   const changes = [...(input.changes ?? [])];
   const fetch = (): Promise<Response> => {
@@ -44,16 +45,21 @@ async function run(input: Scenario) {
       android: input.android ?? false,
       confirm: (message) => Effect.sync(() => prompts.push(message) !== input.cancelAt),
       host: {
-        pendingCount: Effect.succeed(input.pending),
+        signOutSnapshot: Effect.succeed({
+          pending: input.pending,
+          membership: "m",
+          sessionEpoch: 7,
+        }),
         beginSignOut: (expected) =>
           Effect.sync((): BeginSignOutResult => {
-            calls.push(`begin:${expected}`);
+            snapshots.push(`${expected.membership}:${expected.sessionEpoch}`);
+            calls.push(`begin:${expected.pending}`);
             if (input.stale === true) return { kind: "stale" };
             if (input.busy === true) return { kind: "busy" };
             const pending = changes.shift();
             return pending === undefined
               ? { kind: "started", attemptId: "owner", sessionEpoch: 7 }
-              : { kind: "changed", pending };
+              : { kind: "changed", pending, membership: "m", sessionEpoch: 7 };
           }),
         finishSignOut: ({ attemptId, sessionEpoch }) =>
           Effect.sync(() => {
@@ -64,7 +70,7 @@ async function run(input: Scenario) {
       },
     }).pipe(Effect.provide(Layer.merge(http, secrets)), Effect.result),
   );
-  return { calls, prompts, result };
+  return { calls, prompts, result, snapshots };
 }
 
 test("no pending edits skips confirmation but still fences the POST", async () => {
@@ -83,7 +89,8 @@ test("cancel leaves the session untouched and busy never revokes", async () => {
 });
 
 test("each change from zero to one to two requires fresh consent", async () => {
-  const { calls, prompts } = await run({ pending: 0, changes: [1, 2] });
+  const { calls, prompts, snapshots } = await run({ pending: 0, changes: [1, 2] });
+  expect(snapshots).toEqual(["m:7", "m:7", "m:7"]);
   expect(prompts).toHaveLength(2);
   expect(prompts[0]).toContain("1");
   expect(prompts[1]).toContain("2");

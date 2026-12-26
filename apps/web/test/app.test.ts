@@ -1357,18 +1357,30 @@ describe("household (H1–H6)", () => {
         const prompt = dialog("Odhlásit se?");
         const confirm = button("Potvrdit odhlášení");
         s.click(button("Odhlásit se"));
-        s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 1 }));
+        s.resolve(
+          Perform,
+          Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 1 } }),
+        );
         s.expect(prompt).toHaveText(oneUnsent);
         s.click(Locator.inside(prompt, button("Zrušit")));
         s.expect(prompt).toBeAbsent();
         expect(s.pending).toHaveLength(0);
         s.click(button("Odhlásit se"));
-        s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 1 }));
+        s.resolve(
+          Perform,
+          Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 1 } }),
+        );
         s.click(confirm);
-        s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 2 }));
+        s.resolve(
+          Perform,
+          Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 2 } }),
+        );
         s.expect(prompt).toHaveText(twoUnsent);
         s.click(confirm);
-        performed(s, { _tag: "SignOut", expectedPending: 2 });
+        performed(s, {
+          _tag: "SignOut",
+          consent: { membership: "me", sessionEpoch: 1, pending: 2 },
+        });
         s.expect(prompt).toBeAbsent();
       }),
     ));
@@ -1379,7 +1391,10 @@ describe("household (H1–H6)", () => {
         Effect.gen(function* () {
           const s = yield* household(ready([]));
           s.click(button("Odhlásit se"));
-          s.resolve(Perform, Msg.SignOutNeedsConfirm({ pending: 3 }));
+          s.resolve(
+            Perform,
+            Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 3 } }),
+          );
           s.subscription("client", Msg.ChangedClient({ state: { ...ready([]), offline: true } }));
           s.expect(dialog("Odhlásit se?")).toHaveText(needsConnection);
           s.expect(button("Potvrdit odhlášení")).toBeDisabled();

@@ -13,7 +13,7 @@ import {
   type ClientCoordination,
   localCoordination,
 } from "../../../packages/core/src/client-coordination";
-import { createMemoryStore } from "../../../packages/core/src/client-store";
+import { createMemoryStore, type SignOutConsent } from "../../../packages/core/src/client-store";
 import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { Perform } from "../src/app/perform";
 import { Household } from "../src/household";
@@ -88,8 +88,8 @@ test("the browser adapter scopes member actions and closes the local session on 
     yield* home.send({ kind: "join" });
     yield* home.sync;
     yield* home.signIn;
-    const pending = yield* home.pendingCount;
-    const outcome = yield* home.signOut(pending);
+    const consent = yield* home.signOutSnapshot;
+    const outcome = yield* home.signOut(consent);
     expect(outcome).toEqual({ kind: "signed-out" });
     expect(navigated).toEqual(["/google", "/"]);
     expect(visits).toContain("/api/household/members?membership=m");
@@ -98,8 +98,8 @@ test("the browser adapter scopes member actions and closes the local session on 
     expect(locked.reason).toBe("stale");
   }).pipe(Effect.scoped, Effect.provide(transport), Effect.runPromise));
 
-const signOut = (home: Household["Service"], expectedPending?: number) =>
-  Perform.make({ action: { _tag: "SignOut", expectedPending } }).effect.pipe(
+const signOut = (home: Household["Service"], consent?: SignOutConsent) =>
+  Perform.make({ action: { _tag: "SignOut", consent } }).effect.pipe(
     Effect.provide(Perform.layer.pipe(Layer.provide(Layer.succeed(Household, home)))),
   );
 
@@ -141,19 +141,31 @@ test("durable peer writes before fencing and after consent require the new exact
   Effect.gen(function* () {
     const { home, store, navigated } = yield* signedIn();
     const before = posts();
-    const count = yield* home.pendingCount;
+    const initial = yield* home.signOutSnapshot;
     yield* store.record(peer({ kind: "join" }));
-    const racing = { ...home, pendingCount: Effect.succeed(count) };
+    const racing = { ...home, signOutSnapshot: Effect.succeed(initial) };
     const raced = yield* signOut(racing);
-    expect(raced).toMatchObject({ _tag: "SignOutNeedsConfirm", pending: 1 });
+    expect(raced).toMatchObject({
+      _tag: "SignOutNeedsConfirm",
+      consent: { ...initial, pending: 1 },
+    });
     const prompt = yield* signOut(home);
-    expect(prompt).toMatchObject({ _tag: "SignOutNeedsConfirm", pending: 1 });
+    expect(prompt).toMatchObject({
+      _tag: "SignOutNeedsConfirm",
+      consent: { ...initial, pending: 1 },
+    });
     yield* store.record(peer({ kind: "finish", everyone: false }));
-    const changed = yield* signOut(home, 1);
-    expect(changed).toMatchObject({ _tag: "SignOutNeedsConfirm", pending: 2 });
+    if (prompt._tag !== "SignOutNeedsConfirm") return yield* Effect.fail("expected prompt");
+    const changed = yield* signOut(home, prompt.consent);
+    expect(changed).toMatchObject({
+      _tag: "SignOutNeedsConfirm",
+      consent: { ...initial, pending: 2 },
+    });
     expect(posts()).toBe(before);
     expect(navigated).toEqual([]);
-    const result = yield* signOut(home, 2);
+    if (changed._tag !== "SignOutNeedsConfirm")
+      return yield* Effect.fail("expected reconfirmation");
+    const result = yield* signOut(home, changed.consent);
     expect(result).toMatchObject({ _tag: "SucceededAction", action: "SignOut" });
     expect(posts()).toBe(before + 1);
     expect(navigated).toEqual(["/"]);
@@ -165,7 +177,8 @@ test("a failed browser POST cancels the fence and preserves the session and jour
   Effect.gen(function* () {
     const { home, store, navigated } = yield* signedIn();
     yield* store.record(peer({ kind: "join" }));
-    const result = yield* signOut(home, 1);
+    const consent = yield* home.signOutSnapshot;
+    const result = yield* signOut(home, consent);
     expect(result).toMatchObject({
       _tag: "FailedAction",
       reason: "offline",
@@ -173,8 +186,8 @@ test("a failed browser POST cancels the fence and preserves the session and jour
     });
     expect(navigated).toEqual([]);
     yield* store.record(peer({ kind: "finish", everyone: false }));
-    const pending = yield* home.pendingCount;
-    expect(pending).toBe(2);
+    const snapshot = yield* home.signOutSnapshot;
+    expect(snapshot.pending).toBe(2);
     const members = yield* home.members;
     expect(members).toEqual(directory);
   }).pipe(
@@ -193,7 +206,8 @@ test("a failed browser POST cancels the fence and preserves the session and jour
 test("a competing sign-out refuses without a second POST", () =>
   Effect.gen(function* () {
     const { home, client, navigated } = yield* signedIn();
-    const attempt = yield* client.beginSignOut(0);
+    const consent = yield* client.signOutSnapshot;
+    const attempt = yield* client.beginSignOut(consent);
     if (attempt.kind !== "started") return yield* Effect.fail("expected a live fence");
     const before = posts();
     const result = yield* signOut(home);
@@ -248,8 +262,9 @@ test("a stale tab cannot revoke the newer session", () =>
   Effect.gen(function* () {
     const { home, store, navigated } = yield* signedIn();
     const before = posts();
+    const consent = yield* home.signOutSnapshot;
     yield* store.remember("new");
-    const error = yield* Effect.flip(home.signOut(0));
+    const error = yield* Effect.flip(home.signOut(consent));
     expect(error.reason).toBe("stale");
     expect(posts()).toBe(before);
     expect(navigated).toEqual([]);

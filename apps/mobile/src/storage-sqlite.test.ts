@@ -252,7 +252,12 @@ test("sign-out rechecks pending, fences competing writes across restart and acce
   await run(store.remember("m1"));
   await run(store.remember("m1"));
   await run(store.record(operation("pending")));
-  expect(await run(store.beginSignOut(attempt))).toEqual({ kind: "changed", pending: 1 });
+  expect(await run(store.beginSignOut(attempt))).toEqual({
+    kind: "changed",
+    pending: 1,
+    membership: "m1",
+    sessionEpoch: 1,
+  });
   expect(await run(store.beginSignOut({ ...attempt, expectedPending: 1 }))).toEqual({
     kind: "started",
     attemptId: "owner",

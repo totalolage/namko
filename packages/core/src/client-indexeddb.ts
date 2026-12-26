@@ -441,7 +441,12 @@ function beginCurrent(tx: IdbTransaction, scope: Rows, input: BeginSignOutInput)
     if (fence !== undefined && !input.lockHeld && input.now < fence.expiresAt) return;
     countIn(tx, scope, (pending) => {
       if (pending !== input.expectedPending) {
-        result = { kind: "changed", pending };
+        result = {
+          kind: "changed",
+          pending,
+          membership: input.membership,
+          sessionEpoch: input.expectedSessionEpoch,
+        };
         return;
       }
       const { membership, attemptId, expiresAt, expectedSessionEpoch: sessionEpoch } = input;

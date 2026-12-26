@@ -182,6 +182,8 @@ test("two IndexedDB connections serialize competing fences and count changes", a
   await Effect.runPromise(second.record(operation("peer")));
   expect(await Effect.runPromise(first.beginSignOut(attempt))).toEqual({
     kind: "changed",
+    membership: "m1",
+    sessionEpoch: 1,
     pending: 1,
   });
 });

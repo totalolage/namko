@@ -38,6 +38,7 @@ import type {
   BeginSignOutResult,
   ClientStore,
   FinishSignOutResult,
+  SignOutConsent,
   SignOutFence,
   StoreError,
 } from "./client-store";
@@ -79,9 +80,9 @@ interface NewPhoto {
 /** Every effect needs an HttpClient. Provide `clientHttp` at the UI boundary. */
 export interface Client {
   readonly wake: Effect.Effect<void, never, HttpClient.HttpClient>;
-  readonly pendingCount: Effect.Effect<number, ClientError>;
+  readonly signOutSnapshot: Effect.Effect<SignOutConsent, ClientError>;
   readonly beginSignOut: (
-    expectedPending: number,
+    consent: SignOutConsent,
   ) => Effect.Effect<BeginSignOutResult, ClientError>;
   readonly cancelSignOut: (attemptId: string) => Effect.Effect<void, ClientError>;
   readonly finishSignOut: (token: Token) => Effect.Effect<FinishSignOutResult, ClientError>;
@@ -116,8 +117,8 @@ export function createClient(options: ClientOptions): Client {
     },
     start: start(engine),
     wake: wake(engine),
-    pendingCount: pendingCount(engine),
-    beginSignOut: (count) => beginSignOut(engine, count),
+    signOutSnapshot: signOutSnapshot(engine),
+    beginSignOut: (consent) => beginSignOut(engine, consent),
     cancelSignOut: (id) => cancelSignOut(engine, id),
     finishSignOut: (token) => finishSignOut(engine, token),
     sync: Effect.suspend(() => (engine.state.status === "ready" ? sync(engine) : start(engine))),
@@ -225,18 +226,38 @@ const waitForAck = Effect.fn("Client.waitForAck")(
 type Token = Pick<SignOutFence, "attemptId" | "sessionEpoch">;
 const SIGN_OUT_LEASE_MS = 30_000;
 
-const pendingCount = Effect.fn("Client.pendingCount")(function* (engine: Engine) {
+const currentSession = Effect.fn("Client.currentSession")(function* (
+  engine: Engine,
+  target: ClientStore,
+) {
+  const membership = engine.state.membership;
+  const sessionEpoch = engine.durableEpoch;
+  const epoch = yield* target.sessionEpoch;
+  const remembered = yield* target.session;
+  if (membership !== engine.state.membership || sessionEpoch !== engine.durableEpoch) return;
+  if (epoch !== sessionEpoch || !Option.contains(remembered, membership)) {
+    yield* detachStale(engine);
+    return;
+  }
+  return { membership, sessionEpoch };
+});
+
+const signOutSnapshot = Effect.fn("Client.signOutSnapshot")(function* (engine: Engine) {
   yield* ready(engine);
   const target = yield* storage(engine).pipe(storageErrors(engine));
-  return yield* target.pendingCount(engine.state.membership).pipe(storageErrors(engine));
+  const session = yield* currentSession(engine, target).pipe(storageErrors(engine));
+  if (session === undefined) return yield* notReady;
+  const pending = yield* target.pendingCount(session.membership).pipe(storageErrors(engine));
+  return { ...session, pending };
 });
 
 const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
   engine: Engine,
-  expectedPending: number,
+  consent: SignOutConsent,
 ) {
+  const { membership, pending: expectedPending, sessionEpoch: expectedSessionEpoch } = consent;
+  if (membership !== engine.state.membership) return { kind: "stale" } satisfies BeginSignOutResult;
   const active = yield* ready(engine);
-  const membership = engine.state.membership;
   const target = yield* storage(engine).pipe(storageErrors(engine));
   const lease = yield* hold(engine.coordination, `signout:${membership}`);
   if (lease.kind === "busy") return { kind: "busy" } satisfies BeginSignOutResult;
@@ -250,7 +271,7 @@ const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
     .beginSignOut({
       membership,
       expectedPending,
-      expectedSessionEpoch: engine.durableEpoch,
+      expectedSessionEpoch,
       attemptId,
       now,
       expiresAt: now + SIGN_OUT_LEASE_MS,
@@ -265,7 +286,7 @@ const beginSignOut = Effect.fn("Client.beginSignOut")(function* (
     yield* notify(engine, "session", membership);
   } else {
     yield* lease.release;
-    if (result.kind === "stale") yield* detachStale(engine).pipe(storageErrors(engine));
+    if (result.kind === "stale") yield* currentSession(engine, target).pipe(storageErrors(engine));
   }
   return result;
 }, Effect.uninterruptible);

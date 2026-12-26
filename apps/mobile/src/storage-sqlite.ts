@@ -272,7 +272,8 @@ const beginSignOut = Effect.fn("beginSignOut")(function* (
   )
     return { kind: "busy" };
   const pending = yield* countPending(sql, membership);
-  if (pending !== input.expectedPending) return { kind: "changed", pending };
+  if (pending !== input.expectedPending)
+    return { kind: "changed", pending, membership, sessionEpoch: current.epoch };
   yield* sql.run(
     "UPDATE session_state SET attempt_id = ?, signing_membership = ?, signing_epoch = epoch, expires_at = ?",
     attemptId,
