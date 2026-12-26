@@ -68,9 +68,10 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
   );
   return components.App.pipe(
     Component.provide(
-      Layer.merge(
-        Layer.merge(Perform.layer, RequestRecipeImage.layer).pipe(Layer.provideMerge(layer)),
-        ChooseLanguage.layer,
+      Perform.layer.pipe(
+        Layer.merge(RequestRecipeImage.layer),
+        Layer.provideMerge(layer),
+        Layer.merge(ChooseLanguage.layer),
       ),
     ),
   );

@@ -8,11 +8,10 @@ import { ChooseLanguage } from "./ui/language";
 
 /** The browser composition root: page commands run against the local household adapter. */
 export const services = (place: Place) =>
-  Layer.merge(
-    Layer.merge(Perform.layer, RequestRecipeImage.layer).pipe(
-      Layer.provideMerge(householdLayer(place)),
-    ),
-    ChooseLanguage.layer,
+  Perform.layer.pipe(
+    Layer.merge(RequestRecipeImage.layer),
+    Layer.provideMerge(householdLayer(place)),
+    Layer.merge(ChooseLanguage.layer),
   );
 
 /** The install page needs only this origin's public release lookup, never a household session. */
