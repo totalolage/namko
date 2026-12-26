@@ -72,6 +72,8 @@ Read from persisted local state and reflect edits immediately. Persist pending o
 
 Retry with stable operation IDs so delivery of the same operation twice has one effect. Pull confirmed changes, including deletions, through a resumable feed. Advance the saved cursor only after applying the corresponding changes durably. PostgreSQL notifications and server-sent events prompt connected clients to catch up. Fall back to polling when needed.
 
+See [ADR 0001](docs/adr/0001-local-sync-engine-hardening.md) for the planned hardening of multi-tab coordination, non-shifting sync UX, sign-out guards, exponential backoff with wake triggers, and storage failure coverage.
+
 ## Reconciliation
 
 Keep **Finish shop** and **Finish for everyone** available offline. Apply the participation rules in the functional specification. Show offline closure as pending until synchronized and let shoppers start the next list immediately. Preserve each shopper’s tick and undo sequence independently of upload order.

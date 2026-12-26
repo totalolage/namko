@@ -35,3 +35,5 @@ This is a comparison of architecture decisions, source boundaries, tests and wor
 - Google sign-in and the household hierarchy define the authentication scope. Additional providers, passkeys, CLI, MCP, public API keys, billing, invoice integrations, tax workflows and legislative checks have no current Namko requirement. Keep the applicable engineering checks independent of those features.
 
 When updating the baseline, diff the ADRs, package and app boundaries, CI jobs, release scripts and formal manifest. For each changed capability, point to a passing Namko check, assign a roadmap gate or document why it does not apply.
+
+See [ADR 0001](adr/0001-local-sync-engine-hardening.md) for the scoped adoption plan covering multi-tab coordination, non-shifting sync UX (adapted from KvitBit ADR 0018), sign-out guards, exponential backoff with wake triggers, and storage failure tests.
