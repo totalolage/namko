@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { Window } from "happy-dom";
 import { emptyEnrichmentManifest } from "../../../packages/core/src/enrichment";
-import { Perform } from "../src/app/perform";
+import { Perform, RequestRecipeImage } from "../src/app/perform";
 import { Household, HouseholdError, type Intent } from "../src/household";
 import { ChooseLanguage } from "../src/ui/language";
 import { load } from "./etsx";
@@ -68,7 +68,10 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
   );
   return components.App.pipe(
     Component.provide(
-      Layer.merge(Perform.layer.pipe(Layer.provideMerge(layer)), ChooseLanguage.layer),
+      Layer.merge(
+        Layer.merge(Perform.layer, RequestRecipeImage.layer).pipe(Layer.provideMerge(layer)),
+        ChooseLanguage.layer,
+      ),
     ),
   );
 };

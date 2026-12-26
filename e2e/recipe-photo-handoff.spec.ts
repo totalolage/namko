@@ -162,3 +162,33 @@ test("desktop editor sends the displayed illustration only when adjusting a reci
     await expect(editor.getByText("Nový obrázek je ve frontě.", { exact: false })).toBeVisible();
   }
 });
+
+test("desktop recipe rename survives reload while an image request is pending", async ({
+  connectedPage: page,
+  household,
+  origin,
+}) => {
+  await household.seedBramboraky();
+  const endpoint = "**/api/enrichment/regenerate";
+  await page.route(endpoint, () => {
+    // Leave the image request unanswered until navigation aborts it.
+  });
+  await page.goto(`${origin}/?desktop=1`);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Plán").click();
+  await button("Bramboráky").click();
+  await button("Upravit").click();
+  const editor = page.getByRole("dialog", { name: "Upravit recept" });
+  const image = page.getByRole("dialog", { name: "Obrázek receptu" });
+  await editor.getByRole("button", { name: "Přegenerovat obrázek" }).click();
+  const pending = page.waitForRequest(endpoint);
+  await image.getByRole("button", { name: "Přegenerovat obrázek" }).click();
+  await pending;
+  await image.getByRole("button", { name: "Zrušit" }).click();
+  await editor.getByLabel("Název jídla", { exact: true }).fill("Křupavé bramboráky");
+  await editor.getByRole("button", { name: "Zavřít", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Křupavé bramboráky" })).toBeVisible();
+  await page.reload();
+  await button("Plán").click();
+  await expect(button("Křupavé bramboráky")).toBeVisible();
+});

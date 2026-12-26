@@ -17,7 +17,7 @@ import {
 import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { Operation } from "../../../packages/core/src/operations";
 import { Action, EditOrigin } from "../src/app/messages";
-import { Perform } from "../src/app/perform";
+import { Perform, RequestRecipeImage } from "../src/app/perform";
 import { Household, HouseholdError, type Intent } from "../src/household";
 import { projection } from "../src/present";
 import { load } from "./etsx";
@@ -496,7 +496,7 @@ describe("web recipe autosave integration", () => {
       }),
     ));
 
-  test("editing recipe fields preserves autosave while opening, adjusting, failing and closing recipe image dialog", () =>
+  test("recipe edits save before the image request completes", () =>
     run(
       Effect.gen(function* () {
         const heroSha = Str.repeat(64)("a");
@@ -547,11 +547,13 @@ describe("web recipe autosave integration", () => {
           "  křupavější okraje  ",
         );
         scene.click(Locator.inside(imageDialog, button("Upravit obrázek")));
-        // Autosave fires while image request is queued/handled — both execute cleanly.
+        // Drain only the journal queue while the network request remains pending.
         scene.resolve(EditDelay, Msg.EditPaused());
         yield* h.drainAll();
 
         expect(h.recipe("r1").name).toBe("Zlatavé bramboráky");
+        scene.expectHas(RequestRecipeImage);
+        scene.resolve(RequestRecipeImage, Msg.RecipeImageResult({ recipe: "r1", failure: null }));
         scene.expect(Locator.text("Nový obrázek je ve frontě.")).toExist();
         scene.expect(textbox("Název jídla")).toHaveValue("Zlatavé bramboráky");
 

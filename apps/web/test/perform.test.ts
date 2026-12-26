@@ -11,7 +11,7 @@ import {
 } from "../../../packages/core/src/enrichment";
 import type { Operation } from "../../../packages/core/src/operations";
 import { AppMessage, type EditOrigin } from "../src/app/messages";
-import { Perform } from "../src/app/perform";
+import { Perform, RequestRecipeImage } from "../src/app/perform";
 import {
   fresh,
   Household,
@@ -397,10 +397,15 @@ test("a queued edit cannot cross households, and failed writes retain their orig
 });
 
 test("RegenerateRecipeImage routes online through household boundary with exact fields and maps errors", async () => {
+  const request = (action: Parameters<typeof RequestRecipeImage.make>[0]["action"]) =>
+    RequestRecipeImage.make({ action }).effect.pipe(
+      Effect.provide(RequestRecipeImage.layer.pipe(Layer.provide(fake))),
+      Effect.runPromise,
+    );
   regenerated.length = 0;
   const sha = Str.repeat(64)("a");
   expect(
-    await perform({
+    await request({
       _tag: "RegenerateRecipeImage",
       recipe: "r1",
       instructions: "světlejší",
@@ -410,7 +415,7 @@ test("RegenerateRecipeImage routes online through household boundary with exact 
   expect(regenerated).toEqual([{ recipe: "r1", instructions: "světlejší", referenceSha256: sha }]);
 
   expect(
-    await perform({
+    await request({
       _tag: "RegenerateRecipeImage",
       recipe: "bad",
     }),

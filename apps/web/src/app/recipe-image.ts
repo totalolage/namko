@@ -7,12 +7,10 @@ import type { Refusal } from "../household";
 import { t } from "../locale";
 import { projection } from "../present";
 import { type DisplayedAsset, displayedEntityAsset } from "./media";
-import type { Action, RecipeImageMode, RecipeImageState } from "./messages";
+import type { RecipeImageAction, RecipeImageMode, RecipeImageState } from "./messages";
 import type { AppModel } from "./model";
 
 export const recipeImageMaxInstructions = dishLimits.instructions;
-
-type RegenerateAction = Extract<Action, { _tag: "RegenerateRecipeImage" }>;
 
 const emptyAsset: DisplayedAsset = { src: "", referenceSha256: undefined };
 
@@ -117,7 +115,7 @@ const withInstructions = (instructions: string) => (instructions === "" ? {} : {
 const withReference = (referenceSha256: string | null) =>
   referenceSha256 === null ? {} : { referenceSha256 };
 
-const buildRegenerateAction = (state: RecipeImageState, trimmed: string): RegenerateAction => ({
+const buildRegenerateAction = (state: RecipeImageState, trimmed: string): RecipeImageAction => ({
   _tag: "RegenerateRecipeImage",
   recipe: state.recipe,
   ...withInstructions(trimmed),
@@ -130,7 +128,7 @@ export type SubmitRecipeImageResult =
   | {
       readonly kind: "submit";
       readonly recipeImage: RecipeImageState;
-      readonly action: RegenerateAction;
+      readonly action: RecipeImageAction;
     };
 
 export const submitRecipeImage = (model: AppModel): SubmitRecipeImageResult => {

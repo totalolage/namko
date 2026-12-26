@@ -11,7 +11,7 @@ import { scheduleRecipe, stopEditing } from "./autosave";
 import { AppDef } from "./def";
 import type { CommittedRecipe, DraftIngredient, RecipeBaseline, RecipeDraft } from "./messages";
 import type { AppModel } from "./model";
-import { Perform } from "./perform";
+import { Perform, RequestRecipeImage } from "./perform";
 import {
   applyCommittedBaseline,
   baselineOf,
@@ -352,7 +352,9 @@ const recipeImageUpdates = {
     const result = submitRecipeImage($.model);
     if (result.kind === "noop") return $.model;
     if (result.kind === "error") return $.evolve({ recipeImage: result.recipeImage });
-    return $.evolve({ recipeImage: result.recipeImage }).run(perform(result.action));
+    return $.evolve({ recipeImage: result.recipeImage }).run(
+      RequestRecipeImage.make({ action: result.action }),
+    );
   }),
 } as const;
 

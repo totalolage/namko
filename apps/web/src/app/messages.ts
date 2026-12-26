@@ -232,13 +232,15 @@ export const Action = Schema.Union([
     geminiFallback: Schema.optionalKey(Schema.Boolean),
     monthlyCapMicrousd: Schema.optionalKey(Schema.Int),
   }),
-  Schema.TaggedStruct("RegenerateRecipeImage", {
-    recipe: Schema.String,
-    instructions: Schema.optionalKey(Schema.String),
-    referenceSha256: Schema.optionalKey(Schema.String),
-  }),
 ]);
 export type Action = typeof Action.Type;
+
+export const RecipeImageAction = Schema.TaggedStruct("RegenerateRecipeImage", {
+  recipe: Schema.String,
+  instructions: Schema.optionalKey(Schema.String),
+  referenceSha256: Schema.optionalKey(Schema.String),
+});
+export type RecipeImageAction = typeof RecipeImageAction.Type;
 
 export const EditOrigin = Schema.Struct({
   membership: Schema.String,

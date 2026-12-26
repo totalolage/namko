@@ -8,7 +8,7 @@ import type * as Scope from "effect/Scope";
 import * as Str from "effect/String";
 import type { EnrichmentManifest } from "../../../packages/core/src/enrichment";
 import { smartLaunchTarget } from "../../../packages/core/src/home";
-import { Action } from "../src/app/messages";
+import { Action, RecipeImageAction } from "../src/app/messages";
 import type { ClientState } from "../src/household";
 import { projection } from "../src/present";
 import { load } from "./etsx";
@@ -16,11 +16,12 @@ import { op, ready } from "./fixtures";
 
 const { components } = await load();
 const { Msg } = await import("../src/app/messages");
-const { Perform } = await import("../src/app/perform");
+const { Perform, RequestRecipeImage } = await import("../src/app/perform");
 const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
-const sameAction = Schema.toEquivalence(Action);
-const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: Action }));
+const TestAction = Schema.Union([Action, RecipeImageAction]);
+const sameAction = Schema.toEquivalence(TestAction);
+const sentAction = Schema.decodeUnknownOption(Schema.Struct({ action: TestAction }));
 
 const run = (effect: Effect.Effect<void, never, Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.runPromise);
@@ -48,14 +49,15 @@ const open = (state: ClientState) =>
   });
 type Scene = Effect.Success<ReturnType<typeof open>>;
 
-const performed = (s: Scene, action: Action) => {
-  s.expectHas(Perform);
+const performed = (s: Scene, action: typeof TestAction.Type) => {
+  const command = action._tag === "RegenerateRecipeImage" ? RequestRecipeImage : Perform;
+  s.expectHas(command);
   const sent = Option.getOrUndefined(sentAction(s.pending.at(-1)?.command.args));
   if (sent === undefined || !sameAction(sent.action, action)) {
     throw new Error(`Expected ${action._tag} as sent, got ${sent?.action._tag ?? "nothing"}`);
   }
   s.resolve(
-    Perform,
+    command,
     action._tag === "RegenerateRecipeImage"
       ? Msg.RecipeImageResult({ recipe: action.recipe, failure: null })
       : Msg.SucceededAction({ action: action._tag }),
@@ -299,7 +301,7 @@ describe("recipe and ingredient read-only images", () => {
           s.expect(Locator.inside(imageDialog, radio("Upravit obrázek"))).toBeAbsent();
           s.type(Locator.inside(imageDialog, textbox("Pokyny (nepovinné)")), "teplé světlo");
           s.click(Locator.inside(imageDialog, button("Přegenerovat obrázek")));
-          s.expectHas(Perform);
+          s.expectHas(RequestRecipeImage);
           const sent = Option.getOrUndefined(sentAction(s.pending.at(-1)?.command.args));
           expect(sent?.action).toEqual({
             _tag: "RegenerateRecipeImage",
@@ -307,7 +309,10 @@ describe("recipe and ingredient read-only images", () => {
             instructions: "teplé světlo",
           });
           // Failure keeps dialog open, shows contextual error (not email error) and preserves instructions.
-          s.resolve(Perform, Msg.RecipeImageResult({ recipe: "r1", failure: "invalid" }));
+          s.resolve(
+            RequestRecipeImage,
+            Msg.RecipeImageResult({ recipe: "r1", failure: "invalid" }),
+          );
           s.expect(
             Locator.inside(
               imageDialog,
@@ -391,10 +396,13 @@ describe("recipe and ingredient read-only images", () => {
           s.subscription("client", Msg.ChangedClient({ state: ready([milk, recipe]) }));
           s.click(Locator.inside(editor, button("Přegenerovat obrázek")));
           s.click(Locator.inside(imageDialog, button("Přegenerovat obrázek")));
-          s.expectHas(Perform);
+          s.expectHas(RequestRecipeImage);
           s.click(Locator.inside(imageDialog, button("Zrušit")));
           s.click(Locator.inside(editor, button("Zavřít")));
-          s.resolve(Perform, Msg.RecipeImageResult({ recipe: "r1", failure: "rejected" }));
+          s.resolve(
+            RequestRecipeImage,
+            Msg.RecipeImageResult({ recipe: "r1", failure: "rejected" }),
+          );
           s.expect(
             Locator.text("Požadavek na obrázek se nepodařilo odeslat. Zkuste to znovu."),
           ).toExist();
