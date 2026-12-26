@@ -242,19 +242,19 @@
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "c0d670a345000bb4afcf351583ed262820b6fa734148fa1ccae1a53c38e187a9"
+          "sha256": "f8c115365bb965df1296e4bcac91879a509b02b6ac08fc4b4052deef6ed9c0d6"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "5b499f4294972ba73514dc0ff1afeacde8487ef28c9d81bd5671a88fd125ae60"
+          "sha256": "38b80122450d69e4c33b7cb06df4b1e2d2f8ec9c73480764054aaaa2a385a185"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "eb9b63e94a44026c76cad653f906e0f8f0fb338e7f8919f7d37ad064c1dcf4c7"
+          "sha256": "2350346861a316e8af7ea23c5071bf4915c4f09da711cfe2edcbd9acf1f334a5"
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "d44c6f64df8ae59fe58686f91267aaf361c0d2a357b604195d563e9d821ba352"
+          "sha256": "6a0e7fc8f8528193c50e6b2ac11db1b7acf2967c820239ef3d43e7608bb0b9ad"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -302,23 +302,23 @@
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "99f4f545455576c6ce369374162815771192a172858998d03cff0a51b4cc9bb9"
+          "sha256": "65616bab1bf18fed0c74c16ece476fed2688d0acee4213b9a794e9b34740cdab"
         },
         {
           "path": "packages/core/src/history.ts",
-          "sha256": "c0d670a345000bb4afcf351583ed262820b6fa734148fa1ccae1a53c38e187a9"
+          "sha256": "f8c115365bb965df1296e4bcac91879a509b02b6ac08fc4b4052deef6ed9c0d6"
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "5b499f4294972ba73514dc0ff1afeacde8487ef28c9d81bd5671a88fd125ae60"
+          "sha256": "38b80122450d69e4c33b7cb06df4b1e2d2f8ec9c73480764054aaaa2a385a185"
         },
         {
           "path": "packages/core/src/meals.ts",
-          "sha256": "eb9b63e94a44026c76cad653f906e0f8f0fb338e7f8919f7d37ad064c1dcf4c7"
+          "sha256": "2350346861a316e8af7ea23c5071bf4915c4f09da711cfe2edcbd9acf1f334a5"
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "d44c6f64df8ae59fe58686f91267aaf361c0d2a357b604195d563e9d821ba352"
+          "sha256": "6a0e7fc8f8528193c50e6b2ac11db1b7acf2967c820239ef3d43e7608bb0b9ad"
         },
         {
           "path": "packages/core/src/pack-sizes.ts",
@@ -411,7 +411,7 @@
         },
         {
           "path": "packages/core/src/client.ts",
-          "sha256": "d1ac60ee30b1cb3dc39b6afbfcb34d9bfbe4810b479ac323eb73bb226de06fdf"
+          "sha256": "1480525f6e7edfcaca27b39e27df043870ba985e92bc9f617d78341af6d561ee"
         },
         {
           "path": "packages/core/src/client-engine.ts",
@@ -423,7 +423,7 @@
         },
         {
           "path": "packages/core/src/client-mirror.ts",
-          "sha256": "fe3ab2905085d26856c95814481fdfc6c2636dc124ca4cad8614d093a77cdbb6"
+          "sha256": "33534243212070452f2437b67fab59a25e7df45399fd8f1436f8e650704fc897"
         },
         {
           "path": "apps/mobile/src/storage-sqlite.ts",
@@ -599,7 +599,7 @@
         },
         {
           "path": "packages/core/test/client.test.ts",
-          "sha256": "7ae98af3e0fbaef8d38196fa83d151580dee6b9491869e317c8289f6478c282f"
+          "sha256": "af764b4581a562d3b3051c5834f385919c10cf56b3ab887db3946334d159e46b"
         },
         {
           "path": "apps/server/test/release-set.test.ts",
@@ -611,7 +611,7 @@
         },
         {
           "path": "packages/core/src/client.ts",
-          "sha256": "d1ac60ee30b1cb3dc39b6afbfcb34d9bfbe4810b479ac323eb73bb226de06fdf"
+          "sha256": "1480525f6e7edfcaca27b39e27df043870ba985e92bc9f617d78341af6d561ee"
         },
         {
           "path": "packages/core/src/client-engine.ts",
@@ -623,7 +623,7 @@
         },
         {
           "path": "packages/core/src/client-mirror.ts",
-          "sha256": "fe3ab2905085d26856c95814481fdfc6c2636dc124ca4cad8614d093a77cdbb6"
+          "sha256": "33534243212070452f2437b67fab59a25e7df45399fd8f1436f8e650704fc897"
         },
         {
           "path": "apps/mobile/src/storage-sqlite.ts",
