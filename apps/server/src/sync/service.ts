@@ -8,7 +8,7 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import { NewOperation, Operation } from "../../../../packages/core/src/operations";
+import { Operation } from "../../../../packages/core/src/operations";
 import type { Viewer } from "../auth/identity";
 import { bindTo } from "../context";
 import { Household, householdLock } from "../household/service";
@@ -24,14 +24,10 @@ export const PushBody = Schema.Struct({
   operations: Schema.Array(Schema.Unknown).check(Schema.isMaxLength(maxBatch)),
 });
 
-// New writes must satisfy NewOperation; legacy buy shapes trigger an upgrade prompt instead of 400.
-const decodeNewOperation = Schema.decodeUnknownEffect(NewOperation);
-const isLegacyOperation = Schema.is(Operation);
+// Clients enforce NewOperation when recording. An outbox can still hold older shapes, and refusing
+// one would block every edit behind it, even after the client updates.
+const decodeOperation = Schema.decodeUnknownEffect(Operation);
 const encodeOperation = Schema.encodeEffect(Schema.fromJsonString(Operation));
-const upgradeForPositiveBuy = ApiError.make({
-  status: 426,
-  body: { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 7 },
-});
 const encodeSignal = Schema.encodeEffect(SyncSignalJson);
 const decodeSignal = Schema.decodeUnknownOption(SyncSignalJson);
 
@@ -104,13 +100,9 @@ const commit = Effect.fn("Sync.commit")(function* (
 
 /** Commits the whole batch before answering. A retried ID has no further effect. */
 const push = Effect.fn("Sync.push")(function* (viewer: Viewer, body: typeof PushBody.Type) {
-  const operations = yield* Effect.forEach(body.operations, (input) => decodeNewOperation(input), {
+  const operations = yield* Effect.forEach(body.operations, (input) => decodeOperation(input), {
     concurrency: 1,
-  }).pipe(
-    Effect.mapError(() =>
-      Arr.every(body.operations, isLegacyOperation) ? upgradeForPositiveBuy : invalid,
-    ),
-  );
+  }).pipe(Effect.mapError(() => invalid));
   if (!Arr.every(operations, (operation) => operation.membership === body.membership)) {
     return yield* invalid;
   }

@@ -85,7 +85,7 @@ export const Operation = Schema.Union([
   ),
 ]);
 
-/** Write schema for newly recorded and pushed operations. New purchases require a positive amount. */
+/** Write schema for newly recorded operations. New purchases require a positive amount. */
 export const NewOperation = Schema.Union([
   ...sharedOperations,
   event("buy", {
