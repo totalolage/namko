@@ -38,3 +38,5 @@ At e9a3021 `sync.model` remains in sync and `protocol.replay` is updated: `Clien
 At ae8fd82 `sync.model` and `protocol.replay` remain in sync: `Client.send` reads operations with their derived sessions through `sessionsAt`, and `seenBy` also lists related operations from the previous session. No commit, acknowledgement or cursor transition changed. packages/core/test/client.test.ts covers a stored trip that differs from the derived one.
 
 At 89e222a `sync.model` and `protocol.replay` remain in sync: `seenBy` adds older related operations that no later one lists. No commit, acknowledgement or cursor transition changed. The event stream test waits for the replacement session instead of racing it.
+
+At 1efd6f2 `sync.model` and `protocol.replay` remain in sync: `Client.send` can take an edit to decide and resolves it from the same time and operations it stamps. No commit, acknowledgement or cursor transition changed. apps/mobile/src/features/shopping/removal.test.ts drives the real client across a session boundary.
