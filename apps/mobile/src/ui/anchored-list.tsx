@@ -135,8 +135,8 @@ function isWebScroller(node: ScrollInstance | null): node is ScrollInstance & We
   return node instanceof EventTarget && "scrollTop" in node;
 }
 
-// A scrollTop correction fires scrollend even while a fling continues. Only a
-// new input can release the stop. Leave keyboard and wheel scrolling independent.
+// A scrollTop correction fires scrollend even while a fling continues.
+// Reset on input instead, leaving keyboard and wheel scrolling independent.
 function stopWebScroll(node: WebScroller, edge: number) {
   let stop: number | undefined;
   const begin = () => {
@@ -153,12 +153,16 @@ function stopWebScroll(node: WebScroller, edge: number) {
   node.addEventListener("keydown", reset);
   node.addEventListener("wheel", reset, { passive: true });
   node.addEventListener("pointerdown", reset);
+  // A browser pan sends pointercancel and keeps its stop through momentum.
+  // Taps and horizontal row swipes end with pointerup and need no stop.
+  node.addEventListener("pointerup", reset, true);
   return () => {
     node.removeEventListener("touchstart", begin);
     node.removeEventListener("scroll", scroll);
     node.removeEventListener("keydown", reset);
     node.removeEventListener("wheel", reset);
     node.removeEventListener("pointerdown", reset);
+    node.removeEventListener("pointerup", reset, true);
   };
 }
 
