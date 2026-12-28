@@ -1,6 +1,18 @@
 import { createContext } from "react";
 
-/** Only Android sheets need to wait for their own window to be shown. */
+/** Android can reject keyboard requests between Modal.onShow and panel entrance. */
+export function sheetReady({
+  android,
+  shown,
+  entered,
+}: {
+  readonly android: boolean;
+  readonly shown: boolean;
+  readonly entered: boolean;
+}) {
+  return android ? shown && entered : undefined;
+}
+
 export const AndroidSheetShown = createContext<boolean | undefined>(undefined);
 
 export function fieldFocus({
