@@ -32,7 +32,7 @@ import { Icon } from "./art";
 import { FloatingHost } from "./floating";
 import { useFloatingFollow } from "./floating-context";
 import type { Timing } from "./motion";
-import { AndroidSheetShown } from "./sheet-focus";
+import { AndroidSheetShown, sheetReady } from "./sheet-focus";
 import {
   closeDeadline,
   dialogEntrance,
@@ -92,6 +92,7 @@ const motions = (layout: SheetLayout, reduced: boolean) => ({
  * dismisses on tap. Escape on the web and system Back on Android arrive as `onRequestClose`.
  */
 function Frame(props: {
+  readonly entered: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly scrim: ReturnType<typeof useFade>["style"];
   readonly onDismiss: () => void;
@@ -134,7 +135,9 @@ function Frame(props: {
             pointerEvents="box-none"
             style={styles.fill}
           >
-            <AndroidSheetShown.Provider value={android ? shown : undefined}>
+            <AndroidSheetShown.Provider
+              value={sheetReady({ android, shown, entered: props.entered })}
+            >
               <FloatingHost dismissRef={dismissList}>{props.children}</FloatingHost>
             </AndroidSheetShown.Provider>
           </View>
@@ -261,8 +264,14 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
   const { top, bottom, setHeight, limit } = useDrawerSize();
   const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
   const { onBack } = props;
+  const [entered, setEntered] = useState(false);
   return (
-    <Frame onHeightChange={setHeight} onDismiss={onBack ?? close} scrim={scrim.style}>
+    <Frame
+      entered={entered}
+      onHeightChange={setHeight}
+      onDismiss={onBack ?? close}
+      scrim={scrim.style}
+    >
       <BottomSheet
         android_keyboardInputMode="adjustResize"
         animationConfigs={timing(enter.panel)}
@@ -274,6 +283,9 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
         maxDynamicContentSize={limit}
+        onChange={(index) => {
+          if (index >= 0) setEntered(true);
+        }}
         onAnimate={(from, to) => {
           if (to === -1) scrim.to(0, exit.scrim);
           else if (from === -1) scrim.to(1, enter.scrim);
@@ -336,10 +348,11 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
   const panel = useFade(!props.reduced);
   const { enter, exit } = motions("dialog", props.reduced);
   const { onBack } = props;
+  const [entered, setEntered] = useState(false);
   const closing = useClosing(props.onClose);
   const setMeasured = useDialogEntrance(closing.isClosing, () => {
     scrim.to(1, enter.scrim);
-    panel.to(1, enter.panel);
+    panel.to(1, enter.panel, () => setEntered(true));
   });
   const close = () => {
     if (!closing.start(exit.panel)) return;
@@ -348,7 +361,7 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
   };
   const dismiss = onBack ?? close;
   return (
-    <Frame onDismiss={dismiss} scrim={scrim.style}>
+    <Frame entered={entered} onDismiss={dismiss} scrim={scrim.style}>
       <View
         onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
         pointerEvents="box-none"
