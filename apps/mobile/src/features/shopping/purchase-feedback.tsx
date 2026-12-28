@@ -75,7 +75,7 @@ export function PurchaseToast({
   const { dismissed, revert } = useQuickUndo(buy);
   if (dismissed === true) return null;
   const message = t(`V košíku: ${name}`, `У кошику: ${name}`);
-  const action = t("Klepnutím vrátíte", "Торкніться: повернути");
+  const action = t("Klepnutím vrátíte", "Торкніться, щоб повернути");
   return (
     // Float over the list without resizing it. The side gaps keep the tick circles reachable.
     <View pointerEvents="box-none" className="absolute inset-x-16 bottom-3 items-center">
@@ -91,9 +91,7 @@ export function PurchaseToast({
           <Text numberOfLines={1} className="text-base font-bold text-white">
             {name}
           </Text>
-          <Text numberOfLines={1} className="text-sm text-white">
-            {action}
-          </Text>
+          <Text className="text-sm text-white">{action}</Text>
         </View>
       </Pressable>
     </View>
