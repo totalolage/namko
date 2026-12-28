@@ -135,7 +135,8 @@ function isWebScroller(node: ScrollInstance | null): node is ScrollInstance & We
   return node instanceof EventTarget && "scrollTop" in node;
 }
 
-// A browser owns momentum after touchend. Keep the same stop until scrolling ends.
+// A scrollTop correction fires scrollend even while a fling continues. Only a
+// new input can release the stop. Leave keyboard and wheel scrolling independent.
 function stopWebScroll(node: WebScroller, edge: number) {
   let stop: number | undefined;
   const begin = () => {
@@ -144,16 +145,20 @@ function stopWebScroll(node: WebScroller, edge: number) {
   const scroll = () => {
     if (stop !== undefined && node.scrollTop > stop) node.scrollTop = stop;
   };
-  const end = () => {
+  const reset = () => {
     stop = undefined;
   };
   node.addEventListener("touchstart", begin, { passive: true });
   node.addEventListener("scroll", scroll);
-  node.addEventListener("scrollend", end);
+  node.addEventListener("keydown", reset);
+  node.addEventListener("wheel", reset, { passive: true });
+  node.addEventListener("pointerdown", reset);
   return () => {
     node.removeEventListener("touchstart", begin);
     node.removeEventListener("scroll", scroll);
-    node.removeEventListener("scrollend", end);
+    node.removeEventListener("keydown", reset);
+    node.removeEventListener("wheel", reset);
+    node.removeEventListener("pointerdown", reset);
   };
 }
 

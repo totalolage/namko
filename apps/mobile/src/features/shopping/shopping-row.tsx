@@ -131,6 +131,13 @@ export function ActionRow(props: ActionRowProps) {
   const list = useReorderList();
   const node: RowNode = useRef(null);
   const swipe = useSwipe(props, node);
+  useEffect(() => {
+    // Composed web gestures can overwrite the detector's pan-y with none.
+    const row = node.current;
+    if (Platform.OS !== "web" || props.shopping === undefined || row === null) return;
+    const style: { touchAction: string } = Reflect.get(row, "style");
+    style.touchAction = "pan-y";
+  }, [props.shopping]);
   const press = usePress(list, props, node, swipe.state === "closed");
   const gesture = useCompetingGestures(useSwipeGesture(swipe), useTap(swipe.send), press.gesture);
   const style = useRowStyle(list, props.index, press.armed);
