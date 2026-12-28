@@ -34,7 +34,13 @@ test("all shopping traces through length five, including retries and late delive
   }
 });
 
-function replay(trace: Trace, itemPhoto?: string, replace = false, linked = false, packed = false) {
+function replay(
+  trace: Trace,
+  itemPhoto?: string,
+  replace = false,
+  linked = false,
+  container?: string,
+) {
   const meta = { v: 1, membership: "m", trip: 0, at: 0 } as const;
   const ops: Operation[] = [
     {
@@ -44,7 +50,7 @@ function replay(trace: Trace, itemPhoto?: string, replace = false, linked = fals
       name: "Milk",
       itemPhoto,
       item: "milk",
-      unit: packed ? packUnit : "l",
+      unit: container ?? "l",
       amount: 3,
     },
     { ...meta, id: "bread", kind: "add", name: "Bread", item: "bread", unit: "ks", amount: 1 },
@@ -70,9 +76,9 @@ function replay(trace: Trace, itemPhoto?: string, replace = false, linked = fals
         kind: "buy",
         item: a.item,
         purchase: a.id,
-        unit: packed ? packUnit : linked ? "carton" : "l",
+        unit: container ?? (linked ? "carton" : "l"),
         amount: 1,
-        pack: packed ? { amount: Number(a.id === "a") + 1, unit: "l" } : undefined,
+        pack: container !== undefined ? { amount: Number(a.id === "a") + 1, unit: "l" } : undefined,
       });
     else ops.push({ ...event, kind: "undo", purchase: a.id });
   }
@@ -101,17 +107,19 @@ test("a repeated one litre tick cannot consume more milk or affect bread", () =>
     const linked = replay(trace, undefined, false, true);
     expect(Arr.map(linked.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
     expect(pictured.purchases).toEqual(state.purchases);
-    const packed = replay(trace, undefined, false, false, true);
-    expect(Arr.map(packed.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
-    expect(Arr.map(packed.purchases, (b) => b.purchase)).toEqual(
-      Arr.map(state.purchases, (b) => b.purchase),
-    );
-    expect(knownPackSizes(packed.purchases, "milk")).toEqual(
-      Arr.map(Arr.reverse(packed.purchases), (b) => ({
-        amount: Number(b.purchase === "a") + 1,
-        unit: "l",
-      })),
-    );
+    for (const container of [packUnit, "kelímek"]) {
+      const packed = replay(trace, undefined, false, false, container);
+      expect(Arr.map(packed.rows, (r) => r.due)).toEqual(Arr.map(state.rows, (r) => r.due));
+      expect(Arr.map(packed.purchases, (b) => b.purchase)).toEqual(
+        Arr.map(state.purchases, (b) => b.purchase),
+      );
+      expect(knownPackSizes(packed.purchases, "milk", container)).toEqual(
+        Arr.map(Arr.reverse(packed.purchases), (b) => ({
+          amount: Number(b.purchase === "a") + 1,
+          unit: "l",
+        })),
+      );
+    }
     let remaining = 3;
     for (const id of ["a", "b"]) {
       if (
@@ -123,4 +131,4 @@ test("a repeated one litre tick cannot consume more milk or affect bread", () =>
     expect(state.trip).toBe(Arr.some(trace, (a) => a.kind === "close") ? 1 : 0);
     expect(Arr.map(state.rows, (row) => row.due)).toEqual([1, remaining]);
   }
-});
+}, 30_000);

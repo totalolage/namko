@@ -161,9 +161,9 @@
       "timeoutSeconds": 60,
       "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
-        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. Pack and cup variants count containers independently of their contents. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "f601dff",
+      "syncCommit": "e489d49",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "f0c9b394921258d8a571782685298e3946080951ac3258d7b587d8e9405a5b06"
+          "sha256": "de2fb8e6272f34ec375c683333e8b75e01b3888fb7b16e067ff0cec19b857830"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -293,16 +293,16 @@
       "timeoutSeconds": 60,
       "guardedSymbols": ["projectPurchases", "project"],
       "assumptions": [
-        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
+        "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. Pack and cup variants count containers independently of their contents. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "f601dff",
+      "syncCommit": "e489d49",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
       "coveredFiles": [
         {
           "path": "formal/shopping/shopping.replay.test.ts",
-          "sha256": "99f4f545455576c6ce369374162815771192a172858998d03cff0a51b4cc9bb9"
+          "sha256": "f7f7b2005802de511bd19772a38f2229180e7d3d56a4cc9d7a5be24e331ffac4"
         },
         {
           "path": "packages/core/src/history.ts",
@@ -318,11 +318,11 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "f0c9b394921258d8a571782685298e3946080951ac3258d7b587d8e9405a5b06"
+          "sha256": "de2fb8e6272f34ec375c683333e8b75e01b3888fb7b16e067ff0cec19b857830"
         },
         {
           "path": "packages/core/src/pack-sizes.ts",
-          "sha256": "fed6e318ba6a73726b639815e030fc243781eb4040c80a8460e725bdb4e802a9"
+          "sha256": "6ef66c4997c14f9a71d2aecb81b0170a2e6d50be0a31acebeff30b73568af6a7"
         },
         {
           "path": "packages/core/src/purchases.ts",
