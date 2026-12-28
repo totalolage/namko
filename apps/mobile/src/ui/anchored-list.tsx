@@ -10,11 +10,12 @@ import {
   View,
 } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
-import {
+import Animated, {
   type AnimatedRef,
   measure,
   scrollTo,
   useAnimatedRef,
+  useAnimatedScrollHandler,
   useFrameCallback,
   useScrollOffset,
   useSharedValue,
@@ -24,12 +25,17 @@ import {
   type Anchored,
   type AnchorLayout,
   anchor,
+  anchorOffset,
+  basketStop,
   moveTarget,
   todoMinHeight,
   unanchored,
 } from "./anchor";
 import { followFrame, type Slot, stackedSlots } from "./reorder";
 import { ReorderContext, type ReorderList, restingDrag } from "./reorder-list";
+
+const ShoppingScrollView =
+  Platform.OS === "web" ? ScrollView : Animated.createAnimatedComponent(ScrollView);
 
 export interface AnchoredListProps {
   /** Unchecked rows, top to bottom, as direct children. The last one is the next to pick. */
@@ -64,10 +70,12 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
     purchaseCount,
     content,
   });
+  const onScroll = useBasketStop(list, anchorOffset({ todo: todoHeight, viewport }));
   useSettleAfterDrop(reorder);
   return (
     <ReorderContext value={reorder}>
-      <ScrollView
+      <ShoppingScrollView
+        onScroll={onScroll}
         accessibilityLabel={label}
         contentContainerStyle={styles.content}
         contentOffset={contentOffset}
@@ -89,9 +97,73 @@ export function AnchoredList({ todo, basket, label, purchaseCount, rows }: Ancho
           <View className="gap-1">{basket}</View>
         </View>
         <View collapsable={false} pointerEvents="none" ref={markRef} style={[styles.mark, mark]} />
-      </ScrollView>
+      </ShoppingScrollView>
     </ReorderContext>
   );
+}
+
+function useBasketStop(list: AnimatedRef<NativeScrollView>, edge: number) {
+  const handler = useAnimatedScrollHandler<{ stop: number | undefined }>({
+    onBeginDrag: (event, context) => {
+      "worklet";
+      context.stop = basketStop({ start: event.contentOffset.y, edge });
+    },
+    onScroll: (event, context) => {
+      "worklet";
+      if (context.stop === edge && event.contentOffset.y > edge) scrollTo(list, 0, edge, false);
+    },
+    onMomentumEnd: (_, context) => {
+      "worklet";
+      context.stop = undefined;
+    },
+  });
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = list.current;
+    if (isWebScroller(node)) return stopWebScroll(node, edge);
+  }, [list, edge]);
+  return Platform.OS === "web" ? undefined : handler;
+}
+
+interface WebScroller extends EventTarget {
+  scrollTop: number;
+}
+
+type ScrollInstance = ComponentRef<typeof NativeScrollView>;
+
+function isWebScroller(node: ScrollInstance | null): node is ScrollInstance & WebScroller {
+  return node instanceof EventTarget && "scrollTop" in node;
+}
+
+// A scrollTop correction fires scrollend even while a fling continues.
+// Reset on input instead, leaving keyboard and wheel scrolling independent.
+function stopWebScroll(node: WebScroller, edge: number) {
+  let stop: number | undefined;
+  const begin = () => {
+    stop = basketStop({ start: node.scrollTop, edge });
+  };
+  const scroll = () => {
+    if (stop !== undefined && node.scrollTop > stop) node.scrollTop = stop;
+  };
+  const reset = () => {
+    stop = undefined;
+  };
+  node.addEventListener("touchstart", begin, { passive: true });
+  node.addEventListener("scroll", scroll);
+  node.addEventListener("keydown", reset);
+  node.addEventListener("wheel", reset, { passive: true });
+  node.addEventListener("pointerdown", reset);
+  // A browser pan sends pointercancel and keeps its stop through momentum.
+  // Taps and horizontal row swipes end with pointerup and need no stop.
+  node.addEventListener("pointerup", reset, true);
+  return () => {
+    node.removeEventListener("touchstart", begin);
+    node.removeEventListener("scroll", scroll);
+    node.removeEventListener("keydown", reset);
+    node.removeEventListener("wheel", reset);
+    node.removeEventListener("pointerdown", reset);
+    node.removeEventListener("pointerup", reset, true);
+  };
 }
 
 export function ReorderScrollView(props: ScrollViewProps) {

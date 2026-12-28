@@ -5,6 +5,7 @@ import {
   type AnchorLayout,
   anchor,
   anchorOffset,
+  basketStop,
   moveTarget,
   todoMinHeight,
   unanchored,
@@ -16,6 +17,16 @@ describe("anchored list layout", () => {
     expect(anchorOffset({ todo: 700, viewport: 700 })).toBe(0);
     expect(anchorOffset({ todo: 300, viewport: 700 })).toBe(0);
     expect(anchorOffset({ todo: 0, viewport: 700 })).toBe(0);
+  });
+
+  test("only a gesture starting above the last row stops before the basket", () => {
+    const edge = anchorOffset({ todo: 1200.4, viewport: 700 });
+    expect(basketStop({ start: 0, edge })).toBe(edge);
+    expect(basketStop({ start: 499, edge })).toBe(edge);
+    expect(basketStop({ start: 500, edge })).toBeUndefined();
+    expect(basketStop({ start: edge, edge })).toBeUndefined();
+    expect(basketStop({ start: 550, edge })).toBeUndefined();
+    expect(basketStop({ start: 0, edge: 0 })).toBeUndefined();
   });
 
   test("stays at the top before the viewport is measured", () => {
