@@ -35,7 +35,20 @@ function decisions(ops: readonly Operation[]): Decisions {
   const choices = new Map<string, string>();
   for (const op of ops)
     if (op.kind === "resolve" && !choices.has(op.conflict)) choices.set(op.conflict, op.choice);
-  return { choices, conflicts: [] };
+  return { choices, conflicts: [], knows: knowledge(ops) };
+}
+
+// `seen` lists only the newest known operations, so follow it back through theirs.
+function knowledge(ops: readonly Operation[]) {
+  const byId = new Map(Arr.map(ops, (op) => [op.id, op]));
+  return (later: Operation, id: string) => {
+    const reached = new Set(later.seen);
+    for (const known of reached) {
+      if (known === id) return true;
+      for (const earlier of byId.get(known)?.seen ?? []) reached.add(earlier);
+    }
+    return false;
+  };
 }
 
 function canonical(ops: readonly Operation[]) {
@@ -77,7 +90,7 @@ function photosOf(ops: Operation[], root: (item: string) => string) {
   return photos;
 }
 
-function duplicateBuy(active: readonly Buy[], op: Buy) {
+function duplicateBuy(active: readonly Buy[], op: Buy, knows: Decisions["knows"]) {
   return Option.getOrUndefined(
     Arr.findFirst(
       active,
@@ -85,9 +98,9 @@ function duplicateBuy(active: readonly Buy[], op: Buy) {
         b.trip === op.trip &&
         b.item === op.item &&
         b.unit === op.unit &&
-        op.seen?.includes(b.id) !== true &&
-        b.seen?.includes(op.id) !== true &&
-        (b.membership !== op.membership || op.seen !== undefined),
+        (b.membership !== op.membership || op.seen !== undefined) &&
+        !knows(op, b.id) &&
+        !knows(b, op.id),
     ),
   );
 }
@@ -101,7 +114,7 @@ function historyOf(ops: Operation[], review: Decisions) {
   const active = new Map<string, Buy>();
   for (const op of ops) {
     if (op.kind !== "buy" || undone.has(op.purchase) || active.has(op.purchase)) continue;
-    const other = duplicateBuy([...active.values()], op);
+    const other = duplicateBuy([...active.values()], op, review.knows);
     if (other !== undefined) {
       const id = duplicateConflictId(op.purchase, other.purchase);
       const choice = review.choices.get(id);
@@ -193,8 +206,9 @@ function overlaps(
   additions.set(q.key(op), op);
   if (
     previous === undefined ||
-    op.seen?.includes(previous.id) !== false ||
-    previous.seen?.includes(op.id) === true
+    op.seen === undefined ||
+    review.knows(op, previous.id) ||
+    review.knows(previous, op.id)
   )
     return false;
   const id = parts(["overlap", previous.id, op.id]);
@@ -213,7 +227,11 @@ function reconcile(
 ) {
   const late = Arr.filter(
     purchases,
-    (b) => b.trip === op.trip - 1 && q.key(b) === q.key(op) && op.seen?.includes(b.id) === false,
+    (b) =>
+      b.trip === op.trip - 1 &&
+      q.key(b) === q.key(op) &&
+      op.seen !== undefined &&
+      !review.knows(op, b.id),
   );
   if (late.length === 0) return op;
   const id = parts(["carry", op.id]);
@@ -306,14 +324,10 @@ interface SessionCursor {
   routeGaps: Map<number, number>;
 }
 
-function isCollapsedDuplicate(
-  buys: readonly Buy[],
-  buy: Buy,
-  choices: ReadonlyMap<string, string>,
-) {
-  const other = duplicateBuy(buys, buy);
+function isCollapsedDuplicate(buys: readonly Buy[], buy: Buy, review: Decisions) {
+  const other = duplicateBuy(buys, buy, review.knows);
   if (other === undefined) return false;
-  return choices.get(duplicateConflictId(buy.purchase, other.purchase)) === "Jeden nákup";
+  return review.choices.get(duplicateConflictId(buy.purchase, other.purchase)) === "Jeden nákup";
 }
 
 function applySessionEdit(
@@ -321,10 +335,10 @@ function applySessionEdit(
   stamped: Operation,
   deps: {
     readonly catalog: Map<string, string>;
-    readonly choices: ReadonlyMap<string, string>;
+    readonly review: Decisions;
   },
 ) {
-  const silent: Decisions = { choices: new Map(deps.choices), conflicts: [] };
+  const silent: Decisions = { ...deps.review, conflicts: [] };
   if (
     stamped.kind === "add" &&
     stamped.trip > 0 &&
@@ -348,7 +362,7 @@ function advanceSessionOp(
     readonly catalog: Map<string, string>;
     readonly undone: ReadonlySet<string>;
     readonly seenPurchases: Set<string>;
-    readonly choices: ReadonlyMap<string, string>;
+    readonly review: Decisions;
   },
 ) {
   cursor.ops.push(stamped);
@@ -370,7 +384,7 @@ function advanceSessionOp(
     cursor.joined.add(op.membership);
     if (deps.undone.has(op.purchase) || deps.seenPurchases.has(op.purchase)) return;
     const candidate: Buy = { ...op, trip: cursor.session };
-    if (isCollapsedDuplicate(cursor.buys, candidate, deps.choices)) return;
+    if (isCollapsedDuplicate(cursor.buys, candidate, deps.review)) return;
     deps.seenPurchases.add(op.purchase);
     cursor.buys.push(candidate);
     cursor.allBuys.push(candidate);
@@ -413,10 +427,10 @@ function sessionize(input: {
   readonly ops: readonly Operation[];
   readonly root: (item: string) => string;
   readonly catalog: Map<string, string>;
-  readonly choices: ReadonlyMap<string, string>;
+  readonly review: Decisions;
   readonly now: number;
 }) {
-  const { ops, root, catalog, choices, now } = input;
+  const { ops, root, catalog, review, now } = input;
   const undone = new Set(Arr.flatMap(ops, (o) => (o.kind === "undo" ? [o.purchase] : [])));
   const timeline = quantities({ ops, root });
   const cursor: SessionCursor = {
@@ -444,7 +458,7 @@ function sessionize(input: {
     if (shouldSealBefore(cursor, op.at, legacyAdvance)) sealSession(cursor);
     const stamped = { ...op, trip: cursor.session };
     assigned.push(stamped);
-    advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases, choices });
+    advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases, review });
   }
 
   if (shouldSealBefore(cursor, now, cursor.legacyClosed)) sealSession(cursor);
@@ -527,7 +541,7 @@ function sessionsOf(operations: readonly Operation[], now: number) {
   for (const op of normalized) {
     if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
   }
-  const sessions = sessionize({ ops: normalized, root, catalog, choices: review.choices, now });
+  const sessions = sessionize({ ops: normalized, root, catalog, review, now });
   return { ...sessions, review, root, catalog };
 }
 

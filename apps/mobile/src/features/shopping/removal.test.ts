@@ -87,3 +87,13 @@ test("undo counts what others bought after the removal, in any unit", () => {
   buy(wholly.home, 2000);
   expect(canRestore({ membership: "f", list: wholly.home.list() })(wholly.entry)).toBe(false);
 });
+
+test("undo restores what is owed when the session ends between the removal and the tap", () => {
+  const { home, entry } = removed(3);
+  home.advance(19.99);
+  const shown = home.list();
+  home.advance(0.02);
+  expect(home.list().trip).toBe(shown.trip + 1);
+  home.send("f", restoreIntent(home.list())(entry));
+  expect(home.list().rows).toMatchObject([{ amount: 2, due: 2 }]);
+});

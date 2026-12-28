@@ -51,6 +51,7 @@ export const canRestore =
     );
   };
 
+/** Pass a projection from the moment of the tap. The screen's can predate the end of a session. */
 export const restoreIntent =
   (list: List) =>
   (removal: Removal): Intent => {

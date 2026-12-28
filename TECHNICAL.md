@@ -76,7 +76,7 @@ See [ADR 0001](docs/adr/0001-local-sync-engine-hardening.md) for the planned har
 
 ## Reconciliation
 
-Shopping sessions are derived deterministically from non-undone purchase timestamps and the household’s synced session thresholds (`settings` operation), with no manual `join` or `finish` operations required. Legacy `finish` operations in historical logs still seal their trips during replay. Preserve each shopper’s tick and undo sequence independently of upload order. A late sync can renumber, merge or split nearby sessions, so never compare a stored `trip` with a derived one. Each add, purchase and quantity edit lists the related operations its device knew from the current and previous sessions and the last day.
+Shopping sessions are derived deterministically from non-undone purchase timestamps and the household’s synced session thresholds (`settings` operation), with no manual `join` or `finish` operations required. Legacy `finish` operations in historical logs still seal their trips during replay. Preserve each shopper’s tick and undo sequence independently of upload order. A late sync can renumber, merge or split nearby sessions, so never compare a stored `trip` with a derived one. Each add, purchase and quantity edit lists in `seen` the related operations its device knew from the current and previous sessions, plus any older ones no later operation already lists. The projection follows `seen` back through those, so known edits never count as concurrent.
 
 | Situation | Outcome |
 | --- | --- |

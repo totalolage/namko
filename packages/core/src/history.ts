@@ -156,6 +156,8 @@ interface Conflict {
 export interface Decisions {
   conflicts: Conflict[];
   choices: Map<string, string>;
+  /** Whether the later edit was decided with this operation on its device, directly or through another. */
+  knows: (later: Operation, id: string) => boolean;
 }
 
 export function parts(fields: readonly (string | number | boolean | undefined)[]) {

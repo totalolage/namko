@@ -149,7 +149,7 @@ const send = Effect.fn("Client.send")(function* (engine: Engine, sending: Sendin
   const { operations, trip } = sessionsAt(at)(active.operations());
   const operation = yield* decodeOperation({
     ...intent,
-    ...seenBy({ intent, at, operations, trip }),
+    ...seenBy({ intent, operations, trip }),
     v: 1,
     id,
     membership,

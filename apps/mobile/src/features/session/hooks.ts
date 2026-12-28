@@ -57,6 +57,9 @@ export const Projection = createContext<ReturnType<typeof useProjection>>({
   membership: "",
 });
 
+/** The list as an edit made now will see it, even if the screen's session has just ended. */
+export const projectNow = () => projectAt(readClock())(host.snapshot().client.operations);
+
 export const useHousehold = () => useContext(Projection);
 
 /** Records intents locally in order. Sync happens in the background. */

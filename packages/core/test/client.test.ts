@@ -311,9 +311,9 @@ test("an event stream from an earlier session cannot steer the new one", async (
   server.member("m2");
   server.refuse({ status: 200, body: { status: "active", membership: "m2" } });
   server.emit("revoked");
-  await Bun.sleep(5);
-  await phone.sync();
+  await eventually(() => phone.state()?.status === "ready" && phone.state()?.membership === "m2");
   expect(phone.state()).toMatchObject({ status: "ready", membership: "m2" });
+  await eventually(() => server.sources.size === 1);
   expect(server.sources.size).toBe(1);
   server.refuse({ status: 200, body: { status: "removed" } });
   old?.emit("revoked");
@@ -448,18 +448,17 @@ test("seen lists only the events each intent can race with", () => {
     { ...base, id: "j0", trip: 0, kind: "join" },
   ];
   const quantity = { item: "milk", unit: "l", amount: 2 } as const;
-  const day = 24 * 60 * 60_000;
-  const seen = (intent: Parameters<typeof seenBy>[0]["intent"], trip = 1, at = 2 * day) =>
-    seenBy({ intent, at, operations: history, trip });
+  const seen = (intent: Parameters<typeof seenBy>[0]["intent"], trip = 1, operations = history) =>
+    seenBy({ intent, operations, trip });
   expect(seen({ kind: "add", name: "Milk", ...quantity })).toEqual({ seen: ["a0"] });
   expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b0", "b1"] });
   expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0", "b1"] });
-  // Older sessions drop out unless they are recent enough to merge into this one.
-  expect(seen({ kind: "buy", purchase: "p3", ...quantity }, 2)).toEqual({ seen: ["b1"] });
-  expect(seen({ kind: "buy", purchase: "p3", ...quantity }, 9)).toEqual({ seen: [] });
-  expect(seen({ kind: "buy", purchase: "p3", ...quantity }, 9, day)).toEqual({
-    seen: ["b0", "b1"],
-  });
+  // An older purchase stays listed until a newer one that knew of it stands in for it.
+  const buy = { kind: "buy", purchase: "p3", ...quantity } as const;
+  expect(seen(buy, 9)).toEqual({ seen: ["b0", "b1"] });
+  const chained = Arr.map(history, (o) => (o.id === "b1" ? { ...o, seen: ["b0"] } : o));
+  expect(seen(buy, 9, chained)).toEqual({ seen: ["b1"] });
+  expect(seen(buy, 1, chained)).toEqual({ seen: ["b0", "b1"] });
   expect(seen({ kind: "remove", item: "milk", unit: "l" })).toEqual({});
 });
 

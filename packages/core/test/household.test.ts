@@ -485,7 +485,7 @@ function decidedTick(known: readonly Operation[], at: number, membership: string
   const intent = { kind: "buy", item: "milk", unit: "l", amount: 1, purchase: String(at) } as const;
   return {
     ...event(at, intent, trip, membership),
-    ...seenBy({ intent, at, operations, trip }),
+    ...seenBy({ intent, operations, trip }),
   };
 }
 
@@ -506,6 +506,16 @@ test("a late sync that renumbers or merges sessions raises no false duplicate pu
   const merged = projectAt(182 * MINUTE)([...visits, apple(46), apple(136)]);
   expect(merged.trip).toBe(0);
   expect(merged.conflicts).toEqual([]);
+
+  // Merged across days: the longest idle window lets late ticks join visits far apart.
+  const idle = { activeIdleMinutes: 720, doneIdleMinutes: 720, routeGapMinutes: 40 };
+  const long: Operation[] = [event(0, { kind: "settings", ...idle }), add];
+  for (const hour of [1, 14, 27, 40]) long.push(decidedTick(long, hour * HOUR, "b"));
+  expect(long.at(-1)?.seen).toHaveLength(1);
+  const late = Arr.map([7, 20, 33], (hour) => apple(hour * 60));
+  const joined = projectAt(41 * HOUR)([...long, ...late]);
+  expect(joined.trip).toBe(0);
+  expect(joined.conflicts).toEqual([]);
 
   // Independent ticks on two devices still ask.
   const blind = decidedTick([add, apple(2)], 92 * MINUTE, "a");

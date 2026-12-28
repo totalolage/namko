@@ -71,13 +71,11 @@ export class Mirror {
 
 export interface Decision {
   readonly intent: Intent;
-  readonly at: number;
   /** Stamped with derived sessions, see `sessionsAt`. */
   readonly operations: readonly Operation[];
   readonly trip: number;
 }
 
-const DAY = 24 * 60 * 60_000;
 // Only the kinds a concurrent edit or a session rollover can race with.
 const racing: Partial<Record<Intent["kind"], Operation["kind"]>> = {
   add: "add",
@@ -86,17 +84,18 @@ const racing: Partial<Record<Intent["kind"], Operation["kind"]>> = {
 };
 
 /**
- * The operation IDs this intent was decided against, or nothing for kinds that need none.
- * A late sync can merge or split nearby sessions, so include the previous session and the last
- * day, not just the current one. The bound keeps payloads from growing with the history.
+ * The operation IDs this intent was decided against, or nothing for kinds that need none. Late
+ * syncs can merge any run of sessions, so beyond the current and previous ones keep the newest
+ * known operations. The projection reaches older ones through theirs, which bounds the payload.
  */
-export function seenBy({ intent, at, operations, trip }: Decision) {
+export function seenBy({ intent, operations, trip }: Decision) {
   const kind = racing[intent.kind];
   if (kind === undefined) return {};
-  const nearby = (o: Operation) => o.trip >= trip - 1 || o.at >= at - DAY;
+  const known = Arr.filter(operations, (o) => o.kind === kind && sameItem(o, intent));
+  const reachable = new Set(Arr.flatMap(known, (o) => o.seen ?? []));
   return {
     seen: Arr.map(
-      Arr.filter(operations, (o) => o.kind === kind && nearby(o) && sameItem(o, intent)),
+      Arr.filter(known, (o) => o.trip >= trip - 1 || !reachable.has(o.id)),
       (o) => o.id,
     ),
   };

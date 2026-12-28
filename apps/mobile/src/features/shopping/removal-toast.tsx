@@ -9,7 +9,7 @@ import { tactile } from "../../ui/haptics";
 import { hasRail } from "../../ui/navigation";
 import type { List, Row } from "../core";
 import { host } from "../session/app-session";
-import { useHousehold, useSend } from "../session/hooks";
+import { projectNow, useHousehold, useSend } from "../session/hooks";
 import { removeIntent } from "./draft";
 import { rowKey } from "./list-view";
 import { canRestore, type Removal, restoreIntent, showRemoval, withoutRemoval } from "./removal";
@@ -17,11 +17,9 @@ import { Remove } from "./use-remove";
 
 function Toast({
   removal,
-  list,
   dismiss,
 }: {
   readonly removal: Removal;
-  readonly list: List;
   readonly dismiss: (entry: Removal) => void;
 }) {
   const { width } = useWindowDimensions();
@@ -42,7 +40,7 @@ function Toast({
       )}
       onPress={tactile(() => {
         dismiss(removal);
-        send(restoreIntent(list)(removal));
+        send(restoreIntent(projectNow())(removal));
       })}
     >
       <Text className="flex-1 text-base text-white" numberOfLines={1}>
@@ -82,17 +80,17 @@ function useRemovals() {
       setEntries((old) => Arr.filter(old, canRestore({ membership, list })));
     }
   }, [entries.length, visible.length, membership, list]);
-  return { remove, visible, dismiss, list };
+  return { remove, visible, dismiss };
 }
 
 export function ListRemovals({ children }: { readonly children: ReactNode }) {
-  const { remove, visible, dismiss, list } = useRemovals();
+  const { remove, visible, dismiss } = useRemovals();
   return (
     <Remove.Provider value={remove}>
       {children}
       <View accessibilityLiveRegion="polite">
         {Arr.map(visible, (entry) => (
-          <Toast key={rowKey(entry.row)} removal={entry} list={list} dismiss={dismiss} />
+          <Toast key={rowKey(entry.row)} removal={entry} dismiss={dismiss} />
         ))}
       </View>
     </Remove.Provider>
