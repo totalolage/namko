@@ -161,7 +161,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     const kitchen = button("Zkontrolovat kuchyni");
     await expect(kitchen, "Empty plan must disable kitchen check").toBeDisabled();
 
-    await button("Přidat Bramboráky do plánu").click();
+    await button("Vybrat Bramboráky").click();
     const amount = (size: string | number) => button(`Množství Bramboráky, ${size}×`);
     await expect(amount(1)).toBeVisible();
 
@@ -183,8 +183,9 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expect(plus, "Single batch must cap at 3×").toBeDisabled();
 
     await page.setViewportSize({ width: 320, height: 640 });
-    await button("V plánu (1)").click();
+    await button("Vybráno (1)").click();
     await expect(page.getByRole("link", { name: "Rizoto" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "Bramboráky" })).toBeVisible();
 
     await amount(3).click();
     await expectNoHorizontalOverflow(page);
@@ -192,12 +193,6 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expect(amount("½")).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await page.getByRole("tab", { name: "Plán", exact: true }).click();
-    await expect(page.getByText("Na příští nákup", { exact: true })).toBeVisible();
-    await expect(page.getByText("Bramboráky", { exact: true })).toBeVisible();
-    await expect(page.getByText("½×", { exact: true })).toBeVisible();
-
-    await page.getByRole("tab", { name: "Kuchařka" }).click();
     await kitchen.click();
     await expect(page.getByRole("heading", { name: "Co doma chybí?" })).toBeVisible();
     await page.getByRole("button", { name: potatoNeed }).click();
@@ -226,7 +221,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(`${origin}/app/`);
     await page.getByRole("tab", { name: "Kuchařka" }).click();
-    await page.getByRole("button", { name: "Přidat Bramboráky do plánu" }).click();
+    await page.getByRole("button", { name: "Vybrat Bramboráky" }).click();
     await expect(page.getByRole("button", { name: "Množství Bramboráky, 1×" })).toBeVisible();
 
     await page.getByRole("button", { name: "+ Nový recept" }).click();
@@ -256,8 +251,8 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
 
     await expectBowlPlaceholder(placeholder);
 
-    // Planned dish bowl indicator stays above counter and flies without jumping.
-    await page.getByRole("button", { name: "Přidat Rizoto do plánu" }).click();
+    // Selected dish bowl indicator stays above counter and flies without jumping.
+    await page.getByRole("button", { name: "Vybrat Rizoto" }).click();
     await expectAboveCounter(page, "Rizoto", placeholder.locator("svg"));
 
     const bowl = await requireBox(placeholder.locator("svg"), "planned dish bowl");
@@ -291,9 +286,9 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
     await expectRecipeReturn(page, cover);
 
     await page.getByRole("button", { name: "Odebrat Rizoto", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Přidat Rizoto do plánu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Vybrat Rizoto" })).toBeVisible();
 
-    // Pending photo-loading dots on a planned dish sit above the counter.
+    // Pending photo-loading dots on a selected dish sit above the counter.
     const freshContext = await browser.newContext({ viewport: { width: 320, height: 640 } });
     const freshErrors: Error[] = [];
     try {
@@ -309,6 +304,7 @@ test.describe("cookbook, plan controls and shared-element transitions", () => {
       });
       await fresh.goto(`${origin}/app/`);
       await fresh.getByRole("tab", { name: "Kuchařka" }).click();
+      await fresh.getByRole("button", { name: "Vybrat Bramboráky" }).click();
       const card = fresh.getByRole("link", { name: "Bramboráky", exact: true });
       const dots = card.getByLabel("Načítám fotku…", { exact: true }).locator(":scope > div");
       await expectAboveCounter(fresh, "Bramboráky", dots);

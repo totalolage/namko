@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import { locale, setLocale } from "../../locale";
 import { project } from "../core";
-import { initialState } from "../session/gate";
+import { household } from "../operations-fixture";
 import {
   directoryOwner,
   retainDirectory,
@@ -10,44 +10,28 @@ import {
   smartLaunchRoute,
   summarizeDirectory,
 } from "../session/household-requests";
-import { syncView } from "../sync/sync";
 import {
   buildHomeDashboard,
-  cookingTileMeta,
   heroPresentation,
   itemsCount,
   layoutOrder,
-  mealsCount,
-  missingIngredientLabel,
   secondaryPresentation,
   smartLaunchTarget,
 } from "./home";
 
 describe("mobile home presentation", () => {
-  test("names single missing ingredient and uses plural noun for multiple in Czech and Ukrainian", () => {
+  test("uses the correct item plural in Czech and Ukrainian", () => {
     const before = locale();
     try {
       setLocale("cs");
-      expect(missingIngredientLabel([])).toBe("");
-      expect(missingIngredientLabel(["Máslo"])).toBe("Chybí Máslo");
-      expect(missingIngredientLabel(["Máslo", "Mléko"])).toBe("Chybí 2 suroviny");
-      expect(missingIngredientLabel(["A", "B", "C", "D", "E"])).toBe("Chybí 5 surovin");
       expect(itemsCount(1)).toBe("1 položka");
       expect(itemsCount(3)).toBe("3 položky");
       expect(itemsCount(6)).toBe("6 položek");
-      expect(mealsCount(1)).toBe("1 jídlo");
-      expect(mealsCount(2)).toBe("2 jídla");
-      expect(mealsCount(5)).toBe("5 jídel");
 
       setLocale("uk");
-      expect(missingIngredientLabel(["Масло"])).toBe("Бракує: Масло");
-      expect(missingIngredientLabel(["Масло", "Молоко"])).toBe("Бракує: 2 інгр.");
       expect(itemsCount(1)).toBe("1 товар");
       expect(itemsCount(3)).toBe("3 товари");
       expect(itemsCount(6)).toBe("6 товарів");
-      expect(mealsCount(1)).toBe("1 страва");
-      expect(mealsCount(2)).toBe("2 страви");
-      expect(mealsCount(5)).toBe("5 страв");
     } finally {
       setLocale(before);
     }
@@ -60,43 +44,16 @@ describe("mobile home presentation", () => {
       expect(heroPresentation({ kind: "conflicts", count: 2 })).toMatchObject({
         tone: "warn",
         destination: "/sync",
-        joinFirst: false,
       });
       expect(heroPresentation({ kind: "requests", count: 1, firstName: "Marta" })).toMatchObject({
         tone: "warm",
         destination: "/household",
         subtitle: "Marta · 1 čeká",
       });
-      expect(heroPresentation({ kind: "finish", bought: 4 })).toMatchObject({
-        tone: "sage",
-        destination: "/finish",
-      });
-      expect(heroPresentation({ kind: "join", remaining: 5, bought: 3 })).toMatchObject({
-        tone: "sage",
-        destination: "/list",
-        joinFirst: true,
-      });
-      expect(heroPresentation({ kind: "review", count: 2 })).toMatchObject({
-        tone: "warn",
-        destination: "/review",
-      });
-      expect(heroPresentation({ kind: "kitchen", planned: 3 })).toMatchObject({
-        tone: "warm",
-        destination: "/kitchen",
-      });
       expect(heroPresentation({ kind: "shop", remaining: 6, bought: 0 })).toMatchObject({
         tone: "sage",
         destination: "/list",
         title: "Jdeme nakoupit",
-      });
-      expect(heroPresentation({ kind: "plan" })).toMatchObject({
-        tone: "warm",
-        destination: "/plan",
-      });
-
-      expect(secondaryPresentation({ kind: "cooking", batches: [] })).toMatchObject({
-        destination: "/cooking",
-        title: "Vaříme",
       });
       expect(secondaryPresentation({ kind: "pantry", items: [] })).toMatchObject({
         destination: "/restock",
@@ -117,67 +74,39 @@ describe("mobile home presentation", () => {
     ];
     const phone = layoutOrder({
       heroes,
-      strips: ["cooking", "pantry"],
+      strips: [{ kind: "pantry", items: [] }],
       secondary: [],
       rail: false,
     });
     expect(Arr.map(phone.heroes, (h) => h.kind)).toEqual(["requests", "conflicts"]);
-    expect(phone.strips).toEqual(["pantry", "cooking"]);
+    expect(phone.strips).toEqual([{ kind: "pantry", items: [] }]);
     expect(phone.secondaryTopRule).toBe("show");
 
     const desktop = layoutOrder({
       heroes,
-      strips: ["cooking", "pantry"],
+      strips: [{ kind: "pantry", items: [] }],
       secondary: [],
       rail: true,
     });
     expect(Arr.map(desktop.heroes, (h) => h.kind)).toEqual(["conflicts", "requests"]);
-    expect(desktop.strips).toEqual(["cooking", "pantry"]);
+    expect(desktop.strips).toEqual([{ kind: "pantry", items: [] }]);
     expect(desktop.secondaryTopRule).toBe("omit");
 
     const desktopTopOnly = layoutOrder({
       heroes: [],
       strips: [],
-      secondary: [{ kind: "plan" }],
+      secondary: [{ kind: "pantry", items: [] }],
       rail: true,
     });
     expect(desktopTopOnly.secondaryTopRule).toBe("show");
   });
 
-  test("formats cooking tile meta and builds empty dashboard + smart launch target", () => {
-    const before = locale();
-    try {
-      setLocale("cs");
-      expect(
-        cookingTileMeta({
-          batch: { batch: "b1", recipe: "r1", name: "Boršč", multiplier: 0.5, missing: [] },
-          photo: "",
-          missingNames: [],
-          canQuickCook: true,
-        }),
-      ).toBe("½×");
-      expect(
-        cookingTileMeta({
-          batch: { batch: "b2", recipe: "r2", name: "Rýže", multiplier: 1, missing: ["butter"] },
-          photo: "",
-          missingNames: ["Máslo"],
-          canQuickCook: false,
-        }),
-      ).toBe("Chybí Máslo");
-
-      const empty = project([]);
-      expect(
-        buildHomeDashboard({
-          list: empty,
-          membership: "me",
-          pendingClosure: false,
-          pendingRequests: [],
-        }),
-      ).toEqual({ state: "empty", pendingClosure: false });
-      expect(smartLaunchTarget({ projection: empty, membership: "me" })).toBe("home");
-    } finally {
-      setLocale(before);
-    }
+  test("an empty household starts at Home", () => {
+    const empty = project([]);
+    expect(buildHomeDashboard({ list: empty, membership: "me", pendingRequests: [] })).toEqual({
+      state: "empty",
+    });
+    expect(smartLaunchTarget({ projection: empty, membership: "me" })).toBe("home");
   });
 
   test("directory refresh keeps loaded data while pending, retries after failure, and smart launch skips deep links", () => {
@@ -252,7 +181,10 @@ describe("mobile home presentation", () => {
       }),
     ).toEqual({ initials: [], requests: [] });
 
-    const shopping = { participants: ["m1"], finished: [] };
+    const home = household();
+    home.send("m1", { kind: "add", item: "a", amount: 2, unit: "ks", name: "A" });
+    home.send("m1", { kind: "buy", item: "a", amount: 1, unit: "ks", purchase: "p" });
+    const shopping = home.list();
     expect(
       smartLaunchRoute({
         path: "/",
@@ -290,22 +222,4 @@ describe("mobile home presentation", () => {
       }),
     ).toBeNull();
   });
-});
-
-test("a deferred closure leaves Home on the same dashboard", () => {
-  const list = project([]);
-  const home = { list, membership: "me", pendingRequests: [] };
-  for (const deferredClosure of [false, true]) {
-    const client = {
-      ...initialState,
-      pending: 1,
-      deferred: deferredClosure ? 1 : 0,
-      deferredClosure,
-    };
-    const { pendingClosure } = syncView(client)(list);
-    expect(buildHomeDashboard({ ...home, pendingClosure })).toEqual({
-      state: "empty",
-      pendingClosure: deferredClosure,
-    });
-  }
 });

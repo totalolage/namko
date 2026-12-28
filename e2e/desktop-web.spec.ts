@@ -70,7 +70,7 @@ test.describe("desktop web app", () => {
     ]);
 
     await page.goto(`${origin}/?desktop=1`);
-    await page.getByRole("button", { name: "Plán", exact: true }).click();
+    await page.getByRole("button", { name: "Kuchařka", exact: true }).click();
     await expectDialogEntrance(page, "Nový recept", "scale", () =>
       page.getByRole("button", { name: "+ Nový recept" }).click(),
     );
@@ -377,7 +377,7 @@ test.describe("desktop web app", () => {
     ).toHaveCount(0);
     await rowDialog.getByRole("button", { name: "Zavřít", exact: true }).click();
 
-    await button("Plán").click();
+    await button("Kuchařka").click();
     await button("Bramboráky").click();
     const detail = page.getByRole("dialog", { name: "Bramboráky" });
     await expect(detail.locator('img[src="/api/photos/photo-bramboraky"]')).toBeVisible();

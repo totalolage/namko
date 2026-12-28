@@ -1,13 +1,18 @@
 import * as Arr from "effect/Array";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
+import { FoldedList } from "../../ui/anchored-list";
 import { Button } from "../../ui/button";
+import { cn } from "../../ui/cn";
 import { Field } from "../../ui/field";
-import { EmptyState, Page, Pair } from "../../ui/layout";
+import { EmptyState, Page, PageHeader, Pair } from "../../ui/layout";
+import { pageMetrics } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Choice, Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
+import { useFold } from "../../ui/use-fold";
 import { formatPurchase, formatQuantity } from "../format";
 import { param } from "../params";
 import { useHousehold, useSend } from "../session/hooks";
@@ -67,53 +72,54 @@ function SuggestionRow({ suggestion }: { readonly suggestion: Suggestion }) {
   );
 }
 
-/** R0 no history yet and R1 likely due items. Nothing is added automatically. */
+/** History stays reachable even when there are no due suggestions. */
 export function RestockScreen() {
   const { list } = useHousehold();
   const due = suggestions(list);
+  const fold = useFold();
+  const metrics = pageMetrics(useWindowDimensions().width);
+  const title = t("Spíž", "Комора");
   return (
-    <Page
-      footer={
-        <>
-          {due.length > 0 && (
-            <Button
-              label={t("Minulé nákupy", "Минулі покупки")}
-              onPress={() => router.push("/history")}
-              variant="plain"
-            />
-          )}
-          <Button label={t("Přidat ručně", "Додати вручну")} onPress={() => router.push("/add")} />
-        </>
-      }
-      title={t("Doplnit zásoby", "Поповнити запаси")}
-    >
-      {due.length === 0 ? (
-        <EmptyState symbol="emptyPantry" message={t("Zatím žádné návrhy", "Пропозицій поки немає")}>
-          <Button
-            label={t("Prohledat nákupy", "Переглянути покупки")}
-            onPress={() => router.push("/history")}
-            variant="plain"
-          />
-        </EmptyState>
-      ) : (
-        <Text>{t("Co už doma dochází?", "Що вдома закінчується?")}</Text>
-      )}
-      {Arr.map(due, (suggestion) => (
-        <SuggestionRow key={rowKey(suggestion.row)} suggestion={suggestion} />
-      ))}
-    </Page>
+    <View className="flex-1 bg-paper">
+      <FoldedList
+        fold={fold}
+        label={title}
+        belowId="pantry-history"
+        above={
+          <View style={{ padding: metrics.padding, gap: metrics.gap }}>
+            <PageHeader title={title} />
+            {due.length === 0 ? (
+              <EmptyState
+                symbol="emptyPantry"
+                message={t("Zatím žádné návrhy", "Пропозицій поки немає")}
+              />
+            ) : (
+              <Text>{t("Co už doma dochází?", "Що вдома закінчується?")}</Text>
+            )}
+            {Arr.map(due, (suggestion) => (
+              <SuggestionRow key={rowKey(suggestion.row)} suggestion={suggestion} />
+            ))}
+          </View>
+        }
+        below={<PastPurchases />}
+      />
+      <View className={cn("border-t border-line bg-paper", metrics.footer)}>
+        <Button label={t("Přidat ručně", "Додати вручну")} onPress={() => router.push("/add")} />
+      </View>
+    </View>
   );
 }
 
 const readd = (past: PastItem) => router.push({ pathname: "/add", params: { ...pastDraft(past) } });
 
 /** R2: every purchase is searchable, including hidden and unlearned items. */
-export function HistoryScreen() {
+function PastPurchases() {
   const { list } = useHousehold();
   const [query, setQuery] = useState("");
   const items = pastItems(query)(list);
   return (
-    <Page onBack={router.back} title={t("Minulé nákupy", "Минулі покупки")}>
+    <View className="gap-4">
+      <Text variant="title">{t("Minulé nákupy", "Минулі покупки")}</Text>
       <Field
         label={t("Najít položku", "Знайти товар")}
         onChangeText={setQuery}
@@ -122,6 +128,9 @@ export function HistoryScreen() {
       />
       {list.purchases.length === 0 && (
         <Text>{t("Zatím tu nejsou žádné nákupy.", "Покупок поки немає.")}</Text>
+      )}
+      {items.length === 0 && list.purchases.length > 0 && (
+        <Text>{t("Žádná položka neodpovídá hledání.", "Товарів не знайдено.")}</Text>
       )}
       <Section>
         {Arr.map(items, (past) => (
@@ -141,7 +150,7 @@ export function HistoryScreen() {
           variant="plain"
         />
       )}
-    </Page>
+    </View>
   );
 }
 

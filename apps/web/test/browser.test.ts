@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { Component } from "@effect/ui";
 import { BrowserHost } from "@effect/ui/html";
 import * as Arr from "effect/Array";
@@ -79,7 +79,79 @@ const appFor = (operations: ReadonlyArray<typeof milk>) => {
 };
 const App = appFor([milk]);
 
+const openTab = (name: string) => {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("nav button")) {
+    if (Str.trim(button.textContent ?? "") === name) button.click();
+  }
+};
+
+test("pantry keeps searchable purchases and merge controls below the empty suggestions pane", async () => {
+  document.body.replaceChildren();
+  const bread = op({ kind: "add", item: "bread", name: "Chléb", unit: "ks", amount: 1 });
+  await BrowserHost.mount(appFor([milk, boughtMilk, bread]), {}, document.body).pipe(
+    Layer.build,
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(Effect.sync(() => openTab("Spíž"))),
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(
+      Effect.sync(() => {
+        const scroller = document.querySelector('section[aria-label="Spíž"]')?.firstElementChild;
+        const above = scroller?.firstElementChild;
+        const below = above?.nextElementSibling;
+        expect(scroller?.className).toContain("overflow-y-auto");
+        expect(above?.className).toContain("min-h-full");
+        expect(above?.textContent).toContain("Zatím není potřeba nic doplnit");
+        expect(below?.querySelector('input[type="search"]')).toBeTruthy();
+        expect(below?.querySelector('[aria-label="Znovu přidat Mléko"]')).toBeTruthy();
+        expect(below?.textContent).toContain("Sloučit duplikáty");
+      }),
+    ),
+    Effect.scoped,
+    Effect.runPromise,
+  );
+});
+
+test("only becoming visible refreshes the completed basket", async () => {
+  document.body.replaceChildren();
+  const basket = () => document.querySelector('section[aria-label="V košíku"]');
+  const visibility = (value: DocumentVisibilityState) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  await BrowserHost.mount(appFor([milk, boughtMilk]), {}, document.body).pipe(
+    Layer.build,
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(Effect.sync(() => openTab("Nákup"))),
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(basket()).toBeTruthy();
+        setSystemTime(boughtMilk.at + 21 * 60_000);
+        visibility("hidden");
+      }),
+    ),
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(
+      Effect.sync(() => {
+        expect(basket()).toBeTruthy();
+        visibility("visible");
+      }),
+    ),
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(Effect.sync(() => expect(basket()).toBeNull())),
+    Effect.scoped,
+    Effect.ensuring(
+      Effect.sync(() => {
+        setSystemTime();
+        Reflect.deleteProperty(document, "visibilityState");
+      }),
+    ),
+    Effect.runPromise,
+  );
+});
+
 test("a native checkbox records the purchase and leaves the tick to the store", async () => {
+  document.body.replaceChildren();
   const body = document.body;
   const tick = () => {
     const box = body.querySelector('input[type="checkbox"][aria-label="Koupit Mléko"]');
@@ -139,7 +211,7 @@ test("the ingredient lookup stays open for a tapped option and closes when focus
   await BrowserHost.mount(App, {}, body).pipe(
     Layer.build,
     Effect.andThen(settle),
-    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(Effect.sync(() => press("Kuchařka"))),
     Effect.andThen(settle),
     Effect.andThen(Effect.sync(() => press("+ Nový recept"))),
     Effect.andThen(settle),
@@ -195,7 +267,7 @@ test("recipe editor opens as a centered modal with no manual photo controls", as
   await BrowserHost.mount(App, {}, body).pipe(
     Layer.build,
     Effect.andThen(settle),
-    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(Effect.sync(() => press("Kuchařka"))),
     Effect.andThen(settle),
     Effect.andThen(Effect.sync(() => press("+ Nový recept"))),
     Effect.andThen(settle),
@@ -225,6 +297,8 @@ test("when everything is bought, the above-fold pane fills the scroller and keep
   };
   await BrowserHost.mount(appFor([milk, boughtMilk]), {}, body).pipe(
     Layer.build,
+    Effect.andThen(Effect.sleep("20 millis")),
+    Effect.andThen(Effect.sync(() => openTab("Nákup"))),
     Effect.andThen(Effect.sleep("20 millis")),
     Effect.andThen(
       Effect.sync(() => {
@@ -278,7 +352,7 @@ test("typing an unknown ingredient keeps the suggestions listbox closed and open
   await BrowserHost.mount(App, {}, body).pipe(
     Layer.build,
     Effect.andThen(settle),
-    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(Effect.sync(() => press("Kuchařka"))),
     Effect.andThen(settle),
     Effect.andThen(Effect.sync(() => press("+ Nový recept"))),
     Effect.andThen(settle),
@@ -325,7 +399,7 @@ test("existing recipe editor image exposes accessible corner control opening the
   await BrowserHost.mount(appFor([milk, dish]), {}, body).pipe(
     Layer.build,
     Effect.andThen(settle),
-    Effect.andThen(Effect.sync(() => press("Plán"))),
+    Effect.andThen(Effect.sync(() => press("Kuchařka"))),
     Effect.andThen(settle),
     Effect.andThen(Effect.sync(() => press("Lívance"))),
     Effect.andThen(settle),

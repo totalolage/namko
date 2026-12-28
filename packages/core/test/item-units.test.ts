@@ -146,7 +146,6 @@ describe("itemUnitGroups", () => {
     const source = project([
       op({ kind: "add", item: "onion-old", name: "Cibule", unit: "ks.", amount: 4 }),
       op({ kind: "buy", item: "onion-old", unit: "ks.", amount: 4, purchase: "p1" }),
-      op({ kind: "finish", everyone: true }),
       op({
         kind: "recipe",
         recipe: "r1",

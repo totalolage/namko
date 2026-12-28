@@ -126,6 +126,10 @@ A server-sent event stream that prompts pulls. PostgreSQL `NOTIFY` drives it.
 
 A comment line is sent every 20 seconds to keep proxies open. On any error, fall back to polling the pull route.
 
+## Session settings
+
+Clients send `sessionSettings=1` on pulls. A page containing a `settings` operation, which stores the household's shopping session thresholds, requires this capability. Older readers receive HTTP 426 with `minSupportedJsApiVersion: 10` and resume at the same cursor after upgrading. Everything else in automatic shopping sessions uses existing operations. The server still accepts and delivers retired operations such as `join` and `finish`, so journals from older clients keep syncing.
+
 ## Pack sizes
 
 Clients that support sized cups also send `cupSizes=1`. A purchase in `kelímek` retains its unit and records the contents of one cup in `pack`. A page containing such a purchase requires this capability. Older readers receive HTTP 426 with `minSupportedJsApiVersion: 9` and resume at the same cursor after upgrading. Unsized cups remain compatible.

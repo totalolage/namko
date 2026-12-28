@@ -126,7 +126,7 @@ function useMovement(follow: (ms: number) => void) {
 
 /** Any scroll and the browser keyboard move anchors without a React layout. */
 function webMovement(follow: (ms: number) => void) {
-  const view: EventSource | undefined = Reflect.get(globalThis, "visualViewport");
+  const view: EventSource | undefined = Reflect.get(globalThis, "visualViewport") ?? undefined;
   return listen({
     events: [
       [globalThis, "scroll"],
@@ -219,7 +219,7 @@ interface VisualViewport {
 /** The page's visible bottom edge, above a browser keyboard. Native windows resize instead. */
 function visibleWindowBottom() {
   if (Platform.OS !== "web") return Number.POSITIVE_INFINITY;
-  const view: VisualViewport | undefined = Reflect.get(globalThis, "visualViewport");
+  const view: VisualViewport | undefined = Reflect.get(globalThis, "visualViewport") ?? undefined;
   return view === undefined ? Number.POSITIVE_INFINITY : view.offsetTop + view.height;
 }
 

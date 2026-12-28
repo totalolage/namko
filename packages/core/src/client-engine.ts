@@ -31,7 +31,6 @@ export interface ClientState {
   readonly offline: boolean;
   readonly pending: number;
   readonly deferred: number;
-  readonly deferredClosure: boolean;
 }
 
 type StreamEvent = "open" | "error" | "cursor" | "revoked" | "enrichment";
@@ -204,8 +203,8 @@ function emit(engine: Engine, change: Partial<ClientState>) {
       ...engine.state,
       ...change,
       ...Option.match(engine.mirror, {
-        onNone: () => ({ operations: [], pending: 0, deferred: 0, deferredClosure: false }),
-        onSome: (m) => m.snapshot(change.membership ?? engine.state.membership, engine.awaited),
+        onNone: () => ({ operations: [], pending: 0, deferred: 0 }),
+        onSome: (m) => m.snapshot(engine.awaited),
       }),
     };
     for (const listener of engine.listeners) listener(engine.state);

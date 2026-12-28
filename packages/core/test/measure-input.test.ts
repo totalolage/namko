@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import { project } from "../src/list";
+import { projectAt } from "../src/list";
 import type { Operation } from "../src/operations";
 import { stockStops } from "../src/stock";
 import { buildUnits, unitNames } from "../src/unit-catalog";
@@ -148,7 +148,7 @@ test("historical item-scoped dotted links still replay without reopening satisfi
       purchase: "p1",
     },
   ];
-  const state = project(ops);
+  const state = projectAt(10)(ops);
   expect(state.rows[0]).toMatchObject({ item: "eggs", due: 0, done: true });
   expect(Arr.map(unitOptionsOf(state.units), (o) => o.unit)).not.toContain("ks.");
 });

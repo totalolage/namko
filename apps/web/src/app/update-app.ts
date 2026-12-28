@@ -1,11 +1,13 @@
+import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { smartLaunchTarget } from "../../../../packages/core/src/home";
 import type { Members, Refusal } from "../household";
 import { t } from "../locale";
-import { projection } from "../present";
+import { parseAmount, shopOf } from "../present";
 import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
+import { type AppModel, freshKitchen } from "./model";
 import { restoreBaseline } from "./recipe-changes";
 import {
   recipeImageEnrichmentChanged,
@@ -90,37 +92,47 @@ const succeededAction = AppDef.update("SucceededAction", ($, { action, committed
   return $.model;
 });
 
-const changedClient = AppDef.update("ChangedClient", ($, { state }) => {
+const sameJournal = Arr.makeEquivalence<AppModel["client"]["operations"][number]>(
+  (a, b) => a.id === b.id,
+);
+
+const changedClient = AppDef.update("ChangedClient", ($, { state, now }) => {
   const rejoined = state.membership !== $.model.client.membership;
   const landing = state.status === "ready" && $.model.landedFor !== state.membership;
+  const at =
+    landing || !sameJournal(state.operations, $.model.client.operations)
+      ? (now ?? $.model.now)
+      : $.model.now;
   const target = landing
     ? smartLaunchTarget({
-        projection: projection(state.operations),
+        projection: shopOf({ client: state, now: at }),
         membership: state.membership,
       })
     : $.model.section;
   const landedFor = state.status === "ready" ? state.membership : "";
-  if (rejoined && ($.model.editor !== null || $.model.row !== null)) {
-    return $.evolve({
-      client: state,
-      section: target,
-      landedFor,
-      signOutConfirm: null,
-      members: null,
-      editor: null,
-      viewing: null,
-      savedRecipe: null,
-      recipeImage: null,
-      row: null,
-    }).run(stopEditing());
-  }
+  const reset = rejoined
+    ? {
+        ...freshKitchen,
+        signOutConfirm: null,
+        cookbookPicks: [],
+        thresholds: {},
+        thresholdError: false,
+        members: null,
+        editor: null,
+        viewing: null,
+        savedRecipe: null,
+        recipeImage: null,
+        row: null,
+      }
+    : {};
   const next = $.evolve({
+    ...reset,
+    now: at,
     client: state,
     section: target,
     landedFor,
-    signOutConfirm: (consent) => (rejoined ? null : consent),
-    members: (members) => (rejoined ? null : members),
   });
+  if (rejoined && ($.model.editor !== null || $.model.row !== null)) return next.run(stopEditing());
   const reload = shouldReloadMembers({
     state,
     previous: $.model.client,
@@ -180,7 +192,9 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     viewing: null,
     editor: null,
     recipeImage: null,
-    batch: null,
+    ...freshKitchen,
+    thresholds: {},
+    thresholdError: false,
     row: null,
     picker: null,
     units: null,
@@ -251,6 +265,22 @@ const aiUpdates = {
   }),
 } as const;
 
+const submittedThresholds = AppDef.update("SubmittedThresholds", ($) => {
+  const { settings } = shopOf($.model);
+  const minutes = (field: keyof typeof settings) => {
+    const value = parseAmount($.model.thresholds[field] ?? String(settings[field]));
+    return value !== null && value !== "invalid" && value > 0 ? value : null;
+  };
+  const activeIdleMinutes = minutes("activeIdleMinutes");
+  const doneIdleMinutes = minutes("doneIdleMinutes");
+  const routeGapMinutes = minutes("routeGapMinutes");
+  if (activeIdleMinutes === null || doneIdleMinutes === null || routeGapMinutes === null)
+    return $.evolve({ thresholdError: true });
+  return $.evolve({ thresholds: {}, thresholdError: false }).run(
+    record({ kind: "settings", activeIdleMinutes, doneIdleMinutes, routeGapMinutes }),
+  );
+});
+
 export const appUpdates = {
   EditPaused: editPaused,
   ChangedClient: changedClient,
@@ -269,12 +299,14 @@ export const appUpdates = {
   ),
   DismissedNotice: AppDef.update("DismissedNotice", ($) => $.evolve({ notice: null })),
   SelectedSection: selectedSection,
-  ClickedHomeOpenFinish: AppDef.update("ClickedHomeOpenFinish", ($) =>
-    $.evolve({ section: "list", finishing: "review" }),
+  ReturnedToForeground: AppDef.update("ReturnedToForeground", ($, { now }) => $.evolve({ now })),
+  UpdatedThreshold: AppDef.update("UpdatedThreshold", ($, { field, value }) =>
+    $.evolve({
+      thresholds: (draft) => ({ ...draft, [field]: value }),
+      thresholdError: false,
+    }),
   ),
-  ClickedHomeJoin: AppDef.update("ClickedHomeJoin", ($) =>
-    $.evolve({ section: "list" }).run(record({ kind: "join" })),
-  ),
+  SubmittedThresholds: submittedThresholds,
   ClickedRetry: AppDef.update("ClickedRetry", ($) => $.run(perform({ _tag: "Sync" }))),
   ClickedSignIn: AppDef.update("ClickedSignIn", ($) => $.run(perform({ _tag: "SignIn" }))),
   SignOutNeedsConfirm: AppDef.update("SignOutNeedsConfirm", ($, { consent }) =>

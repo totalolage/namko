@@ -2645,7 +2645,7 @@
               ? button.closest(".main").querySelector("input").value.trim()
               : usualPack(index) || outstandingAmount(index);
           if (quantity) {
-            if (!quantity.split(" + ").every((part) => measurement.test(part)) || !combineAmounts(quantity)) return;
+            if (!(quantity.split(" + ").every((part) => measurement.test(part)) && combineAmounts(quantity))) return;
             const previous = purchasedAmounts.get(index);
             if (previous) previousAmounts.set(index, previous);
             const purchased = components(...(previous ? [previous, quantity] : [quantity]));

@@ -2,7 +2,6 @@ import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import { pushLimit } from "./client-http";
 import type { Journal } from "./client-store";
-import { project } from "./list";
 import type { Intent, Operation } from "./operations";
 
 interface Entry {
@@ -48,20 +47,14 @@ export class Mirror {
   pending(id: string) {
     return this.entries.get(id)?.pending === true;
   }
-  snapshot(membership: string, awaited: ReadonlyMap<string, number>) {
+  snapshot(awaited: ReadonlyMap<string, number>) {
     const operations = this.operations();
     const waiting = Arr.filter(operations, (o) => this.pending(o.id));
     const deferred = Arr.filter(waiting, (o) => !awaited.has(o.id));
-    const closures = Arr.filter(
-      deferred,
-      (o) => o.kind === "finish" && o.membership === membership,
-    );
-    const trip = closures.length === 0 ? 0 : project(operations).trip;
     return {
       operations,
       pending: waiting.length,
       deferred: deferred.length,
-      deferredClosure: Arr.some(closures, (o) => o.trip === trip - 1),
     };
   }
   private confirm(id: string) {
@@ -96,12 +89,11 @@ export function seenBy(decision: Decision) {
 }
 
 type Seen = (candidate: Operation, intent: Intent, trip: number) => boolean;
-// Only the events a concurrent edit or an offline closure can race with, to keep payloads per trip.
+// Only the events a concurrent edit or a session rollover can race with, to keep payloads per session.
 const seenRules: Partial<Record<Intent["kind"], Seen>> = {
   add: (o, intent, trip) => o.kind === "add" && o.trip === trip && sameItem(o, intent),
   buy: (o, intent, trip) => o.kind === "buy" && o.trip === trip && sameItem(o, intent),
   set: (o, intent, trip) => o.kind === "buy" && o.trip === trip - 1 && sameItem(o, intent),
-  finish: (o, _intent, trip) => (o.kind === "join" || o.kind === "buy") && o.trip === trip,
 };
 
 function sameItem(candidate: Operation, intent: Intent) {

@@ -452,8 +452,7 @@ test("seen lists only the events each intent can race with", () => {
   expect(seen({ kind: "add", name: "Milk", ...quantity })).toEqual({ seen: ["a0"] });
   expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b1"] });
   expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0"] });
-  expect(seen({ kind: "finish", everyone: false })).toEqual({ seen: ["b1", "b2", "j1"] });
-  expect(seen({ kind: "join" })).toEqual({});
+  expect(seen({ kind: "remove", item: "milk", unit: "l" })).toEqual({});
 });
 
 test("browsers default to IndexedDB and a credentialed EventSource", async () => {
@@ -696,14 +695,14 @@ test("interactive sends hide fast writes, expire on a busy follower and end on s
   });
   try {
     await phone.start();
-    await phone.send({ kind: "join" });
+    await phone.send({ kind: "unit", unit: "sáček" });
     await phone.sync();
     expect(Arr.every(phone.states, (state) => state.deferred === 0)).toBe(true);
     locks.held.add("namko-pwa:sync:m1");
-    await phone.send({ kind: "finish", everyone: true });
-    expect(phone.state()).toMatchObject({ pending: 1, deferred: 0, deferredClosure: false });
-    await eventually(() => phone.state()?.deferredClosure === true);
-    expect(phone.state()).toMatchObject({ pending: 1, deferred: 1, deferredClosure: true });
+    await phone.send({ kind: "unit", unit: "krabice" });
+    expect(phone.state()).toMatchObject({ pending: 1, deferred: 0 });
+    await eventually(() => phone.state()?.deferred === 1);
+    expect(phone.state()).toMatchObject({ pending: 1, deferred: 1 });
     await phone.send(milk);
     expect(phone.state()).toMatchObject({ pending: 2, deferred: 1 });
     server.active.delete("m1");
@@ -714,7 +713,6 @@ test("interactive sends hide fast writes, expire on a busy follower and end on s
       membership: "m2",
       pending: 0,
       deferred: 0,
-      deferredClosure: false,
     });
     expect(
       Arr.every(phone.states, (state) => state.deferred >= 0 && state.deferred <= state.pending),
@@ -734,7 +732,7 @@ test("offline sends and crash recovery expose deferred work immediately", async 
   await phone.start();
   server.faults.offline = true;
   await phone.send(milk);
-  expect(phone.state()).toMatchObject({ pending: 1, deferred: 1, deferredClosure: false });
+  expect(phone.state()).toMatchObject({ pending: 1, deferred: 1 });
   await phone.stop();
   const restarted = device(server, store);
   await restarted.start();

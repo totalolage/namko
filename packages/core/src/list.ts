@@ -15,6 +15,21 @@ import type { Operation } from "./operations";
 import { type Quantities, quantities, rounded } from "./units";
 
 export type { Buy, Row } from "./history";
+export { type KitchenNeed, kitchenNeeds, type Recipe, type RecipePick } from "./meals";
+
+export interface SessionSettings {
+  readonly activeIdleMinutes: number;
+  readonly doneIdleMinutes: number;
+  readonly routeGapMinutes: number;
+}
+
+const defaultSessionSettings: SessionSettings = {
+  activeIdleMinutes: 60,
+  doneIdleMinutes: 20,
+  routeGapMinutes: 40,
+};
+
+const MINUTE = 60_000;
 
 function decisions(ops: readonly Operation[]): Decisions {
   const choices = new Map<string, string>();
@@ -22,6 +37,7 @@ function decisions(ops: readonly Operation[]): Decisions {
     if (op.kind === "resolve" && !choices.has(op.conflict)) choices.set(op.conflict, op.choice);
   return { choices, conflicts: [] };
 }
+
 function canonical(ops: readonly Operation[]) {
   const links = new Map<string, string>();
   function root(item: string) {
@@ -34,6 +50,7 @@ function canonical(ops: readonly Operation[]) {
       links.set(root(op.item), root(op.into));
   return root;
 }
+
 function catalogOf(ops: Operation[], root: (item: string) => string) {
   const catalog = new Map<string, string>();
   function register(i: Ingredient) {
@@ -46,6 +63,7 @@ function catalogOf(ops: Operation[], root: (item: string) => string) {
   }
   return catalog;
 }
+
 // Only explicit replacements compete, in the same stable order as other edits.
 function photosOf(ops: Operation[], root: (item: string) => string) {
   const photos = new Map<string, string>();
@@ -58,50 +76,48 @@ function photosOf(ops: Operation[], root: (item: string) => string) {
   }
   return photos;
 }
-function participantsOf(ops: Operation[]) {
-  const joined = new Set<string>();
-  const finished = new Set<string>();
-  let closed = false;
+
+function settingsOf(ops: readonly Operation[]): SessionSettings {
+  let current = defaultSessionSettings;
   for (const op of ops) {
-    if (op.kind === "join" || op.kind === "buy") joined.add(op.membership);
-    if (op.kind !== "finish" || !joined.has(op.membership)) continue;
-    finished.add(op.membership);
-    const observed = new Set(
-      Arr.flatMap(ops, (e) =>
-        (e.kind === "join" || e.kind === "buy") && op.seen?.includes(e.id) === true
-          ? [e.membership]
-          : [],
-      ),
-    );
-    if (
-      op.everyone ||
-      (op.seen === undefined
-        ? finished.size === joined.size
-        : observed.has(op.membership) && Arr.every([...observed], (m) => finished.has(m)))
-    )
-      closed = true;
+    if (op.kind === "settings") {
+      current = {
+        activeIdleMinutes: op.activeIdleMinutes,
+        doneIdleMinutes: op.doneIdleMinutes,
+        routeGapMinutes: op.routeGapMinutes,
+      };
+    }
   }
-  return { closed, participants: [...joined], finished: [...finished] };
+  return current;
 }
+
+function duplicateBuy(active: readonly Buy[], op: Buy) {
+  return Option.getOrUndefined(
+    Arr.findFirst(
+      active,
+      (b) =>
+        b.trip === op.trip &&
+        b.item === op.item &&
+        b.unit === op.unit &&
+        op.seen?.includes(b.id) !== true &&
+        b.seen?.includes(op.id) !== true &&
+        (b.membership !== op.membership || op.seen !== undefined),
+    ),
+  );
+}
+
+function duplicateConflictId(a: string, b: string) {
+  return parts(["buy", ...[a, b].sort((x, y) => (x < y ? -1 : 1))]);
+}
+
 function historyOf(ops: Operation[], review: Decisions) {
   const undone = new Set(Arr.flatMap(ops, (o) => (o.kind === "undo" ? [o.purchase] : [])));
   const active = new Map<string, Buy>();
   for (const op of ops) {
     if (op.kind !== "buy" || undone.has(op.purchase) || active.has(op.purchase)) continue;
-    const other = Option.getOrUndefined(
-      Arr.findFirst(
-        [...active.values()],
-        (b) =>
-          b.trip === op.trip &&
-          b.item === op.item &&
-          b.unit === op.unit &&
-          op.seen?.includes(b.id) !== true &&
-          b.seen?.includes(op.id) !== true &&
-          (b.membership !== op.membership || op.seen !== undefined),
-      ),
-    );
+    const other = duplicateBuy([...active.values()], op);
     if (other !== undefined) {
-      const id = parts(["buy", ...[op.purchase, other.purchase].sort((a, b) => (a < b ? -1 : 1))]);
+      const id = duplicateConflictId(op.purchase, other.purchase);
       const choice = review.choices.get(id);
       if (choice === "Jeden nákup") continue;
       if (choice === undefined)
@@ -115,6 +131,7 @@ function historyOf(ops: Operation[], review: Decisions) {
   }
   return [...active.values()];
 }
+
 function edit(
   q: Quantities,
   needs: Map<string, Ingredient>,
@@ -136,6 +153,7 @@ function edit(
       : op.amount;
   needs.set(q.key(op), { item, unit, amount, name: catalog.get(item) ?? item });
 }
+
 function rowOf(
   q: Quantities,
   need: Ingredient,
@@ -157,6 +175,7 @@ function rowOf(
   const due = need.amount === null ? null : Math.max(0, Number((need.amount - bought).toFixed(9)));
   return { ...need, due, done: due === null ? current.length > 0 : due === 0, ...sizes(history) };
 }
+
 function move(rows: Row[], op: Operation) {
   if (op.kind !== "move") return;
   const index = Option.getOrElse(
@@ -170,11 +189,13 @@ function move(rows: Row[], op: Operation) {
   const [row] = rows.splice(index, 1);
   if (row !== undefined) rows.splice(Math.max(0, op.index), 0, row);
 }
+
 function carry(q: Quantities, rows: Row[]) {
   const needs = new Map<string, Ingredient>();
   for (const row of rows) if (!row.done) needs.set(q.key(row), { ...row, amount: row.due });
   return needs;
 }
+
 type Addition = Extract<Operation, { kind: "add" }>;
 function overlaps(
   q: Quantities,
@@ -196,6 +217,7 @@ function overlaps(
     review.conflicts.push({ id, description: op.name, choices: ["Sečíst", "Pouze jednou"] });
   return choice === "Pouze jednou";
 }
+
 function reconcile(
   q: Quantities,
   op: Extract<Operation, { kind: "set" }>,
@@ -224,9 +246,9 @@ function reconcile(
   );
   return { ...op, amount: Math.max(0, rounded(op.amount - bought)) };
 }
+
 type Timeline = ReturnType<typeof quantities>;
-type Check = Extract<Operation, { kind: "check" }>;
-const checkKey = (q: Quantities, c: Check) => parts([q.key(c), c.expected === null]);
+
 function rekeyNeeds(q: Quantities, needs: Map<string, Ingredient>) {
   const before = [...needs.values()];
   needs.clear();
@@ -240,20 +262,203 @@ function rekeyNeeds(q: Quantities, needs: Map<string, Ingredient>) {
       });
   }
 }
-function rekeyChecks(q: Quantities, checks: Map<string, Check>) {
-  const before = [...checks.values()];
-  checks.clear();
-  for (const c of before) {
-    const old = checks.get(checkKey(q, c));
-    if (old === undefined) checks.set(checkKey(q, c), c);
-    else
-      checks.set(checkKey(q, c), {
-        ...old,
-        share: rounded((old.share ?? 0) + q.convert(c, c.share ?? 0, old.unit)),
-        expected: rounded((old.expected ?? 0) + q.convert(c, c.expected ?? 0, old.unit)),
-      });
-  }
+
+function rowsFor(q: Quantities, needs: Map<string, Ingredient>, buys: Buy[], trip: number) {
+  const measuredKeys = new Set(
+    Arr.flatMap([...needs.values()], (n) => (n.amount === null ? [] : [q.key(n)])),
+  );
+  return Arr.map([...needs.values()], (n) => rowOf(q, n, buys, trip, measuredKeys));
 }
+
+function idleExpired(input: {
+  readonly lastBuyAt: number | undefined;
+  readonly nextAt: number;
+  readonly rows: readonly Row[];
+  readonly settings: SessionSettings;
+}) {
+  if (input.lastBuyAt === undefined) return false;
+  const allDone = Arr.every(input.rows, (r) => r.done);
+  const minutes = allDone ? input.settings.doneIdleMinutes : input.settings.activeIdleMinutes;
+  return input.nextAt - input.lastBuyAt >= minutes * MINUTE;
+}
+
+function legacyFinished(
+  op: Extract<Operation, { kind: "finish" }>,
+  joined: ReadonlySet<string>,
+  finished: ReadonlySet<string>,
+  sessionOps: readonly Operation[],
+) {
+  if (!joined.has(op.membership)) return false;
+  if (op.everyone) return true;
+  if (op.seen === undefined) return finished.size === joined.size;
+  const observed = new Set(
+    Arr.flatMap(sessionOps, (e) =>
+      (e.kind === "join" || e.kind === "buy") && op.seen?.includes(e.id) === true
+        ? [e.membership]
+        : [],
+    ),
+  );
+  return observed.has(op.membership) && Arr.every([...observed], (m) => finished.has(m));
+}
+
+interface SessionCursor {
+  q: Quantities;
+  needs: Map<string, Ingredient>;
+  additions: Map<string, Addition>;
+  buys: Buy[];
+  allBuys: Buy[];
+  ops: Operation[];
+  joined: Set<string>;
+  finished: Set<string>;
+  legacyClosed: boolean;
+  legacyTrip: number | undefined;
+  lastBuyAt: number | undefined;
+  session: number;
+}
+
+function isCollapsedDuplicate(
+  buys: readonly Buy[],
+  buy: Buy,
+  choices: ReadonlyMap<string, string>,
+) {
+  const other = duplicateBuy(buys, buy);
+  if (other === undefined) return false;
+  return choices.get(duplicateConflictId(buy.purchase, other.purchase)) === "Jeden nákup";
+}
+
+function applySessionEdit(
+  cursor: SessionCursor,
+  stamped: Operation,
+  deps: {
+    readonly catalog: Map<string, string>;
+    readonly choices: ReadonlyMap<string, string>;
+  },
+) {
+  const silent: Decisions = { choices: new Map(deps.choices), conflicts: [] };
+  if (
+    stamped.kind === "add" &&
+    stamped.trip > 0 &&
+    overlaps(cursor.q, stamped, cursor.additions, silent)
+  )
+    return;
+  if (stamped.kind === "set" && stamped.photoOnly === true) return;
+  const resolved =
+    stamped.kind === "set"
+      ? reconcile(cursor.q, stamped, cursor.allBuys, silent, deps.catalog)
+      : stamped;
+  edit(cursor.q, cursor.needs, resolved, deps.catalog);
+}
+
+function advanceSessionOp(
+  cursor: SessionCursor,
+  op: Operation,
+  stamped: Operation,
+  deps: {
+    readonly timeline: Timeline;
+    readonly catalog: Map<string, string>;
+    readonly undone: ReadonlySet<string>;
+    readonly seenPurchases: Set<string>;
+    readonly choices: ReadonlyMap<string, string>;
+  },
+) {
+  cursor.ops.push(stamped);
+  if (op.kind === "link") {
+    cursor.q = deps.timeline.advance();
+    rekeyNeeds(cursor.q, cursor.needs);
+    return;
+  }
+  if (op.kind === "join") {
+    cursor.joined.add(op.membership);
+    return;
+  }
+  if (op.kind === "buy") {
+    cursor.joined.add(op.membership);
+    if (deps.undone.has(op.purchase) || deps.seenPurchases.has(op.purchase)) return;
+    const candidate: Buy = { ...op, trip: cursor.session };
+    if (isCollapsedDuplicate(cursor.buys, candidate, deps.choices)) return;
+    deps.seenPurchases.add(op.purchase);
+    cursor.buys.push(candidate);
+    cursor.allBuys.push(candidate);
+    cursor.lastBuyAt = op.at;
+    return;
+  }
+  if (op.kind === "finish") {
+    if (cursor.joined.has(op.membership)) cursor.finished.add(op.membership);
+    if (legacyFinished(op, cursor.joined, cursor.finished, cursor.ops)) {
+      cursor.legacyClosed = true;
+      cursor.legacyTrip = op.trip;
+    }
+    return;
+  }
+  applySessionEdit(cursor, stamped, deps);
+}
+
+function sealSession(cursor: SessionCursor) {
+  cursor.needs = carry(cursor.q, rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session));
+  cursor.session++;
+  cursor.additions = new Map();
+  cursor.buys = [];
+  cursor.ops = [];
+  cursor.joined = new Set();
+  cursor.finished = new Set();
+  cursor.legacyClosed = false;
+  cursor.legacyTrip = undefined;
+  cursor.lastBuyAt = undefined;
+}
+
+function shouldSealBefore(
+  cursor: SessionCursor,
+  nextAt: number,
+  settings: SessionSettings,
+  legacyAdvance: boolean,
+) {
+  if (legacyAdvance) return true;
+  if (cursor.lastBuyAt === undefined) return false;
+  const rows = rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session);
+  return idleExpired({ lastBuyAt: cursor.lastBuyAt, nextAt, rows, settings });
+}
+
+function sessionize(input: {
+  readonly ops: readonly Operation[];
+  readonly root: (item: string) => string;
+  readonly catalog: Map<string, string>;
+  readonly settings: SessionSettings;
+  readonly choices: ReadonlyMap<string, string>;
+  readonly now: number;
+}) {
+  const { ops, root, catalog, settings, choices, now } = input;
+  const undone = new Set(Arr.flatMap(ops, (o) => (o.kind === "undo" ? [o.purchase] : [])));
+  const timeline = quantities({ ops, root });
+  const cursor: SessionCursor = {
+    q: timeline.initial,
+    needs: new Map(),
+    additions: new Map(),
+    buys: [],
+    allBuys: [],
+    ops: [],
+    joined: new Set(),
+    finished: new Set(),
+    legacyClosed: false,
+    legacyTrip: undefined,
+    lastBuyAt: undefined,
+    session: 0,
+  };
+  const seenPurchases = new Set<string>();
+  const assigned: Operation[] = [];
+
+  for (const op of ops) {
+    const legacyAdvance =
+      cursor.legacyClosed && cursor.legacyTrip !== undefined && op.trip > cursor.legacyTrip;
+    if (shouldSealBefore(cursor, op.at, settings, legacyAdvance)) sealSession(cursor);
+    const stamped = { ...op, trip: cursor.session };
+    assigned.push(stamped);
+    advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases, choices });
+  }
+
+  if (shouldSealBefore(cursor, now, settings, cursor.legacyClosed)) sealSession(cursor);
+  return { ops: assigned, currentSession: cursor.session };
+}
+
 function applyEdits(
   timeline: Timeline,
   initial: Quantities,
@@ -264,79 +469,95 @@ function applyEdits(
   review: Decisions,
 ) {
   let q = initial;
-  const checks = new Map<string, Check>();
   const additions = new Map<string, Addition>();
   for (const op of events) {
     if (op.kind === "link") {
       q = timeline.advance();
       rekeyNeeds(q, needs);
-      rekeyChecks(q, checks);
       continue;
     }
-    if (op.kind === "check") checks.set(checkKey(q, op), op);
     if (op.kind === "add" && op.trip > 0 && overlaps(q, op, additions, review)) continue;
     if (op.kind === "set" && op.photoOnly === true) continue;
     edit(q, needs, op.kind === "set" ? reconcile(q, op, purchases, review, catalog) : op, catalog);
   }
-  return { q, checks: [...checks.values()] };
+  return q;
 }
-function shopping(
-  timeline: Timeline,
-  ops: Operation[],
-  catalog: Map<string, string>,
-  purchases: Buy[],
-  review: Decisions,
-) {
+
+function shopping(input: {
+  readonly timeline: Timeline;
+  readonly ops: Operation[];
+  readonly catalog: Map<string, string>;
+  readonly purchases: Buy[];
+  readonly review: Decisions;
+  readonly currentSession: number;
+  readonly settings: SessionSettings;
+}) {
+  const { timeline, ops, catalog, purchases, review, currentSession, settings } = input;
   let q = timeline.initial;
   let needs = new Map<string, Ingredient>();
   const trips = new Map<number, Row[]>();
-  for (let trip = 0; ; trip++) {
+  const routeGapMs = settings.routeGapMinutes * MINUTE;
+  for (let trip = 0; trip <= currentSession; trip++) {
     const events = Arr.filter(ops, (o) => o.trip === trip);
-    const state = participantsOf(events);
-    const edited = applyEdits(timeline, q, events, needs, catalog, purchases, review);
-    q = edited.q;
-    const measuredKeys = new Set(
-      Arr.flatMap([...needs.values()], (n) => (n.amount === null ? [] : [edited.q.key(n)])),
-    );
+    q = applyEdits(timeline, q, events, needs, catalog, purchases, review);
     const rows = learning.arrange(
-      Arr.map([...needs.values()], (n) => rowOf(edited.q, n, purchases, trip, measuredKeys)),
-      learning.route(purchases, trip),
+      rowsFor(q, needs, purchases, trip),
+      learning.route(purchases, trip, routeGapMs),
     );
-    // Carry the learned order, never this trip’s manual rearrangement.
+    // Carry the learned order, never this session’s manual rearrangement.
     const beforeMoves = rows.slice();
     for (const op of events) move(rows, op);
     trips.set(trip, rows);
-    if (!state.closed) return { ...state, trip, rows, trips, checks: edited.checks };
+    if (trip === currentSession) {
+      const activeShoppers = [
+        ...new Set(Arr.flatMap(purchases, (b) => (b.trip === trip ? [b.membership] : []))),
+      ];
+      return { trip, rows, trips, activeShoppers };
+    }
     needs = carry(q, beforeMoves);
   }
+  const empty: string[] = [];
+  return { trip: currentSession, rows: [], trips, activeShoppers: empty };
 }
+
 export function project(operations: readonly Operation[]) {
   return projectAt(DateTime.toEpochMillis(DateTime.nowUnsafe()))(operations);
 }
+
 export const projectAt = (now: number) => (operations: readonly Operation[]) => {
   const review = decisions(operations);
   const unique = [...new Map(Arr.map(operations, (o) => [o.id, o])).values()];
   const root = canonical(unique);
   const catalog = catalogOf(unique, root);
   const ordered = unique.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const ops = Arr.map(ordered, (o) => ("item" in o ? { ...o, item: root(o.item) } : o));
+  const normalized = Arr.map(ordered, (o) => ("item" in o ? { ...o, item: root(o.item) } : o));
   // Explicit household names outrank cached labels on additions and recipe lines.
-  for (const op of ops) {
+  for (const op of normalized) {
     if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
   }
-  const timeline = quantities({ ops: [...ops].sort((a, b) => a.trip - b.trip), root });
+  const settings = settingsOf(normalized);
+  const { ops, currentSession } = sessionize({
+    ops: normalized,
+    root,
+    catalog,
+    settings,
+    choices: review.choices,
+    now,
+  });
+  const timeline = quantities({ ops, root });
   const q = timeline.current;
   const purchases = historyOf(ops, review);
-  const { checks, ...shop } = shopping(timeline, ops, catalog, purchases, review);
+  const shop = shopping({ timeline, ops, catalog, purchases, review, currentSession, settings });
   const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
     ...shop,
+    settings,
     units: timeline.catalogFor(shop.trips.values()),
     catalog,
     itemPhotos: photosOf(ops, root),
     purchases,
     restock,
     conflicts: review.conflicts,
-    ...planning.meals(ops, { ...shop, q, checks }, review, root, catalog),
+    recipes: planning.recipes(ops, review, root, catalog),
   };
 };

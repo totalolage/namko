@@ -36,15 +36,29 @@ export function sizes(history: Buy[]) {
     sizes: Arr.map(ranked, (x) => x.size),
   };
 }
-function sequences(buys: Buy[]) {
-  const groups = new Map<string, Set<string>>();
+function walks(buys: Buy[], routeGapMs: number): string[][] {
+  const byMember = new Map<string, Buy[]>();
   for (const buy of buys) {
-    const group = groups.get(buy.membership) ?? new Set<string>();
-    group.delete(buy.item);
-    group.add(buy.item);
-    groups.set(buy.membership, group);
+    const group = byMember.get(buy.membership) ?? [];
+    group.push(buy);
+    byMember.set(buy.membership, group);
   }
-  return groups;
+  const result: string[][] = [];
+  for (const group of byMember.values()) {
+    let current = new Set<string>();
+    let lastAt: number | undefined;
+    for (const buy of group) {
+      if (lastAt !== undefined && buy.at - lastAt >= routeGapMs) {
+        if (current.size > 1) result.push([...current]);
+        current = new Set<string>();
+      }
+      current.delete(buy.item);
+      current.add(buy.item);
+      lastAt = buy.at;
+    }
+    if (current.size > 1) result.push([...current]);
+  }
+  return result;
 }
 type Edges = Map<string, Map<string, number>>;
 function observe(edges: Edges, order: string[], weight: number) {
@@ -54,12 +68,15 @@ function observe(edges: Edges, order: string[], weight: number) {
     edges.set(item, before);
   }
 }
-function route(history: Buy[], trip: number) {
+function route(history: Buy[], trip: number, routeGapMs = 40 * 60_000) {
   const edges: Edges = new Map();
   for (const t of new Set(Arr.map(history, (b) => b.trip))) {
     if (t >= trip) continue;
-    for (const group of sequences(Arr.filter(history, (b) => b.trip === t)).values()) {
-      if (group.size > 1) observe(edges, [...group], 0.8 ** (trip - t - 1));
+    for (const walk of walks(
+      Arr.filter(history, (b) => b.trip === t),
+      routeGapMs,
+    )) {
+      observe(edges, walk, 0.8 ** (trip - t - 1));
     }
   }
   return edges;

@@ -1,20 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import type { Need } from "../core";
+import { kitchenNeeds, type Need } from "../core";
 import { household, ids } from "../operations-fixture";
 import {
+  kitchenAdditions,
   needKey,
   needLine,
   needTitle,
   remaining,
-  shortage,
-  shortageAfter,
   showsStock,
-  stockedShortages,
   stockOutcome,
   stockRange,
-  toBuy,
   withStock,
 } from "./kitchen";
 import {
@@ -23,7 +20,6 @@ import {
   recipeChanges,
   recipeDraft,
   recipeIntent,
-  selectIntent,
   withNewUnits,
 } from "./plan";
 
@@ -120,7 +116,7 @@ describe("recipe units and to-taste ingredients", () => {
 
   test("unit terms pass errors and non-recipe intents through untouched", () => {
     expect(withNewUnits([])({ ok: false, error: "x" })).toEqual({ ok: false, error: "x" });
-    const check = { kind: "plan", recipe: "r", batch: "b", multiplier: 1 } as const;
+    const check = { kind: "unit", unit: "hrnek" } as const;
     expect(withNewUnits([])({ ok: true, value: [check] })).toEqual({ ok: true, value: [check] });
   });
 });
@@ -144,8 +140,7 @@ describe("kitchen stock at home (P5)", () => {
     );
     const recipe = home.list().recipes[0];
     if (recipe === undefined) throw new Error("missing recipe");
-    home.send("f", selectIntent(ids("b"))(recipe));
-    const needs = home.list().kitchen;
+    const needs = kitchenNeeds([{ recipe: recipe.recipe, multiplier: 1 }], home.list());
     const find = (name: string): Need => {
       const need = Arr.findFirst(needs, (n) => n.name === name).pipe(Option.getOrUndefined);
       if (need === undefined) throw new Error(name);
@@ -159,28 +154,29 @@ describe("kitchen stock at home (P5)", () => {
     expect(salt).toMatchObject({ amount: null, toTaste: true });
     expect(stockRange(milk)).toEqual({ max: 2, step: 0.1 });
     expect(stockRange(salt)).toEqual({ max: 0, step: 1 });
-    expect(shortage(milk)).toBe("2");
     expect(remaining(0.5)(milk)).toBe(1.5);
-    expect(shortageAfter(0.5)(milk)).toBe("1,5");
     expect(remaining(2)(milk)).toBe(0);
     expect(remaining(5)(milk)).toBe(0);
     expect(remaining(1)(salt)).toBeNull();
-    expect(shortageAfter(1)(salt)).toBe("");
   });
 
   test("only checked needs with something left to buy continue", () => {
     const { needs, milk, salt } = kitchen();
     const missing = new Set([needKey(milk), needKey(salt)]);
-    expect(toBuy({ needs, missing, stock: new Map() })).toEqual([milk, salt]);
+    const additions = (stock: ReadonlyMap<string, number>) =>
+      kitchenAdditions({ needs, missing, stock });
+    expect(additions(new Map())).toMatchObject([
+      { kind: "add", amount: 2 },
+      { kind: "add", amount: null },
+    ]);
     const half = withStock({ need: milk, amount: 1.5 })(new Map());
-    expect(toBuy({ needs, missing, stock: half })).toEqual([milk, salt]);
-    expect(stockedShortages(half)([milk]).get(needKey(milk))).toBe("0,5");
+    expect(additions(half)).toMatchObject([{ amount: 0.5 }, { amount: null }]);
     const plenty = withStock({ need: milk, amount: 2 })(half);
-    expect(toBuy({ needs, missing, stock: plenty })).toEqual([salt]);
-    const prior = { ...milk, share: 2, current: 2, proposed: 2 };
-    expect(toBuy({ needs: [prior], missing, stock: plenty })).toEqual([prior]);
+    expect(additions(plenty)).toEqual([
+      { kind: "add", item: salt.item, unit: "", amount: null, name: salt.name },
+    ]);
     expect(needKey({ ...salt, amount: 1 })).not.toBe(needKey(salt));
-    expect(toBuy({ needs, missing: new Set(), stock: plenty })).toEqual([]);
+    expect(kitchenAdditions({ needs, missing: new Set(), stock: plenty })).toEqual([]);
   });
 
   test("rows read their total, its equivalent, to taste and the stock outcome", () => {

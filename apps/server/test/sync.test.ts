@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?cupSizes=1&packSizes=1&itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?sessionSettings=1&cupSizes=1&packSizes=1&itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -198,12 +198,12 @@ test(
   "invalid batches store nothing",
   run(
     Effect.gen(function* () {
-      const good = op(root, { kind: "join" });
+      const good = op(root, { kind: "unit", unit: "balení" });
       const invalid = { status: 400, body: { error: "invalid" } };
       const batches = [
         [good, op(root, { kind: "add" })],
-        [good, op(ana, { kind: "join" })],
-        [good, { ...op(root, { kind: "join" }), v: 2 }],
+        [good, op(ana, { kind: "unit", unit: "balení" })],
+        [good, { ...op(root, { kind: "unit", unit: "balení" }), v: 2 }],
         [op(root, { kind: "teleport" })],
       ];
       const replies = yield* Effect.forEach(batches, (batch) => push(rootEmail, root, batch), {
@@ -234,10 +234,10 @@ test(
   "an operation ID owned by another membership rejects the whole batch",
   run(
     Effect.gen(function* () {
-      const shared = op(root, { kind: "join" });
+      const shared = op(root, { kind: "unit", unit: "balení" });
       yield* push(rootEmail, root, [shared]);
       const clash = yield* push(anaEmail, ana, [
-        op(ana, { kind: "join" }),
+        op(ana, { kind: "unit", unit: "balení" }),
         { ...shared, membership: ana },
       ]);
       expect(clash).toEqual({ status: 409, body: { error: "id-conflict", id: shared.id } });
@@ -304,7 +304,7 @@ test(
       const pair = Effect.all([nextLine, nextLine], { concurrency: 1 });
       const opened = yield* pair;
       expect(opened).toEqual(["event: cursor", 'data: {"cursor":0}']);
-      yield* push(rootEmail, root, [op(root, { kind: "join" })]);
+      yield* push(rootEmail, root, [op(root, { kind: "unit", unit: "balení" })]);
       const committed = yield* pair;
       expect(committed).toEqual(["event: cursor", 'data: {"cursor":1}']);
       yield* harness
@@ -525,6 +525,42 @@ test(
       });
       const resumed = yield* pull(anaEmail, ana, 2);
       expect(resumed.body).toEqual({ operations: [cup], cursor: 3, more: false });
+      const settings = op(root, {
+        kind: "settings",
+        activeIdleMinutes: 45,
+        doneIdleMinutes: 15,
+        routeGapMinutes: 30,
+      });
+      yield* push(rootEmail, root, [settings]);
+      const manualShops = yield* harness
+        .as(anaEmail)
+        .call("GET", `/api/sync/pull?cupSizes=1&packSizes=1&membership=${ana}&cursor=3`);
+      expect(manualShops).toEqual({
+        status: 426,
+        body: { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 10 },
+      });
+      const upgraded = yield* pull(anaEmail, ana, 3);
+      expect(upgraded.body).toEqual({ operations: [settings], cursor: 4, more: false });
+    }),
+  ),
+);
+
+test(
+  "pending retired operations queued before upgrade still drain cleanly alongside new edits",
+  run(
+    Effect.gen(function* () {
+      const legacyJoin = op(root, { kind: "join" });
+      const added = op(root, { kind: "add", item: "tea", name: "Čaj", unit: "ks", amount: 1 });
+      const pushed = yield* push(rootEmail, root, [legacyJoin, added]);
+      expect(pushed).toEqual({
+        status: 200,
+        body: { accepted: [legacyJoin.id, added.id], duplicate: [], superseded: [] },
+      });
+      const pulled = yield* page(anaEmail, ana, 0);
+      expect(pulled.operations).toMatchObject([
+        { id: legacyJoin.id, kind: "join" },
+        { id: added.id, kind: "add" },
+      ]);
     }),
   ),
 );

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
 import { setLocale } from "../../locale";
+import { foldMinHeight } from "../../ui/anchor";
 import { household } from "../operations-fixture";
 import {
   mergeIntent,
@@ -18,10 +19,11 @@ test("history is searchable after one trip and re-adding prefills the last size 
   const home = household();
   home.send("f", { kind: "add", item: "yog", name: "Jogurt", unit: "ks", amount: 2 });
   home.send("f", { kind: "buy", item: "yog", unit: "ks", amount: 2, purchase: "p1" });
-  home.send("f", { kind: "finish", everyone: false });
+  home.advance(21);
   const list = home.list();
   expect(suggestions(list)).toEqual([]);
   const [past] = pastItems("jog")(list);
+  expect(list.rows).toEqual([]);
   expect(past?.name).toBe("Jogurt");
   expect(past === undefined ? undefined : pastDraft(past)).toEqual({
     name: "Jogurt",
@@ -106,4 +108,20 @@ test("merge prompts follow the active language and keep household names", () => 
     prompt: "Об’єднати «Cibule červená» з:",
     kept: "Cibule",
   });
+});
+
+test("pantry keeps searchable purchases below short, empty and overflowing suggestion lists", () => {
+  const home = household();
+  home.send("f", { kind: "add", name: "Mléko", item: "milk", amount: 1, unit: "l" });
+  home.send("f", { kind: "buy", purchase: "p", item: "milk", amount: 1, unit: "l" });
+  const list = home.list();
+  expect(suggestions(list)).toEqual([]);
+  expect(pastItems("mleko")(list)[0]?.item).toBe("milk");
+  for (const viewport of [0, 360, 610]) {
+    const minHeight = foldMinHeight({ viewport, windowHeight: 780 });
+    expect(minHeight).toBe(viewport || 780);
+    for (const height of [0, 165, 900]) {
+      expect(Math.max(height, minHeight)).toBeGreaterThanOrEqual(viewport);
+    }
+  }
 });

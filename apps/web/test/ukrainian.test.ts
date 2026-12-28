@@ -10,7 +10,7 @@ import { smartLaunchTarget } from "../../../packages/core/src/home";
 import type { ClientState, Members } from "../src/household";
 import { type Availability, judge } from "../src/install/release";
 import { load } from "./etsx";
-import { by, op, ready } from "./fixtures";
+import { by, op, ready, yesterday } from "./fixtures";
 
 // Text resolves when rendered, so swapping the locale module switches every screen to Ukrainian.
 // Bun shares modules between test files: restore Czech afterwards.
@@ -35,7 +35,6 @@ const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
 const { units } = projection([]);
 const cancelsJana = /Невикористані запрошення буде скасовано: jana@example.com\./;
-const carriesMilk = /Перейде до наступних покупок.*Mléko/s;
 const importedName = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ name: Schema.String })),
 );
@@ -63,7 +62,7 @@ const open = (state: ClientState) =>
         s.expectHas(Perform);
         s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
       }
-      s.click(button("Список"));
+      s.click(button("Покупки"));
     }
     return s;
   });
@@ -78,9 +77,11 @@ describe("Ukrainian text and numbers", () => {
 
   test("a single usual size reads in Ukrainian", () => {
     const operations = [
-      op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
-      op({ kind: "buy", item: "milk", unit: "l", amount: 12, purchase: "a", label: "12-pack" }),
-      op({ kind: "finish", everyone: false }),
+      ...yesterday([
+        op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
+        op({ kind: "buy", item: "milk", unit: "l", amount: 12, purchase: "a", label: "12-pack" }),
+      ]),
+
       by({ membership: "me", trip: 1 })({
         kind: "add",
         item: "milk",
@@ -184,12 +185,10 @@ describe("Ukrainian shopping", () => {
     expect(
       run(
         Effect.gen(function* () {
-          const s = yield* open(
-            ready([milk, by({ membership: "olena", trip: 0 })({ kind: "join" })]),
-          );
+          const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
           s.expect(heading("Покупки")).toExist();
-          s.expect(Locator.text("Купує 1 учасник.")).toExist();
+          s.expect(Locator.text("Куплено 0 з 1")).toExist();
           s.expect(HtmlLocator.role("checkbox", { name: "Купити Mléko" })).toExist();
           s.expect(Locator.text("1,5 l")).toExist();
           s.type(HtmlLocator.role("combobox", { name: "Товар" }), "Йогурт").type(
@@ -209,7 +208,7 @@ describe("Ukrainian shopping", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("План")).click(button("+ Новий рецепт"));
+          s.click(button("Книга рецептів")).click(button("+ Новий рецепт"));
           const ingredient = HtmlLocator.role("combobox", { name: "Інгредієнт" });
           s.focus(ingredient);
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
@@ -241,10 +240,8 @@ describe("Ukrainian shopping", () => {
               { item: "salt", name: "Сіль", unit: "", amount: null, toTaste: true },
             ],
           });
-          const s = yield* open(
-            ready([dish, op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 })]),
-          );
-          s.click(button("План")).click(button("+ Новий рецепт"));
+          const s = yield* open(ready([dish]));
+          s.click(button("Книга рецептів")).click(button("+ Новий рецепт"));
           const unit = HtmlLocator.role("combobox", { name: "Одиниця" });
           s.type(unit, "щіпка");
           s.expectMount(RevealOption({ key: "unit-0-options" }));
@@ -252,7 +249,9 @@ describe("Ukrainian shopping", () => {
           s.expect(Locator.text("Нова одиниця, збережеться з рецептом.")).toExist();
           s.click(HtmlLocator.role("checkbox", { name: "За смаком" }));
           s.expect(unit).toBeAbsent();
-          s.click(button("Скасувати")).click(button("Перевірка на кухні"));
+          s.click(button("Скасувати"))
+            .click(button("Вибрати Борщ"))
+            .click(button("Перевірка на кухні"));
           s.expect(dialog("Чого бракує вдома?")).toExist();
           s.expect(button("Сіль За смаком")).toExist();
           s.click(button("Буряк · 1 kg"));
@@ -314,7 +313,7 @@ describe("Ukrainian shopping", () => {
               blobs: { [sha]: "blob:borscht" },
             }),
           );
-          s.click(button("План")).click(button("Борщ")).click(button("Змінити"));
+          s.click(button("Книга рецептів")).click(button("Борщ")).click(button("Змінити"));
           const editor = dialog("Змінити рецепт");
           s.click(Locator.inside(editor, button("Змінити зображення")));
           const imageDialog = dialog("Зображення рецепта");
@@ -361,21 +360,7 @@ describe("Ukrainian shopping", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("finishing the trip reviews carryover in Ukrainian", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const s = yield* open(ready([milk, op({ kind: "join" })]));
-          s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Завершити покупки"));
-          s.expect(dialog("Завершити покупки")).toHaveText(carriesMilk);
-          s.click(Locator.inside(dialog("Завершити покупки"), button("Назад до списку")));
-          s.expect(dialog("Завершити покупки")).toBeAbsent();
-        }),
-      ),
-    ).resolves.toBeUndefined());
-
-  test("the Home dashboard reads onboarding, recommendations and missing ingredients in Ukrainian", () =>
+  test("the Home dashboard reads onboarding, recommendations and navigation in Ukrainian", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -399,18 +384,16 @@ describe("Ukrainian shopping", () => {
             Msg.ChangedClient({
               state: ready([
                 milk,
-                op({ kind: "buy", item: "milk", unit: "l", amount: 1.5, purchase: "pm" }),
                 borscht,
-                op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
                 op({ kind: "add", item: "butter", name: "Масло", unit: "g", amount: 50 }),
-                op({ kind: "finish", everyone: true }),
               ]),
             }),
           );
           active.expectHas(Perform);
           active.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
           active.expect(heading("Час за покупками")).toExist();
-          active.expect(Locator.text("Бракує: Масло")).toExist();
+          active.expect(button("Книга рецептів")).toExist();
+          active.expect(button("Комора")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

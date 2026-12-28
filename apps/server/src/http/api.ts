@@ -67,7 +67,9 @@ const needsCupSizes = Schema.is(
     pack: Schema.Struct({ amount: Schema.Finite }),
   }),
 );
+const needsSessionSettings = Schema.is(Schema.Struct({ kind: Schema.Literal("settings") }));
 const PullQuery = Schema.Struct({
+  sessionSettings: Schema.optional(Schema.Literal("1")),
   cupSizes: Schema.optional(Schema.Literal("1")),
   packSizes: Schema.optional(Schema.Literal("1")),
   shoppingEdits: Schema.optional(Schema.Literal("1")),
@@ -309,6 +311,8 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.sessionSettings === undefined && Arr.some(page.operations, needsSessionSettings))
+    return upgradeRequired(10);
   if (input.cupSizes === undefined && Arr.some(page.operations, needsCupSizes))
     return upgradeRequired(9);
   if (input.packSizes === undefined && Arr.some(page.operations, needsPackSizes))

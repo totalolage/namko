@@ -1,5 +1,7 @@
 # Namko user flows
 
+> The joining, finishing, meal plan and cooking states (L8, P4, F1–F5, C0–C2 and S2) are a historical record. PRODUCT.md replaced them with automatic shopping sessions and a cookbook kitchen check.
+
 The [product](../../PRODUCT.md) and [technical design](../../TECHNICAL.md) define the behavior. Each code below identifies an entry point in the [screen gallery](screens.html). All example names, ingredients, packages, habits and meals belong to a fictional household. New installations start empty.
 
 ## Access and installation

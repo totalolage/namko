@@ -1,17 +1,9 @@
 import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
-import {
-  baseAmount as kept,
-  needKey,
-  toBuy as needsCheck,
-  remainder,
-  stockStops,
-} from "../../../../../packages/core/src/stock";
+import { needKey, stockStops } from "../../../../../packages/core/src/stock";
 import { t } from "../../locale";
 import type { Intent, Need } from "../core";
-import { formatNumber, formatQuantity, parseAmount } from "../format";
-import type { Checked } from "../shopping/purchase";
-import { collect } from "../submit";
+import { formatQuantity } from "../format";
 import { toTaste } from "../units/units";
 
 /** Kitchen check needs grouped by household item. Units that do not convert stay apart. */
@@ -34,22 +26,14 @@ export function needGroups(needs: readonly Need[]): NeedGroup[] {
   return groups;
 }
 
-export { needKey };
+export { needKey } from "../../../../../packages/core/src/stock";
 
 /** A typed amount that is not a number, named by its ingredient. */
 export const amountError = (name: string) =>
   t(`Množství u „${name}“ musí být číslo.`, `Кількість для «${name}» має бути числом.`);
 
-export const remaining = (stock: number) => (need: Need) => remainder({ need, stock });
-
-/** The shortfall left after home stock, as typed text (P7). */
-export const shortageAfter = (stock: number) => (need: Need) => {
-  const left = remaining(stock)(need);
-  return left === null ? "" : formatNumber(left);
-};
-
-/** The proposed shortfall to buy, as typed text (P7). */
-export const shortage = shortageAfter(0);
+export const remaining = (stock: number) => (need: Need) =>
+  need.amount === null ? null : Math.max(0, Number((need.amount - stock).toFixed(9)));
 
 /** A stock slider's range: up to the recipe requirement, in the need's own unit. */
 export const stockRange = (need: Need) => {
@@ -57,17 +41,20 @@ export const stockRange = (need: Need) => {
   return { max, step: max > 0 ? max / stockStops({ amount: max, unit: need.unit }) : 1 };
 };
 
-/** Keep a fully covered row only when an earlier recipe contribution needs clearing. */
-export const toBuy = (input: {
+/** The list already holds current. Only the missing quantity is added. */
+export function kitchenAdditions(input: {
   readonly needs: readonly Need[];
   readonly missing: ReadonlySet<string>;
   readonly stock: ReadonlyMap<string, number>;
-}) =>
-  Arr.filter(input.needs, (need) => {
+}): Intent[] {
+  return Arr.flatMap(input.needs, (need) => {
     const key = needKey(need);
-    if (!input.missing.has(key)) return false;
-    return needsCheck({ need, stock: input.stock.get(key) ?? 0 });
+    if (!input.missing.has(key)) return [];
+    const amount = remaining(input.stock.get(key) ?? 0)(need);
+    if (amount === 0) return [];
+    return [{ kind: "add", item: need.item, name: need.name, unit: need.unit, amount }];
   });
+}
 
 type Quantity = (quantity: { readonly amount: number | null; readonly unit: string }) => string;
 
@@ -108,73 +95,11 @@ export const withStock =
   (stock: ReadonlyMap<string, number>): ReadonlyMap<string, number> =>
     new Map(stock).set(needKey(change.need), change.amount);
 
-/**
- * Confirms a kitchen check row. The list total becomes the kept amount plus the typed
- * shortfall, and that shortfall is recorded as the recipe share.
- */
-export const checkIntent =
-  (text: string) =>
-  (need: Need): Checked<Intent> => {
-    const base = { kind: "check", item: need.item, name: need.name, unit: need.unit } as const;
-    if (need.amount === null)
-      return { ok: true, value: { ...base, amount: null, share: null, expected: null } };
-    const parsed = parseAmount(text);
-    if (Option.isNone(parsed)) return { ok: false, error: amountError(need.name) };
-    const share = parsed.value ?? 0;
-    const amount = Number((kept(need) + share).toFixed(9));
-    return { ok: true, value: { ...base, amount, share, expected: need.amount } };
-  };
-
-/** Needs whose recipe share changed after review (P6). The list waits for confirmation. */
-export const changedNeeds = (needs: readonly Need[]) =>
-  Arr.filter(needs, (need) => need.reviewed && need.changed);
-
-/** The proposed total for a changed need, as typed text (P6). */
-export const proposedTotal = (need: Need) =>
-  need.proposed === null ? "" : formatNumber(need.proposed);
-
-/** Confirms a reviewed total. Non-recipe amounts already on the list are kept. */
-export const reviewIntent =
-  (text: string) =>
-  (need: Need): Checked<Intent> => {
-    const parsed = parseAmount(text);
-    if (Option.isNone(parsed)) return { ok: false, error: amountError(need.name) };
-    const amount = parsed.value ?? 0;
-    const share = Math.max(0, Number((amount - kept(need)).toFixed(9)));
-    return {
-      ok: true,
-      value: {
-        kind: "check",
-        item: need.item,
-        name: need.name,
-        unit: need.unit,
-        amount,
-        share,
-        expected: need.amount,
-      },
-    };
-  };
-
 const listed = (quantity: string) => t(`Na seznamu ${quantity}`, `У списку ${quantity}`);
 
 /** What the list already holds for a need, shown beside it in the kitchen check. */
 export const needDetail = (need: Need) =>
   need.current === null ? "" : listed(formatQuantity({ amount: need.current, unit: need.unit }));
-
-/** Each need's suggested amount to buy after home stock, keyed for editing (P7). */
-export const stockedShortages = (stock: ReadonlyMap<string, number>) => (needs: readonly Need[]) =>
-  new Map(
-    Arr.map(
-      needs,
-      (need) => [needKey(need), shortageAfter(stock.get(needKey(need)) ?? 0)(need)] as const,
-    ),
-  );
-
-/** Each need's suggested amount to buy, keyed for editing (P7). */
-export const shortages = stockedShortages(new Map());
-
-export const amountOf = (amounts: ReadonlyMap<string, string>) => (need: Need) =>
-  amounts.get(needKey(need)) ?? "";
 
 /** Selects an unselected key and unselects a selected one. */
 export const toggleKey =
@@ -184,12 +109,3 @@ export const toggleKey =
     if (!next.delete(key)) next.add(key);
     return next;
   };
-
-export const withAmount =
-  (change: { readonly need: Need; readonly text: string }) =>
-  (amounts: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
-    new Map(amounts).set(needKey(change.need), change.text);
-
-/** Every checked need as an intent, or the first invalid amount (P7). */
-export const checkAll = (amounts: ReadonlyMap<string, string>) => (needs: readonly Need[]) =>
-  collect(Arr.map(needs, (need) => checkIntent(amountOf(amounts)(need))(need)));

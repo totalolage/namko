@@ -12,7 +12,7 @@ import type { Operation } from "../../../packages/core/src/operations";
 import { stockStops } from "../../../packages/core/src/stock";
 import { Action } from "../src/app/messages";
 import type { Intent } from "../src/household";
-import { kitchenNeeds, remainder, stockAt, stockStep, stockText, toBuy } from "../src/kitchen";
+import { remainder, stockAt, stockStep, stockText } from "../src/kitchen";
 import { type Need, projection } from "../src/present";
 import { blankLink, judgeLink, sectionedUnitLookup, unitLookup, unitNamed } from "../src/units";
 import { load } from "./etsx";
@@ -46,7 +46,7 @@ const open = (operations: readonly Operation[]) =>
       }) === "home"
     ) {
       performed(s, { _tag: "LoadMembers" });
-      s.click(button("Seznam"));
+      s.click(button("Nákup"));
     }
     return s;
   });
@@ -78,7 +78,6 @@ const chilli = op({
     salt,
   ],
 });
-const plan = op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 });
 const plurals = op({
   kind: "link",
   from: "konzerva",
@@ -165,7 +164,7 @@ describe("recipe units", () => {
   const unit = combobox("Jednotka");
   const editing = Effect.map(open([chilli]), (s) =>
     s
-      .click(button("Plán"))
+      .click(button("Kuchařka"))
       .click(button("+ Nový recept"))
       .type(textbox("Název jídla"), "Salsa")
       .type(combobox("Surovina"), "Cibule"),
@@ -201,7 +200,7 @@ describe("recipe units", () => {
       run(
         Effect.gen(function* () {
           const s = yield* open([chilli, op({ kind: "unit", unit: "ks." })]);
-          s.click(button("Plán"))
+          s.click(button("Kuchařka"))
             .click(button("+ Nový recept"))
             .type(textbox("Název jídla"), "Salsa")
             .type(combobox("Surovina"), "Cibule");
@@ -231,7 +230,7 @@ describe("recipe units", () => {
             ],
           });
           const s = yield* open([omelette]);
-          s.click(button("Plán")).click(button("Omeleta")).click(button("Upravit"));
+          s.click(button("Kuchařka")).click(button("Omeleta")).click(button("Upravit"));
           const unit1 = Locator.attr("id", "unit-1-input");
           s.type(unit1, "ks.");
           s.expectMount(RevealOption({ key: "unit-1-options" }));
@@ -346,7 +345,7 @@ describe("recipe units", () => {
       run(
         Effect.gen(function* () {
           const s = yield* open([chilli]);
-          s.click(button("Plán")).click(button("Chilli"));
+          s.click(button("Kuchařka")).click(button("Chilli"));
           s.expect(Locator.text("Sůl · Podle chuti")).toExist();
           s.expect(Locator.text("Čerstvé fazole · 2 konzervy")).toExist();
           s.click(button("Upravit")).click(button("Zavřít"));
@@ -363,7 +362,7 @@ describe("recipe units", () => {
           const packUnit = op({ kind: "unit", unit: "balení" });
           const s = yield* open([onion, packUnit, chilli, contents]);
           s.expectMount(RevealNext({ key: "onion/ks/1/0" }));
-          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.click(button("Kuchařka")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Polévka");
           s.type(combobox("Surovina"), "Cibule");
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
@@ -456,10 +455,6 @@ describe("kitchen stock", () => {
     unit: "konzerva",
     amount: 2,
     current: null,
-    share: null,
-    proposed: null,
-    changed: false,
-    reviewed: false,
     ...fields,
   });
 
@@ -479,12 +474,10 @@ describe("kitchen stock", () => {
       }
   });
 
-  test("stock lowers the purchase to nothing but still shrinks an earlier contribution", () => {
+  test("stock reduces shortages and leaves unmeasured needs unmeasured", () => {
     expect(remainder({ need: need({}), stock: 0.5 })).toBe(1.5);
     expect(remainder({ need: need({}), stock: 3 })).toBe(0);
-    expect(toBuy({ need: need({}), stock: 2 })).toBe(false);
-    expect(toBuy({ need: need({ share: 2, current: 2, proposed: 2 }), stock: 2 })).toBe(true);
-    expect(toBuy({ need: need({ amount: null, unit: "" }), stock: 0 })).toBe(true);
+    expect(remainder({ need: need({ amount: null, unit: "" }), stock: 0 })).toBeNull();
   });
 
   test("counted stock reads in fractions with the right Czech form", () => {
@@ -500,23 +493,15 @@ describe("kitchen stock", () => {
     expect(stockText(units)({ amount: 0.5, unit: "kg" })).toBe("0,5 kg");
   });
 
-  test("a need the plan dropped is asked about once", () => {
-    const dropped = need({ amount: 0, share: 2, changed: true });
-    expect(kitchenNeeds([dropped, need({})])).toEqual({ reviewing: true, needs: [dropped] });
-    expect(kitchenNeeds([{ ...dropped, changed: false }, need({})]).needs).toEqual([need({})]);
-  });
-
-  const kitchen = Effect.map(open([plurals, contents, chilli, plan]), (s) =>
-    s.click(button("Plán")).click(button("Kontrola v kuchyni")),
+  const kitchen = Effect.map(open([plurals, contents, chilli]), (s) =>
+    s.click(button("Kuchařka")).click(button("Vybrat Chilli")).click(button("Kontrola v kuchyni")),
   );
   const cans = button("Loupaná rajčata · 2 konzervy 800 g celkem");
   const check = (amount: number) => ({
-    kind: "check" as const,
+    kind: "add" as const,
     ...tomatoes,
     unit: "konzerva",
     amount,
-    share: amount,
-    expected: 2,
   });
 
   test("a chosen need slides its stock and buys only the rest", () =>
@@ -553,32 +538,12 @@ describe("kitchen stock", () => {
           s.click(button("Sůl Podle chuti")).click(button("Pokračovat (1)"));
           s.click(button("Přidat na seznam"));
           recorded(s, {
-            kind: "check",
+            kind: "add",
             item: "salt",
             name: "Sůl",
             unit: "",
             amount: null,
-            share: null,
-            expected: null,
           });
-          s.expectNone();
-        }),
-      ),
-    ).resolves.toBeUndefined());
-
-  test("a changed plan confirms only the affected needs", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const doubled = op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 2 });
-          const s = yield* open([plurals, contents, chilli, plan, op(check(2)), doubled]);
-          s.expectMount(RevealNext({ key: "tomato/konzerva/1/0" }));
-          s.click(button("Plán")).click(button("Kontrola v kuchyni"));
-          s.expect(dialog("Změněné suroviny")).toExist();
-          s.expect(Locator.text("Čerstvé fazole · 4 konzervy")).toBeAbsent();
-          s.expect(textbox("Koupit kvůli receptům (konzerva)")).toHaveValue("4");
-          s.click(button("Potvrdit změny"));
-          recorded(s, { ...check(4), expected: 4 });
           s.expectNone();
         }),
       ),

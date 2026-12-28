@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
-import { project, projectAt } from "../src/list";
+import { kitchenNeeds, project, projectAt } from "../src/list";
 import type { Intent, Operation } from "../src/operations";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 function event(at: number, intent: Intent, trip = 0, membership = "m"): Operation {
   return { v: 1, id: String(at), membership, trip, at, ...intent };
@@ -16,41 +19,149 @@ function tick(at: number, amount: number, item = "milk", trip = 0, membership = 
     membership,
   );
 }
-const join = event(2, { kind: "join" });
-const close = event(5, { kind: "finish", everyone: false });
-const next = event(6, { kind: "add", ...milk, amount: 2 }, 1);
+
 test("late purchase reduces only carryover in either delivery order", () => {
   const late = tick(4, 1, "milk", 0, "b");
-  const done = { ...close, seen: [join.id] };
+  const next = event(2 * HOUR, { kind: "add", ...milk, amount: 2 }, 1);
   for (const events of [
-    [add, join, late, done, next],
-    [next, done, join, add, late],
+    [add, late, next],
+    [next, add, late],
   ]) {
-    const state = project(events);
+    const state = projectAt(2 * HOUR + 10)(events);
     expect(state.trip).toBe(1);
     expect(state.rows[0]?.due).toBe(4);
     expect(
-      project([...events, { ...event(7, { kind: "set", ...milk, amount: 8 }, 1), seen: [] }])
-        .conflicts,
+      projectAt(2 * HOUR + 20)([
+        ...events,
+        { ...event(2 * HOUR + 10, { kind: "set", ...milk, amount: 8 }, 1), seen: [] },
+      ]).conflicts,
     ).toHaveLength(1);
   }
 });
-test("editors cannot finish and every participant must finish unless overridden", () => {
-  expect(project([add, close]).trip).toBe(0);
-  const other = event(3, { kind: "join" }, 0, "b");
-  expect(project([join, other, close]).trip).toBe(0);
-  expect(project([join, other, close, event(7, { kind: "finish", everyone: true })]).trip).toBe(1);
+
+test("sessions seal automatically after active or completed idle windows and honor settings", () => {
+  const partial = [add, tick(10 * MINUTE, 1)];
+  // Partial shop stays open at 59 min, seals at 60 min carrying remaining 2 L.
+  expect(projectAt(69 * MINUTE)(partial).trip).toBe(0);
+  expect(projectAt(69 * MINUTE)(partial).rows[0]).toMatchObject({ amount: 3, due: 2, done: false });
+  expect(projectAt(70 * MINUTE)(partial).trip).toBe(1);
+  expect(projectAt(70 * MINUTE)(partial).rows[0]).toMatchObject({ amount: 2, due: 2, done: false });
+
+  // Completed list (0 remaining) seals after doneIdleMinutes (20 min).
+  const completed = [add, tick(10 * MINUTE, 3)];
+  expect(projectAt(29 * MINUTE)(completed).trip).toBe(0);
+  expect(projectAt(29 * MINUTE)(completed).rows[0]).toMatchObject({ due: 0, done: true });
+  expect(projectAt(30 * MINUTE)(completed).trip).toBe(1);
+  expect(projectAt(30 * MINUTE)(completed).rows).toEqual([]);
+
+  // Undone buy does not start or seal a session.
+  const undone = [
+    add,
+    tick(10 * MINUTE, 3),
+    event(11 * MINUTE, { kind: "undo", purchase: String(10 * MINUTE) }),
+  ];
+  expect(projectAt(5 * HOUR)(undone).trip).toBe(0);
+  expect(projectAt(5 * HOUR)(undone).rows[0]).toMatchObject({ due: 3, done: false });
+
+  // Synced settings override default thresholds.
+  const custom = event(0, {
+    kind: "settings",
+    activeIdleMinutes: 15,
+    doneIdleMinutes: 5,
+    routeGapMinutes: 10,
+  });
+  expect(projectAt(25 * MINUTE)([custom, ...partial]).trip).toBe(1);
+  expect(projectAt(15 * MINUTE)([custom, ...completed]).trip).toBe(1);
 });
+
+test("resolved duplicate purchases do not trigger premature completed-list rollover", () => {
+  const needTwo = event(1, { kind: "add", ...milk, amount: 2 });
+  const buyA = tick(10 * MINUTE, 1, "milk", 0, "m");
+  const buyB = tick(10 * MINUTE + 1000, 1, "milk", 0, "b");
+  const conflict = projectAt(11 * MINUTE)([needTwo, buyA, buyB]).conflicts[0]?.id ?? "";
+  const resolved = [
+    needTwo,
+    buyA,
+    buyB,
+    event(11 * MINUTE, { kind: "resolve", conflict, choice: "Jeden nákup" }),
+  ];
+  // Only 1 of 2 litres counts after "Jeden nákup", so at 21 min the session must stay open.
+  const at21 = projectAt(31 * MINUTE)(resolved);
+  expect(at21.trip).toBe(0);
+  expect(at21.rows[0]).toMatchObject({ amount: 2, due: 1, done: false });
+  expect(at21.activeShoppers).toEqual(["m"]);
+  // After activeIdleMinutes (60 min), it seals and carries the 1 L remainder.
+  const at70 = projectAt(70 * MINUTE)(resolved);
+  expect(at70.trip).toBe(1);
+  expect(at70.rows[0]).toMatchObject({ amount: 1, due: 1, done: false });
+});
+
+test("historical finish operations still seal legacy trips during replay", () => {
+  const legacyJoin: Operation = { v: 1, id: "j", membership: "m", trip: 0, at: 2, kind: "join" };
+  const legacyFinish: Operation = {
+    v: 1,
+    id: "f",
+    membership: "m",
+    trip: 0,
+    at: 5,
+    kind: "finish",
+    everyone: true,
+  };
+  const state = projectAt(10)([add, legacyJoin, tick(3, 1), legacyFinish]);
+  expect(state.trip).toBe(1);
+  expect(state.rows[0]).toMatchObject({ amount: 2, due: 2, done: false });
+});
+
+test("resolved overlap and carryover edits govern completed-list rollover consistently", () => {
+  // Overlap resolved as "Pouze jednou": 2 L total, bought 2 L -> due 0 -> seals at 20 min.
+  const seed = tick(1, 1);
+  const addA = { ...event(2 * HOUR, { kind: "add", ...milk, amount: 2 }, 1), seen: [] };
+  const addB = {
+    ...event(2 * HOUR + 1, { kind: "add", ...milk, amount: 2 }, 1, "b"),
+    seen: [],
+  };
+  const overlapConflict = projectAt(2 * HOUR + 10)([seed, addA, addB]).conflicts[0]?.id ?? "";
+  const overlapOps = [
+    seed,
+    addA,
+    addB,
+    event(2 * HOUR + 2, { kind: "resolve", conflict: overlapConflict, choice: "Pouze jednou" }, 1),
+    tick(2 * HOUR + 5 * MINUTE, 2, "milk", 1),
+  ];
+  expect(projectAt(2 * HOUR + 24 * MINUTE)(overlapOps).trip).toBe(1);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(overlapOps).trip).toBe(2);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(overlapOps).rows).toEqual([]);
+
+  // Carryover set resolved as "Odečíst nákup": set 3 L - late 1 L = 2 L, bought 2 L -> due 0 -> seals at 20 min.
+  const lateBuy = tick(2, 1, "milk", 0, "b");
+  const editCarry = {
+    ...event(2 * HOUR, { kind: "set", ...milk, amount: 3 }, 1),
+    seen: [],
+  };
+  const carryConflict = projectAt(2 * HOUR + 10)([add, lateBuy, editCarry]).conflicts[0]?.id ?? "";
+  const carryOps = [
+    add,
+    lateBuy,
+    editCarry,
+    event(2 * HOUR + 2, { kind: "resolve", conflict: carryConflict, choice: "Odečíst nákup" }, 1),
+    tick(2 * HOUR + 5 * MINUTE, 2, "milk", 1),
+  ];
+  expect(projectAt(2 * HOUR + 24 * MINUTE)(carryOps).trip).toBe(1);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(carryOps).trip).toBe(2);
+  expect(projectAt(2 * HOUR + 25 * MINUTE)(carryOps).rows).toEqual([]);
+});
+
 test("retries deduplicate and independent purchases remain until first resolution", () => {
   const ops = [add, tick(2, 1), tick(2, 1), tick(3, 1, "milk", 0, "b")];
-  const state = project(ops);
+  const state = projectAt(10)(ops);
   expect(state.purchases).toHaveLength(2);
   const conflict = state.conflicts[0]?.id ?? "";
   const one = event(5, { kind: "resolve", conflict, choice: "Jeden nákup" });
   const both = event(4, { kind: "resolve", conflict, choice: "Oba nákupy" });
-  expect(project([...ops, one, both]).purchases).toHaveLength(1);
-  expect(project([...ops, both, one]).purchases).toHaveLength(2);
+  expect(projectAt(10)([...ops, one, both]).purchases).toHaveLength(1);
+  expect(projectAt(10)([...ops, both, one]).purchases).toHaveLength(2);
 });
+
 test("package decay handles all approved examples, undo and older shortcuts", () => {
   for (const [history, expected] of [
     [
@@ -65,46 +176,19 @@ test("package decay handles all approved examples, undo and older shortcuts", ()
     [[2, 12, 12, 12, 12, 12], [12]],
   ] as const) {
     const ops = Arr.map(history, (amount, i) => tick(i + 2, amount));
-    const row = project([add, ...ops]).rows[0];
+    const row = projectAt(100)([add, ...ops]).rows[0];
     expect(Arr.map(row?.usual ?? [], (b) => b.amount)).toEqual([...expected]);
     expect(row?.sizes).toHaveLength(2);
   }
   expect(
-    project([add, tick(2, 12), event(3, { kind: "undo", purchase: "2" })]).rows[0]?.usual,
+    projectAt(100)([add, tick(2, 12), event(3, { kind: "undo", purchase: "2" })]).rows[0]?.usual,
   ).toEqual([]);
 });
-test("plan changes preserve direct needs and purchased quantities", () => {
-  const recipe = event(2, {
-    kind: "recipe",
-    recipe: "r",
-    base: "",
-    name: "Каша",
-    ingredients: [{ ...milk, amount: 2 }],
-  });
-  const plan = event(3, { kind: "plan", recipe: "r", batch: "a", multiplier: 1 });
-  const ops = [event(1, { kind: "add", ...milk, amount: 1 }), recipe, plan];
-  expect(project(ops).kitchen[0]?.proposed).toBe(3);
-  ops.push(
-    event(4, { kind: "check", ...milk, share: 2, expected: 2 }),
-    tick(5, 1),
-    event(6, { kind: "plan", recipe: "r", batch: "a", multiplier: 0.5 }),
-  );
-  expect(project(ops).kitchen[0]).toMatchObject({ proposed: 2, current: 3, changed: true });
-  ops.push(event(7, { kind: "check", ...milk, amount: 2, share: 1, expected: 1 }));
-  expect(project(ops).rows[0]?.due).toBe(1);
-  ops.push(
-    event(8, { kind: "plan", recipe: "r", batch: "b", multiplier: 1 }),
-    event(9, { kind: "finish", everyone: true }),
-  );
-  expect(project(ops).cooking).toHaveLength(2);
-  ops.push(event(10, { kind: "cook", batch: "a" }, 1));
-  expect(project(ops).cooking[0]).toMatchObject({ batch: "b", missing: ["milk"] });
-  expect(project([...ops, tick(11, 1, "milk", 1)]).cooking[0]?.missing).toEqual([]);
-});
-test("kitchen groups exact units only and lists unmeasured ingredients once", () => {
+
+test("kitchenNeeds groups exact units only and lists unmeasured ingredients once", () => {
   const i = { item: "p", name: "Brambory" };
   const salt = { item: "s", name: "Sůl", unit: "", amount: null };
-  const state = project([
+  const state = projectAt(10)([
     event(1, {
       kind: "recipe",
       recipe: "r",
@@ -118,46 +202,67 @@ test("kitchen groups exact units only and lists unmeasured ingredients once", ()
         salt,
       ],
     }),
-    event(2, { kind: "plan", recipe: "r", batch: "a", multiplier: 1 }),
   ]);
-  expect(Arr.map(state.kitchen, (n) => [n.unit, n.amount])).toEqual([
+  const needs = kitchenNeeds([{ recipe: "r", multiplier: 1 }], state);
+  expect(Arr.map(needs, (n) => [n.unit, n.amount])).toEqual([
     ["kg", 1.5],
     ["ks", 3],
     ["", null],
   ]);
 });
-test("routes use each shopper's final ticks and ignore a one-off detour", () => {
+
+test("routes use each shopper's final ticks, split on personal pause and ignore a one-off detour", () => {
   const events: Operation[] = [];
-  for (let trip = 0; trip < 4; trip++) {
-    const start = trip * 10;
-    const first = trip === 3 ? "b" : "a";
+  for (let session = 0; session < 4; session++) {
+    const start = session * 2 * HOUR;
+    const first = session === 3 ? "b" : "a";
     events.push(
-      tick(start + 1, 1, first, trip),
-      tick(start + 2, 1, first === "a" ? "b" : "a", trip),
-      event(start + 3, { kind: "finish", everyone: true }, trip),
+      tick(start + 1, 1, first, session),
+      tick(start + 2, 1, first === "a" ? "b" : "a", session),
     );
   }
   const adds = Arr.map(["a", "b", "c"], (item, i) =>
-    event(51 + i, { kind: "add", ...milk, item }, 4),
+    event(8 * HOUR + i, { kind: "add", ...milk, item }, 4),
   );
-  expect(Arr.map(project([...events, ...adds]).rows, (r) => r.item)).toEqual(["b", "a", "c"]);
-  events.push(
-    tick(55, 1, "b", 4),
-    tick(56, 1, "a", 4),
-    event(57, { kind: "finish", everyone: true }, 4),
+  expect(Arr.map(projectAt(8 * HOUR + 10)([...events, ...adds]).rows, (r) => r.item)).toEqual([
+    "b",
+    "a",
+    "c",
+  ]);
+  events.push(tick(8 * HOUR + 5, 1, "b", 4), tick(8 * HOUR + 6, 1, "a", 4));
+  // After session 4 seals (2 hours later), b->a outweighs earlier a->b.
+  const laterAdds = Arr.map(["a", "b", "c"], (item, i) =>
+    event(10 * HOUR + i, { kind: "add", ...milk, item }, 5),
   );
-  expect(Arr.map(project([...events, ...adds]).rows, (r) => r.item)).toEqual(["a", "b", "c"]);
+  expect(Arr.map(projectAt(10 * HOUR + 10)([...events, ...laterAdds]).rows, (r) => r.item)).toEqual(
+    ["a", "b", "c"],
+  );
+
+  // Personal break >= routeGapMinutes (40 min) splits one shopper's walk while partner keeps session alive.
+  const snackBreak = [
+    tick(MINUTE, 1, "a", 0, "filip"),
+    tick(20 * MINUTE, 1, "x", 0, "partner"),
+    tick(50 * MINUTE, 1, "b", 0, "filip"),
+    event(3 * HOUR, { kind: "add", ...milk, item: "a" }),
+    event(3 * HOUR + 1, { kind: "add", ...milk, item: "b" }),
+  ];
+  // No a->b edge learned across Filip's 49-min break, so insertion order [a, b] stays untouched.
+  expect(Arr.map(projectAt(3 * HOUR + 10)(snackBreak).rows, (r) => r.item)).toEqual(["a", "b"]);
 });
-test("restock is optional, skipped only this trip or hidden indefinitely", () => {
+
+test("restock is optional, skipped only this session or hidden indefinitely", () => {
   const history = [add, tick(2, 1), tick(3, 1)];
-  expect(project(history).restock[0]?.name).toBe("Mléko");
+  expect(projectAt(10)(history).restock[0]?.name).toBe("Mléko");
   const skipped = event(4, { kind: "skip", item: "milk", forever: false });
-  expect(project([...history, skipped]).restock).toEqual([]);
-  expect(project([...history, skipped, close]).restock).toHaveLength(1);
+  expect(projectAt(10)([...history, skipped]).restock).toEqual([]);
+  // After the session seals (>60 min idle), a non-forever skip expires.
+  expect(projectAt(2 * HOUR)([...history, skipped]).restock).toHaveLength(1);
   expect(
-    project([...history, event(4, { kind: "skip", item: "milk", forever: true }), close]).restock,
+    projectAt(2 * HOUR)([...history, event(4, { kind: "skip", item: "milk", forever: true })])
+      .restock,
   ).toHaveLength(0);
 });
+
 test("recipe edits merge independent fields, surface collisions and preserve merged items", () => {
   const original = event(1, {
     kind: "recipe",
@@ -178,18 +283,24 @@ test("recipe edits merge independent fields, surface collisions and preserve mer
   });
   expect(project([...ops, other]).conflicts).toHaveLength(1);
 });
+
 test("different next lists retain overlapping additions until reviewed", () => {
+  const first = tick(2, 1);
+  const next = event(2 * HOUR, { kind: "add", ...milk, amount: 2 }, 1);
   const second = { ...next, id: "other", membership: "b", seen: [] };
-  const ops = [join, close, { ...next, seen: [] }, second];
-  const state = project(ops);
+  const ops = [first, { ...next, seen: [] }, second];
+  const state = projectAt(2 * HOUR + 10)(ops);
   expect(state.rows[0]?.due).toBe(4);
   expect(state.conflicts).toHaveLength(1);
   const conflict = state.conflicts[0]?.id ?? "";
   expect(
-    project([...ops, event(7, { kind: "resolve", conflict, choice: "Pouze jednou" }, 1)]).rows[0]
-      ?.due,
+    projectAt(2 * HOUR + 10)([
+      ...ops,
+      event(2 * HOUR + 5, { kind: "resolve", conflict, choice: "Pouze jednou" }, 1),
+    ]).rows[0]?.due,
   ).toBe(2);
 });
+
 test("volume conversion matches an integer millilitre oracle without touching counts", () => {
   for (let requested = 1; requested <= 8; requested++) {
     for (let bought = 0; bought <= 10000; bought += 137) {
@@ -202,7 +313,7 @@ test("volume conversion matches an integer millilitre oracle without touching co
         purchase: "partial",
       });
       const other = event(4, { kind: "add", ...milk, unit: "ks", amount: 2 });
-      const list = project([
+      const list = projectAt(10)([
         event(1, { kind: "add", ...milk, amount: requested }),
         topUp,
         buy,
@@ -215,6 +326,7 @@ test("volume conversion matches an integer millilitre oracle without touching co
     }
   }
 });
+
 test("restock scales the next interval by the actual last purchase", () => {
   const history = [add, tick(10, 1), tick(20, 3)];
   expect(projectAt(49)(history).restock).toEqual([]);
@@ -311,15 +423,14 @@ test("drag moves only the selected unit and teaches no route", () => {
   const bread = event(3, { kind: "add", ...milk, item: "bread", name: "Chléb", unit: "ks" });
   const drag = event(4, { kind: "move", item: "milk", unit: "karton", index: 2 });
   const events = [add, carton, bread];
-  const moved = project([...events, drag]);
+  const moved = projectAt(10)([...events, drag]);
   expect(Arr.map(moved.rows, (row) => row.unit)).toEqual(["l", "ks", "karton"]);
-  expect(moved.participants).toEqual([]);
-  const finish = event(6, { kind: "finish", everyone: true });
-  const joined = event(5, { kind: "join" });
-  expect(project([...events, drag, joined, finish]).rows).toEqual(
-    project([...events, joined, finish]).rows,
+  expect(moved.activeShoppers).toEqual([]);
+  const boughtBread = tick(5, 1, "bread");
+  expect(projectAt(2 * HOUR)([...events, drag, boughtBread]).rows).toEqual(
+    projectAt(2 * HOUR)([...events, boughtBread]).rows,
   );
   expect(
-    project([...events, event(4, { kind: "move", item: "milk", index: 2 })]).rows[2]?.unit,
+    projectAt(10)([...events, event(4, { kind: "move", item: "milk", index: 2 })]).rows[2]?.unit,
   ).toBe("l");
 });

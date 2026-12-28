@@ -1,5 +1,7 @@
 # Namko implementation roadmap
 
+> Milestones that mention joining or finishing a shop, planned batches or cooking predate automatic shopping sessions. PRODUCT.md describes the current behavior.
+
 The first usable milestone is a shared shopping list on two phones. Either shopper can add an item, lose signal, tick or undo it, restart the app and reconnect without losing work. Build that path before introducing meal planning or learned preferences.
 
 The [product specification](PRODUCT.md) defines behavior. The [technical specification](TECHNICAL.md) defines the stack and release constraints. Screen IDs refer to the [flow inventory](docs/design/flows.md) and [interactive gallery](docs/design/screens.html). See the [verification record](docs/verification.md) for current evidence and outstanding acceptance checks. Apply the [KvitBit adoption checks](docs/kvitbit.md) at the indicated steps.
