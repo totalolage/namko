@@ -75,21 +75,26 @@ export function PurchaseToast({
   const { dismissed, revert } = useQuickUndo(buy);
   if (dismissed === true) return null;
   const message = t(`V košíku: ${name}`, `У кошику: ${name}`);
-  const action = t("Vrátit", "Скасувати");
+  const action = t("Klepnutím vrátíte", "Торкніться, щоб повернути");
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={`${message}. ${action}`}
-      className="h-12 flex-row items-center gap-2 rounded-control bg-ink px-3"
-      onPress={tactile(revert)}
-    >
-      <Arrival origin={origin} />
-      <Text numberOfLines={1} className="flex-1 text-base text-white">
-        {name}
-      </Text>
-      <Text className="text-base font-bold text-white underline">{action}</Text>
-    </Pressable>
+    // Float over the list without resizing it. The side gaps keep the tick circles reachable.
+    <View pointerEvents="box-none" className="absolute inset-x-16 bottom-3 items-center">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={`${message}. ${action}`}
+        className="min-h-12 max-w-full flex-row items-center gap-3 rounded-full bg-ink py-2 pl-4 pr-5 shadow-lg"
+        onPress={tactile(revert)}
+      >
+        <Arrival origin={origin} />
+        <View className="shrink">
+          <Text numberOfLines={1} className="text-base font-bold text-white">
+            {name}
+          </Text>
+          <Text className="text-sm text-white">{action}</Text>
+        </View>
+      </Pressable>
+    </View>
   );
 }
 

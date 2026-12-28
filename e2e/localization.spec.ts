@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { expectNoHorizontalOverflow } from "./helpers";
+import { expectNoHorizontalOverflow, requireBox } from "./helpers";
 
 test.describe("Ukrainian first visit", () => {
   test.use({
@@ -28,6 +28,27 @@ test.describe("Ukrainian first visit", () => {
       await expect(page.getByText(title, { exact: true })).toBeVisible();
       await expectNoHorizontalOverflow(page);
     }
+  });
+
+  test("the purchase toast shows its whole undo instruction on a narrow phone", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.seedShoppingItem({ item: "item-milk", name: "Молоко", amount: 1, unit: "l" });
+    await household.push([{ kind: "join" }]);
+    await page.goto(`${origin}/app/list`);
+    await page.getByRole("checkbox", { name: "Молоко" }).click();
+    const toast = page.getByRole("button", { name: "У кошику: Молоко" });
+    const action = toast.getByText("Торкніться, щоб повернути", { exact: true });
+    await expect(action).toBeVisible();
+    const clipped = await action.evaluate(
+      (node) => node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight,
+    );
+    expect(clipped).toBe(false);
+    const bounds = await requireBox(toast, "toast");
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(320 - 64);
+    await page.screenshot({ path: test.info().outputPath("toast-uk.png") });
   });
 });
 
