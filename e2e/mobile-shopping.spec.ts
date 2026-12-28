@@ -899,58 +899,55 @@ async function tapOptionWithPrematureBlur(
 test.describe("shopping list touch scrolling", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a swipe stops at the last unchecked item and a second swipe reveals the basket", async ({
-    connectedPage: page,
-    household,
-    origin,
-  }) => {
-    await household.push([...apples, { kind: "join" }, buyApple(0)]);
-    await page.goto(`${origin}/app/`);
-    const list = page.getByLabel("Položky", { exact: true });
-    const offset = () => list.evaluate((node) => node.scrollTop);
-    await expect.poll(offset).toBeGreaterThan(300);
-    const edge = await offset();
-    await list.evaluate((node) => {
-      node.scrollTop -= 100;
-    });
-    await expect.poll(offset).toBe(edge - 100);
-    const box = await requireBox(list, "shopping list");
-    const session = await page.context().newCDPSession(page);
-    const swipe = async (distances = [0, 40, 100, 160, 220, 280]) => {
-      const start = Date.now() / 1000;
-      for (const [index, distance] of distances.entries()) {
+  // The shorter flick releases above the edge, so only momentum can reach it.
+  for (const [gesture, gap, distances] of [
+    ["drag", 100, [0, 40, 100, 160, 220, 280]],
+    ["flick", 180, [0, 35, 75, 120]],
+  ] as const) {
+    test(`a ${gesture} stops at the last unchecked item and a second swipe reveals the basket`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      await household.push([...apples, { kind: "join" }, buyApple(0)]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      const offset = () => list.evaluate((node) => node.scrollTop);
+      await expect.poll(offset).toBeGreaterThan(300);
+      const edge = await offset();
+      await list.evaluate((node, amount) => {
+        node.scrollTop -= amount;
+      }, gap);
+      await expect.poll(offset).toBe(edge - gap);
+      const box = await requireBox(list, "shopping list");
+      const session = await page.context().newCDPSession(page);
+      const swipe = async () => {
+        const start = Date.now() / 1000;
+        for (const [index, distance] of distances.entries()) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: distance === 0 ? "touchStart" : "touchMove",
+            timestamp: start + index * 0.016,
+            touchPoints: [{ x: box.x + 80, y: box.y + box.height - 30 - distance }],
+          });
+        }
         await session.send("Input.dispatchTouchEvent", {
-          type: distance === 0 ? "touchStart" : "touchMove",
-          timestamp: start + index * 0.016,
-          touchPoints: [{ x: box.x + 80, y: box.y + box.height - 30 - distance }],
+          type: "touchEnd",
+          touchPoints: [],
+          timestamp: start + distances.length * 0.016,
         });
+      };
+      try {
+        await swipe();
+        await expect.poll(offset).toBe(edge);
+        await sleep(900);
+        expect(await offset()).toBe(edge);
+        await swipe();
+        await expect(list.getByLabel("Vrátit Jablko 0", { exact: true })).toBeInViewport();
+      } finally {
+        await session.detach();
       }
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-        timestamp: start + distances.length * 0.016,
-      });
-    };
-    try {
-      await swipe();
-      await expect.poll(offset).toBe(edge);
-      await sleep(350);
-      expect(await offset()).toBe(edge);
-      // Release before the edge, so only momentum can carry the list across it.
-      await list.evaluate((node) => {
-        node.scrollTop -= 180;
-      });
-      await expect.poll(offset).toBe(edge - 180);
-      await swipe([0, 35, 75, 120]);
-      await expect.poll(offset).toBe(edge);
-      await sleep(350);
-      expect(await offset()).toBe(edge);
-      await swipe();
-      await expect(list.getByLabel("Vrátit Jablko 0", { exact: true })).toBeInViewport();
-    } finally {
-      await session.detach();
-    }
-  });
+    });
+  }
 });
 
 test.describe("mobile shopping touch unit picker", () => {
