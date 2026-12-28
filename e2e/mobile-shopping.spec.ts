@@ -864,7 +864,7 @@ test.describe("mobile shopping interactions", () => {
     await expect(dialog.getByText("Jak velký je jeden kelímek?", { exact: true })).toBeVisible();
     await expect(basket).toBeHidden();
     await expect(contents).toHaveValue("");
-    await expect(unit).toHaveValue("ml");
+    await expect(unit).toHaveValue("mililitr");
     await expect(dialog.getByRole("alert")).toBeHidden();
     await expect(dialog.getByRole("button", { name: "Do košíku", exact: true })).toBeDisabled();
     await expect(skip).toBeEnabled();
