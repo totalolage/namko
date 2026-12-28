@@ -916,17 +916,32 @@ test.describe("shopping list touch scrolling", () => {
     await expect.poll(offset).toBe(edge - 100);
     const box = await requireBox(list, "shopping list");
     const session = await page.context().newCDPSession(page);
-    const swipe = async () => {
-      for (const distance of [0, 40, 100, 160, 220, 280]) {
+    const swipe = async (distances = [0, 40, 100, 160, 220, 280]) => {
+      const start = Date.now() / 1000;
+      for (const [index, distance] of distances.entries()) {
         await session.send("Input.dispatchTouchEvent", {
           type: distance === 0 ? "touchStart" : "touchMove",
+          timestamp: start + index * 0.016,
           touchPoints: [{ x: box.x + 80, y: box.y + box.height - 30 - distance }],
         });
       }
-      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+        timestamp: start + distances.length * 0.016,
+      });
     };
     try {
       await swipe();
+      await expect.poll(offset).toBe(edge);
+      await sleep(350);
+      expect(await offset()).toBe(edge);
+      // Release before the edge, so only momentum can carry the list across it.
+      await list.evaluate((node) => {
+        node.scrollTop -= 180;
+      });
+      await expect.poll(offset).toBe(edge - 180);
+      await swipe([0, 35, 75, 120]);
       await expect.poll(offset).toBe(edge);
       await sleep(350);
       expect(await offset()).toBe(edge);

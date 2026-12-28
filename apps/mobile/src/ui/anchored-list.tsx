@@ -129,7 +129,7 @@ interface WebScroller extends EventTarget {
   scrollTop: number;
 }
 
-function isWebScroller(node: unknown): node is WebScroller {
+function isWebScroller(node: NativeScrollView | null): node is NativeScrollView & WebScroller {
   return node instanceof EventTarget && "scrollTop" in node;
 }
 
