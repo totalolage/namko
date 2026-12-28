@@ -1,7 +1,7 @@
 import { cn } from "./cn";
 
 const surfaces = {
-  primary: "bg-action",
+  primary: "bg-brand",
   plain: "bg-soft",
   mild: "bg-mild",
   go: "bg-leaf",
@@ -9,7 +9,7 @@ const surfaces = {
 } as const;
 
 const labels = {
-  primary: "text-white",
+  primary: "text-ink",
   plain: "text-leaf",
   mild: "text-mild-ink",
   go: "text-white",
@@ -17,7 +17,7 @@ const labels = {
 } as const;
 
 const iconColors = {
-  primary: "white",
+  primary: "#222820",
   plain: "#14573b",
   mild: "#953221",
   go: "white",

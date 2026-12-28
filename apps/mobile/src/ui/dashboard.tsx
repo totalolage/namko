@@ -9,14 +9,13 @@ import { hasRail } from "./navigation";
 import { pageTitleClass, pageTitleType } from "./page-title";
 
 const leaf = "#14573b";
-const action = "#c92314";
 const warnInk = "#684314";
-const mildInk = "#953221";
+const brandInk = "#a84300";
 const muted = "#596358";
 
 const heroTones = {
   sage: { box: "bg-sage", icon: leaf, title: "text-good-ink", sub: "text-good-ink" },
-  warm: { box: "bg-cream", icon: action, title: "text-ink", sub: "text-muted" },
+  warm: { box: "bg-cream", icon: brandInk, title: "text-ink", sub: "text-muted" },
   warn: { box: "bg-warn", icon: warnInk, title: "text-warn-ink", sub: "text-warn-ink" },
 } as const;
 
@@ -124,7 +123,7 @@ export function StripSection({
   children,
 }: {
   readonly icon: SymbolName;
-  readonly iconTone?: "leaf" | "mild";
+  readonly iconTone?: "leaf" | "brand";
   readonly title: string;
   readonly count: string;
   readonly linkLabel: string;
@@ -137,7 +136,7 @@ export function StripSection({
   return (
     <View className="gap-2">
       <View className="flex-row items-center gap-2">
-        <Icon name={icon} size={18} color={iconTone === "mild" ? mildInk : leaf} />
+        <Icon name={icon} size={18} color={iconTone === "brand" ? brandInk : leaf} />
         <Text className="text-base font-extrabold text-ink">{title}</Text>
         <Text className="text-sm font-bold tabular-nums text-muted">{count}</Text>
         <Pressable

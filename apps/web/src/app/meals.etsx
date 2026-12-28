@@ -1135,7 +1135,7 @@ export const CookingScreen = (props: ScreenProps): Out => {
                 {batch.name} {multiplierText(batch.multiplier)}
               </Button>
               {batch.missing.length > 0 && (
-                <span class="px-2 text-sm text-tomato">
+                <span class="px-2 text-sm text-warn-ink">
                   {t(
                     `Chybí: ${numberText(batch.missing.length)}`,
                     `Бракує: ${numberText(batch.missing.length)}`,
@@ -1192,7 +1192,7 @@ const CookingDetail = (props: { readonly batch: Batch; readonly shop: Projection
           aria-label={t("Chybějící suroviny", "Відсутні інгредієнти")}
           class="flex flex-col gap-2"
         >
-          <h3 class="font-bold text-tomato">{t("Chybí", "Бракує")}</h3>
+          <h3 class="font-bold text-warn-ink">{t("Chybí", "Бракує")}</h3>
           {Arr.map(props.batch.missing, (item) => (
             <div key={item} class="flex items-center justify-between gap-2">
               <span>{props.shop.catalog.get(item) ?? item}</span>

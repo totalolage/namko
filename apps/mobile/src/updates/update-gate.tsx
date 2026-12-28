@@ -2,7 +2,7 @@ import { SplashScreen } from "expo-router";
 import * as Updates from "expo-updates";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
-import { t } from "../locale";
+import { Wordmark } from "../ui/art";
 import type { LaunchGate } from "./launch-update";
 import { apiOrigin, updateEnvironment } from "./native-environment";
 import {
@@ -50,14 +50,12 @@ function Button({
       className={
         secondary
           ? "min-h-12 justify-center rounded-full bg-sage px-4 py-3"
-          : "min-h-12 justify-center rounded-full bg-tomato px-4 py-3"
+          : "min-h-12 justify-center rounded-full bg-brand px-4 py-3"
       }
       onPress={onPress}
     >
       <Text
-        className={
-          secondary ? "text-center font-bold text-leaf" : "text-center font-bold text-cream"
-        }
+        className={secondary ? "text-center font-bold text-leaf" : "text-center font-bold text-ink"}
       >
         {label}
       </Text>
@@ -131,7 +129,7 @@ function RequiredUpdateScreen(props: UpdateSurface) {
   const download = foregroundDownload({ activity: snapshot.activity, ota: props.otaDownload });
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-cream px-6">
-      <Text accessibilityRole="header" className="text-center text-2xl font-black text-tomato">
+      <Text accessibilityRole="header" className="text-center text-2xl font-black text-brand-ink">
         {requiredTitle(requirement)}
       </Text>
       <Text className="text-center text-leaf">{updateCopy.keptWork()}</Text>
@@ -149,7 +147,7 @@ function RequiredUpdateScreen(props: UpdateSurface) {
 function UpdatingScreen(props: UpdateSurface) {
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-cream px-6">
-      <Text className="text-5xl font-black italic text-tomato">{t("Ňamko", "Нямко")}</Text>
+      <Wordmark large />
       <UpdateStatus
         download={foregroundDownload({ activity: props.snapshot.activity, ota: props.otaDownload })}
         message={activityMessage(props.snapshot.activity) ?? updateCopy.updating()}

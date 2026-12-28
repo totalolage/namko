@@ -11,7 +11,7 @@ describe("button layout", () => {
     });
     expect(plain.pressable).toContain("justify-center gap-2");
     expect(plain.label).toContain("w-full text-center");
-    expect(plain.iconColor).toBe("white");
+    expect(plain.iconColor).toBe("#222820");
 
     const withIcon = buttonLayout({
       variant: "primary",
@@ -21,7 +21,7 @@ describe("button layout", () => {
     });
     expect(withIcon.pressable).toContain("justify-center gap-2");
     expect(withIcon.label).not.toContain("w-full");
-    expect(withIcon.iconColor).toBe("white");
+    expect(withIcon.iconColor).toBe("#222820");
 
     const fit = buttonLayout({ variant: "plain", size: "fit", align: "center", hasIcon: false });
     expect(fit.pressable).toContain("justify-center gap-2");
@@ -45,7 +45,7 @@ describe("button layout", () => {
   test("every button variant matches its leading icon colour to its label colour", () => {
     expect(
       buttonLayout({ variant: "primary", size: "full", align: "center", hasIcon: true }).iconColor,
-    ).toBe("white");
+    ).toBe("#222820");
     expect(
       buttonLayout({ variant: "go", size: "full", align: "center", hasIcon: true }).iconColor,
     ).toBe("white");

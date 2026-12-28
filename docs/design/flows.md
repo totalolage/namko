@@ -92,7 +92,7 @@ Use the screen picker to inspect a branch directly. The arrows step through all 
 
 ## Layout decisions
 
-Use tomato red #D81308 for the wordmark and primary action, leaf #14573B for the next purchase and successful actions, cream #FFF8EA for the brand surface, ink #222820 for text, sage #E5F3DD for the active row and white #FFFFFF for writing space. Use the phone's system sans with a bold title centered at the top, tabular quantities and a separate illustrated wordmark. On detail screens, keep Back on the left in the title row. Reserve equal space on the right so the title stays centered, and wrap long titles. Icons reinforce words. A plain name always works without a picture.
+Use orange #F47A0B for the wordmark and primary action, with ink labels on it, dark orange #A84300 for orange text and icons, leaf #14573B for the next purchase and successful actions, cream #FFF8EA for the brand surface, ink #222820 for text, sage #E5F3DD for the active row and white #FFFFFF for writing space. Keep red for removing, declining and errors. Use the phone's system sans with a bold title centered at the top, tabular quantities and a separate illustrated wordmark. On detail screens, keep Back on the left in the title row. Reserve equal space on the right so the title stays centered, and wrap long titles. Icons reinforce words. A plain name always works without a picture.
 
 ```
 Compact and regular phone          Tablet and desktop

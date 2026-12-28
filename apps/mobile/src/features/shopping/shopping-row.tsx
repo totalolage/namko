@@ -538,7 +538,7 @@ function Actions({
         accessibilityLabel={t(`Odebrat ${name}`, `Видалити ${name}`)}
         focusable={open}
         onPress={() => swipe.send({ kind: "delete" })}
-        className="size-12 items-center justify-center rounded-full bg-mild active:bg-selected"
+        className="size-12 items-center justify-center rounded-full bg-mild active:bg-mild-pressed"
       >
         <TrashMark />
       </Pressable>

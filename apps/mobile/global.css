@@ -3,13 +3,11 @@
 
 @theme {
   --color-aside: #fafbf6;
-  --color-action: #c92314;
   --color-apricot: #ffe5cb;
   --color-mint: #d7eada;
   --color-cocoa: #763a19;
   --color-pine: #215332;
-  --color-selected: #ffe3d8;
-  --color-current-tab: #b32315;
+  --color-selected: #ffe6cc;
   --color-placeholder: #dedfdd;
   --color-outline: #c9cfc5;
   --radius-control: 14px;
@@ -20,7 +18,9 @@
   --text-heading: 28px;
   /* Brand surfaces from docs/design/flows.md#layout-decisions. */
   --color-cream: #fff8ea;
-  --color-tomato: #d81308;
+  /* The brand orange carries ink labels. Orange text and icons use brand-ink. */
+  --color-brand: #f47a0b;
+  --color-brand-ink: #a84300;
   --color-leaf: #14573b;
   --color-ink: #222820;
   --color-sage: #e5f3dd;
@@ -33,7 +33,9 @@
   --color-good-ink: #144b35;
   --color-warn: #fff1ce;
   --color-warn-ink: #684314;
+  /* Red is reserved for removing, declining and errors. */
   --color-mild: #ffebe3;
+  --color-mild-pressed: #ffd9cf;
   --color-mild-ink: #953221;
   --color-track: #e6ebdf;
   --color-progress: #398051;

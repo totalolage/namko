@@ -7,7 +7,7 @@ import { curves, durations } from "../../ui/motion";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 
 const gold = "#e9a324";
-const tomato = "#d94128";
+const orange = "#f47a0b";
 const green = "#4f9954";
 
 function Confetti() {
@@ -45,7 +45,7 @@ function Confetti() {
         strokeWidth={5}
       >
         <Path d="M37 27l9 10m128 66 8 7M17 76l7 -1M168 20l-4 9" stroke={gold} />
-        <Path d="M57 102l-8 9M184 46l12 -7M76 11l1 5M146 132l2 3" stroke={tomato} />
+        <Path d="M57 102l-8 9M184 46l12 -7M76 11l1 5M146 132l2 3" stroke={orange} />
         <Path d="M22 49l8 3m161 24 8 3M135 9l2 -4M77 128l-3 5" stroke={green} />
       </Svg>
     </Animated.View>
