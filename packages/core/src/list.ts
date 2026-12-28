@@ -17,7 +17,7 @@ import { type Quantities, quantities, rounded } from "./units";
 export type { Buy, Row } from "./history";
 export { type KitchenNeed, kitchenNeeds, type Recipe, type RecipePick } from "./meals";
 
-export interface SessionSettings {
+interface SessionSettings {
   readonly activeIdleMinutes: number;
   readonly doneIdleMinutes: number;
   readonly routeGapMinutes: number;
