@@ -10,6 +10,7 @@ import type { Row } from "../core";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
 import { ContentsFields, CountStepper, SizeChip, ValidationMessage } from "./custom-screen";
+import { copyFor } from "./pack-copy";
 import {
   type PackChoice,
   type PackDraft,
@@ -47,23 +48,28 @@ function KnownSizes({
 }
 
 /**
- * The pack sheet for a need counted in packs: an editable count, sizes this item was bought in
- * before, a new size, or no size at all. The count is the purchase; the size only describes it.
+ * The pack sheet for a need counted in packs or cups: an editable count, sizes this item was
+ * bought in before, a new size, or no size at all. The count is the purchase; the size only describes it.
  */
 export function PackNeedForm({ row }: { readonly row: Row }) {
   const { list } = useHousehold();
+  const copy = copyFor(row.unit);
   const units = unitOptionsOf(list.units);
-  const sizes = knownPackSizes(list.purchases, row.item);
+  const sizes = knownPackSizes(list.purchases, row.item, row.unit);
   const [draft, setDraft] = useState(() => packDraft(sizes)(row));
   const { error, submit } = usePurchaseForm();
-  const state = packFormState({ ...draft, units, error });
+  const state = packFormState({ ...draft, counted: row.unit, units, error });
   const save = (sized: boolean) => submit(packPurchase({ row, draft, sized, id: freshId, units }));
   return (
     <View className="gap-4">
-      <CountStepper onChange={(count) => setDraft({ ...draft, count })} value={draft.count} />
-      <Text variant="title">{t("Velikost jednoho balení", "Розмір однієї упаковки")}</Text>
+      <CountStepper
+        copy={copy}
+        onChange={(count) => setDraft({ ...draft, count })}
+        value={draft.count}
+      />
+      <Text variant="title">{copy.size}</Text>
       <KnownSizes choices={packChoices(sizes)} draft={draft} onPick={setDraft} />
-      <ContentsFields draft={draft} item={row.item} onChange={setDraft} />
+      <ContentsFields copy={copy} draft={draft} item={row.item} onChange={setDraft} />
       <ValidationMessage message={state.fault} />
       <Button disabled={!state.canBuy} label={state.label} onPress={() => save(true)} />
       <Button

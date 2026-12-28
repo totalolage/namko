@@ -38,7 +38,7 @@ const pull = (email: string, membership: string, cursor: number, limit?: number)
     .as(email)
     .call(
       "GET",
-      `/api/sync/pull?packSizes=1&itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
+      `/api/sync/pull?cupSizes=1&packSizes=1&itemPhotos=1&recipeUnits=1&shoppingEdits=1&membership=${membership}&cursor=${cursor}${limit === undefined ? "" : `&limit=${limit}`}`,
     );
 
 const Page = Schema.Struct({
@@ -507,6 +507,24 @@ test(
       });
       const result = yield* pull(anaEmail, ana, 1);
       expect(result.body).toEqual({ operations: [purchase], cursor: 2, more: false });
+      const cup = op(root, {
+        kind: "buy",
+        item: "cream",
+        purchase: "one-cup",
+        amount: 1,
+        unit: "kelímek",
+        pack: { amount: 200, unit: "ml" },
+      });
+      yield* push(rootEmail, root, [cup]);
+      const oldReader = yield* harness
+        .as(anaEmail)
+        .call("GET", `/api/sync/pull?packSizes=1&membership=${ana}&cursor=2`);
+      expect(oldReader).toEqual({
+        status: 426,
+        body: { _tag: "UpgradeRequired", minSupportedVersionCode: 1, minSupportedJsApiVersion: 9 },
+      });
+      const resumed = yield* pull(anaEmail, ana, 2);
+      expect(resumed.body).toEqual({ operations: [cup], cursor: 3, more: false });
     }),
   ),
 );

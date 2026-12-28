@@ -877,6 +877,62 @@ test.describe("mobile shopping interactions", () => {
     await expect(flour).toContainText("1 balení");
   });
 
+  test("a cup need asks for its size in millilitres before buying", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    const name = "Smetana na vaření";
+    await household.push([
+      { kind: "unit", unit: "kelímek" },
+      { kind: "add", item: "cream", name, amount: 2, unit: "kelímek" },
+      { kind: "join" },
+    ]);
+    await page.goto(`${origin}/app/`);
+    const dialog = page.getByRole("dialog");
+    const list = page.getByLabel("Položky", { exact: true });
+    const cream = list.getByLabel(`Koupeno ${name}`, { exact: true });
+    const basket = list.getByLabel(`Vrátit ${name}`, { exact: true });
+    const contents = dialog.getByLabel("Obsah kelímku", { exact: true });
+    const unit = dialog.getByRole("combobox", { name: "Jednotka", exact: true });
+    const skip = dialog.getByRole("button", { name: "Přeskočit velikost", exact: true });
+
+    await cream.click();
+    await expect(dialog.getByText("Kolik kelímků berete?", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Jak velký je jeden kelímek?", { exact: true })).toBeVisible();
+    await expect(basket).toBeHidden();
+    await expect(contents).toHaveValue("");
+    await expect(unit).toHaveValue("mililitr");
+    await expect(dialog.getByRole("alert")).toBeHidden();
+    await expect(dialog.getByRole("button", { name: "Do košíku", exact: true })).toBeDisabled();
+    await expect(skip).toBeEnabled();
+
+    await dialog.getByLabel("Ubrat kelímek", { exact: true }).click();
+    await expect(dialog.getByLabel("Počet kelímků", { exact: true })).toHaveValue("1");
+    await contents.fill("200");
+    const sized = waitForSyncPush(page, "buy");
+    await dialog.getByRole("button", { name: "Do košíku · 1 × 200 ml", exact: true }).click();
+    await sized;
+    await expect(dialog).toBeHidden();
+    await expect(basket).toContainText("1 × 200 ml");
+
+    // The remaining cup starts from the size just bought, which stays editable and optional.
+    await cream.click();
+    await expect(contents).toHaveValue("200");
+    await expect(unit).toHaveValue("ml");
+    await contents.fill("250");
+    await expect(
+      dialog.getByRole("button", { name: "Do košíku · 1 × 250 ml", exact: true }),
+    ).toBeEnabled();
+    const skipped = waitForSyncPush(page, "buy");
+    await skip.click();
+    await skipped;
+    await expect(dialog).toBeHidden();
+    await expect(cream).toBeHidden();
+    await expect(basket).toHaveCount(2);
+    await expect(basket.first()).toContainText("1 kelímek");
+  });
+
   test("preserves scroll position when swiping a wrapped item in a scrolled list", async ({
     connectedPage: page,
     household,

@@ -62,16 +62,27 @@ const sharedOperations = [
   event("cook", { batch: text }),
   event("dismiss", { batch: text, item: text }),
 ] as const;
-/** Pack purchases count packs in this unit; contents describe one pack and never convert. */
+/** Contents describe a single container and never establish a conversion. */
 export const packUnit = "balení";
-const contentUnit = text.check(
-  Schema.makeFilter((unit) => Str.trim(unit) !== "" && Str.trim(unit) !== packUnit),
-);
+const cupSpelling = /^kel[ií]m(?:ek|ky|k[uů])$/iu;
+export const isCupUnit = (unit: string) => cupSpelling.test(Str.trim(unit));
+export const isPackUnit = (unit: string) => unit === packUnit || isCupUnit(unit);
+
+/** A generic pack may hold cups. A cup cannot hold other cups. */
+export const permitsContents = (container: string) => (unit: string) =>
+  Str.trim(unit) !== packUnit && !(isCupUnit(container) && isCupUnit(unit));
+
+const contentUnit = text.check(Schema.makeFilter((unit) => Str.trim(unit) !== ""));
 const pack = Schema.optional(Schema.Struct({ amount: positive, unit: contentUnit }));
 const packedInPacks = Schema.makeFilter(
-  (buy: { readonly amount: number | null; readonly unit: string; readonly pack?: unknown }) =>
+  (buy: {
+    readonly amount: number | null;
+    readonly unit: string;
+    readonly pack?: { readonly unit: string } | undefined;
+  }) =>
     buy.pack === undefined ||
-    (buy.unit === packUnit &&
+    (isPackUnit(buy.unit) &&
+      permitsContents(buy.unit)(buy.pack.unit) &&
       buy.amount !== null &&
       buy.amount > 0 &&
       Number.isInteger(buy.amount)),

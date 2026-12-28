@@ -128,6 +128,8 @@ A comment line is sent every 20 seconds to keep proxies open. On any error, fall
 
 ## Pack sizes
 
+Clients that support sized cups also send `cupSizes=1`. A purchase in `kelímek` retains its unit and records the contents of one cup in `pack`. A page containing such a purchase requires this capability. Older readers receive HTTP 426 with `minSupportedJsApiVersion: 9` and resume at the same cursor after upgrading. Unsized cups remain compatible.
+
 Deploy the server before clients start writing pack sizes. Clients send `packSizes=1` on pulls alongside the existing capabilities. A `buy` in `balení` counts packs in `amount` and may include `pack` with the amount and unit inside one pack. Without the flag, a page containing `buy.pack` returns HTTP 426 with `minSupportedJsApiVersion: 8` before an older client can discard the contents. Upgrade or reload and retry from the same cursor. Purchases without contents do not require this flag.
 
 ## Recipe units
