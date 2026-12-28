@@ -50,6 +50,30 @@ test.describe("installed PWA and offline shopping", () => {
     await expectBasketBelowFold(page);
   });
 
+  test("the update button leaves the upgrade screen once the server accepts this build", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.seedShoppingItem({ item: "milk", name: "Mléko", amount: 1, unit: "l" });
+    const pulls = "**/api/sync/pull?*";
+    await page.route(pulls, (route) =>
+      route.fulfill({
+        status: 426,
+        json: {
+          _tag: "UpgradeRequired",
+          minSupportedVersionCode: 1,
+          minSupportedJsApiVersion: 99,
+        },
+      }),
+    );
+    await page.goto(`${origin}/app/`);
+    await expect(page.getByText("Je potřeba aktualizovat", { exact: true })).toBeVisible();
+    await page.unroute(pulls);
+    await page.getByRole("button", { name: "Aktualizovat", exact: true }).click();
+    await expect(page.getByText("1 položka na seznamu", { exact: true })).toBeVisible();
+  });
+
   test("catches up on reconnect, works offline with haptics and keeps API responses out of CacheStorage", async ({
     connectedPage: page,
     household,

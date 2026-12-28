@@ -4,11 +4,18 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { updateAndReload } from "./update";
 
-class Worker extends EventTarget {
+class Worker {
   state = "installing";
+  readonly listeners = new Set<() => void>();
+  addEventListener(_type: "statechange", listener: () => void) {
+    this.listeners.add(listener);
+  }
+  removeEventListener(_type: "statechange", listener: () => void) {
+    this.listeners.delete(listener);
+  }
   become(state: string) {
     this.state = state;
-    this.dispatchEvent(new Event("statechange"));
+    for (const listener of this.listeners) listener();
   }
 }
 
