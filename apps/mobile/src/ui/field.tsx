@@ -5,6 +5,7 @@ import {
   type Dispatch,
   type RefObject,
   type SetStateAction,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -34,6 +35,7 @@ import { FieldFrame } from "./field-frame";
 import { Floating } from "./floating";
 import { optionId } from "./listbox-keys";
 import { Chevron, Listbox, type MenuOption } from "./select";
+import { AndroidSheetShown, fieldFocus } from "./sheet-focus";
 
 type Input = ComponentRef<typeof TextInput>;
 
@@ -230,12 +232,17 @@ const nothing = () => undefined;
 function FieldInput(
   props: FieldProps & { readonly box: Combobox; readonly input: RefObject<Input | null> },
 ) {
-  const { label, multiline = false, keyboard = "text", dropdown = false, box } = props;
+  const { label, multiline = false, keyboard = "text", dropdown = false, box, input } = props;
+  const focus = fieldFocus({ autoFocus: props.autoFocus, shown: useContext(AndroidSheetShown) });
+  // Android can focus on attach before the modal window accepts keyboard requests.
+  useEffect(() => {
+    if (focus === "onShow") input.current?.focus();
+  }, [focus, input]);
   return (
     <TextInput
       accessibilityLabel={label}
       autoCapitalize={keyboard === "text" ? "sentences" : "none"}
-      autoFocus={props.autoFocus ?? false}
+      autoFocus={focus === "mount"}
       className={cn(
         dropdown && "pr-10",
         multiline ? "min-h-24 max-h-40 pt-3.5 pb-2" : "min-h-12",
@@ -251,7 +258,7 @@ function FieldInput(
       onSubmitEditing={props.onSubmit}
       placeholder={props.placeholder ?? ""}
       placeholderTextColorClassName="accent-muted"
-      ref={props.input}
+      ref={input}
       selectTextOnFocus={dropdown}
       value={props.value}
       {...(props.suggestions === undefined ? {} : comboboxProps(box))}

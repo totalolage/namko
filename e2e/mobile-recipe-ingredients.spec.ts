@@ -52,6 +52,8 @@ async function expectLiftedIngredientPadding(page: Page): Promise<void> {
 }
 
 async function dragFlourBack(page: Page, row: Locator, potatoes: Locator): Promise<void> {
+  // Near the bottom edge the list auto-scrolls while dragging, so a slow run would overshoot.
+  await row.evaluate((node) => node.scrollIntoView({ block: "center" }));
   const moved = await requireBox(row, "moved flour row");
   const next = await requireBox(potatoes, "potatoes row");
   await dragRow(page, moved, { y: next.y + next.height + 12 });

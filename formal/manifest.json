@@ -254,7 +254,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "d44c6f64df8ae59fe58686f91267aaf361c0d2a357b604195d563e9d821ba352"
+          "sha256": "f0c9b394921258d8a571782685298e3946080951ac3258d7b587d8e9405a5b06"
         },
         {
           "path": "packages/core/src/purchases.ts",
@@ -318,7 +318,7 @@
         },
         {
           "path": "packages/core/src/operations.ts",
-          "sha256": "d44c6f64df8ae59fe58686f91267aaf361c0d2a357b604195d563e9d821ba352"
+          "sha256": "f0c9b394921258d8a571782685298e3946080951ac3258d7b587d8e9405a5b06"
         },
         {
           "path": "packages/core/src/pack-sizes.ts",
@@ -431,7 +431,7 @@
         },
         {
           "path": "apps/server/src/sync/service.ts",
-          "sha256": "598373338acbf64cbe34480c62d6b776ea3c4aed4ba77fc90c03d38ff4044e4f"
+          "sha256": "2060119b6c0e9e34cf136ab7fc106874565b72a5f774659b044af76a7e903842"
         }
       ],
       "toolVersions": {
@@ -500,7 +500,7 @@
         },
         {
           "path": "apps/server/src/sync/service.ts",
-          "sha256": "598373338acbf64cbe34480c62d6b776ea3c4aed4ba77fc90c03d38ff4044e4f"
+          "sha256": "2060119b6c0e9e34cf136ab7fc106874565b72a5f774659b044af76a7e903842"
         }
       ],
       "toolVersions": {
@@ -631,7 +631,7 @@
         },
         {
           "path": "apps/server/src/sync/service.ts",
-          "sha256": "598373338acbf64cbe34480c62d6b776ea3c4aed4ba77fc90c03d38ff4044e4f"
+          "sha256": "2060119b6c0e9e34cf136ab7fc106874565b72a5f774659b044af76a7e903842"
         },
         {
           "path": "apps/server/src/household/policy.ts",

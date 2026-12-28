@@ -438,7 +438,7 @@ test(
 );
 
 test(
-  "legacy unmeasured buys stored in the journal still pull, while pushing new ones requires an upgrade",
+  "a legacy unmeasured buy left in an updated phone's outbox uploads with the edits behind it",
   run(
     Effect.gen(function* () {
       const legacyBuy = op(root, {
@@ -448,13 +448,10 @@ test(
         amount: null,
         purchase: "p-legacy",
       });
-      const rejected = yield* push(rootEmail, root, [legacyBuy]);
-      expect(rejected.status).toBe(426);
-      expect(rejected.body).toEqual({
-        _tag: "UpgradeRequired",
-        minSupportedVersionCode: 1,
-        minSupportedJsApiVersion: 7,
-      });
+      const queued = op(root, { kind: "add", item: "tea", name: "Tea", unit: "", amount: 1 });
+      const pushed = yield* push(rootEmail, root, [legacyBuy, queued]);
+      expect(pushed.status).toBe(200);
+      expect(pushed.body).toMatchObject({ accepted: [legacyBuy.id, queued.id] });
 
       const badBuy = op(root, {
         kind: "buy",
@@ -465,14 +462,9 @@ test(
       });
       expect((yield* push(rootEmail, root, [badBuy])).status).toBe(400);
 
-      // Historical row already committed before positive amounts were enforced still pulls cleanly.
-      yield* harness.sql(
-        `INSERT INTO sync_operation (id, membership_id, trip, at, kind, body)
-         VALUES ('${legacyBuy.id}', '${root}', 0, ${legacyBuy.at}, 'buy', '${JSON.stringify(legacyBuy)}'::jsonb)`,
-      );
       const pulled = yield* pull(anaEmail, ana, 0);
       expect(pulled.status).toBe(200);
-      expect(pulled.body).toMatchObject({ operations: [legacyBuy], more: false });
+      expect(pulled.body).toMatchObject({ operations: [legacyBuy, queued], more: false });
     }),
   ),
 );

@@ -43,4 +43,6 @@ After 442f99c a `buy` may carry an optional `pack: {amount, unit}` with positive
 
 At c31eda6 shopping.model and shopping.replay remain in sync. The visible unit catalog now learns shopping units from retained trip rows. Quantity replay still sees every edit and link, and unlinked units still resolve to themselves at scale one. Vocabulary is outside the bounded purchase model. The discarded-row regression in packages/core/test/unit-shopping.test.ts failed before the fix and passes after it, including preservation of independent unit sources.
 
+At 2d7b6ce `shopping.model` and `shopping.replay` remain in sync: only the comment on `NewOperation` changed in packages/core/src/operations.ts. The server now accepts legacy unmeasured buys from an outbox, a shape the projection already handled.
+
 At 3fbb515 shopping.model and shopping.replay remain in sync. Czech -ík forms affect quantity labels and search aliases only. They leave conversion links and purchase replay unchanged. The unit catalog tests exercise saved spellings outside the bounded model. In a scratch copy, forgetting a prior undo on buy failed the replay.

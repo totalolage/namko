@@ -1,5 +1,6 @@
 import { Platform, ScrollView, View } from "react-native";
 import { t } from "../../locale";
+import { updateWebApp } from "../../pwa/install";
 import { Button } from "../../ui/button";
 import { Hero, Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
@@ -10,7 +11,6 @@ import { api } from "./app-session";
 import type { Gate } from "./gate";
 import { retrySession, useRequest } from "./hooks";
 import { openUrl } from "./open-url";
-import { reloadLocation } from "./page-location";
 import { signIn, signOut } from "./provider";
 
 function OtherAccount() {
@@ -161,13 +161,25 @@ function FirstSync({ retry }: { readonly retry: boolean }) {
 
 /** Incompatible client version: keep local data intact and prompt an update. */
 function UpgradeRequired() {
+  const [state, run] = useRequest<void>();
+  const updating = state._tag === "pending";
   const update = () => {
-    if (Platform.OS === "web") reloadLocation(globalThis)();
+    if (Platform.OS === "web") run(updateWebApp);
     else retrySession();
   };
   return (
     <Page
-      footer={<Button label={t("Aktualizovat", "Оновити")} onPress={update} />}
+      footer={
+        <Button
+          disabled={updating}
+          label={
+            updating
+              ? t("Stahuji aktualizaci…", "Завантажую оновлення…")
+              : t("Aktualizovat", "Оновити")
+          }
+          onPress={update}
+        />
+      }
       title={t("Je potřeba aktualizovat", "Потрібно оновити")}
     >
       <Hero symbol="cloud" />

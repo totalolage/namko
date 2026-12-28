@@ -32,6 +32,7 @@ import { Icon } from "./art";
 import { FloatingHost } from "./floating";
 import { useFloatingFollow } from "./floating-context";
 import type { Timing } from "./motion";
+import { AndroidSheetShown } from "./sheet-focus";
 import {
   closeDeadline,
   dialogEntrance,
@@ -96,12 +97,15 @@ function Frame(props: {
   readonly onDismiss: () => void;
   readonly children: ReactNode;
 }) {
+  const [shown, setShown] = useState(false);
+  const android = Platform.OS === "android";
   // An open dropdown takes Escape and Back first; the sheet closes on the next press.
   const dismissList = useRef<() => boolean>(() => false);
   return (
     <Modal
       animationType="none"
       navigationBarTranslucent
+      onShow={android ? () => setShown(true) : undefined}
       onRequestClose={() => {
         if (!dismissList.current()) props.onDismiss();
       }}
@@ -130,7 +134,9 @@ function Frame(props: {
             pointerEvents="box-none"
             style={styles.fill}
           >
-            <FloatingHost dismissRef={dismissList}>{props.children}</FloatingHost>
+            <AndroidSheetShown.Provider value={android ? shown : undefined}>
+              <FloatingHost dismissRef={dismissList}>{props.children}</FloatingHost>
+            </AndroidSheetShown.Provider>
           </View>
         </KeyboardAvoidingView>
       </GestureHandlerRootView>
