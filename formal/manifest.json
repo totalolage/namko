@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "33e4ba7",
+      "syncCommit": "3fbb515",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -266,7 +266,7 @@
         },
         {
           "path": "packages/core/src/unit-forms.ts",
-          "sha256": "0c93ffe744e7a2023048ac69b1da2ab4d33105b2a0234274895e04dcacfda85f"
+          "sha256": "7724fb30c462bf86063bdad1ea5e016d786bba73b4dc925eecae39449641174d"
         },
         {
           "path": "packages/core/src/unit-graph.ts",
@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "33e4ba7",
+      "syncCommit": "3fbb515",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -334,7 +334,7 @@
         },
         {
           "path": "packages/core/src/unit-forms.ts",
-          "sha256": "0c93ffe744e7a2023048ac69b1da2ab4d33105b2a0234274895e04dcacfda85f"
+          "sha256": "7724fb30c462bf86063bdad1ea5e016d786bba73b4dc925eecae39449641174d"
         },
         {
           "path": "packages/core/src/unit-graph.ts",

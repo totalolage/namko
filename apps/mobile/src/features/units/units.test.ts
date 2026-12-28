@@ -30,6 +30,7 @@ import {
   sectionedUnitChoices,
   shoppingUnitChoices,
   toTaste,
+  typeUnit,
   type UnitChoice,
   unchanged,
   unitChoices,
@@ -172,10 +173,57 @@ describe("unit terms", () => {
     ]);
   });
 
-  test("the unit field shows the raw term while editing and the plural otherwise", () => {
-    const label = (unit: string) => `${unit}y`;
-    expect(unitFieldText({ editing: true, unit: "konzerva", label })).toBe("konzerva");
-    expect(unitFieldText({ editing: false, unit: "konzerva", label })).toBe("konzervay");
+  test("the unit field shows the form for the amount until text is typed", () => {
+    const label = (unit: string) => (unit === "" ? "" : `${unit}y`);
+    const typing = (text: string) => ({ text, origin: { unit: "konzerva", shown: "konzervay" } });
+    const shown = (typed: string | undefined, unit: string) =>
+      unitFieldText({
+        focused: true,
+        amount: 2,
+        typing: typed === undefined ? undefined : typing(typed),
+        unit,
+        label,
+      });
+    expect(shown(undefined, "konzerva")).toBe("konzervay");
+    expect(shown("Konz ", "Konz ")).toBe("Konz ");
+    expect(shown("", "")).toBe("");
+    // The cleared text stays cleared even before the form drops the old unit.
+    expect(shown("", "konzerva")).toBe("");
+  });
+
+  test("focus keeps the amount label and leaves unmeasured symbols editable", () => {
+    const units = buildUnits(["bochníku"], []);
+    const field = (unit: string, amount: number | null, focused: boolean) =>
+      unitFieldText({
+        typing: undefined,
+        unit,
+        amount,
+        focused,
+        label: (name) => unitLabel(units, name, amount),
+      });
+    expect(field("bochníku", 1, true)).toBe("bochník");
+    expect(field("bochníku", 2, false)).toBe("bochníky");
+    expect(field("ks", null, true)).toBe("ks");
+    expect(field("ks", null, false)).toBe("kus");
+  });
+
+  test("typing passes the text on, and typing the shown form back keeps the unit", () => {
+    const first = typeUnit({
+      typing: undefined,
+      unit: "bochníku",
+      shown: "bochník",
+      text: "bochní",
+    });
+    expect(first.unit).toBe("bochní");
+    expect(first.typing.text).toBe("bochní");
+    const type = (text: string) =>
+      typeUnit({ typing: first.typing, unit: first.unit, shown: "bochní", text });
+    expect(type("bochník")).toEqual({
+      typing: { text: "bochník", origin: { unit: "bochníku", shown: "bochník" } },
+      unit: "bochníku",
+    });
+    expect(type("").unit).toBe("");
+    expect(type("kg").unit).toBe("kg");
   });
 
   test("a recipe records each new term once and skips known or empty units", () => {

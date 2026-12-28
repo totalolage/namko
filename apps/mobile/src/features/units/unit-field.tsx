@@ -13,7 +13,9 @@ import {
   resolveUnit,
   sectionedCatalogUnitChoices,
   shoppingUnitChoices,
+  typeUnit,
   type UnitChoice,
+  type UnitTyping,
   unitFieldText,
 } from "./units";
 
@@ -58,31 +60,36 @@ const unitSuggestions =
     });
 
 /**
- * The field's search: the typed query, whether it is being edited, and whether a shopping field
- * was asked for more than its shortlist. Focus starts all three over.
+ * The field's search: the text typed since focus or the last choice, and whether a shopping field
+ * was asked for more than its shortlist. Focus starts both over.
  */
 function useUnitSearch(shortlisted: boolean | undefined) {
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [typing, setTyping] = useState<UnitTyping | undefined>(undefined);
+  const [focused, setFocused] = useState(false);
   const [more, setMore] = useState(false);
+  const clear = () => setTyping(undefined);
   return {
-    query,
-    editing,
+    typing,
+    focused,
+    query: typing?.text ?? "",
     shortlist: shortlisted === true ? { more, showMore: () => setMore(true) } : undefined,
-    type: setQuery,
-    clear: () => setQuery(""),
-    blur: () => setEditing(false),
+    type: setTyping,
+    clear,
+    blur: () => {
+      clear();
+      setFocused(false);
+    },
     focus: () => {
-      setQuery("");
+      setFocused(true);
+      clear();
       setMore(false);
-      setEditing(true);
     },
   };
 }
 
 /**
- * A searchable unit dropdown. It shows the raw term while focused and its form for the amount
- * otherwise. Unknown terms stay available to save with the form.
+ * A searchable unit dropdown. It shows the unit's form for the amount until text is typed,
+ * then that text until a choice or blur. Unknown terms stay available to save with the form.
  */
 export function UnitField(props: {
   readonly label?: string;
@@ -101,10 +108,13 @@ export function UnitField(props: {
   const { list } = useHousehold();
   const search = useUnitSearch(props.shortlist);
   const options = unitOptionsOf(list.units);
+  const amount = amountValue(props.amount);
   const text = unitFieldText({
-    editing: search.editing,
+    typing: search.typing,
     unit: props.unit,
-    label: (unit) => unitLabel(list.units, resolveUnit(options)(unit), amountValue(props.amount)),
+    focused: search.focused,
+    amount,
+    label: (unit) => unitLabel(list.units, resolveUnit(options)(unit), amount),
   });
   const source = { list, item: props.item, extraUnits: props.extraUnits };
   return (
@@ -116,9 +126,15 @@ export function UnitField(props: {
         search.blur();
         props.onBlur?.();
       }}
-      onChangeText={(unit) => {
-        search.type(unit);
-        props.onChange(unit, "blur");
+      onChangeText={(typed) => {
+        const next = typeUnit({
+          typing: search.typing,
+          unit: props.unit,
+          shown: text,
+          text: typed,
+        });
+        search.type(next.typing);
+        props.onChange(next.unit, "blur");
       }}
       onFocus={search.focus}
       onSubmit={props.onSubmit}
