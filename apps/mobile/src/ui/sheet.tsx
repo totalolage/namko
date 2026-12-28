@@ -32,7 +32,7 @@ import { Icon } from "./art";
 import { FloatingHost } from "./floating";
 import { useFloatingFollow } from "./floating-context";
 import type { Timing } from "./motion";
-import { AndroidSheetShown } from "./sheet-focus";
+import { AndroidSheetShown, sheetReady } from "./sheet-focus";
 import {
   closeDeadline,
   dialogEntrance,
@@ -92,6 +92,7 @@ const motions = (layout: SheetLayout, reduced: boolean) => ({
  * dismisses on tap. Escape on the web and system Back on Android arrive as `onRequestClose`.
  */
 function Frame(props: {
+  readonly entered: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly scrim: ReturnType<typeof useFade>["style"];
   readonly onDismiss: () => void;
@@ -134,7 +135,9 @@ function Frame(props: {
             pointerEvents="box-none"
             style={styles.fill}
           >
-            <AndroidSheetShown.Provider value={android ? shown : undefined}>
+            <AndroidSheetShown.Provider
+              value={sheetReady({ android, shown, entered: props.entered })}
+            >
               <FloatingHost dismissRef={dismissList}>{props.children}</FloatingHost>
             </AndroidSheetShown.Provider>
           </View>
@@ -236,18 +239,27 @@ function useShown(show: () => void) {
   useEffect(() => first.current(), []);
 }
 
+function useDrawerScrim({ enter, exit }: ReturnType<typeof motions>) {
+  const scrim = useFade();
+  useShown(() => scrim.to(1, enter.scrim));
+  const onAnimate = (from: number, to: number) => {
+    if (to === -1) scrim.to(0, exit.scrim);
+    else if (from === -1) scrim.to(1, enter.scrim);
+  };
+  return { scrim, onAnimate };
+}
+
 function useDrawer(props: Props & { readonly reduced: boolean }) {
   const ref = useRef<BottomSheet>(null);
-  const scrim = useFade();
   const { enter, exit } = motions("drawer", props.reduced);
   const closing = useClosing(props.onClose);
-  useShown(() => scrim.to(1, enter.scrim));
+  const { scrim, onAnimate } = useDrawerScrim({ enter, exit });
   const close = () => {
     if (!closing.start(exit.panel)) return;
     scrim.to(0, exit.scrim);
     ref.current?.close(timing(exit.panel));
   };
-  return { ref, scrim, enter, exit, close, finish: closing.finish };
+  return { ref, scrim, enter, onAnimate, close, finish: closing.finish };
 }
 
 function useDrawerSize() {
@@ -256,13 +268,28 @@ function useDrawerSize() {
   return { top, bottom, setHeight, limit: drawerHeightLimit({ height, top }) };
 }
 
+function usePanelEntrance() {
+  const [entered, setEntered] = useState(false);
+  // A drawer reports its snap index (-1 when closed). A dialog reports only completion.
+  const onEntered = (index = 0) => {
+    if (index >= 0) setEntered(true);
+  };
+  return { entered, onEntered };
+}
+
 /** The phone drawer follows the finger and closes when dragged down. */
 function Drawer(props: Props & { readonly reduced: boolean }) {
   const { top, bottom, setHeight, limit } = useDrawerSize();
-  const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
+  const { ref, scrim, enter, onAnimate, close, finish } = useDrawer(props);
   const { onBack } = props;
+  const { entered, onEntered } = usePanelEntrance();
   return (
-    <Frame onHeightChange={setHeight} onDismiss={onBack ?? close} scrim={scrim.style}>
+    <Frame
+      entered={entered}
+      onHeightChange={setHeight}
+      onDismiss={onBack ?? close}
+      scrim={scrim.style}
+    >
       <BottomSheet
         android_keyboardInputMode="adjustResize"
         animationConfigs={timing(enter.panel)}
@@ -274,10 +301,8 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
         maxDynamicContentSize={limit}
-        onAnimate={(from, to) => {
-          if (to === -1) scrim.to(0, exit.scrim);
-          else if (from === -1) scrim.to(1, enter.scrim);
-        }}
+        onChange={onEntered}
+        onAnimate={onAnimate}
         onClose={
           onBack === undefined
             ? finish
@@ -330,25 +355,30 @@ function useDialogEntrance(isClosing: () => boolean, show: () => void) {
   return setMeasured;
 }
 
-/** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
-function Dialog(props: Props & { readonly reduced: boolean }) {
+function useDialog(props: Props & { readonly reduced: boolean }) {
   const scrim = useFade();
   const panel = useFade(!props.reduced);
   const { enter, exit } = motions("dialog", props.reduced);
   const { onBack } = props;
+  const { entered, onEntered } = usePanelEntrance();
   const closing = useClosing(props.onClose);
   const setMeasured = useDialogEntrance(closing.isClosing, () => {
     scrim.to(1, enter.scrim);
-    panel.to(1, enter.panel);
+    panel.to(1, enter.panel, onEntered);
   });
   const close = () => {
     if (!closing.start(exit.panel)) return;
     scrim.to(0, exit.scrim);
     panel.to(0, exit.panel, closing.finish);
   };
-  const dismiss = onBack ?? close;
+  return { entered, setMeasured, scrim, panel, dismiss: onBack ?? close };
+}
+
+/** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
+function Dialog(props: Props & { readonly reduced: boolean }) {
+  const { entered, setMeasured, scrim, panel, dismiss } = useDialog(props);
   return (
-    <Frame onDismiss={dismiss} scrim={scrim.style}>
+    <Frame entered={entered} onDismiss={dismiss} scrim={scrim.style}>
       <View
         onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
         pointerEvents="box-none"

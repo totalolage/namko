@@ -30,6 +30,20 @@ test("unit input resolves Czech forms and aliases without shadowing stored spell
   expect(match("pytel")).toBeNull();
 });
 
+test("ambiguous aliases cannot choose a conversion scale by catalog order", () => {
+  const catalog = buildUnits([], [{ from: "číše", to: "číš", fromAmount: 1, toAmount: 2 }]);
+  const options = unitOptionsOf(catalog);
+  for (const order of [options, Arr.reverse(options)]) {
+    const resolve = namedUnitOption(order);
+    expect(resolve("číší")).toBeNull();
+    expect(resolve("číše")).toBe("číše");
+    expect(resolve("číš")).toBe("číš");
+    expect(namedUnit(Arr.map(order, (option) => option.unit))("číší")).toBeNull();
+    const matches = Arr.filter(order, (option) => matchesUnitTerms("číší")(optionTerms(option)));
+    expect(matches).toHaveLength(2);
+  }
+});
+
 test("selectable units collapse seeded aliases, 1 : 1 links, case/dot variants and known plurals", () => {
   const namesOf = (catalog: ReturnType<typeof buildUnits>) =>
     Arr.map(unitOptionsOf(catalog), (option) => option.unit);

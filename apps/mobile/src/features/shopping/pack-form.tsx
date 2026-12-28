@@ -1,17 +1,14 @@
 import * as Arr from "effect/Array";
-import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { knownPackSizes } from "../../../../../packages/core/src/pack-sizes";
 import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
-import { tactile } from "../../ui/haptics";
 import { Text } from "../../ui/text";
 import type { Row } from "../core";
 import { freshId } from "../ids";
 import { useHousehold } from "../session/hooks";
-import { useSubmit } from "../use-submit";
 import { ContentsFields, CountStepper, SizeChip, ValidationMessage } from "./custom-screen";
 import {
   type PackChoice,
@@ -23,6 +20,7 @@ import {
   packSizeSelected,
   withPackSize,
 } from "./purchase";
+import { usePurchaseForm } from "./use-purchase";
 
 function KnownSizes({
   choices,
@@ -57,7 +55,7 @@ export function PackNeedForm({ row }: { readonly row: Row }) {
   const units = unitOptionsOf(list.units);
   const sizes = knownPackSizes(list.purchases, row.item);
   const [draft, setDraft] = useState(() => packDraft(sizes)(row));
-  const { error, submit } = useSubmit(tactile(() => router.back()));
+  const { error, submit } = usePurchaseForm();
   const state = packFormState({ ...draft, units, error });
   const save = (sized: boolean) => submit(packPurchase({ row, draft, sized, id: freshId, units }));
   return (

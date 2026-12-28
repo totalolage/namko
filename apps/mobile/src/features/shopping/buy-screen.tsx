@@ -8,14 +8,15 @@ import { Icon } from "../../ui/art";
 import { cn } from "../../ui/cn";
 import { tactile } from "../../ui/haptics";
 import { Sheet } from "../../ui/sheet";
-import type { Intent, Row } from "../core";
+import type { Row } from "../core";
 import { freshId } from "../ids";
 import { param } from "../params";
-import { useHousehold, useSend } from "../session/hooks";
+import { useHousehold } from "../session/hooks";
 import { CustomPackForm } from "./custom-screen";
 import { findRow } from "./list-view";
 import { PackNeedForm } from "./pack-form";
 import { isPackRow, type PurchaseChoice, purchaseOptions } from "./purchase";
+import { useRecordPurchase } from "./use-purchase";
 
 const leaf = "#14573b";
 
@@ -24,7 +25,7 @@ function SizeTile({
   onPick,
 }: {
   readonly choice: PurchaseChoice;
-  readonly onPick: (intent: Intent) => void;
+  readonly onPick: (intent: PurchaseChoice["intent"]) => void;
 }) {
   const label = choice.detail === "" ? choice.title : `${choice.title}, ${choice.detail}`;
   return (
@@ -49,7 +50,7 @@ function UsualGrid({
   onPick,
 }: {
   readonly usual: readonly PurchaseChoice[];
-  readonly onPick: (intent: Intent) => void;
+  readonly onPick: (intent: PurchaseChoice["intent"]) => void;
 }) {
   if (usual.length === 0) return null;
   return (
@@ -83,7 +84,7 @@ function PlannedButton({
 }: {
   readonly choice: PurchaseChoice;
   readonly primary: boolean;
-  readonly onPick: (intent: Intent) => void;
+  readonly onPick: (intent: PurchaseChoice["intent"]) => void;
 }) {
   const tone = primary ? plannedSurface.primary : plannedSurface.secondary;
   return (
@@ -116,9 +117,9 @@ function OtherButton({ onPress }: { readonly onPress: () => void }) {
 }
 
 function SizesView({ row, onCustom }: { readonly row: Row; readonly onCustom: () => void }) {
-  const send = useSend();
+  const send = useRecordPurchase();
   const options = purchaseOptions(freshId)(row);
-  const record = (intent: Intent) => {
+  const record = (intent: PurchaseChoice["intent"]) => {
     send(intent);
     router.back();
   };

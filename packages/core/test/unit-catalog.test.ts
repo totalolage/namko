@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import { formIndex, quantityForms } from "../src/quantity-forms";
 import {
   buildUnits,
   linkError,
@@ -12,7 +13,7 @@ import {
   unitScope,
   unitSuggestions,
 } from "../src/unit-catalog";
-import { formIndex, formsOf, lemmas } from "../src/unit-forms";
+import { formsOf, lemmas } from "../src/unit-forms";
 import { namedUnitOption, unitOptionsOf } from "../src/unit-lookup";
 
 const link = (from: string, fromAmount: number, to: string, toAmount: number): UnitLink => ({
@@ -99,7 +100,23 @@ describe("Czech forms", () => {
     expect(label("kg")).toEqual(["kg", "kg", "kg", "kg"]);
     expect(label("ks")).toEqual(["ks", "ks", "ks", "ks"]);
     expect(label("balení")).toEqual(["balení", "balení", "balení", "balení"]);
-    expect(label("pytel")).toEqual(["pytel", "pytel", "pytel", "pytel"]);
+    expect(label("pytel")).toEqual(["pytel", "pytle", "pytlů", "pytle"]);
+  });
+
+  test("looks up irregular nouns from saved quantity forms without guessing unknown words", () => {
+    expect(quantityForms("šálky")).toBeUndefined();
+    expect(quantityForms("vajec")).toEqual(["vejce", "vejce", "vajec", "vejce"]);
+    expect(quantityForms("pytlů")).toEqual(["pytel", "pytle", "pytlů", "pytle"]);
+    expect(quantityForms("lžic")).toEqual(["lžíce", "lžíce", "lžic", "lžíce"]);
+    expect(unitLabel(buildUnits(["konzervy"], []), "konzervy", 1)).toBe("konzerva");
+    expect(unitLabel(seeded, "xyzík", 2)).toBe("xyzík");
+    expect(unitLabel(seeded, "xyzka", 5)).toBe("xyzka");
+    expect(namedUnitOption(unitOptionsOf(buildUnits(["vajec"], [])))("vejce")).toBe("vajec");
+  });
+
+  test("dictionary forms never change the replay of saved ratios", () => {
+    const units = buildUnits([], [link("pytel", 1, "pytle", 2)]);
+    expect(measure(units, "x", "pytle").scale).toBe(0.5);
   });
 
   test("renders and finds -ík units from any saved form without changing their identity", () => {
@@ -113,6 +130,7 @@ describe("Czech forms", () => {
       for (const form of forms) expect(resolve(form)).toBe(saved);
       expect(resolve("bochniku")).toBe(saved);
     }
+    expect(unitLabel(buildUnits(forms, []), "bochníku", 1)).toBe("bochník");
     expect(unitLabel(seeded, "půl bochníku", 1)).toBe("půl bochníku");
     expect(unitLabel(seeded, "balíku", 4)).toBe("balíky");
     expect(unitLabel(seeded, "rohlík", 0)).toBe("rohlíků");

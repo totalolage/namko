@@ -18,6 +18,7 @@ import { type Directory, members } from "../household/api";
 import { createPhotoCache } from "../plan/stored-photo";
 import { PhotoCache } from "../plan/use-stored-photo";
 import { listView, progress } from "../shopping/list-view";
+import { PurchaseFeedback } from "../shopping/purchase-feedback";
 import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
 import { loaded, useHousehold, useRequest, useSession } from "./hooks";
@@ -172,7 +173,9 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
         <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
           <HouseholdRequests.Provider value={requestsValue}>
             <TabNavigation.Provider value={motion.select}>
-              <ListRemovals key={client.membership}>{children}</ListRemovals>
+              <ListRemovals key={client.membership}>
+                <PurchaseFeedback>{children}</PurchaseFeedback>
+              </ListRemovals>
             </TabNavigation.Provider>
           </HouseholdRequests.Provider>
         </SectionPane>

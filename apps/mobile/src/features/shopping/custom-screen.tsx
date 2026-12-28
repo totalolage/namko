@@ -16,7 +16,6 @@ import { freshId } from "../ids";
 import { param } from "../params";
 import { useHousehold } from "../session/hooks";
 import { UnitField } from "../units/unit-field";
-import { useSubmit } from "../use-submit";
 import { findRow } from "./list-view";
 import {
   canDecrement,
@@ -31,6 +30,7 @@ import {
   sizeFromParams,
   stepCount,
 } from "./purchase";
+import { usePurchaseForm } from "./use-purchase";
 
 type Size = Parameters<typeof packageDraft>[0];
 
@@ -175,7 +175,7 @@ export function CustomPackForm({ row, size }: { readonly row: Row; readonly size
   const units = unitOptionsOf(list.units);
   const [draft, setDraft] = useState(() => packageDraft(size)(row));
   const packs = earlierPacks(row);
-  const { error, submit } = useSubmit(tactile(() => router.back()));
+  const { error, submit } = usePurchaseForm();
   const checked = packageTotal(draft);
   const save = () => submit(customPurchase({ row, draft, id: freshId, units }));
   return (

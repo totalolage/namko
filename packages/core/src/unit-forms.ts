@@ -2,6 +2,8 @@ import * as Arr from "effect/Array";
 import * as Fn from "effect/Function";
 import * as Str from "effect/String";
 
+// Frozen spelling relations for unit identity and conversion replay. Changing these
+// can invalidate accepted links. Quantity labels and search use MorphoDiTa separately.
 /** Czech forms in order: 1, 2–4, 0 and 5+, fractions. */
 export type Forms = readonly [one: string, few: string, many: string, part: string];
 
@@ -71,25 +73,3 @@ export const lemmas = (word: string): readonly string[] => {
   const own = formsOf(word) === undefined ? [] : [word];
   return [...own, ...Arr.filter(candidates(word), (l) => l !== word && hasForm(l, word))];
 };
-
-/** Index into Forms for an amount. */
-export const formIndex = (amount: number) => {
-  const size = Math.abs(amount);
-  if (!Number.isInteger(size)) return 3;
-  if (size === 1) return 0;
-  return size >= 2 && size <= 4 ? 1 : 2;
-};
-
-const masculineIk = /^(\p{L}+ík)[yuů]?$/u;
-
-/** A household may first record a declined form. Display and search never imply a conversion. */
-export const quantityForms = (word: string): Forms | undefined => {
-  const singular = masculineIk.exec(word)?.[1];
-  if (singular === undefined) return formsOf(word);
-  return [singular, `${singular}y`, `${singular}ů`, `${singular}u`];
-};
-
-export const inflect: {
-  (amount: number): (word: string) => string;
-  (word: string, amount: number): string;
-} = Fn.dual(2, (word: string, amount: number) => quantityForms(word)?.[formIndex(amount)] ?? word);

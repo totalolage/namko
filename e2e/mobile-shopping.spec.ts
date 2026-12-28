@@ -52,6 +52,7 @@ const movedRows = (frames: readonly Record<string, number>[], ignored: readonly 
 /** Takes three lines, which makes a row taller than usual. */
 const longName = "loupané a nakrájené ve vlastní šťávě bez přidané soli a cukru";
 
+const purchaseNotice = /^V košíku:/;
 const anyBought = /^Vrátit /;
 const boughtApple = /^Vrátit Jablko/;
 
@@ -335,6 +336,32 @@ test.describe("mobile shopping interactions", () => {
     });
   }
 
+  test("only the latest local purchase offers quick undo, including the final item", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...appleList(3), buyApple(0), { kind: "join" }]);
+    await page.goto(`${origin}/app/`);
+    const tick = (index: number) => page.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
+    const toast = page.getByRole("button", { name: purchaseNotice });
+    await expect(tick(1)).toBeVisible();
+    await expect(toast).toHaveCount(0);
+    await tick(1).click();
+    await expect(toast).toHaveAccessibleName("V košíku: Jablko 1. Vrátit");
+    await tick(2).click();
+    await expect(toast).toHaveAccessibleName("V košíku: Jablko 2. Vrátit");
+    await expect(page.getByRole("button", { name: "Dokončit nákup" })).toBeVisible();
+    await toast.click();
+    await expect(tick(2)).toBeVisible();
+    await expect(tick(1)).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
+    await tick(2).click();
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveCount(0);
+    await expect(page.getByLabel("Vrátit Jablko 2", { exact: true })).toBeAttached();
+  });
+
   test("quick ticks in the upper half keep the rows below in place", async ({
     connectedPage: page,
     household,
@@ -550,6 +577,7 @@ test.describe("mobile shopping interactions", () => {
     await row.click();
     const note = page.getByText("Změnu se nepodařilo uložit", { exact: true });
     await expect(note).toBeVisible();
+    await expect(page.getByRole("button", { name: purchaseNotice })).toHaveCount(0);
     await sleep(500);
     expect(movedRows(await finish())).toEqual([]);
 
@@ -786,6 +814,8 @@ test.describe("mobile shopping interactions", () => {
     await sized;
     await expect(dialog).toBeHidden();
     await expect(list.getByLabel("Vrátit Mouka", { exact: true })).toContainText("1 × 500 g");
+
+    await expect(page.getByRole("button", { name: "V košíku: Mouka. Vrátit" })).toBeVisible();
 
     // The remaining pack offers the size just bought and can go without one.
     await expect(flour).toContainText("1 balení");

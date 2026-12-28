@@ -19,6 +19,18 @@ export function movedBeyondSlop(travel: { readonly x: number; readonly y: number
   return travel.x * travel.x + travel.y * travel.y > liftSlop * liftSlop;
 }
 
+const liftedShadow = "0 6px 18px rgba(24,55,36,0.19)";
+
+// Reanimated drops "none" from native updates, which leaves the lifted shadow on the row.
+// An empty list clears it. Sharing one list keeps unchanged styles equal between frames.
+const noShadow = [] as const;
+
+/** Only a lifted row casts a shadow. */
+export function shadowOf(lifted: boolean) {
+  "worklet";
+  return lifted ? liftedShadow : noShadow;
+}
+
 /** What the row does once an armed press ends. Every outcome but a move settles the rows. */
 export type Release = "move" | "open" | "settle";
 
