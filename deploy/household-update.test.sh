@@ -69,7 +69,8 @@ sudo() {
 }
 curl() {
   case "${!#}" in
-    */ready) [[ $fault != health ]] && echo ready ;;
+    # The proxy can take over 30 seconds to route to a new container.
+    */ready) [[ $fault != health && $* == *"--retry 90 --retry-delay 2 --retry-max-time 180 "* ]] && echo ready ;;
     */health) echo '{"status":"ok"}' ;;
     */household) echo 401 ;;
     */app) echo '<html>' ;;

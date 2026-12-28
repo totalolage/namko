@@ -1,4 +1,3 @@
-import process from "node:process";
 import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
 import { assertLoopbackOrigin } from "./e2e/origin";
 
