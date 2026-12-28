@@ -45,6 +45,7 @@ No new packages are needed. The modules use `expo-updates`, `expo-constants`, `e
 | Release metadata, mobile config or HTTP 426 floors | Recorded in `upgradeStore`. Floors never drop within a session and a native requirement stays native. |
 | Native requirement | Blocking screen. Installs a compatible APK, or opens the managing updater with an APK or Obtainium link. After a failure it offers retry and a browser download. |
 | JS requirement | Reloads into a compatible OTA update once the launch settles. If no update reaches this runtime but a newer APK does, the requirement becomes native. A rollback cannot satisfy it. |
+| Web app too old for the server | **Aktualizovat** waits for the new service worker to install and activate, for up to two minutes, then reloads. An earlier reload would open the old cached shell again. Queued edits stay in IndexedDB. |
 | Install permission missing | Opens the "install unknown apps" settings and resumes the install when the app returns to the foreground. A resume still without permission reports an error with retry. |
 
 ## Native module
