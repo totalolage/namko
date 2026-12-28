@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. Pack and cup variants count containers independently of their contents. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "e489d49",
+      "syncCommit": "941a97d",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -322,7 +322,7 @@
         },
         {
           "path": "packages/core/src/pack-sizes.ts",
-          "sha256": "6ef66c4997c14f9a71d2aecb81b0170a2e6d50be0a31acebeff30b73568af6a7"
+          "sha256": "aa660f6bc49d265a13370bd436a306f2130217e516b53702a435b981db910434"
         },
         {
           "path": "packages/core/src/purchases.ts",
