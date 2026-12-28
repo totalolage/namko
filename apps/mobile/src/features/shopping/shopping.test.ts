@@ -19,7 +19,15 @@ import {
   suggestions,
 } from "./draft";
 import { finishIntent, finishView, joinIntent } from "./finish";
-import { arrivalOrder, basketAmount, findRow, listView, progress, rowAmount } from "./list-view";
+import {
+  arrivalOrder,
+  basketAmount,
+  findRow,
+  listView,
+  progress,
+  progressCount,
+  rowAmount,
+} from "./list-view";
 import {
   customPurchase,
   packageDraft,
@@ -213,6 +221,7 @@ describe("shared list (L0–L3, L7)", () => {
     expect(after.next?.name).toBe("Chléb");
     expect(after.basket).toHaveLength(2);
     expect(progress(after)).toBeCloseTo(2 / 3);
+    expect(progressCount(after)).toBe("2/3");
     expect(after.othersShopping).toBe(1);
     expect(after.joined).toBe(false);
   });

@@ -133,6 +133,9 @@ test.describe("installed PWA and offline shopping", () => {
     await page.getByLabel("Koupeno Молоко", { exact: true }).click();
     const undo = page.getByLabel("Vrátit Молоко", { exact: true });
     await expect(undo).toBeVisible();
+    const halfBar = page.getByRole("progressbar", { name: "Koupeno 1 z 2" });
+    await expect(halfBar).toBeVisible();
+    await expect(halfBar.getByText("1/2", { exact: true }).first()).toBeVisible();
     await expect(basketTitle).toBeVisible();
     await expectBasketBelowFold(page);
     expect(await readHaptics(page), "Expected just one purchase tick").toEqual([6]);
@@ -145,7 +148,9 @@ test.describe("installed PWA and offline shopping", () => {
     await buySheet.getByLabel("Jednotka", { exact: true }).fill("ks");
     await buySheet.getByRole("button", { name: "Do košíku · 1 ks", exact: true }).click();
     await expect(page.getByText("Vše je v košíku!", { exact: true })).toBeVisible();
-    await expect(page.getByText("Zbývá 0 · V košíku 2", { exact: true })).toBeVisible();
+    const fullBar = page.getByRole("progressbar", { name: "Koupeno 2 z 2" });
+    await expect(fullBar).toBeVisible();
+    await expect(fullBar.getByText("2/2", { exact: true }).first()).toBeVisible();
     await expectBasketBelowFold(page);
     await expect(page.getByRole("button", { name: finishButton })).toBeVisible();
 

@@ -1,5 +1,5 @@
 import * as Arr from "effect/Array";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import {
   type HostInstance,
   Pressable,
@@ -400,16 +400,44 @@ function HomeTabButton({
   );
 }
 
-/** The progress track over the list. */
-export function Progress({ value, label }: { readonly value: number; readonly label: string }) {
+const progressTextClass = "px-2 py-0.5 text-center text-xs font-semibold leading-4 tabular-nums";
+
+/** The progress track over the list with a centered count that inverts over the fill. */
+export function Progress({
+  value,
+  label,
+  text,
+}: {
+  readonly value: number;
+  readonly label: string;
+  readonly text: string;
+}) {
+  const [width, setWidth] = useState(0);
+  const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
   return (
     <View
+      accessible
       accessibilityLabel={label}
       accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
-      className="h-1.5 overflow-hidden rounded-lg bg-track"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      className="relative min-h-6 justify-center overflow-hidden rounded-full bg-track"
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
-      <View className="h-full rounded-lg bg-progress" style={{ width: `${value * 100}%` }} />
+      <Text aria-hidden className={cn(progressTextClass, "text-good-ink")} numberOfLines={1}>
+        {text}
+      </Text>
+      <View
+        className="absolute inset-y-0 left-0 overflow-hidden bg-progress"
+        style={{ width: `${clamped * 100}%` }}
+      >
+        {clamped > 0 && width > 0 && (
+          <View aria-hidden className="absolute inset-y-0 left-0 justify-center" style={{ width }}>
+            <Text className={cn(progressTextClass, "text-white")} numberOfLines={1}>
+              {text}
+            </Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }

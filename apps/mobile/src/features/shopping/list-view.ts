@@ -77,6 +77,10 @@ export const basketAmount = (buy: Pick<Buy, "amount" | "unit" | "label" | "pack"
 export const progress = (view: Pick<ListView, "done" | "total">) =>
   view.total === 0 ? 0 : view.done / view.total;
 
+/** Checked/total count shown centered inside the shopping progress bar. */
+export const progressCount = (view: Pick<ListView, "done" | "total">) =>
+  `${view.done}/${view.total}`;
+
 /** The row a route names by item and unit. */
 export const findRow = (key: Pick<Row, "item" | "unit">) => (rows: readonly Row[]) =>
   Arr.findFirst(rows, (row) => rowKey(row) === rowKey(key));
