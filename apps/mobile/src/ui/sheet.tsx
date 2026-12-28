@@ -239,18 +239,27 @@ function useShown(show: () => void) {
   useEffect(() => first.current(), []);
 }
 
+function useDrawerScrim({ enter, exit }: ReturnType<typeof motions>) {
+  const scrim = useFade();
+  useShown(() => scrim.to(1, enter.scrim));
+  const onAnimate = (from: number, to: number) => {
+    if (to === -1) scrim.to(0, exit.scrim);
+    else if (from === -1) scrim.to(1, enter.scrim);
+  };
+  return { scrim, onAnimate };
+}
+
 function useDrawer(props: Props & { readonly reduced: boolean }) {
   const ref = useRef<BottomSheet>(null);
-  const scrim = useFade();
   const { enter, exit } = motions("drawer", props.reduced);
   const closing = useClosing(props.onClose);
-  useShown(() => scrim.to(1, enter.scrim));
+  const { scrim, onAnimate } = useDrawerScrim({ enter, exit });
   const close = () => {
     if (!closing.start(exit.panel)) return;
     scrim.to(0, exit.scrim);
     ref.current?.close(timing(exit.panel));
   };
-  return { ref, scrim, enter, exit, close, finish: closing.finish };
+  return { ref, scrim, enter, onAnimate, close, finish: closing.finish };
 }
 
 function useDrawerSize() {
@@ -259,12 +268,21 @@ function useDrawerSize() {
   return { top, bottom, setHeight, limit: drawerHeightLimit({ height, top }) };
 }
 
+function usePanelEntrance() {
+  const [entered, setEntered] = useState(false);
+  // A drawer reports its snap index (-1 when closed). A dialog reports only completion.
+  const onEntered = (index = 0) => {
+    if (index >= 0) setEntered(true);
+  };
+  return { entered, onEntered };
+}
+
 /** The phone drawer follows the finger and closes when dragged down. */
 function Drawer(props: Props & { readonly reduced: boolean }) {
   const { top, bottom, setHeight, limit } = useDrawerSize();
-  const { ref, scrim, enter, exit, close, finish } = useDrawer(props);
+  const { ref, scrim, enter, onAnimate, close, finish } = useDrawer(props);
   const { onBack } = props;
-  const [entered, setEntered] = useState(false);
+  const { entered, onEntered } = usePanelEntrance();
   return (
     <Frame
       entered={entered}
@@ -283,13 +301,8 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
         maxDynamicContentSize={limit}
-        onChange={(index) => {
-          if (index >= 0) setEntered(true);
-        }}
-        onAnimate={(from, to) => {
-          if (to === -1) scrim.to(0, exit.scrim);
-          else if (from === -1) scrim.to(1, enter.scrim);
-        }}
+        onChange={onEntered}
+        onAnimate={onAnimate}
         onClose={
           onBack === undefined
             ? finish
@@ -342,24 +355,28 @@ function useDialogEntrance(isClosing: () => boolean, show: () => void) {
   return setMeasured;
 }
 
-/** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
-function Dialog(props: Props & { readonly reduced: boolean }) {
+function useDialog(props: Props & { readonly reduced: boolean }) {
   const scrim = useFade();
   const panel = useFade(!props.reduced);
   const { enter, exit } = motions("dialog", props.reduced);
   const { onBack } = props;
-  const [entered, setEntered] = useState(false);
+  const { entered, onEntered } = usePanelEntrance();
   const closing = useClosing(props.onClose);
   const setMeasured = useDialogEntrance(closing.isClosing, () => {
     scrim.to(1, enter.scrim);
-    panel.to(1, enter.panel, () => setEntered(true));
+    panel.to(1, enter.panel, onEntered);
   });
   const close = () => {
     if (!closing.start(exit.panel)) return;
     scrim.to(0, exit.scrim);
     panel.to(0, exit.panel, closing.finish);
   };
-  const dismiss = onBack ?? close;
+  return { entered, setMeasured, scrim, panel, dismiss: onBack ?? close };
+}
+
+/** The unfolded dialog: centered, fades with its scrim and closes from its top-right X. */
+function Dialog(props: Props & { readonly reduced: boolean }) {
+  const { entered, setMeasured, scrim, panel, dismiss } = useDialog(props);
   return (
     <Frame entered={entered} onDismiss={dismiss} scrim={scrim.style}>
       <View
