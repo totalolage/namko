@@ -1,7 +1,7 @@
 import * as Str from "effect/String";
 import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import { t } from "../locale";
-import { projection } from "../present";
+import { shopOf } from "../present";
 import { canonicalUnitNamed, judgeLink, unitName, unitNamed } from "../units";
 import { AppDef } from "./def";
 import type { LinkDraft, UnitsDraft } from "./messages";
@@ -17,7 +17,7 @@ const editing =
 
 const submittedNewUnit = AppDef.update("SubmittedNewUnit", ($) => {
   const unit = Str.trim($.model.units?.adding ?? "");
-  const catalog = projection($.model.client.operations).units;
+  const catalog = shopOf($.model).units;
   const known = canonicalUnitNamed(catalog)(unit) ?? unitNamed(catalog)(unit);
   const name = unitName(catalog);
   const refuse = (error: string) => $.evolve({ units: editing((units) => ({ ...units, error })) });
@@ -44,7 +44,7 @@ const updatedLink = AppDef.update("UpdatedLink", ($, { field, value }) =>
 const submittedLink = AppDef.update("SubmittedLink", ($) => {
   const linking = $.model.units?.linking ?? null;
   if (linking === null) return $.model;
-  const shop = projection($.model.client.operations);
+  const shop = shopOf($.model);
   const state = judgeLink(shop)(linking.draft);
   if (state.kind !== "ready") return $.model;
   const name = unitName(shop.units);

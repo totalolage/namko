@@ -22,7 +22,6 @@ async function expectRailTransitions(page: Page): Promise<void> {
 
   for (const [name, direction] of [
     ["Kuchařka", -1],
-    ["Plán", 1],
     ["Domácnost", 1],
     ["Spíž", -1],
     ["Nákup", -1],
@@ -50,7 +49,6 @@ async function expectAlignedEmptyTabs(page: Page): Promise<void> {
   const positions: string[] = [];
   for (const [name, message] of [
     ["Kuchařka", "Zatím žádné recepty"],
-    ["Plán", "Zatím žádná jídla v plánu"],
     ["Spíž", "Zatím žádné návrhy"],
     ["Nákup", "Nákupní seznam je prázdný"],
   ] as const) {
@@ -70,17 +68,19 @@ async function expectAlignedEmptyTabs(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: "no-preference" });
 }
 
-test.describe("empty history screen", () => {
+test.describe("empty pantry history below the fold", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("keeps empty history message close to search field", async ({
+  test("keeps empty history message close to search field below the fold on Spíž", async ({
     connectedPage: page,
     origin,
   }) => {
-    await page.goto(`${origin}/app/history`);
+    await page.goto(`${origin}/app/restock`);
+    const search = page.getByPlaceholder("Hledat v nákupech");
+    await search.scrollIntoViewIfNeeded();
     const message = page.getByText("Zatím tu nejsou žádné nákupy.", { exact: true });
     await expect(message).toBeVisible();
-    const field = await requireBox(page.getByPlaceholder("Hledat v nákupech"), "history search");
+    const field = await requireBox(search, "history search");
     const text = await requireBox(message, "empty history message");
     expect(text.y - field.y - field.height).toBeLessThanOrEqual(32);
   });
@@ -258,11 +258,11 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
 
     await page.getByRole("tab", { name: "Kuchařka" }).click();
     await page.getByText("Bramboráky", { exact: true }).click();
-    const planButton = page.getByRole("button", { name: "Přidat Bramboráky do plánu" });
-    await expectCtaClearsHome(planButton, 844);
+    const pickButton = page.getByRole("button", { name: "Vybrat Bramboráky", exact: true });
+    await expectCtaClearsHome(pickButton, 844);
 
     await page.setViewportSize({ width: 320, height: 640 });
-    await expectCtaClearsHome(planButton, 640);
+    await expectCtaClearsHome(pickButton, 640);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("tab", { name: "Nákup" }).click();
@@ -315,6 +315,6 @@ test.describe("deep links into app routes", () => {
   test("opens /app/restock directly on pantry tab", async ({ connectedPage: page, origin }) => {
     await page.goto(`${origin}/app/restock`);
     await expect(page.getByRole("tab", { name: "Spíž", selected: true })).toBeVisible();
-    await expect(page.getByText("Doplnit zásoby", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Spíž", exact: true })).toBeVisible();
   });
 });

@@ -136,7 +136,7 @@ test("desktop editor sends the displayed illustration only when adjusting a reci
   const endpoint = "**/api/enrichment/regenerate";
   await page.route(endpoint, (route) => route.fulfill({ status: 202, json: { queued: true } }));
   await page.goto(`${origin}/?desktop=1`);
-  await page.getByRole("button", { name: "Plán", exact: true }).click();
+  await page.getByRole("button", { name: "Kuchařka", exact: true }).click();
   await page.getByRole("button", { name: "Bramboráky", exact: true }).click();
   await page.getByRole("button", { name: "Upravit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Upravit recept" });
@@ -175,7 +175,7 @@ test("desktop recipe rename survives reload while an image request is pending", 
   });
   await page.goto(`${origin}/?desktop=1`);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Plán").click();
+  await button("Kuchařka").click();
   await button("Bramboráky").click();
   await button("Upravit").click();
   const editor = page.getByRole("dialog", { name: "Upravit recept" });
@@ -189,6 +189,6 @@ test("desktop recipe rename survives reload while an image request is pending", 
   await editor.getByRole("button", { name: "Zavřít", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Křupavé bramboráky" })).toBeVisible();
   await page.reload();
-  await button("Plán").click();
+  await button("Kuchařka").click();
   await expect(button("Křupavé bramboráky")).toBeVisible();
 });

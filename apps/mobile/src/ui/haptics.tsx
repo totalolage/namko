@@ -10,9 +10,9 @@ interface Haptics {
   readonly confirm: () => void;
 }
 
-function vibrate(pattern: number | readonly number[]) {
+function vibrate(pattern: number | number[]) {
   const navigator = Reflect.get(globalThis, "navigator");
-  const buzz: ((value: number | readonly number[]) => boolean) | undefined = Reflect.get(
+  const buzz: ((value: number | number[]) => boolean) | undefined = Reflect.get(
     navigator,
     "vibrate",
   );
@@ -20,10 +20,10 @@ function vibrate(pattern: number | readonly number[]) {
 }
 
 const web: Haptics = {
-  rumble: (duration) => vibrate(webCues.rumble(duration)),
+  rumble: (duration) => vibrate([...webCues.rumble(duration)]),
   cancel: () => vibrate(0),
   tick: () => vibrate(webCues.tick),
-  confirm: () => vibrate(webCues.confirm),
+  confirm: () => vibrate([...webCues.confirm]),
 };
 
 function feedback(play: (driver: Haptics) => void) {
@@ -49,7 +49,7 @@ function withFeedback(cue: "tick" | "confirm") {
   };
 }
 export const tactile = withFeedback("tick");
-export const confirmTrip = withFeedback("confirm");
+export const confirmSelection = withFeedback("confirm");
 
 function stopRumble() {
   fork(feedback((driver) => driver.cancel()));

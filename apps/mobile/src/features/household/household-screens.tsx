@@ -3,12 +3,10 @@ import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { useWindowDimensions } from "react-native";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
 import { Field } from "../../ui/field";
 import { Hero, Page } from "../../ui/layout";
-import { hasRail } from "../../ui/navigation";
 import { Note } from "../../ui/note";
 import { Row, Section } from "../../ui/rows";
 import { Text } from "../../ui/text";
@@ -30,6 +28,7 @@ import {
   type RemoveOutcome,
   remove,
 } from "./api";
+import { SessionSection } from "./session-section";
 import {
   decisionView,
   findRequest,
@@ -138,7 +137,6 @@ function DirectoryView({ directory }: { readonly directory: Directory }) {
 
 /** H1: the invitation tree, requests and unused invitations. Root has no removal. */
 export function HouseholdScreen() {
-  const rail = hasRail(useWindowDimensions().width);
   const { state, offline } = useDirectory();
   const [leaving, leave] = useRequest<void>();
   return (
@@ -149,7 +147,6 @@ export function HouseholdScreen() {
           onPress={() => router.push("/invite")}
         />
       }
-      {...(!rail && { onBack: router.back })}
       title={t("Domácnost", "Домівка")}
     >
       {(offline || state._tag === "failed") && <OfflineNote />}
@@ -175,6 +172,7 @@ export function HouseholdScreen() {
           )}
         />
       )}
+      <SessionSection />
       <AiSettingsSection />
       <Text variant="title">Jazyk · Мова</Text>
       <LanguageChoice />

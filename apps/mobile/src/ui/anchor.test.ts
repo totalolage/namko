@@ -6,8 +6,8 @@ import {
   anchor,
   anchorOffset,
   basketStop,
+  foldMinHeight,
   moveTarget,
-  todoMinHeight,
   unanchored,
 } from "./anchor";
 
@@ -37,11 +37,11 @@ describe("anchored list layout", () => {
   });
 
   test("falls back to window height before viewport measurement and tightens after", () => {
-    expect(todoMinHeight({ viewport: 0, windowHeight: 844 })).toBe(844);
-    expect(todoMinHeight({ viewport: 560, windowHeight: 844 })).toBe(560);
-    expect(todoMinHeight({ viewport: -1, windowHeight: 844 })).toBe(844);
-    expect(todoMinHeight({ viewport: 0, windowHeight: 0 })).toBe(0);
-    expect(todoMinHeight({ viewport: 0, windowHeight: -10 })).toBe(0);
+    expect(foldMinHeight({ viewport: 0, windowHeight: 844 })).toBe(844);
+    expect(foldMinHeight({ viewport: 560, windowHeight: 844 })).toBe(560);
+    expect(foldMinHeight({ viewport: -1, windowHeight: 844 })).toBe(844);
+    expect(foldMinHeight({ viewport: 0, windowHeight: 0 })).toBe(0);
+    expect(foldMinHeight({ viewport: 0, windowHeight: -10 })).toBe(0);
   });
 
   test("keeps the basket below the fold across every measurement phase and list length", () => {
@@ -59,13 +59,13 @@ describe("anchored list layout", () => {
         },
       ] as const;
       for (const phase of phases) {
-        const minHeight = todoMinHeight({ viewport: phase.viewport, windowHeight });
+        const minHeight = foldMinHeight({ viewport: phase.viewport, windowHeight });
         const offset = anchorOffset({ todo: phase.measuredTodo, viewport: phase.viewport });
         const basketTop = Math.max(todo, minHeight);
         expect(offset).toBe(phase.expectedOffset);
         expect(basketTop).toBeGreaterThanOrEqual(offset + actualViewport);
       }
-      const settledMin = todoMinHeight({ viewport: actualViewport, windowHeight });
+      const settledMin = foldMinHeight({ viewport: actualViewport, windowHeight });
       const settledOffset = anchorOffset({ todo, viewport: actualViewport });
       expect(Math.max(todo, settledMin)).toBe(settledOffset + actualViewport);
       expect(settledOffset).toBe(Math.max(0, todo - actualViewport));

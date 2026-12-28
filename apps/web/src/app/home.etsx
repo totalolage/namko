@@ -11,13 +11,10 @@ import { numberText, type Projection } from "../present";
 import { Button, Photo } from "../ui/kit.etsx";
 import {
   buildHomeDashboard,
-  type CookingCardItem,
-  cookingTileMeta,
   type HeroPresentation,
   type HeroTone,
   type HomeIcon,
   heroPresentation,
-  mealsCount,
   type PantryCardItem,
   pantryTileMeta,
   type SecondaryPresentation,
@@ -33,13 +30,11 @@ const iconClass: Readonly<Record<HomeIcon, string>> = {
   cart: "icon-cart",
   pot: "icon-pot",
   shelves: "icon-shelves",
-  calendar: "icon-calendar",
   book: "icon-book",
   people: "icon-people",
   check: "icon-check",
   plus: "icon-plus",
   sync: "icon-sync",
-  cloud: "icon-cloud",
   close: "icon-close",
 };
 
@@ -97,89 +92,6 @@ const HeroCard = (props: { readonly card: HeroPresentation }) => {
         {card.actionLabel}
       </Button>
     </div>
-  );
-};
-
-const CookingTile = (props: {
-  readonly item: CookingCardItem;
-  readonly enrichment: EnrichmentManifest;
-  readonly blobs: Readonly<Record<string, string>>;
-}) => {
-  const { item } = props;
-  const meta = cookingTileMeta(item);
-  const name = localizedEntityName(
-    props.enrichment,
-    "recipe",
-    item.batch.recipe,
-    item.batch.name,
-    locale,
-  );
-  const src = entityAssetUrl({
-    manifest: props.enrichment,
-    blobs: props.blobs,
-    kind: "recipe",
-    id: item.batch.recipe,
-    variant: "icon",
-    legacy: item.photo,
-  });
-  return (
-    <li
-      key={item.batch.batch}
-      class={Html.classNames(
-        "flex w-40 shrink-0 flex-col gap-2.5 rounded-2xl p-3",
-        item.canQuickCook ? "bg-white" : "bg-warn",
-      )}
-    >
-      <div class="flex items-center gap-2">
-        {src === "" ? (
-          <Glyph
-            name="pot"
-            class={item.canQuickCook ? "size-7 text-leaf" : "size-7 text-warn-ink"}
-          />
-        ) : (
-          <Photo src={src} alt="" size="icon" />
-        )}
-        <div class="min-w-0 grow">
-          <Button
-            variant="quiet"
-            size="inline"
-            onClick={Msg.ClickedHomeOpenBatch({ batch: item.batch.batch })}
-            class="justify-start"
-          >
-            <span class="truncate">{name}</span>
-          </Button>
-          <p
-            class={Html.classNames(
-              "truncate text-xs tabular-nums",
-              item.canQuickCook ? "text-muted" : "font-bold text-warn-ink",
-            )}
-          >
-            {meta}
-          </p>
-        </div>
-      </div>
-      <div class="mt-auto flex items-center gap-1.5">
-        {item.canQuickCook ? (
-          <Button
-            size="tile"
-            variant="leaf"
-            onClick={Msg.ClickedCooked({ batch: item.batch.batch })}
-            class="w-full"
-          >
-            {t("Uvařeno", "Приготовано")}
-          </Button>
-        ) : (
-          <Button
-            size="tile"
-            variant="warn"
-            onClick={Msg.ClickedHomeOpenBatch({ batch: item.batch.batch })}
-            class="w-full"
-          >
-            {t("Detail ›", "Деталі ›")}
-          </Button>
-        )}
-      </div>
-    </li>
   );
 };
 
@@ -250,32 +162,6 @@ const StripBlock = (props: {
   readonly blobs: Readonly<Record<string, string>>;
 }) => {
   const { strip } = props;
-  if (strip.kind === "cooking") {
-    return (
-      <section aria-label={t("Vaříme", "Готуємо")} class="flex flex-col gap-2">
-        <div class="flex items-center gap-2">
-          <Glyph name="pot" class="text-leaf" />
-          <h2 class="text-base font-extrabold">{t("Vaříme", "Готуємо")}</h2>
-          <span class="text-sm font-bold tabular-nums text-muted">
-            {numberText(strip.batches.length)}
-          </span>
-          <Button
-            size="compact"
-            variant="link"
-            onClick={Msg.SelectedSection({ section: "cooking" })}
-            class="ml-auto"
-          >
-            {t("Vaříme ›", "Готуємо ›")}
-          </Button>
-        </div>
-        <ul class="flex gap-2.5 overflow-x-auto pb-1">
-          {Arr.map(strip.batches, (item) => (
-            <CookingTile item={item} enrichment={props.enrichment} blobs={props.blobs} />
-          ))}
-        </ul>
-      </section>
-    );
-  }
   return (
     <section aria-label={t("Dochází", "Закінчується")} class="flex flex-col gap-2">
       <div class="flex items-center gap-2">
@@ -290,7 +176,7 @@ const StripBlock = (props: {
           onClick={Msg.SelectedSection({ section: "restock" })}
           class="ml-auto"
         >
-          {t("Dochází ›", "Запаси ›")}
+          {t("Spíž ›", "Комора ›")}
         </Button>
       </div>
       <ul class="flex gap-2.5 overflow-x-auto pb-1">
@@ -385,14 +271,14 @@ const EmptyHome = (): Out => {
   );
 };
 
-const CaughtUpHome = (props: { readonly planned: number }): Out => {
+const CaughtUpHome = (): Out => {
   const rows: readonly SecondaryPresentation[] = [
     {
-      key: "plan",
-      icon: "calendar",
-      title: t("Plán jídel", "План страв"),
-      subtitle: mealsCount(props.planned),
-      onOpen: Msg.SelectedSection({ section: "plan" }),
+      key: "meals",
+      icon: "book",
+      title: t("Vybrat z kuchařky", "Вибрати з книги рецептів"),
+      subtitle: "",
+      onOpen: Msg.SelectedSection({ section: "meals" }),
     },
     {
       key: "add",
@@ -412,11 +298,6 @@ const CaughtUpHome = (props: { readonly planned: number }): Out => {
           <Glyph name="check" class="size-8" />
         </span>
         <h2 class="text-lg font-extrabold">{t("Vše je připraveno", "Усе готово")}</h2>
-        {props.planned > 0 && (
-          <p class="text-sm tabular-nums text-muted">
-            {t(`${mealsCount(props.planned)} v plánu`, `${mealsCount(props.planned)} у плані`)}
-          </p>
-        )}
       </div>
       <SecondaryList items={rows} desktopTopRule="omit" />
     </section>
@@ -426,7 +307,7 @@ const CaughtUpHome = (props: { readonly planned: number }): Out => {
 export const HomeScreen = (props: { readonly model: AppModel; readonly shop: Projection }): Out => {
   const dashboard = buildHomeDashboard({ model: props.model, shop: props.shop });
   if (dashboard.state === "empty") return <EmptyHome />;
-  if (dashboard.state === "caughtUp") return <CaughtUpHome planned={dashboard.planned} />;
+  if (dashboard.state === "caughtUp") return <CaughtUpHome />;
 
   const heroCards = Arr.map(dashboard.heroes, heroPresentation);
   const secondaryItems = Arr.map(dashboard.secondary, secondaryPresentation);

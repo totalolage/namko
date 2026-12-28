@@ -30,6 +30,7 @@ export interface ButtonProps<M> {
   readonly disabled?: boolean;
   readonly label?: string;
   readonly current?: boolean;
+  readonly pressed?: boolean;
   readonly hasPopup?: "dialog" | undefined;
   readonly class?: string;
   readonly children?: Child<M>;
@@ -51,7 +52,7 @@ const variants = {
 const sizes = {
   regular: "min-h-11 px-4 py-2",
   compact: "min-h-11 min-w-11 px-2 py-1",
-  // Six tabs share a 320px phone, so long words hyphenate or break rather than overflow.
+  // Five tabs share a 320px phone, so long words hyphenate or break rather than overflow.
   tab: "min-h-11 min-w-0 px-1 py-1 text-xs hyphens-auto wrap-anywhere sm:px-2 sm:text-base",
   tile: "min-h-11 px-2.5 py-1 text-xs",
   row: "min-h-11 px-1 py-3",
@@ -71,6 +72,7 @@ export const Button = <M = never>(props: ButtonProps<M>) => (
     disabled={props.disabled === true}
     aria-label={props.label}
     aria-current={props.current === true ? "page" : undefined}
+    aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
     aria-haspopup={props.hasPopup}
     on:click={props.onClick}
   >

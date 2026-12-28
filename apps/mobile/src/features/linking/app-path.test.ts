@@ -29,9 +29,10 @@ describe("App Links and namko: links open the PWA's screen", () => {
     "/",
     "/plan",
     "/restock",
-    "/cooking",
+    "/list",
     "/household",
-    "/history",
+    "/merge",
+    "/kitchen",
     "/auth/android",
   ];
   test.each(sections)("%s resolves to an existing route from every link form", (section) => {

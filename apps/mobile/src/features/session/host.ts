@@ -5,7 +5,7 @@ import type {
   SignOutConsent,
   SignOutFence,
 } from "../../../../../packages/core/src/client-store";
-import type { ClientState, Intent } from "../core";
+import type { ClientState, Edit, Intent } from "../core";
 import { initialState } from "./gate";
 
 /** The part of the shared sync client the app drives. */
@@ -21,7 +21,7 @@ export interface ClientPort<E, R> {
     token: Pick<SignOutFence, "attemptId" | "sessionEpoch">,
   ) => Effect.Effect<FinishSignOutResult, E>;
   readonly sync: Effect.Effect<void, never, R>;
-  readonly send: (intent: Intent) => Effect.Effect<void, E, R>;
+  readonly send: (edit: Edit) => Effect.Effect<void, E, R>;
   readonly photo: (input: {
     readonly bytes: Uint8Array;
     readonly type: string;
@@ -86,8 +86,8 @@ export function makeHost<E, OE, R>(open: Effect.Effect<ClientPort<E, R>, OE>) {
     ...signOutPort(() => port),
     logout: Effect.suspend(() => (port === undefined ? Effect.void : port.logout)),
     stop: Effect.suspend(() => (port === undefined ? Effect.void : port.stop)),
-    send: (intent: Intent) =>
-      Effect.suspend(() => (port === undefined ? Effect.void : port.send(intent))).pipe(
+    send: (edit: Edit) =>
+      Effect.suspend(() => (port === undefined ? Effect.void : port.send(edit))).pipe(
         Effect.match({
           onFailure: () => publish({ ...snapshot, failed: true }),
           onSuccess: () => {

@@ -5,6 +5,7 @@ import {
   dragRow,
   expectBorderLabel,
   expectNoHorizontalOverflow,
+  finishButton,
   readHaptics,
   requireBox,
   revealSwipeActions,
@@ -282,8 +283,16 @@ test.describe("mobile shopping interactions", () => {
       origin,
     }, testInfo) => {
       await household.push(apples);
-      if (shopping === "me") await household.push([{ kind: "join" }]);
-      if (shopping === "another") await household.pushAsOther([{ kind: "join" }]);
+      if (shopping === "me")
+        await household.push([
+          { kind: "add", item: "active-seed", name: "Seed", unit: "ks", amount: 1 },
+          { kind: "buy", item: "active-seed", unit: "ks", amount: 1, purchase: "active-me" },
+        ]);
+      if (shopping === "another")
+        await household.pushAsOther([
+          { kind: "add", item: "active-seed", name: "Seed", unit: "ks", amount: 1 },
+          { kind: "buy", item: "active-seed", unit: "ks", amount: 1, purchase: "active-other" },
+        ]);
       await page.goto(`${origin}/app/`);
       // The app opens on the list only for someone already shopping.
       if (shopping !== "me") await page.getByRole("tab", { name: "Nákup", exact: true }).click();
@@ -341,7 +350,7 @@ test.describe("mobile shopping interactions", () => {
     household,
     origin,
   }) => {
-    await household.push([...appleList(3), buyApple(0), { kind: "join" }]);
+    await household.push([...appleList(3), buyApple(0)]);
     await page.goto(`${origin}/app/`);
     const tick = (index: number) => page.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
     const toast = page.getByRole("button", { name: purchaseNotice });
@@ -351,7 +360,8 @@ test.describe("mobile shopping interactions", () => {
     await expect(toast).toHaveAccessibleName("V košíku: Jablko 1. Klepnutím vrátíte");
     await tick(2).click();
     await expect(toast).toHaveAccessibleName("V košíku: Jablko 2. Klepnutím vrátíte");
-    await expect(page.getByRole("button", { name: "Dokončit nákup" })).toBeVisible();
+    await expect(page.getByText("Vše je v košíku!", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: finishButton })).toHaveCount(0);
     await toast.click();
     await expect(tick(2)).toBeVisible();
     await expect(tick(1)).toHaveCount(0);
@@ -369,8 +379,8 @@ test.describe("mobile shopping interactions", () => {
       origin,
     }) => {
       await page.setViewportSize({ width, height: 740 });
-      await household.push([...apples, { kind: "join" }]);
-      await page.goto(`${origin}/app/`);
+      await household.push([...apples]);
+      await page.goto(`${origin}/app/list`);
       const list = page.getByLabel("Položky", { exact: true });
       const add = page.getByRole("button", { name: "Přidat položku" });
       const toast = page.getByRole("button", { name: purchaseNotice });
@@ -403,8 +413,8 @@ test.describe("mobile shopping interactions", () => {
     household,
     origin,
   }) => {
-    await household.push([...apples, { kind: "join" }]);
-    await page.goto(`${origin}/app/`);
+    await household.push(apples);
+    await page.goto(`${origin}/app/list`);
     const list = page.getByLabel("Položky", { exact: true });
     const offset = () => list.evaluate((node) => node.scrollTop);
     await expect.poll(offset).toBeGreaterThan(600);
@@ -448,8 +458,8 @@ test.describe("mobile shopping interactions", () => {
       const named = appleList(total).map((apple, index) =>
         index === wrapped ? { ...apple, name: `${apple.name} ${longName}` } : apple,
       );
-      await household.push([...named, { kind: "join" }, ...buys]);
-      await page.goto(`${origin}/app/`);
+      await household.push([...named, ...buys]);
+      await page.goto(`${origin}/app/list`);
       const list = page.getByLabel("Položky", { exact: true });
       await expect(list.getByLabel(`Vrátit Jablko ${total - 1}`, { exact: true })).toBeAttached();
       await expect
@@ -523,8 +533,8 @@ test.describe("mobile shopping interactions", () => {
           index === row ? { ...apple, name, ...need } : apple,
         );
         const buys = Array.from({ length: 14 }, (_, index) => buyApple(29 - index));
-        await household.push([...items, { kind: "join" }, ...buys]);
-        await page.goto(`${origin}/app/`);
+        await household.push([...items, ...buys]);
+        await page.goto(`${origin}/app/list`);
         const list = page.getByLabel("Položky", { exact: true });
         await expect(list.getByLabel("Vrátit Jablko 29", { exact: true })).toBeAttached();
         const scroll = () =>
@@ -556,8 +566,8 @@ test.describe("mobile shopping interactions", () => {
     }) => {
       await page.setViewportSize({ width: 320, height: 740 });
       const buys = Array.from({ length: mine }, (_, index) => buyApple(23 - index));
-      await household.push([...apples, { kind: "join" }, ...buys]);
-      await page.goto(`${origin}/app/`);
+      await household.push([...apples, ...buys]);
+      await page.goto(`${origin}/app/list`);
       const list = page.getByLabel("Položky", { exact: true });
       await expect(list.getByRole("checkbox", { name: anyBought })).toHaveCount(mine);
       const scrolled = () =>
@@ -586,8 +596,8 @@ test.describe("mobile shopping interactions", () => {
     household,
     origin,
   }) => {
-    await household.push([...apples, { kind: "join" }]);
-    await page.goto(`${origin}/app/`);
+    await household.push(apples);
+    await page.goto(`${origin}/app/list`);
     const list = page.getByLabel("Položky", { exact: true });
     await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600);
     const row = list.getByLabel("Koupeno Jablko 23", { exact: true });
@@ -628,8 +638,8 @@ test.describe("mobile shopping interactions", () => {
     household,
     origin,
   }) => {
-    await household.push([...apples, { kind: "join" }]);
-    await page.goto(`${origin}/app/`);
+    await household.push(apples);
+    await page.goto(`${origin}/app/list`);
     const list = page.getByLabel("Položky", { exact: true });
     const offset = () => list.evaluate((node) => node.scrollTop);
     await expect.poll(offset).toBeGreaterThan(600);
@@ -659,9 +669,8 @@ test.describe("mobile shopping interactions", () => {
       name: "Brambory",
       photoId: "photo-brambory",
     });
-    await household.push([{ kind: "join" }]);
 
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     await expect(page.getByLabel("Fotka: Brambory", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
@@ -771,9 +780,8 @@ test.describe("mobile shopping interactions", () => {
     await household.push([
       { kind: "unit", unit: "bochníku" },
       { kind: "add", item: "apple", name: "Jablko", amount: 1, unit: "kg" },
-      { kind: "join" },
     ]);
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
     await page.getByPlaceholder("Např. jogurt").fill("Chleba");
     const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
@@ -795,11 +803,9 @@ test.describe("mobile shopping interactions", () => {
 
   test("a piece ticks at once and a pack need asks for count and size", async ({
     connectedPage: page,
-    household,
     origin,
   }) => {
-    await household.push([{ kind: "join" }]);
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     const dialog = page.getByRole("dialog");
     const list = page.getByLabel("Položky", { exact: true });
     const addItem = async (name: string, fill: () => Promise<void>) => {
@@ -886,9 +892,8 @@ test.describe("mobile shopping interactions", () => {
     await household.push([
       { kind: "unit", unit: "kelímek" },
       { kind: "add", item: "cream", name, amount: 2, unit: "kelímek" },
-      { kind: "join" },
     ]);
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     const dialog = page.getByRole("dialog");
     const list = page.getByLabel("Položky", { exact: true });
     const cream = list.getByLabel(`Koupeno ${name}`, { exact: true });
@@ -948,10 +953,9 @@ test.describe("mobile shopping interactions", () => {
         unit: "",
         amount: null,
       })),
-      { kind: "join" },
     ]);
 
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     const list = page.getByLabel("Položky", { exact: true });
     const row = page.getByText(wrappedName, { exact: true });
     await expect(row).toBeVisible();
@@ -1033,7 +1037,7 @@ test.describe("shopping list touch scrolling", () => {
       household,
       origin,
     }) => {
-      await household.push([...apples, { kind: "join" }, buyApple(0)]);
+      await household.push([...apples, buyApple(0)]);
       await page.goto(`${origin}/app/`);
       const list = page.getByLabel("Položky", { exact: true });
       const offset = () => list.evaluate((node) => node.scrollTop);
@@ -1085,10 +1089,9 @@ test.describe("mobile shopping touch unit picker", () => {
     await household.push([
       { kind: "unit", unit: "konzervy" },
       { kind: "add", item: "item-brambory", name: "Brambory", unit: "kg", amount: 1 },
-      { kind: "join" },
     ]);
 
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     await page.getByRole("button", { name: "Přidat položku", exact: true }).tap();
     const nameField = page.getByPlaceholder("Např. jogurt");
     await expect(nameField).toBeVisible();

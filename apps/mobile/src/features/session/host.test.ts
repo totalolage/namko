@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import type { ClientState, Intent } from "../core";
+import type { ClientState, Edit } from "../core";
 import { initialState } from "./gate";
 import { type ClientPort, makeHost } from "./host";
 
@@ -35,8 +35,10 @@ function fakeClient(fail = false) {
         return "released";
       }),
     sync: Effect.sync(() => calls.push("sync")),
-    send: (intent: Intent) =>
-      fail ? Effect.fail("storage") : Effect.sync(() => calls.push(`send:${intent.kind}`)),
+    send: (edit: Edit) =>
+      fail
+        ? Effect.fail("storage")
+        : Effect.sync(() => calls.push(`send:${"decide" in edit ? "decide" : edit.kind}`)),
     photo: () => Effect.succeed("image-id"),
     logout: Effect.sync(() => calls.push("logout")),
     stop: Effect.sync(() => calls.push("stop")),
@@ -63,10 +65,10 @@ test("opens the client once, mirrors its state and retries through sync", async 
   expect(
     await Effect.runPromise(host.photo({ type: "image/jpeg", bytes: new Uint8Array([5]) })),
   ).toBe("image-id");
-  await Effect.runPromise(host.send({ kind: "join" }));
+  await Effect.runPromise(host.send({ kind: "unit", unit: "hrnek" }));
   await Effect.runPromise(host.logout);
   await Effect.runPromise(host.stop);
-  expect(calls).toEqual(["start", "sync", "send:join", "logout", "stop"]);
+  expect(calls).toEqual(["start", "sync", "send:unit", "logout", "stop"]);
   expect(opened).toBe(1);
   expect(notified).toBe(1);
   stop();
@@ -76,13 +78,13 @@ test("a failed local write is shown until the next write succeeds", async () => 
   const failing = fakeClient(true);
   const host = makeHost(Effect.succeed(failing.port));
   await Effect.runPromise(host.start);
-  await Effect.runPromise(host.send({ kind: "join" }));
+  await Effect.runPromise(host.send({ kind: "unit", unit: "hrnek" }));
   expect(host.snapshot().failed).toBe(true);
 });
 
 test("an unavailable client opens the first-sync retry state, and writes wait for it", async () => {
   const host = makeHost<string, string, never>(Effect.fail("no storage"));
-  await Effect.runPromise(host.send({ kind: "join" }));
+  await Effect.runPromise(host.send({ kind: "unit", unit: "hrnek" }));
   await Effect.runPromise(host.logout);
   await Effect.runPromise(host.stop);
   await Effect.runPromise(host.retry);

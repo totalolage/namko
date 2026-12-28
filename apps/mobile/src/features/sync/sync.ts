@@ -1,20 +1,6 @@
 import { choiceLabel } from "../../../../../packages/core/src/locale";
 import { locale, t } from "../../locale";
-import type { ClientState, Conflict, Intent, List } from "../core";
-
-/** Only exceptional cases surface on the shopping list. */
-export interface SyncView {
-  readonly conflicts: readonly Conflict[];
-  /** A closure of the previous trip recorded here that the server has not confirmed (S2). */
-  readonly pendingClosure: boolean;
-}
-
-export const syncView =
-  (state: ClientState) =>
-  (list: Pick<List, "conflicts">): SyncView => ({
-    conflicts: list.conflicts,
-    pendingClosure: state.deferredClosure,
-  });
+import type { Conflict, Intent } from "../core";
 
 /** Any active member can resolve. The first resolution the server accepts wins. */
 export const resolveIntent =
@@ -37,22 +23,4 @@ export function settledMessage(chosen: string) {
     `Vaše volba: ${label}. Pokud někdo rozhodl dřív, platí jeho volba.`,
     `Ваш вибір: ${label}. Якщо хтось вирішив раніше, діє його вибір.`,
   );
-}
-
-/** Only unresolved decisions and failed saves can change the list layout. */
-export function listStatus(input: {
-  readonly view: { readonly empty: boolean; readonly everythingBought: boolean };
-  readonly sync: Pick<SyncView, "conflicts">;
-  readonly failed: boolean;
-  readonly purchases: number;
-}) {
-  const { view, sync, failed, purchases } = input;
-  const conflict = sync.conflicts.length > 0;
-  return {
-    empty: view.empty && !conflict && !failed && purchases === 0,
-    showConflict: view.everythingBought && conflict,
-    showFailure: view.everythingBought && failed,
-    conflict,
-    failed,
-  };
 }

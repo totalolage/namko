@@ -68,7 +68,7 @@ test.describe("Home dashboard access requests", () => {
     await page.getByRole("button", { name: "Schválit", exact: true }).click();
     await refreshed;
     await page.getByRole("button", { name: "Zpět do domácnosti", exact: true }).click();
-    await page.getByRole("link", { name: "Zpět" }).click();
+    await page.getByRole("tab", { name: "Domů" }).click();
     await expect(page.getByText("Kde začít?", { exact: true })).toBeVisible();
     await expect(requestCard, "Home kept approved access request after decision").toHaveCount(0);
   });

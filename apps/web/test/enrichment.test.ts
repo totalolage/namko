@@ -50,7 +50,6 @@ const readyState = (membership: string): ClientState => ({
   operations: [],
   pending: 0,
   deferred: 0,
-  deferredClosure: false,
   offline: false,
 });
 
@@ -60,7 +59,6 @@ const signedOutState: ClientState = {
   operations: [],
   pending: 0,
   deferred: 0,
-  deferredClosure: false,
   offline: false,
 };
 

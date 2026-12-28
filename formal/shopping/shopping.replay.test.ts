@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
-import { project } from "../../packages/core/src/list";
+import { projectAt } from "../../packages/core/src/list";
 import { type Operation, packUnit } from "../../packages/core/src/operations";
 import { knownPackSizes } from "../../packages/core/src/pack-sizes";
 import { projectPurchases, type ShoppingAction } from "../../packages/core/src/purchases";
@@ -54,7 +54,6 @@ function replay(
       amount: 3,
     },
     { ...meta, id: "bread", kind: "add", name: "Bread", item: "bread", unit: "ks", amount: 1 },
-    { ...meta, id: "join", kind: "join" },
   ];
   if (linked)
     ops.push({
@@ -69,8 +68,8 @@ function replay(
     });
   for (const [index, a] of trace.entries()) {
     const event = { ...meta, at: index + 1, id: String(index) };
-    if (a.kind === "close") ops.push({ ...event, kind: "finish", everyone: true });
-    else if (a.kind === "buy")
+    if (a.kind === "close") continue;
+    if (a.kind === "buy")
       ops.push({
         ...event,
         kind: "buy",
@@ -95,7 +94,8 @@ function replay(
       photoOnly: true,
     });
   }
-  return project(ops);
+  const closed = Arr.some(trace, (a) => a.kind === "close");
+  return projectAt(closed ? 2 * 3_600_000 : 100)(ops);
 }
 test("a repeated one litre tick cannot consume more milk or affect bread", () => {
   for (const trace of traces([])) {
@@ -128,7 +128,8 @@ test("a repeated one litre tick cannot consume more milk or affect bread", () =>
       )
         remaining--;
     }
-    expect(state.trip).toBe(Arr.some(trace, (a) => a.kind === "close") ? 1 : 0);
+    const closed = Arr.some(trace, (a) => a.kind === "close");
+    expect(state.trip).toBe(closed && remaining < 3 ? 1 : 0);
     expect(Arr.map(state.rows, (row) => row.due)).toEqual([1, remaining]);
   }
 }, 30_000);

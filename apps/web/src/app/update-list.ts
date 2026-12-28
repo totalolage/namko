@@ -13,8 +13,8 @@ import {
   moveIndex,
   type PackSize,
   parseAmount,
-  projection,
   type Row,
+  shopOf,
   tap,
 } from "../present";
 import { canonicalUnitNamed } from "../units";
@@ -37,8 +37,8 @@ const findRow = (input: {
     Arr.findFirst(input.rows, (row) => row.item === input.item && row.unit === input.unit),
   );
 
-const resolvedUnit = (operations: AppModel["client"]["operations"], value: string) =>
-  canonicalUnitNamed(projection(operations).units)(value) ?? value;
+const resolvedUnit = (model: AppModel, value: string) =>
+  canonicalUnitNamed(shopOf(model).units)(value) ?? value;
 
 /** Reopening or moving the highlight keeps typed text and an expanded catalogue. */
 const reopened = (lookup: UnitLookup | null | undefined, active: number): UnitLookup => ({
@@ -54,13 +54,13 @@ const showingMore = (lookup: UnitLookup | null | undefined): UnitLookup => ({
 });
 
 const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
-  const { draft, client } = $.model;
+  const { draft } = $.model;
   const name = Str.trim(draft.name);
   if (name === "")
     return $.evolve({ draftError: t("Zadejte název položky.", "Введіть назву товару.") });
   const amount = parseAmount(draft.amount);
   if (amount === "invalid") return $.evolve({ draftError: invalidAmount() });
-  const shop = projection(client.operations);
+  const shop = shopOf($.model);
   const aliases = itemTranslationAliases({
     manifest: $.model.enrichment,
     catalog: shop.catalog,
@@ -82,7 +82,7 @@ const submittedDraft = AppDef.update("SubmittedDraft", ($) => {
 });
 
 const openedRow = AppDef.update("OpenedRow", ($, { item, unit }) => {
-  const row = findRow({ rows: projection($.model.client.operations).rows, item, unit });
+  const row = findRow({ rows: shopOf($.model).rows, item, unit });
   return row === null
     ? $.model
     : $.evolve({
@@ -108,9 +108,7 @@ const movedUnit = (row: NonNullable<AppModel["row"]>, amount: number | null) => 
 export const rowEdit = (model: AppModel) => {
   const row = model.row;
   const current =
-    row === null
-      ? null
-      : findRow({ rows: projection(model.client.operations).rows, item: row.item, unit: row.unit });
+    row === null ? null : findRow({ rows: shopOf(model).rows, item: row.item, unit: row.unit });
   if (row === null || current === null) return { row: null, commands: [] };
   const amount = parseAmount(row.amount);
   if (amount === "invalid") return { row: { ...row, error: invalidAmount() }, commands: [] };
@@ -148,7 +146,7 @@ export const rowEdit = (model: AppModel) => {
 const clickedMoveRow = AppDef.update("ClickedMoveRow", ($, { step }) => {
   const row = $.model.row;
   if (row === null) return $.model;
-  const index = moveIndex({ rows: projection($.model.client.operations).rows, row, step });
+  const index = moveIndex({ rows: shopOf($.model).rows, row, step });
   return index === null ? $.model : $.run(record({ kind: "move", item: row.item, index }));
 });
 
@@ -160,7 +158,7 @@ const packDraftFor = (row: Row, known: readonly PackSize[]): PackDraft => ({
   unitLookup: null,
 });
 
-const pickerFor = (shop: ReturnType<typeof projection>, row: Row) => {
+const pickerFor = (shop: ReturnType<typeof shopOf>, row: Row) => {
   if (isPackUnit(row.unit))
     return {
       item: row.item,
@@ -182,7 +180,7 @@ const pickerFor = (shop: ReturnType<typeof projection>, row: Row) => {
 };
 
 const tappedCheckbox = AppDef.update("TappedCheckbox", ($, { item, unit }) => {
-  const shop = projection($.model.client.operations);
+  const shop = shopOf($.model);
   const row = findRow({ rows: shop.rows, item, unit });
   if (row === null || row.done) return $.model;
   const choice = tap(row);
@@ -231,7 +229,7 @@ const submittedCustomSize = AppDef.update("SubmittedCustomSize", ($) => {
   const resolved =
     rawUnit === picker.unit
       ? rawUnit
-      : (canonicalUnitNamed(projection($.model.client.operations).units)(rawUnit) ?? rawUnit);
+      : (canonicalUnitNamed(shopOf($.model).units)(rawUnit) ?? rawUnit);
   const unit = unitKey(resolved) === "" ? "" : resolved;
   const named = Str.trim(custom.label);
   const label =
@@ -266,7 +264,7 @@ const rowUnitUpdates = {
     $.evolve({
       row: editingRow((row) => ({
         ...row,
-        nextUnit: resolvedUnit($.model.client.operations, value),
+        nextUnit: resolvedUnit($.model, value),
         unitLookup: { active: -1, typed: value },
         error: null,
       })),
@@ -330,7 +328,7 @@ const updatedDraft = AppDef.update("UpdatedDraft", ($, { field, value }) => {
     return $.evolve({
       draft: {
         ...$.model.draft,
-        unit: resolvedUnit($.model.client.operations, value),
+        unit: resolvedUnit($.model, value),
         unitLookup: { active: -1, typed: value },
       },
       draftError: null,
@@ -400,7 +398,7 @@ const customUpdates = {
         field === "unit"
           ? {
               ...custom,
-              unit: resolvedUnit($.model.client.operations, value),
+              unit: resolvedUnit($.model, value),
               unitLookup: { active: -1, typed: value },
             }
           : { ...custom, [field]: value, unitLookup: null },
@@ -491,7 +489,7 @@ const typedPackSize = (model: AppModel): PackSize | null => {
   const pack = picker?.pack ?? null;
   if (picker === null || pack === null) return null;
   const size = parseAmount(pack.size);
-  const unit = Str.trim(resolvedUnit(model.client.operations, Str.trim(pack.unit)));
+  const unit = Str.trim(resolvedUnit(model, Str.trim(pack.unit)));
   if (!permitsContents(picker.unit)(unit) || unit.length > 256 || unitKey(unit) === "") return null;
   if (size === "invalid" || size === null || size === 0) return null;
   return { amount: size, unit };
@@ -512,7 +510,7 @@ const typedPackField = (
     input.field === "unit"
       ? {
           ...pack,
-          unit: resolvedUnit(model.client.operations, input.value),
+          unit: resolvedUnit(model, input.value),
           unitLookup: { active: -1, typed: input.value },
         }
       : { ...pack, [input.field]: input.value, unitLookup: null },
@@ -569,7 +567,7 @@ export const listUpdates = {
   ClickedMoveRow: clickedMoveRow,
   TappedCheckbox: tappedCheckbox,
   HeldCheckbox: AppDef.update("HeldCheckbox", ($, { item, unit }) => {
-    const shop = projection($.model.client.operations);
+    const shop = shopOf($.model);
     const row = findRow({ rows: shop.rows, item, unit });
     return row === null ? $.model : $.evolve({ picker: pickerFor(shop, row), pickerError: null });
   }),
@@ -583,15 +581,6 @@ export const listUpdates = {
   ClickedUndo: AppDef.update("ClickedUndo", ($, { purchase }) =>
     $.run(record({ kind: "undo", purchase })),
   ),
-  ClickedJoin: AppDef.update("ClickedJoin", ($) => $.run(record({ kind: "join" }))),
-  ClickedFinish: AppDef.update("ClickedFinish", ($) => $.evolve({ finishing: "review" })),
-  ClickedFinishEveryone: AppDef.update("ClickedFinishEveryone", ($) =>
-    $.evolve({ finishing: "everyone" }),
-  ),
-  ConfirmedFinish: AppDef.update("ConfirmedFinish", ($, { everyone }) =>
-    $.evolve({ finishing: "closed" }).run(record({ kind: "finish", everyone })),
-  ),
-  ClosedFinish: AppDef.update("ClosedFinish", ($) => $.evolve({ finishing: "closed" })),
   ClickedResolve: AppDef.update("ClickedResolve", ($, { conflict, choice }) =>
     $.run(record({ kind: "resolve", conflict, choice })),
   ),

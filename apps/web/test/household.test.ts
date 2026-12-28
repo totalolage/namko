@@ -85,7 +85,12 @@ test("the browser adapter scopes member actions and closes the local session on 
     yield* home.remove("target");
     const refused = yield* Effect.flip(home.remove("denied"));
     expect(refused.reason).toBe("forbidden");
-    yield* home.send({ kind: "join" });
+    yield* home.send({
+      kind: "settings",
+      activeIdleMinutes: 45,
+      doneIdleMinutes: 10,
+      routeGapMinutes: 30,
+    });
     yield* home.sync;
     yield* home.signIn;
     const consent = yield* home.signOutSnapshot;

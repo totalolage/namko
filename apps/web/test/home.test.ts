@@ -49,35 +49,6 @@ const DAY = 86_400_000;
 const stamped = (operation: Operation, at: number): Operation => ({ ...operation, at });
 
 describe("web home dashboard", () => {
-  test("a fast finish stays quiet and only a deferred finish fills the reserved header slot", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const state = {
-            ...ready([op({ kind: "join" }), op({ kind: "finish", everyone: false })]),
-            pending: 1,
-          };
-          const s = yield* open(state);
-          settleLoadMembers(s);
-          const slot = Locator.inside(Locator.tag("header"), Locator.tag("div"));
-          const notice = Locator.text("Minulý nákup čeká na spojení");
-          s.expect(slot).toHaveAttribute("aria-hidden", "true");
-          s.expect(notice).toBeAbsent();
-          s.subscription(
-            "client",
-            Msg.ChangedClient({ state: { ...state, offline: true, deferred: 1 } }),
-          );
-          s.expect(notice).toBeAbsent();
-          s.subscription(
-            "client",
-            Msg.ChangedClient({ state: { ...state, deferred: 1, deferredClosure: true } }),
-          );
-          s.expect(slot).toHaveText("Minulý nákup čeká na spojení");
-          s.expect(Locator.inside(Locator.tag("main"), notice)).toBeAbsent();
-        }),
-      ),
-    ).resolves.toBeUndefined());
-
   test("empty household lands on Home onboarding and hides right-hand Context aside", () =>
     expect(
       run(
@@ -91,7 +62,7 @@ describe("web home dashboard", () => {
             0,
           );
           s.click(button("+ Nový recept"));
-          s.expect(heading("Plán jídel")).toExist();
+          s.expect(heading("Kuchařka")).toExist();
           s.expect(HtmlLocator.role("dialog", { name: "Nový recept" })).toExist();
         }),
       ),
@@ -103,7 +74,7 @@ describe("web home dashboard", () => {
         Effect.gen(function* () {
           const ops = [
             op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 2 }),
-            op({ kind: "join" }),
+            op({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "p" }),
           ];
           const s = yield* open(ready(ops));
           s.mounted(RevealNext);
@@ -115,7 +86,7 @@ describe("web home dashboard", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("shows Shopping #1, Cooking with named missing ingredient, and Pantry inline actions", () =>
+  test("shows shopping and inline pantry actions", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -131,7 +102,6 @@ describe("web home dashboard", () => {
               trip0({ kind: "buy", item: "milk", unit: "l", amount: 2, purchase: "p1" }),
               now - 10 * DAY + 10,
             ),
-            stamped(trip0({ kind: "finish", everyone: true }), now - 10 * DAY + 20),
             stamped(
               trip1({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 2 }),
               now - 6 * DAY,
@@ -141,49 +111,16 @@ describe("web home dashboard", () => {
               now - 6 * DAY + 10,
             ),
             stamped(
-              trip1({
-                kind: "recipe",
-                recipe: "r1",
-                base: "",
-                name: "Boršč",
-                ingredients: [{ item: "beet", name: "Řepa", unit: "g", amount: 500 }],
-              }),
-              now - 6 * DAY + 11,
-            ),
-            stamped(
-              trip1({
-                kind: "recipe",
-                recipe: "r2",
-                base: "",
-                name: "Mléčná rýže",
-                ingredients: [{ item: "butter", name: "Máslo", unit: "g", amount: 250 }],
-              }),
-              now - 6 * DAY + 12,
-            ),
-            stamped(
-              trip1({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
-              now - 6 * DAY + 13,
-            ),
-            stamped(
-              trip1({ kind: "plan", recipe: "r2", batch: "b2", multiplier: 0.5 }),
-              now - 6 * DAY + 14,
-            ),
-            stamped(
               trip1({ kind: "add", item: "butter", name: "Máslo", unit: "g", amount: 250 }),
               now - 6 * DAY + 15,
             ),
-            stamped(trip1({ kind: "finish", everyone: true }), now - 6 * DAY + 20),
           ];
 
           const s = yield* open(ready(ops));
           settleLoadMembers(s);
           s.expect(heading("Jdeme nakoupit")).toExist();
-          s.expect(heading("Vaříme")).toExist();
           s.expect(heading("Dochází")).toExist();
-          s.expect(Locator.text("Chybí Máslo")).toExist();
-
-          s.click(button("Uvařeno"));
-          expectPerformed(s, { _tag: "Record", intent: { kind: "cook", batch: "b1" } });
+          s.expect(button("Spíž ›")).toExist();
 
           s.click(button("+ Přidat"));
           expectPerformed(s, {
@@ -203,13 +140,19 @@ describe("web home dashboard", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("surfaces online pending requests and Join shop actions", () =>
+  test("opens a shared list directly alongside access requests", () =>
     expect(
       run(
         Effect.gen(function* () {
           const ops = [
             op({ kind: "add", item: "bread", name: "Chléb", unit: "ks", amount: 1 }),
-            by({ membership: "olena", trip: 0 })({ kind: "join" }),
+            by({ membership: "olena", trip: 0 })({
+              kind: "buy",
+              item: "bread",
+              unit: "ks",
+              amount: 0.5,
+              purchase: "b",
+            }),
           ];
           const s = yield* open(ready(ops));
           settleLoadMembers(s, {
@@ -219,10 +162,8 @@ describe("web home dashboard", () => {
             invitations: [],
           });
           s.expect(heading("Žádost o přístup")).toExist();
-          s.expect(heading("Někdo už nakupuje")).toExist();
-
-          s.click(button("Přidat se k nákupu"));
-          expectPerformed(s, { _tag: "Record", intent: { kind: "join" } });
+          s.expect(heading("Jdeme nakoupit")).toExist();
+          s.click(button("Otevřít nákup"));
           s.mounted(RevealNext);
           s.expect(heading("Nákup")).toExist();
         }),
@@ -256,7 +197,7 @@ describe("web home dashboard", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("shows caught-up state when meals are planned and checked with nothing left to buy", () =>
+  test("a cookbook alone shows the caught-up state", () =>
     expect(
       run(
         Effect.gen(function* () {
@@ -268,16 +209,6 @@ describe("web home dashboard", () => {
               name: "Boršč",
               ingredients: [{ item: "milk", name: "Mléko", unit: "l", amount: 1 }],
             }),
-            op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
-            op({
-              kind: "check",
-              item: "milk",
-              name: "Mléko",
-              unit: "l",
-              amount: 0,
-              share: 0,
-              expected: 1,
-            }),
           ];
           const s = yield* open(ready(ops));
           settleLoadMembers(s);
@@ -286,11 +217,10 @@ describe("web home dashboard", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("covers kitchen check, finish, conflicts, review, plan, pending closure, and Home actions", () =>
+  test("onboarding survives member load failure and conflicts open the list", () =>
     expect(
       run(
         Effect.gen(function* () {
-          // 1. Onboarding starts a new recipe editor directly
           const onboarding = yield* open(ready([]));
           // Silent ignore when LoadMembers fails on Home
           onboarding.expectHas(Perform);
@@ -301,74 +231,6 @@ describe("web home dashboard", () => {
           onboarding.click(button("+ Nový recept"));
           onboarding.expect(heading("Nový recept")).toExist();
 
-          // 2. Plan-meals CTA when household has recipes/history but nothing planned or cooking
-          const recipeOnly = yield* open(
-            ready([
-              op({
-                kind: "recipe",
-                recipe: "r1",
-                base: "",
-                name: "Boršč",
-                ingredients: [
-                  { item: "butter", name: "Máslo", unit: "g", amount: 50 },
-                  { item: "cream", name: "Smetana", unit: "ml", amount: 100 },
-                ],
-              }),
-            ]),
-          );
-          settleLoadMembers(recipeOnly);
-          recipeOnly.expect(heading("Naplánovat jídla")).toExist();
-
-          // 3. Kitchen check action opens kitchen check modal on Plan
-          const planned = yield* open(
-            ready([
-              op({
-                kind: "recipe",
-                recipe: "r1",
-                base: "",
-                name: "Boršč",
-                ingredients: [{ item: "butter", name: "Máslo", unit: "g", amount: 50 }],
-              }),
-              op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
-            ]),
-          );
-          settleLoadMembers(planned);
-          planned.expect(heading("Zkontrolovat kuchyni")).toExist();
-          planned.click(button("Zkontrolovat"));
-          planned.expect(HtmlLocator.role("dialog", { name: "Co doma chybí?" })).toExist();
-
-          // 4. Plan changed -> review hero + pending closure status
-          const changed = yield* open({
-            ...ready([
-              op({
-                kind: "recipe",
-                recipe: "r1",
-                base: "",
-                name: "Boršč",
-                ingredients: [{ item: "butter", name: "Máslo", unit: "g", amount: 50 }],
-              }),
-              op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
-              op({
-                kind: "check",
-                item: "butter",
-                name: "Máslo",
-                unit: "g",
-                amount: 50,
-                share: 50,
-                expected: 50,
-              }),
-              op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 2 }),
-              op({ kind: "finish", everyone: false }),
-            ]),
-            pending: 1,
-            deferred: 1,
-            deferredClosure: true,
-          });
-          settleLoadMembers(changed);
-          changed.expect(heading("Změněné suroviny")).toExist();
-          changed.expect(Locator.text("Minulý nákup čeká na spojení")).toExist();
-
-          // 5. Conflicts + everything bought -> finish action opens finish dialog
           const conflicted = yield* open(
             ready([
               op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
@@ -390,37 +252,9 @@ describe("web home dashboard", () => {
           );
           settleLoadMembers(conflicted);
           conflicted.expect(heading("K rozhodnutí")).toExist();
-          conflicted.expect(heading("Vše v košíku")).toExist();
-          conflicted.click(button("Dokončit nákup"));
+          conflicted.click(button("Vyřešit"));
           conflicted.mounted(RevealNext);
-          conflicted.expect(HtmlLocator.role("dialog", { name: "Dokončit nákup" })).toExist();
-
-          // 6. Multiple missing ingredients & clicking Detail opens Cooking batch
-          const multiMissing = yield* open(
-            ready([
-              op({ kind: "add", item: "milk", name: "Mléko", unit: "l", amount: 1 }),
-              op({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "pm" }),
-              op({
-                kind: "recipe",
-                recipe: "r1",
-                base: "",
-                name: "Boršč",
-                ingredients: [
-                  { item: "butter", name: "Máslo", unit: "g", amount: 50 },
-                  { item: "cream", name: "Smetana", unit: "ml", amount: 100 },
-                ],
-              }),
-              op({ kind: "plan", recipe: "r1", batch: "b1", multiplier: 1 }),
-              op({ kind: "add", item: "butter", name: "Máslo", unit: "g", amount: 50 }),
-              op({ kind: "add", item: "cream", name: "Smetana", unit: "ml", amount: 100 }),
-              op({ kind: "finish", everyone: true }),
-            ]),
-          );
-          settleLoadMembers(multiMissing);
-          multiMissing.expect(Locator.text("Chybí 2 suroviny")).toExist();
-          multiMissing.click(button("Detail ›"));
-          multiMissing.expect(heading("Co vaříme")).toExist();
-          multiMissing.expect(HtmlLocator.role("dialog", { name: "Boršč 1×" })).toExist();
+          conflicted.expect(Locator.text("Koupili jste totéž?")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

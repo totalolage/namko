@@ -16,7 +16,7 @@ import {
   storedPhotoState,
 } from "./stored-photo";
 
-const photoResponse = (status: number, body: Uint8Array, contentType?: string) =>
+const photoResponse = (status: number, body: Uint8Array<ArrayBuffer>, contentType?: string) =>
   new Response(body, {
     status,
     headers: contentType === undefined ? {} : { "content-type": contentType },

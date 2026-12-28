@@ -7,7 +7,7 @@ import {
 import { ClientState, Decision, Intent, Members, Refusal } from "../household";
 import { Language } from "../ui/language";
 
-export const Section = Schema.Literals(["home", "list", "plan", "restock", "cooking", "household"]);
+export const Section = Schema.Literals(["home", "meals", "list", "restock", "household"]);
 export type Section = typeof Section.Type;
 
 const Amount = Schema.NullOr(Schema.Finite);
@@ -158,12 +158,6 @@ export const Picker = Schema.Struct({
 });
 export type Picker = typeof Picker.Type;
 
-export const Finishing = Schema.Literals(["closed", "review", "everyone"]);
-export type Finishing = typeof Finishing.Type;
-
-export const Kitchen = Schema.Literals(["closed", "check", "amounts"]);
-export type Kitchen = typeof Kitchen.Type;
-
 /** A unit relationship as typed: `fromAmount from = toAmount to`, for one item when needed. */
 export const LinkDraft = Schema.Struct({
   fromAmount: Schema.String,
@@ -213,7 +207,6 @@ export const Action = Schema.Union([
       Schema.Struct({ amount: PositiveAmount, unit: Schema.NonEmptyString }),
     ),
   }),
-  Schema.TaggedStruct("Plan", { recipe: Schema.String }),
   Schema.TaggedStruct("SaveRecipe", {
     recipe: Schema.String,
     base: Schema.String,
@@ -255,7 +248,8 @@ export const EditOrigin = Schema.Struct({
 export type EditOrigin = typeof EditOrigin.Type;
 
 export const AppMessage = UiSchema.TaggedEnum({
-  ChangedClient: { state: ClientState },
+  ChangedClient: { state: ClientState, now: Schema.optionalKey(Schema.Int) },
+  ReturnedToForeground: { now: Schema.Int },
   ChangedEnrichment: {
     manifest: EnrichmentManifest,
     blobs: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
@@ -332,13 +326,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   SkippedPackSize: {},
   ClosedPicker: {},
   ClickedUndo: { purchase: Schema.String },
-  ClickedJoin: {},
-  ClickedFinish: {},
-  ClickedFinishEveryone: {},
-  ConfirmedFinish: { everyone: Schema.Boolean },
-  ClosedFinish: {},
   ClickedResolve: { conflict: Schema.String, choice: Schema.String },
-  // Recipes and planning (P0–P8)
+  // Cookbook
   UpdatedRecipeSearch: { query: Schema.String },
   OpenedRecipe: { recipe: Schema.String },
   ClosedRecipe: {},
@@ -368,9 +357,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   SelectedRecipeImageMode: { mode: RecipeImageMode },
   UpdatedRecipeImageInstructions: { value: Schema.String },
   SubmittedRecipeImage: {},
-  ClickedPlanRecipe: { recipe: Schema.String },
-  ClickedMultiplier: { recipe: Schema.String, batch: Schema.String, multiplier: Schema.Finite },
-  OpenedKitchen: {},
+  ToggledRecipe: { recipe: Schema.String },
+  ClickedMultiplier: { recipe: Schema.String, multiplier: PositiveAmount },
+  OpenedKitchen: { recipe: Schema.optionalKey(Schema.String) },
   ToggledNeed: { key: Schema.String },
   UpdatedStock: { key: Schema.String, amount: Schema.Finite },
   UpdatedNeedShare: { key: Schema.String, value: Schema.String },
@@ -378,32 +367,22 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedBackToStock: {},
   ConfirmedKitchen: {},
   ClosedKitchen: {},
-  // Cooking (C0–C2)
-  OpenedBatch: { batch: Schema.String },
-  ClosedBatch: {},
-  ClickedCooked: { batch: Schema.String },
-  ClickedDismissMissing: { batch: Schema.String, item: Schema.String },
   // Restock (R0–R3)
   UpdatedHistorySearch: { query: Schema.String },
   ClickedRestock: { item: Schema.String, name: Schema.String, unit: Schema.String, amount: Amount },
   ClickedSkip: { item: Schema.String, forever: Schema.Boolean },
-  ClickedReAdd: {
-    item: Schema.String,
-    name: Schema.String,
-    unit: Schema.String,
-    amount: Amount,
-  },
   ClickedMerge: {},
   PickedMerge: { role: Schema.Literals(["from", "into"]), item: Schema.String },
   ConfirmedMerge: {},
   ClosedMerge: {},
   // Home dashboard actions
-  ClickedHomeOpenBatch: { batch: Schema.String },
-  ClickedHomeOpenKitchen: {},
-  ClickedHomeOpenFinish: {},
-  ClickedHomeJoin: {},
   ClickedHomeStartRecipe: {},
   // Household (H1–H6)
+  UpdatedThreshold: {
+    field: Schema.Literals(["activeIdleMinutes", "doneIdleMinutes", "routeGapMinutes"]),
+    value: Schema.String,
+  },
+  SubmittedThresholds: {},
   UpdatedInviteEmail: { email: Schema.String },
   SubmittedInvite: {},
   ClickedDecide: { request: Schema.String, decision: Decision },

@@ -30,3 +30,13 @@ At 7c9ab84 `sync.model` remains in sync and `protocol.replay` is updated: `SignO
 At 2d7b6ce `sync.model`, `access.model` and `protocol.replay` remain in sync: `Sync.push` decodes `Operation` instead of `NewOperation`, so a legacy unmeasured buy already in an outbox commits and is acknowledged like any other operation instead of returning 426 forever. `Client.send` still records only `NewOperation`. No commit, acknowledgement, cursor or access transition changed, and the models abstract operation shape. `apps/server/test/sync.test.ts` covers the upload and pull.
 
 At aef0bdc the sync model and protocol replay remain in sync. A sized cup requires cupSizes=1 before page delivery. No acknowledgement or cursor transition changed. Client version negotiation is outside the model. packages/core/test/unit-pull.test.ts and apps/server/test/sync.test.ts check capability advertisement, HTTP 426 and resumption at the same cursor.
+
+With automatic time-based shopping sessions, `sync.model` and `protocol.replay` remain in sync: `Client.send` computes the derived session index via `projectAt(at)` and `seenBy` drops the retired `finish` rule; no commit, acknowledgement, cursor, membership, or release boundary changed.
+
+At e9a3021 `sync.model` remains in sync and `protocol.replay` is updated: `ClientState` drops `deferredClosure`, which only described retired `finish` writes, while `pending` and `deferred` keep their meaning. A `settings` operation requires sessionSettings=1 before page delivery. No commit, acknowledgement or cursor transition changed. packages/core/test/client.test.ts, packages/core/test/unit-pull.test.ts and apps/server/test/sync.test.ts cover the lease, the capability, HTTP 426 and resumption.
+
+At ae8fd82 `sync.model` and `protocol.replay` remain in sync: `Client.send` reads operations with their derived sessions through `sessionsAt`, and `seenBy` also lists related operations from the previous session. No commit, acknowledgement or cursor transition changed. packages/core/test/client.test.ts covers a stored trip that differs from the derived one.
+
+At 89e222a `sync.model` and `protocol.replay` remain in sync: `seenBy` adds older related operations that no later one lists. No commit, acknowledgement or cursor transition changed. The event stream test waits for the replacement session instead of racing it.
+
+At 1efd6f2 `sync.model` and `protocol.replay` remain in sync: `Client.send` can take an edit to decide and resolves it from the same time and operations it stamps. No commit, acknowledgement or cursor transition changed. apps/mobile/src/features/shopping/removal.test.ts drives the real client across a session boundary.

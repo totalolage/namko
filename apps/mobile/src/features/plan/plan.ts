@@ -9,74 +9,37 @@ import {
 } from "../../../../../packages/core/src/ingredient-creation";
 import type { UnitSource } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
-import type { Batch, Ingredient, Intent, Recipe } from "../core";
+import type { Ingredient, Intent, Recipe, RecipePick } from "../core";
 import { formatNumber, matchesQuery, parseAmount, searchKey } from "../format";
 import type { Checked } from "../shopping/purchase";
 import { newUnits, resolveUnit } from "../units/units";
 import { amountError } from "./kitchen";
 
-/** A dish in the collection with the batches selected for the next shop (P1). */
-export interface Dish {
-  readonly recipe: Recipe;
-  readonly batches: readonly Batch[];
-}
-
-const byName = Order.mapInput(Order.String, (dish: Dish) => searchKey(dish.recipe.name));
+const byName = Order.mapInput(Order.String, (recipe: Recipe) => searchKey(recipe.name));
 
 export function dishes(input: {
   readonly recipes: readonly Recipe[];
-  readonly plan: readonly Batch[];
+  readonly picks: readonly RecipePick[];
   readonly query: string;
-  readonly plannedOnly?: boolean;
-}): Dish[] {
-  const { recipes, plan, query } = input;
-  const matching = Arr.filter(recipes, (recipe) => matchesQuery(query)(recipe.name));
+  readonly selectedOnly?: boolean;
+}) {
+  const selected = new Set(Arr.map(input.picks, (pick) => pick.recipe));
   return Arr.sort(
     Arr.filter(
-      Arr.map(matching, (recipe) => ({
-        recipe,
-        batches: Arr.filter(plan, (batch) => batch.recipe === recipe.recipe),
-      })),
-      (dish) => input.plannedOnly !== true || dish.batches.length > 0,
+      input.recipes,
+      (recipe) =>
+        (input.selectedOnly !== true || selected.has(recipe.recipe)) &&
+        matchesQuery(input.query)(recipe.name),
     ),
     byName,
   );
 }
-
-/** Selecting a dish adds its usual batch at 1× without a date. */
-export const selectIntent =
-  (id: () => string) =>
-  (recipe: Pick<Recipe, "recipe">): Intent => ({
-    kind: "plan",
-    recipe: recipe.recipe,
-    batch: id(),
-    multiplier: 1,
-  });
-
-/** Rescales a batch. Multiplier 0 removes the selection. */
-export const scaleIntent =
-  (multiplier: number) =>
-  (batch: Pick<Batch, "recipe" | "batch">): Intent => ({
-    kind: "plan",
-    recipe: batch.recipe,
-    batch: batch.batch,
-    multiplier,
-  });
 
 export const multipliers = [0.5, 1, 2, 3] as const;
 
 export function formatMultiplier(multiplier: number) {
   return multiplier === 0.5 ? "½×" : `${formatNumber(multiplier)}×`;
 }
-
-/** Ingredients for a batch size. Unmeasured ingredients appear once, unscaled. */
-export const scaled =
-  (multiplier: number) =>
-  (ingredients: readonly Ingredient[]): Ingredient[] =>
-    Arr.map(ingredients, (i) => ({
-      ...i,
-      amount: i.amount === null ? null : Number((i.amount * multiplier).toFixed(9)),
-    }));
 
 /**
  * An ingredient row in the recipe editor (P3, P8). `name` is the typed text; `item` is a chosen
@@ -374,35 +337,28 @@ export const recipeTitle = (recipe: Recipe | undefined) =>
     ? t("Nový recept", "Новий рецепт")
     : t("Upravit recept", "Редагувати рецепт");
 
-export interface PlanChange {
-  readonly recipe: string;
-  readonly batch?: string;
-  readonly quantity: "more" | "less" | number;
-}
+type PickChange =
+  | { readonly recipe: string; readonly quantity: "more" | "less" | number }
+  | "clear";
 
-function nextQuantity(current: number, quantity: PlanChange["quantity"]) {
-  if (quantity === "more") return Math.floor(current) + 1;
+function nextQuantity(current: number, quantity: "more" | "less" | number) {
+  if (quantity === "more") return Math.min(3, Math.floor(current) + 1);
   if (quantity === "less") return Math.max(0, Math.ceil(current) - 1);
   return quantity;
 }
 
-/** Resolve rapid taps against the latest committed plan. Never revive a removed batch. */
-export const planChange = (change: PlanChange) => (plan: readonly Batch[], id: () => string) => {
-  const found = Arr.findFirst(
-    plan,
-    (b) => b.recipe === change.recipe && (change.batch === undefined || b.batch === change.batch),
-  );
-  if (Option.isNone(found)) {
-    return change.batch === undefined && change.quantity === "more"
-      ? selectIntent(id)(change)
-      : undefined;
-  }
-  const batch = found.value;
-  const multiplier = nextQuantity(batch.multiplier, change.quantity);
-  return multiplier === batch.multiplier || (multiplier > 3 && multiplier > batch.multiplier)
-    ? undefined
-    : scaleIntent(multiplier)(batch);
-};
+/** One local multiplier per recipe. Reducer updates compose even during rapid taps. */
+export const changePicks =
+  (change: PickChange) =>
+  (picks: readonly RecipePick[]): readonly RecipePick[] => {
+    if (change === "clear") return [];
+    const { recipe, quantity } = change;
+    const found = Option.getOrUndefined(Arr.findFirst(picks, (pick) => pick.recipe === recipe));
+    const multiplier = nextQuantity(found?.multiplier ?? 0, quantity);
+    if (multiplier === 0) return Arr.filter(picks, (pick) => pick.recipe !== recipe);
+    if (found === undefined) return [...picks, { recipe, multiplier }];
+    return Arr.map(picks, (pick) => (pick === found ? { recipe, multiplier } : pick));
+  };
 
 /** Leave room for three touch targets, even beside the tablet navigation rail. */
 export function cookbookColumns({

@@ -2,32 +2,28 @@ import * as Arr from "effect/Array";
 import { type ReactElement, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { t } from "../../locale";
-import { fork } from "../../runtime/request-intent";
 import { Icon } from "../../ui/art";
 import { Button } from "../../ui/button";
 import { Pair } from "../../ui/layout";
-import type { Batch, Recipe } from "../core";
-import { host } from "../session/app-session";
+import type { Recipe } from "../core";
 import { PhotoCounter } from "./photo-counter";
-import { formatMultiplier, multipliers, type PlanChange } from "./plan";
-import { makePlanWriter } from "./plan-writer";
+import { usePick } from "./picks";
+import { formatMultiplier, multipliers } from "./plan";
 
 const leaf = "#14573b";
-const writePlan = makePlanWriter(host);
-function changePlan(change: PlanChange) {
-  fork(writePlan(change));
-}
+type Selection = ReturnType<typeof usePick>;
 
 function Stepper({
-  batch,
+  name,
+  multiplier,
+  change,
   toggle,
   expanded,
-}: {
-  readonly batch: Batch;
+}: Selection & {
+  readonly name: string;
   readonly toggle: () => void;
   readonly expanded: boolean;
 }) {
-  const { name, multiplier, recipe } = batch;
   const amount = formatMultiplier(multiplier);
   const less = multiplier <= 1 ? t("Odebrat", "Прибрати") : t("Snížit", "Зменшити");
   return (
@@ -36,7 +32,7 @@ function Stepper({
         accessibilityRole="button"
         accessibilityLabel={`${less} ${name}`}
         className="min-h-11 min-w-11 items-center justify-center"
-        onPress={() => changePlan({ recipe, batch: batch.batch, quantity: "less" })}
+        onPress={() => change("less")}
       >
         <Text className="text-xl font-bold text-white">−</Text>
       </Pressable>
@@ -56,7 +52,7 @@ function Stepper({
         disabled={multiplier >= 3}
         accessibilityState={{ disabled: multiplier >= 3 }}
         className="min-h-11 min-w-11 items-center justify-center disabled:opacity-50"
-        onPress={() => changePlan({ recipe, batch: batch.batch, quantity: "more" })}
+        onPress={() => change("more")}
       >
         <Text className="text-xl font-bold text-white">+</Text>
       </Pressable>
@@ -64,18 +60,18 @@ function Stepper({
   );
 }
 
-function Presets({ batch: b, close }: { readonly batch: Batch; readonly close: () => void }) {
+function Presets({ multiplier, change, close }: Selection & { readonly close: () => void }) {
   return (
     <Pair>
       {Arr.map([...multipliers, 0], (m) => (
         <Button
           key={String(m)}
           size="fit"
-          variant={m === b.multiplier ? "go" : "plain"}
+          variant={m === multiplier ? "go" : "plain"}
           label={m === 0 ? t("Odebrat", "Прибрати") : formatMultiplier(m)}
           onPress={() => {
             close();
-            changePlan({ recipe: b.recipe, batch: b.batch, quantity: m });
+            change(m);
           }}
         />
       ))}
@@ -83,83 +79,67 @@ function Presets({ batch: b, close }: { readonly batch: Batch; readonly close: (
   );
 }
 
-/** Adds one usual batch at 1×, undated. */
-const addToPlan = (recipe: Recipe) => () => changePlan({ recipe: recipe.recipe, quantity: "more" });
-
-const addLabel = (recipe: Recipe) =>
-  t(`Přidat ${recipe.name} do plánu`, `Додати ${recipe.name} до плану`);
-
-/** The outlined plus inset in the bottom-right corner of an unplanned dish's photo. */
-function AddPlus({ recipe }: { readonly recipe: Recipe }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={addLabel(recipe)}
-      onPress={addToPlan(recipe)}
-      hitSlop={4}
-      className="size-11 items-center justify-center rounded-control border-2 border-leaf bg-soft"
-    >
-      <Icon name="plus" size={20} color={leaf} active />
-    </Pressable>
-  );
-}
-
-interface PlanProps {
-  readonly recipe: Recipe;
-  readonly batches: readonly Batch[];
-}
-
-function useBatchControls(batches: readonly Batch[]) {
-  const [open, setOpen] = useState("");
-  const editing = Arr.filter(batches, (b) => b.batch === open);
-  const steppers = Arr.map(batches, (b) => (
-    <Stepper
-      key={b.batch}
-      batch={b}
-      expanded={open === b.batch}
-      toggle={() => setOpen(open === b.batch ? "" : b.batch)}
-    />
-  ));
-  const presets = Arr.map(editing, (b) => (
-    <Presets key={b.batch} batch={b} close={() => setOpen("")} />
-  ));
-  return { steppers, presets };
-}
-
-export function CardControls({
+export function PickControls({
   recipe,
-  batches,
   children,
-}: PlanProps & { readonly children: ReactElement }) {
-  const { steppers, presets } = useBatchControls(batches);
-  const [first, ...others] = steppers;
-  return (
-    <View className="grow gap-2">
-      <View>
-        <PhotoCounter value={batches.length > 0}>{children}</PhotoCounter>
-        <View className="absolute bottom-2 right-2">{first ?? <AddPlus recipe={recipe} />}</View>
-      </View>
-      {others}
-      {presets}
-    </View>
+}: {
+  readonly recipe: Recipe;
+  readonly children?: ReactElement;
+}) {
+  const selection = usePick(recipe.recipe);
+  const [expanded, setExpanded] = useState(false);
+  const selected = selection.multiplier > 0;
+  const add = () => {
+    setExpanded(false);
+    selection.change("more");
+  };
+  const label = t(`Vybrat ${recipe.name}`, `Вибрати ${recipe.name}`);
+  const stepper = (
+    <Stepper
+      {...selection}
+      name={recipe.name}
+      expanded={expanded}
+      toggle={() => setExpanded(expanded === false)}
+    />
   );
-}
-
-export function PlanControls({ recipe, batches }: PlanProps) {
-  const { steppers, presets } = useBatchControls(batches);
-  if (batches.length === 0)
-    return (
+  const presets = selected && expanded === true && (
+    <Presets {...selection} close={() => setExpanded(false)} />
+  );
+  if (children === undefined)
+    return selected ? (
+      <View className="gap-2">
+        {stepper}
+        {presets}
+      </View>
+    ) : (
       <Button
-        label={t("Přidat do plánu", "Додати до плану")}
-        accessibilityLabel={addLabel(recipe)}
-        onPress={addToPlan(recipe)}
+        label={t("Vybrat recept", "Вибрати рецепт")}
+        accessibilityLabel={label}
+        onPress={add}
         size="fit"
         variant="primary"
       />
     );
   return (
-    <View className="gap-2">
-      {steppers}
+    <View className="grow gap-2">
+      <View>
+        <PhotoCounter value={selected}>{children}</PhotoCounter>
+        <View className="absolute bottom-2 right-2">
+          {selected ? (
+            stepper
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              onPress={add}
+              hitSlop={4}
+              className="size-11 items-center justify-center rounded-control border-2 border-leaf bg-soft"
+            >
+              <Icon name="plus" size={20} color={leaf} active />
+            </Pressable>
+          )}
+        </View>
+      </View>
       {presets}
     </View>
   );
