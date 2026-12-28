@@ -177,12 +177,34 @@ describe("unit terms", () => {
     const label = (unit: string) => (unit === "" ? "" : `${unit}y`);
     const typing = (text: string) => ({ text, origin: { unit: "konzerva", shown: "konzervay" } });
     const shown = (typed: string | undefined, unit: string) =>
-      unitFieldText({ typing: typed === undefined ? undefined : typing(typed), unit, label });
+      unitFieldText({
+        focused: true,
+        amount: 2,
+        typing: typed === undefined ? undefined : typing(typed),
+        unit,
+        label,
+      });
     expect(shown(undefined, "konzerva")).toBe("konzervay");
     expect(shown("Konz ", "Konz ")).toBe("Konz ");
     expect(shown("", "")).toBe("");
     // The cleared text stays cleared even before the form drops the old unit.
     expect(shown("", "konzerva")).toBe("");
+  });
+
+  test("focus keeps the amount label and leaves unmeasured symbols editable", () => {
+    const units = buildUnits(["bochníku"], []);
+    const field = (unit: string, amount: number | null, focused: boolean) =>
+      unitFieldText({
+        typing: undefined,
+        unit,
+        amount,
+        focused,
+        label: (name) => unitLabel(units, name, amount),
+      });
+    expect(field("bochníku", 1, true)).toBe("bochník");
+    expect(field("bochníku", 2, false)).toBe("bochníky");
+    expect(field("ks", null, true)).toBe("ks");
+    expect(field("ks", null, false)).toBe("kus");
   });
 
   test("typing passes the text on, and typing the shown form back keeps the unit", () => {

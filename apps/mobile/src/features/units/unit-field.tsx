@@ -112,10 +112,9 @@ export function UnitField(props: {
   const text = unitFieldText({
     typing: search.typing,
     unit: props.unit,
-    label: (unit) =>
-      search.focused === true && amount === null
-        ? unit
-        : unitLabel(list.units, resolveUnit(options)(unit), amount),
+    focused: search.focused,
+    amount,
+    label: (unit) => unitLabel(list.units, resolveUnit(options)(unit), amount),
   });
   const source = { list, item: props.item, extraUnits: props.extraUnits };
   return (

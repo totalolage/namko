@@ -236,10 +236,16 @@ export interface UnitTyping {
 
 /** The unit field's text: exactly what was typed, or the unit's form for the amount. */
 export const unitFieldText = (input: {
+  readonly focused: boolean;
+  readonly amount: number | null;
   readonly typing: UnitTyping | undefined;
   readonly unit: string;
   readonly label: (unit: string) => string;
-}) => input.typing?.text ?? input.label(input.unit);
+}) => {
+  if (input.typing !== undefined) return input.typing.text;
+  if (input.focused && input.amount === null) return input.unit;
+  return input.label(input.unit);
+};
 
 /** A keystroke in the unit field. Typing the shown form back keeps the unit it stood for. */
 export const typeUnit = (input: {

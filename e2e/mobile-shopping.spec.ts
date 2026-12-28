@@ -699,6 +699,36 @@ test.describe("mobile shopping interactions", () => {
     await expect(renamed).toBeHidden();
   });
 
+  test("a saved fractional unit follows the amount even on focus", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([
+      { kind: "unit", unit: "bochníku" },
+      { kind: "add", item: "apple", name: "Jablko", amount: 1, unit: "kg" },
+      { kind: "join" },
+    ]);
+    await page.goto(`${origin}/app/`);
+    await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
+    await page.getByPlaceholder("Např. jogurt").fill("Chleba");
+    const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
+    const amount = page.getByLabel("Množství", { exact: true });
+    await unit.fill("boch");
+    await page.getByRole("option", { name: "bochníku", exact: true }).click();
+    const checkForm = async (value: string, label: string) => {
+      await amount.fill(value);
+      await unit.click();
+      await expect(unit).toHaveValue(label);
+    };
+    await checkForm("1", "bochník");
+    await checkForm("2", "bochníky");
+    await checkForm("5", "bochníků");
+    await checkForm("0,5", "bochníku");
+    await unit.fill("boch");
+    await expect(unit).toHaveValue("boch");
+  });
+
   test("a piece ticks at once and a pack need asks for count and size", async ({
     connectedPage: page,
     household,
