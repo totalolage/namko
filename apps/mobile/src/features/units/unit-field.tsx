@@ -65,15 +65,22 @@ const unitSuggestions =
  */
 function useUnitSearch(shortlisted: boolean | undefined) {
   const [typing, setTyping] = useState<UnitTyping | undefined>(undefined);
+  const [focused, setFocused] = useState(false);
   const [more, setMore] = useState(false);
   const clear = () => setTyping(undefined);
   return {
     typing,
+    focused,
     query: typing?.text ?? "",
     shortlist: shortlisted === true ? { more, showMore: () => setMore(true) } : undefined,
     type: setTyping,
     clear,
+    blur: () => {
+      clear();
+      setFocused(false);
+    },
     focus: () => {
+      setFocused(true);
       clear();
       setMore(false);
     },
@@ -101,10 +108,14 @@ export function UnitField(props: {
   const { list } = useHousehold();
   const search = useUnitSearch(props.shortlist);
   const options = unitOptionsOf(list.units);
+  const amount = amountValue(props.amount);
   const text = unitFieldText({
     typing: search.typing,
     unit: props.unit,
-    label: (unit) => unitLabel(list.units, resolveUnit(options)(unit), amountValue(props.amount)),
+    label: (unit) =>
+      search.focused === true && amount === null
+        ? unit
+        : unitLabel(list.units, resolveUnit(options)(unit), amount),
   });
   const source = { list, item: props.item, extraUnits: props.extraUnits };
   return (
@@ -113,7 +124,7 @@ export function UnitField(props: {
       keyboard="unit"
       label={props.label ?? t("Jednotka", "Одиниця")}
       onBlur={() => {
-        search.clear();
+        search.blur();
         props.onBlur?.();
       }}
       onChangeText={(typed) => {
