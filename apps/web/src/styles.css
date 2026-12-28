@@ -5,7 +5,7 @@
   /* The brand orange carries ink labels. Orange text and icons use brand-ink. */
   --color-brand: #f47a0b;
   --color-brand-ink: #a84300;
-  /* Red is reserved for destructive actions and errors. */
+  /* Red is reserved for removing things and errors. */
   --color-danger: #b42318;
   --color-leaf: #14573b;
   --color-cream: #fff8ea;

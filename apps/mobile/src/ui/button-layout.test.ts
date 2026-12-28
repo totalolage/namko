@@ -56,7 +56,7 @@ describe("button layout", () => {
       buttonLayout({ variant: "link", size: "full", align: "start", hasIcon: true }).iconColor,
     ).toBe("#14573b");
     expect(
-      buttonLayout({ variant: "mild", size: "full", align: "start", hasIcon: true }).iconColor,
+      buttonLayout({ variant: "danger", size: "full", align: "start", hasIcon: true }).iconColor,
     ).toBe("#953221");
   });
 });

@@ -1,9 +1,10 @@
 import { cn } from "./cn";
 
+/** Red `danger` is only for removing things. Declining or skipping stays `plain`. */
 const surfaces = {
   primary: "bg-brand",
   plain: "bg-soft",
-  mild: "bg-mild",
+  danger: "bg-mild",
   go: "bg-leaf",
   link: "bg-transparent",
 } as const;
@@ -11,7 +12,7 @@ const surfaces = {
 const labels = {
   primary: "text-ink",
   plain: "text-leaf",
-  mild: "text-mild-ink",
+  danger: "text-mild-ink",
   go: "text-white",
   link: "text-leaf underline",
 } as const;
@@ -19,7 +20,7 @@ const labels = {
 const iconColors = {
   primary: "#222820",
   plain: "#14573b",
-  mild: "#953221",
+  danger: "#953221",
   go: "white",
   link: "#14573b",
 } as const;
