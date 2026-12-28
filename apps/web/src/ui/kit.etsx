@@ -885,13 +885,7 @@ export const Form = <M = never>(props: FormProps<M>) => (
 
 export const Brand = () => (
   <picture>
-    <img
-      src={wordmarkSource(locale)}
-      alt={t("Ňamko", "Нямко")}
-      width="121"
-      height="40"
-      class="h-10 w-auto max-w-none"
-    />
+    <img src={wordmarkSource(locale)} alt={t("Ňamko", "Нямко")} class="h-10 w-auto max-w-none" />
   </picture>
 );
 
