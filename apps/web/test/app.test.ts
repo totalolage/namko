@@ -39,6 +39,8 @@ const twoLitrePacks = /2 × 1 l/;
 const tablespoon = /lžíce/;
 const moreUnits = /Další jednotky/;
 const packContents = /obsah jednoho balení/;
+const cupContents = /obsah jednoho kelímku/;
+const positiveCups = /Počet kelímků musí být kladné celé číslo/;
 const positivePacks = /Počet balení musí být kladné celé číslo/;
 
 const sameAction = Schema.toEquivalence(Action);
@@ -640,6 +642,93 @@ describe("shopping quantities", () => {
           s.type(Locator.inside(picker, textbox("Počet balení")), "3");
           s.click(Locator.inside(picker, button("Bez velikosti")));
           performed(s, { _tag: "Buy", item: "milk", unit: "balení", amount: 3, label: null });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  const cream = op({
+    kind: "add",
+    item: "cream",
+    name: "Smetana na vaření",
+    unit: "kelímek",
+    amount: 1,
+  });
+  const creamPicker = dialog("Koupeno: Smetana na vaření");
+  const inCream = (locator: ReturnType<typeof button>) => Locator.inside(creamPicker, locator);
+  const tapCream = (s: Scene) => {
+    s.click(HtmlLocator.role("checkbox", { name: "Koupit Smetana na vaření" }));
+    s.expect(creamPicker).toExist();
+  };
+  const cupBuy = { _tag: "Buy", item: "cream", unit: "kelímek", amount: 1, label: null } as const;
+
+  test("a cup row asks for its size in ml and records the cup's own unit", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([cream]));
+          s.expectMount(RevealNext({ key: "cream/kelímek/1/0" }));
+          tapCream(s);
+          s.expect(inCream(textbox("Počet kelímků"))).toHaveValue("1");
+          s.expect(inCream(combobox("Jednotka"))).toHaveValue("mililitr");
+          s.type(inCream(textbox("Obsah kelímku")), "200");
+          s.click(inCream(button("Zapsat nákup")));
+          performed(s, { ...cupBuy, pack: { amount: 200, unit: "ml" } });
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("a cup size can be skipped, but a cup cannot contain cups", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const s = yield* open(ready([cream]));
+          s.expectMount(RevealNext({ key: "cream/kelímek/1/0" }));
+          tapCream(s);
+          const alert = inCream(HtmlLocator.role("alert"));
+          s.type(inCream(textbox("Obsah kelímku")), "2").type(
+            inCream(combobox("Jednotka")),
+            "kelímek",
+          );
+          s.expectMount(RevealOption({ key: "pack-size-unit-options" }));
+          s.click(inCream(button("Zapsat nákup")));
+          s.expect(alert).toHaveText(cupContents);
+          s.type(inCream(textbox("Počet kelímků")), "0");
+          s.click(inCream(button("Bez velikosti")));
+          s.expect(alert).toHaveText(positiveCups);
+          s.type(inCream(textbox("Počet kelímků")), "1");
+          s.click(inCream(button("Bez velikosti")));
+          performed(s, cupBuy);
+        }),
+      ),
+    ).resolves.toBeUndefined());
+
+  test("cups offer only sizes bought in cups, keeping their unit for a new one", () =>
+    expect(
+      run(
+        Effect.gen(function* () {
+          const bought = (unit: string, pack: { readonly amount: number; readonly unit: string }) =>
+            op({ kind: "buy", item: "cream", unit, amount: 1, purchase: unit, pack });
+          const s = yield* open(
+            ready([
+              cream,
+              bought("kelímek", { amount: 250, unit: "g" }),
+              bought("balení", { amount: 1, unit: "l" }),
+              op({ kind: "finish", everyone: false }),
+              by({ membership: "me", trip: 1 })({
+                kind: "add",
+                item: "cream",
+                name: "Smetana na vaření",
+                unit: "kelímek",
+                amount: 1,
+              }),
+            ]),
+          );
+          s.expectMount(RevealNext({ key: "cream/kelímek/1/0" }));
+          tapCream(s);
+          s.expect(inCream(combobox("Jednotka"))).toHaveValue("gram");
+          s.expect(inCream(button("1 l"))).toBeAbsent();
+          s.click(inCream(button("250 g")));
+          performed(s, { ...cupBuy, pack: { amount: 250, unit: "g" } });
         }),
       ),
     ).resolves.toBeUndefined());

@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { itemTranslationAliases } from "../../../../packages/core/src/enrichment";
+import { isCupUnit, isPackUnit, permitsContents } from "../../../../packages/core/src/operations";
 import { knownPackSizes } from "../../../../packages/core/src/pack-sizes";
 import { unitKey } from "../../../../packages/core/src/unit-lookup";
 import type { Intent } from "../household";
@@ -11,7 +12,6 @@ import {
   itemNamed,
   moveIndex,
   type PackSize,
-  packUnit,
   parseAmount,
   projection,
   type Row,
@@ -152,22 +152,22 @@ const clickedMoveRow = AppDef.update("ClickedMoveRow", ($, { step }) => {
   return index === null ? $.model : $.run(record({ kind: "move", item: row.item, index }));
 });
 
-/** A pack picker starts at the outstanding count with the latest known contents' unit. */
+/** Starts at the outstanding count with the latest known contents' unit; new cups start in ml. */
 const packDraftFor = (row: Row, known: readonly PackSize[]): PackDraft => ({
   count: amountInput(Math.max(1, Math.ceil(row.due ?? 1))),
   size: "",
-  unit: known[0]?.unit ?? "",
+  unit: known[0]?.unit ?? (isCupUnit(row.unit) ? "ml" : ""),
   unitLookup: null,
 });
 
 const pickerFor = (shop: ReturnType<typeof projection>, row: Row) => {
-  if (row.unit === packUnit)
+  if (isPackUnit(row.unit))
     return {
       item: row.item,
       unit: row.unit,
       custom: null,
       older: false,
-      pack: packDraftFor(row, knownPackSizes(shop.purchases, row.item)),
+      pack: packDraftFor(row, knownPackSizes(shop.purchases, row.item, row.unit)),
     };
   const hasChoices =
     (row.due !== null && row.due > 0) || row.usual.length > 0 || row.sizes.length > 0;
@@ -446,6 +446,20 @@ const packError = () => ({
   ),
 });
 
+const cupError = () => ({
+  count: t(
+    "Počet kelímků musí být kladné celé číslo.",
+    "Кількість стаканчиків має бути додатним цілим числом.",
+  ),
+  size: t(
+    "Zadejte obsah jednoho kelímku a jednotku, nebo velikost přeskočte.",
+    "Введіть вміст одного стаканчика й одиницю або пропустіть розмір.",
+  ),
+});
+
+const contentsError = (picker: AppModel["picker"]) =>
+  picker !== null && isCupUnit(picker.unit) ? cupError() : packError();
+
 /** A positive count of packs, or null. */
 const packCount = (pack: PackDraft) => {
   const count = parseAmount(pack.count);
@@ -459,7 +473,7 @@ const packOutcome = (model: AppModel, pack: PackSize | null) => {
   const draft = picker?.pack ?? null;
   const count = draft === null ? null : packCount(draft);
   if (picker === null || count === null)
-    return { picker, pickerError: packError().count, commands: [] };
+    return { picker, pickerError: contentsError(picker).count, commands: [] };
   const action: Action = {
     _tag: "Buy",
     item: picker.item,
@@ -471,20 +485,22 @@ const packOutcome = (model: AppModel, pack: PackSize | null) => {
   return { picker: null, pickerError: null, commands: [perform(buy)] };
 };
 
-/** A new size needs positive contents in a named unit. */
-const typedPackSize = (model: AppModel, pack: PackDraft | null): PackSize | null => {
-  if (pack === null) return null;
+/** A new size needs positive contents in a named unit other than the container's own. */
+const typedPackSize = (model: AppModel): PackSize | null => {
+  const picker = model.picker;
+  const pack = picker?.pack ?? null;
+  if (picker === null || pack === null) return null;
   const size = parseAmount(pack.size);
   const unit = Str.trim(resolvedUnit(model.client.operations, Str.trim(pack.unit)));
-  if (unit === packUnit || unit.length > 256 || unitKey(unit) === "") return null;
+  if (!permitsContents(picker.unit)(unit) || unit.length > 256 || unitKey(unit) === "") return null;
   if (size === "invalid" || size === null || size === 0) return null;
   return { amount: size, unit };
 };
 
 const submittedPackOutcome = (model: AppModel) => {
-  const size = typedPackSize(model, model.picker?.pack ?? null);
+  const size = typedPackSize(model);
   return size === null
-    ? { picker: model.picker, pickerError: packError().size, commands: [] }
+    ? { picker: model.picker, pickerError: contentsError(model.picker).size, commands: [] }
     : packOutcome(model, size);
 };
 

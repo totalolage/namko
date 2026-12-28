@@ -173,6 +173,26 @@ describe("taps follow the household's purchase sizes", () => {
     );
   });
 
+  test("cups ask for their contents even with a single usual size", () => {
+    const shop = projection([
+      op({ kind: "add", item: "cream", name: "Smetana", unit: "kelímek", amount: 1 }),
+      op({ kind: "buy", item: "cream", unit: "kelímek", amount: 2, purchase: "old" }),
+      op({ kind: "finish", everyone: false }),
+      by({ membership: "me", trip: 1 })({
+        kind: "add",
+        item: "cream",
+        name: "Smetana",
+        unit: "kelímek",
+        amount: 1,
+      }),
+    ]);
+    const row = shop.rows[0];
+    expect(row && tap(row)).toEqual({ kind: "pack" });
+    expect(row && rowDetail(shop.units)(row)).toBe(
+      amountText(shop.units)({ amount: 1, unit: "kelímek" }),
+    );
+  });
+
   test("pack purchases read as count × contents", () => {
     expect(sizeText(units)({ amount: 2, unit: "balení", pack: { amount: 1, unit: "l" } })).toBe(
       "2 × 1 l",

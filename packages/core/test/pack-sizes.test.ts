@@ -114,3 +114,34 @@ test("known pack sizes follow merged items and duplicate delivery", () => {
     { amount: 1, unit: "l" },
   ]);
 });
+
+test("cup purchases retain their count, learn only cup sizes and undo cleanly", () => {
+  const size = { amount: 200, unit: "ml" };
+  const cup = { ...packBuy("cup", 1, size), unit: "kelímek" };
+  const bought = event(3, cup);
+  for (const schema of [Operation, NewOperation]) {
+    const accepts = Schema.is(schema);
+    for (const unit of ["kelímek", "kelímky", "kelímků", "Kelimek"]) {
+      expect(accepts({ ...bought, unit })).toBe(true);
+    }
+    expect(accepts({ ...bought, amount: 0.5 })).toBe(false);
+    expect(accepts({ ...bought, pack: { amount: 2, unit: "kelímky" } })).toBe(false);
+    expect(accepts({ ...bought, unit: "hrnek" })).toBe(false);
+    // Older generic packs could record a number of cups as their contents.
+    expect(accepts(event(4, packBuy("old", 1, { amount: 2, unit: "kelímek" })))).toBe(true);
+  }
+  const ops = [
+    event(1, need(2, "milk", cup.unit)),
+    event(2, packBuy("generic", 1, { amount: 1, unit: "l" })),
+    bought,
+    bought,
+  ];
+  const state = project(ops);
+  expect(state.rows[0]).toMatchObject({ unit: cup.unit, due: 1 });
+  expect(knownPackSizes("milk", "kelímky")(state.purchases)).toEqual([size]);
+  expect(knownPackSizes(state.purchases, "milk", cup.unit)).toEqual([size]);
+  expect(knownPackSizes(state.purchases, "milk", packUnit)).toEqual([{ amount: 1, unit: "l" }]);
+  const undone = project([...ops, event(5, { kind: "undo", purchase: cup.purchase })]);
+  expect(undone.rows[0]?.due).toBe(2);
+  expect(knownPackSizes(undone.purchases, "milk", cup.unit)).toEqual([]);
+});

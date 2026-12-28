@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { packUnit } from "../../../../../packages/core/src/operations";
 import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
@@ -17,6 +18,7 @@ import { param } from "../params";
 import { useHousehold } from "../session/hooks";
 import { UnitField } from "../units/unit-field";
 import { findRow } from "./list-view";
+import { copyFor, type PackCopy } from "./pack-copy";
 import {
   canDecrement,
   customPurchase,
@@ -85,19 +87,21 @@ function EarlierPackRow({
 }
 
 export function CountStepper({
+  copy,
   value,
   onChange,
 }: {
+  readonly copy: PackCopy;
   readonly value: string;
   readonly onChange: (count: string) => void;
 }) {
   const [focused, setFocused] = useState(false);
-  const label = t("Počet balení", "Кількість упаковок");
+  const label = copy.count;
   return (
     <FieldFrame active={focused} label={label}>
       <View className="h-16 flex-row items-center px-1.5 pt-2 pb-1">
         <Pressable
-          accessibilityLabel={t("Ubrat balení", "Зменшити кількість")}
+          accessibilityLabel={copy.less}
           accessibilityRole="button"
           className="h-full w-16 shrink-0 items-center justify-center rounded-lg bg-soft active:bg-mint disabled:opacity-40"
           disabled={!canDecrement(value)}
@@ -115,7 +119,7 @@ export function CountStepper({
           value={value}
         />
         <Pressable
-          accessibilityLabel={t("Přidat balení", "Збільшити кількість")}
+          accessibilityLabel={copy.more}
           accessibilityRole="button"
           className="h-full w-16 shrink-0 items-center justify-center rounded-lg bg-soft active:bg-mint"
           onPress={tactile(() => onChange(stepCount(1)(value)))}
@@ -129,10 +133,12 @@ export function CountStepper({
 
 /** What one pack holds: an amount and its unit. */
 export function ContentsFields<Draft extends { readonly contents: string; readonly unit: string }>({
+  copy,
   draft,
   item,
   onChange,
 }: {
+  readonly copy: PackCopy;
   readonly draft: Draft;
   readonly item?: string | undefined;
   readonly onChange: (draft: Draft) => void;
@@ -142,7 +148,7 @@ export function ContentsFields<Draft extends { readonly contents: string; readon
       <View className="min-w-0 flex-2">
         <Field
           keyboard="decimal"
-          label={t("Obsah balení", "Вміст упаковки")}
+          label={copy.contents}
           onChangeText={(contents) => onChange({ ...draft, contents })}
           value={draft.contents}
         />
@@ -175,14 +181,19 @@ export function CustomPackForm({ row, size }: { readonly row: Row; readonly size
   const units = unitOptionsOf(list.units);
   const [draft, setDraft] = useState(() => packageDraft(size)(row));
   const packs = earlierPacks(row);
+  const copy = copyFor(packUnit);
   const { error, submit } = usePurchaseForm();
   const checked = packageTotal(draft);
   const save = () => submit(customPurchase({ row, draft, id: freshId, units }));
   return (
     <View className="gap-4">
       <EarlierPackRow draft={draft} onPick={setDraft} packs={packs} />
-      <CountStepper onChange={(count) => setDraft({ ...draft, count })} value={draft.count} />
-      <ContentsFields draft={draft} onChange={setDraft} />
+      <CountStepper
+        copy={copy}
+        onChange={(count) => setDraft({ ...draft, count })}
+        value={draft.count}
+      />
+      <ContentsFields copy={copy} draft={draft} onChange={setDraft} />
       <Field
         label={t("Název balení", "Назва упаковки")}
         maxLength={256}

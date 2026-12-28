@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { RegenerateRequest, UpdateSettingsRequest } from "../../../../packages/core/src/enrichment";
+import { isCupUnit } from "../../../../packages/core/src/operations";
 import { Identity, type Viewer } from "../auth/identity";
 import { Enrichment, EnrichmentSignal } from "../enrichment/service";
 import { Household } from "../household/service";
@@ -59,7 +60,15 @@ const needsShoppingEdits = Schema.is(
 const needsPackSizes = Schema.is(
   Schema.Struct({ kind: Schema.Literal("buy"), pack: Schema.Struct({ amount: Schema.Finite }) }),
 );
+const needsCupSizes = Schema.is(
+  Schema.Struct({
+    kind: Schema.Literal("buy"),
+    unit: Schema.String.check(Schema.makeFilter(isCupUnit)),
+    pack: Schema.Struct({ amount: Schema.Finite }),
+  }),
+);
 const PullQuery = Schema.Struct({
+  cupSizes: Schema.optional(Schema.Literal("1")),
   packSizes: Schema.optional(Schema.Literal("1")),
   shoppingEdits: Schema.optional(Schema.Literal("1")),
   recipeUnits: Schema.optional(Schema.Literal("1")),
@@ -300,6 +309,8 @@ const pull = Effect.fn("pull")(function* (me: Viewer) {
     limit: input.limit ?? maxBatch,
   });
   // A legacy decoder permanently drops unknown fields before advancing its cursor.
+  if (input.cupSizes === undefined && Arr.some(page.operations, needsCupSizes))
+    return upgradeRequired(9);
   if (input.packSizes === undefined && Arr.some(page.operations, needsPackSizes))
     return upgradeRequired(8);
   if (input.shoppingEdits === undefined && Arr.some(page.operations, needsShoppingEdits))

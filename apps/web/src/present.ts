@@ -6,7 +6,7 @@ import { ingredientLookup } from "../../../packages/core/src/ingredient-lookup";
 import { pieceUnit } from "../../../packages/core/src/item-units";
 import { type Buy, project, type Row } from "../../../packages/core/src/list";
 import { quantityFormatter, languageTag as tagOf } from "../../../packages/core/src/locale";
-import { type Operation, packUnit } from "../../../packages/core/src/operations";
+import { isPackUnit, type Operation } from "../../../packages/core/src/operations";
 import { baseAmount } from "../../../packages/core/src/stock";
 import { measure, type UnitCatalog, unitLabel } from "../../../packages/core/src/unit-catalog";
 import { locale, t } from "./locale";
@@ -71,7 +71,7 @@ export const amountText = (units: UnitCatalog) => (quantity: Quantity) => {
 export const tasteText = () => t("Podle chuti", "За смаком");
 
 /** Plain countable things: the count alone reads on the list. */
-export { packUnit, pieceUnit };
+export { pieceUnit };
 
 /** One pack's contents, as a shopper picks it. */
 export interface PackSize {
@@ -107,9 +107,9 @@ export type Tap =
     }
   | { readonly kind: "picker" | "pack" };
 
-/** Packs ask for their contents; pieces and single usual sizes record at once. */
+/** Packs and cups ask for their contents; pieces and single usual sizes record at once. */
 export const tap = (row: Row): Tap => {
-  if (row.unit === packUnit) return { kind: "pack" };
+  if (isPackUnit(row.unit)) return { kind: "pack" };
   if (row.due === null || row.due <= 0) return { kind: "picker" };
   if (row.unit === pieceUnit) return { kind: "buy", amount: row.due, unit: row.unit, label: null };
   const [first, second] = row.usual;
@@ -129,7 +129,7 @@ const needText = (units: UnitCatalog) => (row: Pick<Row, "due" | "unit">) => {
 /** "1 l zbývá · 12-pack · 12 l obvykle" when a single usual size differs from the need. */
 export const rowDetail = (units: UnitCatalog) => (row: Row) => {
   const need = needText(units)(row);
-  if (row.unit === pieceUnit || row.unit === packUnit) return need;
+  if (row.unit === pieceUnit || isPackUnit(row.unit)) return need;
   const [usual, competing] = row.usual;
   if (usual === undefined || competing !== undefined || usual.amount === row.due) return need;
   const size = sizeText(units)(usual);
