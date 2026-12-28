@@ -84,7 +84,7 @@ export function smartLaunchRoute(input: {
   readonly pending: string;
   readonly membership: string;
   readonly launched: string;
-  readonly projection: Pick<HomeProjection, "participants" | "finished">;
+  readonly projection: Pick<HomeProjection, "activeShoppers" | "rows">;
 }): "/list" | null {
   if (input.membership === "" || input.launched === input.membership) return null;
   if (input.pending !== "/" || input.path !== "/") return null;

@@ -5,101 +5,27 @@ import { View } from "react-native";
 import { unitLabel } from "../../../../../packages/core/src/unit-catalog";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
-import { Field } from "../../ui/field";
-import { tactile } from "../../ui/haptics";
+import { confirmSelection, tactile } from "../../ui/haptics";
 import { Page } from "../../ui/layout";
-import { Note } from "../../ui/note";
-import { Choice, Row, Section } from "../../ui/rows";
+import { Choice, Section } from "../../ui/rows";
 import { Slider } from "../../ui/slider";
 import { Text } from "../../ui/text";
-import type { Need } from "../core";
-import { ErrorNote } from "../error-note";
-import { useHousehold } from "../session/hooks";
-import { quantityText, toTaste } from "../units/units";
-import { useSubmit } from "../use-submit";
+import { kitchenNeeds, type Need } from "../core";
+import { useHousehold, useSend } from "../session/hooks";
+import { quantityText } from "../units/units";
 import {
-  amountOf,
-  changedNeeds,
-  checkAll,
-  needDetail,
+  kitchenAdditions,
   needGroups,
   needKey,
   needLine,
   needTitle,
-  proposedTotal,
-  reviewIntent,
   showsStock,
-  stockedShortages,
   stockOutcome,
   stockRange,
-  toBuy,
   toggleKey,
-  withAmount,
   withStock,
 } from "./kitchen";
-
-function NeedAmount(props: {
-  readonly need: Need;
-  readonly amounts: ReadonlyMap<string, string>;
-  readonly onChange: (amounts: ReadonlyMap<string, string>) => void;
-}) {
-  const { need, amounts } = props;
-  if (need.amount === null)
-    return (
-      <Row
-        detail={need.toTaste === true ? toTaste() : t("Bez množství", "Без кількості")}
-        title={need.name}
-      />
-    );
-  return (
-    <Field
-      keyboard="decimal"
-      label={`${need.name} (${need.unit}) · ${needDetail(need)}`}
-      onChangeText={(text) => props.onChange(withAmount({ need, text })(amounts))}
-      value={amountOf(amounts)(need)}
-    />
-  );
-}
-
-const toList = () => router.navigate("/list");
-
-function Amounts({
-  needs,
-  stock,
-  onBack,
-}: {
-  readonly needs: readonly Need[];
-  readonly stock: ReadonlyMap<string, number>;
-  readonly onBack: () => void;
-}) {
-  const [amounts, setAmounts] = useState<ReadonlyMap<string, string>>(() =>
-    stockedShortages(stock)(needs),
-  );
-  const { error, submit } = useSubmit(toList);
-  return (
-    <Page
-      footer={
-        <Button
-          label={t("Přidat na seznam", "Додати до списку")}
-          onPress={() => submit(checkAll(amounts)(needs))}
-        />
-      }
-      onBack={onBack}
-      title={t("Kolik chybí?", "Скільки бракує?")}
-    >
-      <Text>
-        {t(
-          "Zadejte jen to, co potřebujete dokoupit. Kusy a hmotnost zůstávají zvlášť.",
-          "Вкажіть лише те, що треба докупити. Штуки й вага рахуються окремо.",
-        )}
-      </Text>
-      {Arr.map(needs, (need) => (
-        <NeedAmount amounts={amounts} key={needKey(need)} need={need} onChange={setAmounts} />
-      ))}
-      <ErrorNote error={error} />
-    </Page>
-  );
-}
+import { usePicks } from "./picks";
 
 /** A checked measured need's home stock: what is at home and what is left to buy. */
 function Stock(props: {
@@ -184,100 +110,53 @@ function NeedCheck(props: ChecklistProps & { readonly need: Need }) {
   );
 }
 
-/** P5 kitchen check and P7 amounts to buy. Starts fresh for each trip. */
+/** Only this screen owns the stock answers. Returning to the cookbook discards them. */
 export function KitchenScreen() {
-  const [editing, setEditing] = useState(false);
-  const check = useKitchenCheck();
-  if (editing === true)
-    return <Amounts needs={check.selected} onBack={() => setEditing(false)} stock={check.stock} />;
-  return <Missing {...check} count={check.selected.length} next={() => setEditing(true)} />;
-}
-
-/** What is missing and how much is at home, kept only for this check. */
-function useKitchenCheck() {
   const { list } = useHousehold();
-  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
-  const [stock, setStock] = useState<ReadonlyMap<string, number>>(new Map());
-  return {
-    needs: list.kitchen,
-    missing,
-    stock,
-    selected: toBuy({ needs: list.kitchen, missing, stock }),
-    toggle: (need: Need) => setMissing(toggleKey(needKey(need))(missing)),
-    setStock: (need: Need, amount: number) => setStock(withStock({ need, amount })(stock)),
+  const { picks, dispatch } = usePicks();
+  const needs = kitchenNeeds(picks, list);
+  const send = useSend();
+  const check = useStockCheck(needs);
+  const additions = kitchenAdditions(check);
+  const count = additions.length;
+  const add = () => {
+    send(...additions);
+    dispatch("clear");
+    router.replace("/list");
   };
-}
-
-function Missing(props: ChecklistProps & { readonly count: number; readonly next: () => void }) {
-  const { count } = props;
   return (
     <Page
       footer={
         <Button
           disabled={count === 0}
-          label={t(`Pokračovat (${count})`, `Продовжити (${count})`)}
-          onPress={props.next}
+          label={t(`Přidat na seznam (${count})`, `Додати до списку (${count})`)}
+          onPress={confirmSelection(add)}
         />
       }
       onBack={router.back}
       title={t("Co doma chybí?", "Чого бракує вдома?")}
     >
       <Text>
-        {t(
-          "Označte, co chybí, a nastavte, kolik máte doma.",
-          "Позначте, чого бракує, і вкажіть, скільки маєте вдома.",
-        )}
+        {needs.length === 0
+          ? t("Ve výběru nejsou žádné suroviny.", "У вибраних рецептах немає інгредієнтів.")
+          : t(
+              "Označte, co chybí, a nastavte, kolik máte doma.",
+              "Позначте, чого бракує, і вкажіть, скільки маєте вдома.",
+            )}
       </Text>
-      <Checklist {...props} />
+      <Checklist {...check} />
     </Page>
   );
 }
 
-function Review({ need }: { readonly need: Need }) {
-  const formatQuantity = useQuantity();
-  const [total, setTotal] = useState(() => proposedTotal(need));
-  const { error, submit } = useSubmit(() => undefined);
-  const confirm = () => submit(reviewIntent(total)(need));
-  return (
-    <Section>
-      <Text variant="strong">{need.name}</Text>
-      <Row
-        end={formatQuantity({ amount: need.current, unit: need.unit })}
-        title={t("Teď na seznamu", "Зараз у списку")}
-      />
-      <Row
-        end={formatQuantity({ amount: need.share, unit: need.unit })}
-        title={t("Dříve pro recepty", "Раніше для рецептів")}
-      />
-      <Row end={formatQuantity(need)} title={t("Nově pro recepty", "Тепер для рецептів")} />
-      <Field
-        keyboard="decimal"
-        label={t(`Nový celkem (${need.unit})`, `Разом тепер (${need.unit})`)}
-        onChangeText={setTotal}
-        value={total}
-      />
-      {error !== "" && <Note title={error} tone="warn" />}
-      <Button label={t("Potvrdit změnu", "Підтвердити зміну")} onPress={confirm} variant="go" />
-    </Section>
-  );
-}
-
-/** P6: only affected ingredients. The list keeps its amounts until someone confirms. */
-export function ReviewScreen() {
-  const { list } = useHousehold();
-  const changed = changedNeeds(list.kitchen);
-  return (
-    <Page
-      footer={<Button label={t("Později", "Пізніше")} onPress={router.back} variant="plain" />}
-      onBack={router.back}
-      title={t("Změněné suroviny", "Змінені інгредієнти")}
-    >
-      {changed.length === 0 && (
-        <Note title={t("Vše je potvrzené", "Усе підтверджено")} tone="good" />
-      )}
-      {Arr.map(changed, (need) => (
-        <Review key={needKey(need)} need={need} />
-      ))}
-    </Page>
-  );
+function useStockCheck(needs: readonly Need[]): ChecklistProps {
+  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
+  const [stock, setStock] = useState<ReadonlyMap<string, number>>(new Map());
+  return {
+    needs,
+    missing,
+    stock,
+    toggle: (need) => setMissing(toggleKey(needKey(need))),
+    setStock: (need, amount) => setStock(withStock({ need, amount })),
+  };
 }

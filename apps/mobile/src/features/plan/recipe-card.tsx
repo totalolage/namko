@@ -2,16 +2,17 @@ import { router } from "expo-router";
 import { Text as NativeText, Pressable, View } from "react-native";
 import { resolveEntityAsset } from "../../../../../packages/core/src/enrichment";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
+import type { Recipe } from "../core";
 import { useEnrichment, useLocalizedName } from "../enrichment/hooks";
-import type { Dish } from "./plan";
-import { CardControls } from "./plan-controls";
+import { usePick } from "./picks";
+import { PickControls } from "./plan-controls";
 import { ResolvedQuickPhoto } from "./quick-photo";
 import { cardFrames } from "./shared-photo";
 import { launchFlight, useFlightEndpoint, useFlightHidden } from "./shared-photo-flight";
 
-/** A borderless cookbook card: title above the photo, plan controls inset. */
-export function RecipeCard({ dish }: { readonly dish: Dish }) {
-  const { recipe, batches } = dish;
+/** A borderless cookbook card: title above the photo, selection controls inset. */
+export function RecipeCard({ recipe }: { readonly recipe: Recipe }) {
+  const { multiplier } = usePick(recipe.recipe);
   const key = recipe.recipe;
   const { manifest } = useEnrichment();
   const hasVisual =
@@ -21,7 +22,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
     role: "card",
     photoId: recipe.photo,
     key,
-    frames: (pair) => ({ ...cardFrames(pair), counter: batches.length > 0 }),
+    frames: (pair) => ({ ...cardFrames(pair), counter: multiplier > 0 }),
   });
   const hidden = useFlightHidden(key);
   const reduced = useReducedMotion();
@@ -50,7 +51,7 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
     </View>
   );
   return (
-    <CardControls recipe={recipe} batches={batches}>
+    <PickControls recipe={recipe}>
       <View className="gap-1.5">
         <Pressable
           accessibilityRole="link"
@@ -70,6 +71,6 @@ export function RecipeCard({ dish }: { readonly dish: Dish }) {
         </Pressable>
         {!hasVisual && cover}
       </View>
-    </CardControls>
+    </PickControls>
   );
 }

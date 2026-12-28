@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Intent } from "./core";
 import { removeIntent } from "./shopping/draft";
-import { collect, submit } from "./submit";
+import { submit } from "./submit";
 
 const a = removeIntent({ item: "i", unit: "ks" });
 
@@ -33,17 +33,4 @@ test("a valid form sends every intent once and then finishes", () => {
   expect(out.failed).toEqual(["Zadejte číslo."]);
   expect(out.sent).toHaveLength(2);
   expect(out.finished()).toBe(2);
-});
-
-test("collect stops at the first invalid intent", () => {
-  expect(collect([{ ok: true, value: a }])).toEqual({ ok: true, value: [a] });
-  expect(
-    collect([
-      { ok: true, value: a },
-      { ok: false, error: "x" },
-    ]),
-  ).toEqual({
-    ok: false,
-    error: "x",
-  });
 });

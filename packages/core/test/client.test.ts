@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -310,9 +311,9 @@ test("an event stream from an earlier session cannot steer the new one", async (
   server.member("m2");
   server.refuse({ status: 200, body: { status: "active", membership: "m2" } });
   server.emit("revoked");
-  await Bun.sleep(5);
-  await phone.sync();
+  await eventually(() => phone.state()?.status === "ready" && phone.state()?.membership === "m2");
   expect(phone.state()).toMatchObject({ status: "ready", membership: "m2" });
+  await eventually(() => server.sources.size === 1);
   expect(server.sources.size).toBe(1);
   server.refuse({ status: 200, body: { status: "removed" } });
   old?.emit("revoked");
@@ -447,13 +448,39 @@ test("seen lists only the events each intent can race with", () => {
     { ...base, id: "j0", trip: 0, kind: "join" },
   ];
   const quantity = { item: "milk", unit: "l", amount: 2 } as const;
-  const seen = (intent: Parameters<typeof seenBy>[0]["intent"]) =>
-    seenBy({ intent, operations: history, trip: 1 });
+  const seen = (intent: Parameters<typeof seenBy>[0]["intent"], trip = 1, operations = history) =>
+    seenBy({ intent, operations, trip });
   expect(seen({ kind: "add", name: "Milk", ...quantity })).toEqual({ seen: ["a0"] });
-  expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b1"] });
-  expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0"] });
-  expect(seen({ kind: "finish", everyone: false })).toEqual({ seen: ["b1", "b2", "j1"] });
-  expect(seen({ kind: "join" })).toEqual({});
+  expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b0", "b1"] });
+  expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0", "b1"] });
+  // An older purchase stays listed until a newer one that knew of it stands in for it.
+  const buy = { kind: "buy", purchase: "p3", ...quantity } as const;
+  expect(seen(buy, 9)).toEqual({ seen: ["b0", "b1"] });
+  const chained = Arr.map(history, (o) => (o.id === "b1" ? { ...o, seen: ["b0"] } : o));
+  expect(seen(buy, 9, chained)).toEqual({ seen: ["b1"] });
+  expect(seen(buy, 1, chained)).toEqual({ seen: ["b0", "b1"] });
+  expect(seen({ kind: "remove", item: "milk", unit: "l" })).toEqual({});
+});
+
+test("sent ticks list purchases by derived session, not by the trip they were stored with", async () => {
+  const server = createFakeServer();
+  const at = await Effect.runPromise(Clock.currentTimeMillis);
+  const day = 24 * 60 * 60_000;
+  const tick = (id: string, item: string, daysAgo: number, trip: number): Operation => ({
+    ...{ v: 1, id, membership: "m2", trip, at: at - daysAgo * day },
+    ...{ kind: "buy", item, unit: "l", amount: 1, purchase: id },
+  });
+  // The apple synced late, so the milk belongs to session 1 although it was stored as 0.
+  server.log.push(tick("milk", "milk", 2, 0), tick("apple", "apple", 3, 0));
+  const phone = device(server);
+  await phone.start();
+  await phone.send({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "again" });
+  const sent = Arr.findFirst(
+    phone.state()?.operations ?? [],
+    (o) => o.kind === "buy" && o.purchase === "again",
+  );
+  expect(Option.getOrUndefined(sent)).toMatchObject({ trip: 2, seen: ["milk"] });
+  await phone.stop();
 });
 
 test("browsers default to IndexedDB and a credentialed EventSource", async () => {
@@ -696,14 +723,14 @@ test("interactive sends hide fast writes, expire on a busy follower and end on s
   });
   try {
     await phone.start();
-    await phone.send({ kind: "join" });
+    await phone.send({ kind: "unit", unit: "sáček" });
     await phone.sync();
     expect(Arr.every(phone.states, (state) => state.deferred === 0)).toBe(true);
     locks.held.add("namko-pwa:sync:m1");
-    await phone.send({ kind: "finish", everyone: true });
-    expect(phone.state()).toMatchObject({ pending: 1, deferred: 0, deferredClosure: false });
-    await eventually(() => phone.state()?.deferredClosure === true);
-    expect(phone.state()).toMatchObject({ pending: 1, deferred: 1, deferredClosure: true });
+    await phone.send({ kind: "unit", unit: "krabice" });
+    expect(phone.state()).toMatchObject({ pending: 1, deferred: 0 });
+    await eventually(() => phone.state()?.deferred === 1);
+    expect(phone.state()).toMatchObject({ pending: 1, deferred: 1 });
     await phone.send(milk);
     expect(phone.state()).toMatchObject({ pending: 2, deferred: 1 });
     server.active.delete("m1");
@@ -714,7 +741,6 @@ test("interactive sends hide fast writes, expire on a busy follower and end on s
       membership: "m2",
       pending: 0,
       deferred: 0,
-      deferredClosure: false,
     });
     expect(
       Arr.every(phone.states, (state) => state.deferred >= 0 && state.deferred <= state.pending),
@@ -734,7 +760,7 @@ test("offline sends and crash recovery expose deferred work immediately", async 
   await phone.start();
   server.faults.offline = true;
   await phone.send(milk);
-  expect(phone.state()).toMatchObject({ pending: 1, deferred: 1, deferredClosure: false });
+  expect(phone.state()).toMatchObject({ pending: 1, deferred: 1 });
   await phone.stop();
   const restarted = device(server, store);
   await restarted.start();

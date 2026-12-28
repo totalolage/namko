@@ -21,8 +21,7 @@ test.describe("Ukrainian first visit", () => {
 
     for (const [tab, title] of [
       ["Рецепти", "Ваші рецепти"],
-      ["Комора", "Поповнити запаси"],
-      ["План", "План страв"],
+      ["Комора", "Пропозицій поки немає"],
     ] as const) {
       await page.getByRole("tab", { name: tab }).click();
       await expect(page.getByText(title, { exact: true })).toBeVisible();
@@ -36,7 +35,6 @@ test.describe("Ukrainian first visit", () => {
     origin,
   }) => {
     await household.seedShoppingItem({ item: "item-milk", name: "Молоко", amount: 1, unit: "l" });
-    await household.push([{ kind: "join" }]);
     await page.goto(`${origin}/app/list`);
     await page.getByRole("checkbox", { name: "Молоко" }).click();
     const toast = page.getByRole("button", { name: "У кошику: Молоко" });
@@ -64,7 +62,6 @@ test.describe("language negotiation and persistence", () => {
     origin,
   }) => {
     await household.seedShoppingItem({ item: "item-milk", name: "Молоко" });
-    await household.push([{ kind: "join" }]);
 
     const response = await page.goto(origin);
     expect(response).not.toBeNull();
@@ -105,6 +102,7 @@ test.describe("language negotiation and persistence", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${origin}/?desktop=1`);
     await expect(page.getByRole("button", { name: "Головна", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Покупки", exact: true }).click();
     await expect(page.getByPlaceholder("Що потрібно?")).toBeVisible();
     await expect(page.getByLabel("Купити Молоко", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);

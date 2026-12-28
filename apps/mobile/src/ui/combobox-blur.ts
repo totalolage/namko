@@ -286,12 +286,19 @@ export function relatedTargetOf(event: object | undefined): EventTarget | null {
 /** Looks up a mounted web listbox by id, returning undefined outside the browser. */
 export function listElementById({
   id,
-  doc = Reflect.get(globalThis, "document"),
+  doc,
 }: {
   readonly id: string;
   readonly doc?: DocumentLookup | undefined;
 }): ListElement | undefined {
-  return doc?.getElementById(id) ?? undefined;
+  if (doc !== undefined) return doc.getElementById(id) ?? undefined;
+  const element = Reflect.get(globalThis, "document")?.getElementById(id);
+  if (element === undefined || element === null) return undefined;
+  const NodeType = Reflect.get(globalThis, "Node");
+  return {
+    contains: (target) => target instanceof NodeType && element.contains(target),
+    getBoundingClientRect: () => element.getBoundingClientRect(),
+  };
 }
 
 /** Watches window-level pointer release, cancel and outside presses in capture phase. */

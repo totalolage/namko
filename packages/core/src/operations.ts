@@ -37,8 +37,6 @@ const sharedOperations = [
   event("remove", { item: text, unit: Schema.String }),
   event("move", { item: text, unit: Schema.optional(Schema.String), index: Schema.Int }),
   event("undo", { purchase: text }),
-  event("join", {}),
-  event("finish", { everyone: Schema.Boolean }),
   event("resolve", { conflict: Schema.NonEmptyString, choice: text }),
   event("merge", { item: text, into: text }),
   event("skip", { item: text, forever: Schema.Boolean }),
@@ -57,6 +55,17 @@ const sharedOperations = [
     photo: Schema.optional(Schema.String),
     ingredients: recipeLine.pipe(Schema.Array, Schema.optional),
   }),
+  event("settings", {
+    activeIdleMinutes: positive,
+    doneIdleMinutes: positive,
+    routeGapMinutes: positive,
+  }),
+] as const;
+
+/** Retired operation kinds kept decodable so historical journals replay cleanly. */
+const legacyOperations = [
+  event("join", {}),
+  event("finish", { everyone: Schema.Boolean }),
   event("plan", { recipe: text, batch: text, multiplier: number }),
   event("check", { ...ingredient, share: amount, expected: amount }),
   event("cook", { batch: text }),
@@ -88,15 +97,16 @@ const packedInPacks = Schema.makeFilter(
       Number.isInteger(buy.amount)),
 );
 
-/** Journal schema for historical and synced operations, including legacy unmeasured buys. */
+/** Journal schema for historical and synced operations, including legacy buys and retired kinds. */
 export const Operation = Schema.Union([
   ...sharedOperations,
+  ...legacyOperations,
   event("buy", { ...quantity, purchase: text, label: Schema.optional(text), pack }).check(
     packedInPacks,
   ),
 ]);
 
-/** Write schema for newly recorded operations. New purchases require a positive amount. */
+/** Write schema for newly recorded operations. Retired kinds are read-only and purchases require a positive amount. */
 export const NewOperation = Schema.Union([
   ...sharedOperations,
   event("buy", {

@@ -36,7 +36,7 @@ const fake = Layer.succeed(
     states: Stream.make(ready([currentRecipe])),
     enrichments: Stream.make({ manifest: emptyEnrichmentManifest, blobs: {} }),
     send: (intent) =>
-      intent.kind === "join"
+      intent.kind === "remove"
         ? Effect.fail(HouseholdError.make({ reason: "stale", detail: "no household" }))
         : Effect.sync(() => {
             sent.push(intent);
@@ -82,14 +82,12 @@ test("journal actions mint fresh identities and omit absent labels", async () =>
   await perform({ _tag: "AddItem", item: null, name: "Mléko", unit: "l", amount: 1 });
   await perform({ _tag: "AddItem", item: "milk", name: "Mléko", unit: "l", amount: 1 });
   await perform({ _tag: "Buy", item: "milk", unit: "l", amount: 1, label: null });
-  await perform({ _tag: "Plan", recipe: "r1" });
-  const [added, existing, bought, planned] = sent;
+  const [added, existing, bought] = sent;
   expect(added).toMatchObject({ kind: "add", name: "Mléko" });
   expect(added?.kind === "add" && added.item).not.toBe("milk");
   expect(existing).toMatchObject({ kind: "add", item: "milk" });
   expect(bought).toMatchObject({ kind: "buy", item: "milk", amount: 1 });
   expect(bought !== undefined && "label" in bought).toBe(false);
-  expect(planned).toMatchObject({ kind: "plan", recipe: "r1", multiplier: 1 });
 });
 
 test("recipes send only changed fields and give new ingredients item identities", async () => {
@@ -170,9 +168,9 @@ test("shopping additions and recipes record no user-initiated photo fields", asy
 });
 
 test("refusals become messages the view explains", async () => {
-  expect(await perform({ _tag: "Record", intent: { kind: "join" } })).toEqual(
-    AppMessage.FailedAction({ action: "Record", reason: "stale", detail: "no household" }),
-  );
+  expect(
+    await perform({ _tag: "Record", intent: { kind: "remove", item: "milk", unit: "l" } }),
+  ).toEqual(AppMessage.FailedAction({ action: "Record", reason: "stale", detail: "no household" }));
   expect(await perform({ _tag: "LoadMembers" })).toEqual(
     AppMessage.FailedAction({ action: "LoadMembers", reason: "offline", detail: "offline" }),
   );
@@ -393,9 +391,9 @@ test("a queued edit cannot cross households, and failed writes retain their orig
       other,
     ),
   ).toEqual(AppMessage.FailedEdit({ origin: other }));
-  expect(await perform({ _tag: "Record", intent: { kind: "join" } }, origin)).toEqual(
-    AppMessage.FailedEdit({ origin }),
-  );
+  expect(
+    await perform({ _tag: "Record", intent: { kind: "remove", item: "milk", unit: "l" } }, origin),
+  ).toEqual(AppMessage.FailedEdit({ origin }));
   expect(sent).toEqual([]);
 });
 

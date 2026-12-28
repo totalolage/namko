@@ -41,7 +41,7 @@ const open = (state: ClientState) =>
       }) === "home"
     ) {
       if (!state.offline) performed(s, { _tag: "LoadMembers" });
-      s.click(button("Seznam"));
+      s.click(button("Nákup"));
     }
     return s;
   });
@@ -109,7 +109,7 @@ describe("direct new ingredient entry", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.click(button("Kuchařka")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Salát");
           s.type(combobox("Surovina"), "  Koriandr ");
           s.expect(HtmlLocator.role("listbox", { name: "Položky domácnosti" })).toBeAbsent();
@@ -143,7 +143,7 @@ describe("direct new ingredient entry", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.click(button("Kuchařka")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Kaše");
           s.type(combobox("Surovina"), "mleko");
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
@@ -206,7 +206,7 @@ describe("direct new ingredient entry", () => {
               blobs: { [sha256]: "blob:milk-icon" },
             }),
           );
-          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.click(button("Kuchařka")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Kaše");
           s.type(combobox("Surovina"), "Молоко");
           s.expectMount(RevealOption({ key: "ingredient-0-options" }));
@@ -232,7 +232,7 @@ describe("direct new ingredient entry", () => {
       run(
         Effect.gen(function* () {
           const s = yield* open(ready([]));
-          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.click(button("Kuchařka")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Salát");
           s.type(combobox("Surovina"), Str.repeat(257)("a"));
           s.click(button("Uložit recept"));
@@ -268,7 +268,7 @@ describe("direct new ingredient entry", () => {
         Effect.gen(function* () {
           const s = yield* open(ready([milk]));
           s.expectMount(RevealNext({ key: "milk/l/1/0" }));
-          s.click(button("Plán")).click(button("+ Nový recept"));
+          s.click(button("Kuchařka")).click(button("+ Nový recept"));
           s.type(textbox("Název jídla"), "Kaše");
           s.type(combobox("Surovina"), "Koriandr");
           s.click(button("Odebrat surovinu Koriandr"));

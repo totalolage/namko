@@ -40,7 +40,7 @@ export interface PageProps {
 }
 
 /** Equal side insets keep the title centered independently of the back label. */
-function PageHeader({ title, action, onBack, onEdit, titleRef, titleStyle }: PageProps) {
+export function PageHeader({ title, action, onBack, onEdit, titleRef, titleStyle }: PageProps) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 380;
   const inset = compact ? 44 : 76;
@@ -150,12 +150,10 @@ export function Hero({ symbol }: { readonly symbol: SymbolName }) {
 }
 
 export function Header({
-  deferredClosure,
   onHousehold,
   onHome,
   initials,
 }: {
-  readonly deferredClosure: boolean;
   readonly onHousehold: () => void;
   readonly onHome: () => void;
   readonly initials: readonly string[];
@@ -200,17 +198,6 @@ export function Header({
           ))}
           <Text className="ml-2 text-home font-bold text-leaf">{t("Doma", "Вдома")}</Text>
         </Pressable>
-      </View>
-      <View accessibilityLiveRegion="polite" className="h-6 justify-center px-2">
-        {deferredClosure && (
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            className="text-center text-sm font-bold text-warn-ink"
-          >
-            {t("Minulý nákup čeká na spojení", "Минула покупка чекає на з’єднання")}
-          </Text>
-        )}
       </View>
     </View>
   );

@@ -8,6 +8,7 @@ test("the pull client advertises recipe unit, item photo, shopping edit and pack
   const client = HttpClient.make((request, url) => {
     const supported =
       url.searchParams.get("cupSizes") === "1" &&
+      url.searchParams.get("sessionSettings") === "1" &&
       url.searchParams.get("packSizes") === "1" &&
       url.searchParams.get("shoppingEdits") === "1" &&
       url.searchParams.get("recipeUnits") === "1" &&

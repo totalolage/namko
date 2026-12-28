@@ -27,30 +27,25 @@ export function phoneNavLayout(width: number) {
 export const tabs = [
   { key: "/", label: () => t("Domů", "Головна"), symbol: "home" },
   { key: "/plan", label: () => t("Kuchařka", "Рецепти"), symbol: "book" },
-  { key: "/cooking", label: () => t("Plán", "План"), symbol: "calendar" },
   { key: "/list", label: () => t("Nákup", "Покупки"), symbol: "cart" },
   { key: "/restock", label: () => t("Spíž", "Комора"), symbol: "shelves" },
   { key: "/household", label: () => t("Domácnost", "Домівка"), symbol: "people" },
 ] as const;
 
-/** Phone bottom bar: two planning tabs, floating center Home button, two shopping tabs. */
-export const phoneTabs = [tabs[1], tabs[2], tabs[0], tabs[3], tabs[4]] as const;
+/** Phone bottom bar: Household and Cookbook, floating center Home button, two shopping tabs. */
+export const phoneTabs = [tabs[4], tabs[1], tabs[0], tabs[2], tabs[3]] as const;
 
 const sections = new Map([
-  ...Arr.map(
-    ["/recipe", "/recipe-edit", "/meals", "/review", "/kitchen"],
-    (path) => [path, "/plan"] as const,
-  ),
-  ...Arr.map(["/history", "/merge"], (path) => [path, "/restock"] as const),
+  ...Arr.map(["/recipe", "/recipe-edit", "/kitchen"], (path) => [path, "/plan"] as const),
+  ["/merge", "/restock"] as const,
   ...Arr.map(
     ["/request", "/invite", "/remove", "/units", "/unit-add", "/unit-link"],
     (path) => [path, "/household"] as const,
   ),
   ...Arr.map(
-    ["/add", "/item", "/buy", "/custom", "/finish", "/sync", "/conflict"],
+    ["/add", "/item", "/buy", "/custom", "/sync", "/conflict"],
     (path) => [path, "/list"] as const,
   ),
-  ["/batch", "/cooking"] as const,
 ]);
 
 export const sectionFor = (path: string) => sections.get(path) ?? path;
@@ -94,4 +89,4 @@ export function sectionEntry(input: {
   return { offset, ready: input.focused && input.appeared };
 }
 
-export const isSectionRoot = (name: string) => name === "(main)" || name === "household";
+export const isSectionRoot = (name: string) => name === "(main)";

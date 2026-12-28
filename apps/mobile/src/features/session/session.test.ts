@@ -72,7 +72,7 @@ describe("state store", () => {
 });
 
 test("only recoverable states wake and startup has no deferred status", () => {
-  expect(initialState).toMatchObject({ deferred: 0, deferredClosure: false });
+  expect(initialState).toMatchObject({ deferred: 0 });
   expect(canWake("ready")).toBe(true);
   expect(canWake("error")).toBe(true);
   expect(canWake("waiting")).toBe(true);

@@ -6,7 +6,6 @@ import type {
   ActionRecommendation,
   HomeDashboard,
   HomeRecommendation,
-  StripRecommendation,
 } from "../../../../../packages/core/src/home";
 import { t } from "../../locale";
 import { Icon } from "../../ui/art";
@@ -22,7 +21,6 @@ import {
   TileIconAction,
 } from "../../ui/dashboard";
 import { hasRail } from "../../ui/navigation";
-import { cookIntent } from "../cooking/cooking";
 import { useEnrichment, useLocalizedName } from "../enrichment/hooks";
 import { formatNumber } from "../format";
 import { PhotoSurface } from "../plan/photo-surface";
@@ -30,17 +28,12 @@ import { restockIntent, skipIntent } from "../restock/restock";
 import { useHousehold, useSend } from "../session/hooks";
 import { usePendingRequests } from "../session/household-requests";
 import { useTabNavigation } from "../session/tab-navigation";
-import { joinIntent } from "../shopping/finish";
 import { rowKey } from "../shopping/list-view";
-import { syncView } from "../sync/sync";
 import {
   buildHomeDashboard,
-  type CookingCardItem,
-  cookingTileMeta,
   type HomeDestination,
   heroPresentation,
   layoutOrder,
-  mealsCount,
   type PantryCardItem,
   pantryTileMeta,
   secondaryPresentation,
@@ -51,20 +44,17 @@ const mildInk = "#953221";
 
 /** Household landing dashboard with actionable recommendations, bottom-anchored on phones. */
 export function HomeScreen() {
-  const { list, membership, snapshot } = useHousehold();
+  const { list, membership } = useHousehold();
   const pendingRequests = usePendingRequests();
   const rail = hasRail(useWindowDimensions().width);
-  const sync = syncView(snapshot.client)(list);
   const dashboard = buildHomeDashboard({
     list,
     membership,
-    pendingClosure: sync.pendingClosure,
     pendingRequests,
   });
 
   if (dashboard.state === "empty") return <EmptyHome rail={rail} />;
-  if (dashboard.state === "caughtUp")
-    return <CaughtUpHome planned={dashboard.planned} rail={rail} />;
+  if (dashboard.state === "caughtUp") return <CaughtUpHome rail={rail} />;
   return <ActiveHome dashboard={dashboard} rail={rail} />;
 }
 
@@ -77,12 +67,14 @@ function ActiveHome({
 }) {
   const ordered = layoutOrder({
     heroes: dashboard.heroes,
-    strips: Arr.map(dashboard.strips, (strip) => strip.kind),
+    strips: dashboard.strips,
     secondary: dashboard.secondary,
     rail,
   });
   const heroes = <HeroCards heroes={ordered.heroes} />;
-  const strips = <StripList kinds={ordered.strips} strips={dashboard.strips} />;
+  const strips = Arr.map(ordered.strips, (strip) => (
+    <PantryStrip key={strip.kind} items={strip.items} />
+  ));
   const secondary = (
     <SecondaryRows items={dashboard.secondary} topRule={ordered.secondaryTopRule} />
   );
@@ -106,7 +98,6 @@ function ActiveHome({
 }
 
 function HeroCards({ heroes }: { readonly heroes: readonly ActionRecommendation[] }) {
-  const send = useSend();
   const navigate = useTabNavigation();
   return (
     <>
@@ -123,33 +114,11 @@ function HeroCards({ heroes }: { readonly heroes: readonly ActionRecommendation[
             title={card.title}
             tone={card.tone}
             onAction={() => {
-              if (card.joinFirst) send(joinIntent);
               openDestination(card.destination, navigate);
             }}
           />
         );
       })}
-    </>
-  );
-}
-
-function StripList({
-  kinds,
-  strips,
-}: {
-  readonly kinds: readonly StripRecommendation["kind"][];
-  readonly strips: readonly StripRecommendation[];
-}) {
-  const byKind = new Map(Arr.map(strips, (strip) => [strip.kind, strip] as const));
-  const ordered = Arr.flatMap(kinds, (kind) => {
-    const found = byKind.get(kind);
-    return found === undefined ? [] : [found];
-  });
-  return (
-    <>
-      {Arr.map(ordered, (strip) => (
-        <StripBlock key={strip.kind} strip={strip} />
-      ))}
     </>
   );
 }
@@ -179,13 +148,7 @@ function openDestination(
   destination: HomeDestination,
   navigateTab: ReturnType<typeof useTabNavigation>,
 ) {
-  if (
-    destination === "/list" ||
-    destination === "/plan" ||
-    destination === "/cooking" ||
-    destination === "/restock" ||
-    destination === "/household"
-  ) {
+  if (destination === "/list" || destination === "/restock" || destination === "/household") {
     navigateTab(destination);
     return;
   }
@@ -211,62 +174,6 @@ function TilePhoto({
     return <PhotoSurface compact rowSlot entity={entity} variant="icon" id={photo} label={label} />;
   }
   return <Icon name={fallback} size={22} color={tone === "mild" ? mildInk : leaf} />;
-}
-
-function CookingStrip({ batches }: { readonly batches: readonly CookingCardItem[] }) {
-  const navigate = useTabNavigation();
-  return (
-    <StripSection
-      count={formatNumber(batches.length)}
-      icon="pot"
-      linkLabel={t("Plán", "План")}
-      onLink={() => navigate("/cooking")}
-      title={t("Vaříme", "Готуємо")}
-    >
-      {Arr.map(batches, (item) => (
-        <CookingTile key={item.batch.batch} item={item} />
-      ))}
-    </StripSection>
-  );
-}
-
-function CookingTile({ item }: { readonly item: CookingCardItem }) {
-  const send = useSend();
-  const title = useLocalizedName({
-    kind: "recipe",
-    id: item.batch.recipe,
-    fallbackName: item.batch.name,
-  });
-  const openBatch = () => router.push({ pathname: "/batch", params: { batch: item.batch.batch } });
-  const action = item.canQuickCook ? (
-    <TileAction
-      icon="check"
-      label={t("Uvařeno", "Приготовано")}
-      onPress={() => send(cookIntent(item.batch))}
-      variant="leaf"
-    />
-  ) : (
-    <TileAction label={t("Detail ›", "Деталі ›")} onPress={openBatch} variant="warn" />
-  );
-  return (
-    <StripTile
-      art={
-        <TilePhoto
-          entity={{ kind: "recipe", id: item.batch.recipe }}
-          fallback="pot"
-          label={title}
-          photo={item.photo}
-          tone={item.canQuickCook ? "leaf" : "mild"}
-        />
-      }
-      meta={cookingTileMeta(item)}
-      metaTone={item.canQuickCook ? "muted" : "warn"}
-      onHeaderPress={openBatch}
-      title={title}
-      tone={item.canQuickCook ? "neutral" : "warn"}
-      actions={action}
-    />
-  );
 }
 
 function PantryTile({ item }: { readonly item: PantryCardItem }) {
@@ -326,14 +233,6 @@ function PantryStrip({ items }: { readonly items: readonly PantryCardItem[] }) {
   );
 }
 
-function StripBlock({ strip }: { readonly strip: StripRecommendation }) {
-  return strip.kind === "cooking" ? (
-    <CookingStrip batches={strip.batches} />
-  ) : (
-    <PantryStrip items={strip.items} />
-  );
-}
-
 function EmptyHome({ rail }: { readonly rail: boolean }) {
   const secondary: readonly FlatRowItem[] = [
     {
@@ -380,16 +279,8 @@ function EmptyHome({ rail }: { readonly rail: boolean }) {
   );
 }
 
-function CaughtUpHome({ planned, rail }: { readonly planned: number; readonly rail: boolean }) {
-  const navigate = useTabNavigation();
+function CaughtUpHome({ rail }: { readonly rail: boolean }) {
   const rows: readonly FlatRowItem[] = [
-    {
-      key: "plan",
-      icon: "calendar",
-      title: t("Plán jídel", "План страв"),
-      subtitle: mealsCount(planned),
-      onPress: () => navigate("/cooking"),
-    },
     {
       key: "add",
       icon: "plus",
@@ -400,13 +291,7 @@ function CaughtUpHome({ planned, rail }: { readonly planned: number; readonly ra
   ];
   return (
     <HomeCanvas title={t("Domů", "Головна")}>
-      <QuietHero
-        subtitle={
-          planned > 0 ? t(`${mealsCount(planned)} v plánu`, `${mealsCount(planned)} у плані`) : ""
-        }
-        title={t("Vše je připraveno", "Усе готово")}
-        variant="caughtUp"
-      />
+      <QuietHero title={t("Vše je připraveno", "Усе готово")} variant="caughtUp" />
       <FlatList items={rows} topRule={rail ? "omit" : "show"} />
     </HomeCanvas>
   );

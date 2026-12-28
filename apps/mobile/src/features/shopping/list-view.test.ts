@@ -20,7 +20,7 @@ test("a drop can cross basket rows without changing who is shopping or what was 
   const moved = home.list();
   const view = listView("f")(moved);
   expect(Arr.map(view.outstanding, (r) => r.item)).toEqual(["c", "d", "a"]);
-  expect(view.joined).toBe(false);
+  expect(moved.activeShoppers).toEqual(["s"]);
   expect(view.basket).toEqual([expect.objectContaining({ purchase: "b1" })]);
   const up = moveIntent({ rows: moved.rows, row: a, to: 0 });
   if (up === undefined) throw new Error("Expected a move");

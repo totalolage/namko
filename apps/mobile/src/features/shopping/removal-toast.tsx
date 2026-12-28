@@ -7,7 +7,7 @@ import { fork } from "../../runtime/request-intent";
 import { cn } from "../../ui/cn";
 import { tactile } from "../../ui/haptics";
 import { hasRail } from "../../ui/navigation";
-import type { Row } from "../core";
+import type { List, Row } from "../core";
 import { host } from "../session/app-session";
 import { useHousehold, useSend } from "../session/hooks";
 import { removeIntent } from "./draft";
@@ -40,7 +40,7 @@ function Toast({
       )}
       onPress={tactile(() => {
         dismiss(removal);
-        send(restoreIntent(removal.row));
+        send({ decide: restoreIntent(removal) });
       })}
     >
       <Text className="flex-1 text-base text-white" numberOfLines={1}>
@@ -53,17 +53,17 @@ function Toast({
 
 type Update = (old: readonly Removal[]) => readonly Removal[];
 
-function useRemover(setEntries: (update: Update) => void, membership: string, trip: number) {
+function useRemover(setEntries: (update: Update) => void, membership: string, list: List) {
   return useCallback(
     (row: Row) => {
-      const entry = { row, membership, trip };
+      const entry = { row, membership, purchases: list.purchases };
       const show = () => {
         if (host.snapshot().failed) return;
         setEntries(showRemoval(entry));
       };
       fork(host.send(removeIntent(row)).pipe(Effect.map(show)));
     },
-    [membership, trip, setEntries],
+    [membership, list.purchases, setEntries],
   );
 }
 
@@ -73,7 +73,7 @@ function useRemovals() {
   const dismiss = useCallback((entry: Removal) => {
     setEntries(withoutRemoval(entry));
   }, []);
-  const remove = useRemover(setEntries, membership, list.trip);
+  const remove = useRemover(setEntries, membership, list);
   const visible = Arr.filter(entries, canRestore({ membership, list }));
   useEffect(() => {
     if (visible.length !== entries.length) {

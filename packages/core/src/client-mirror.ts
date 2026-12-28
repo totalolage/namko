@@ -2,7 +2,6 @@ import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import { pushLimit } from "./client-http";
 import type { Journal } from "./client-store";
-import { project } from "./list";
 import type { Intent, Operation } from "./operations";
 
 interface Entry {
@@ -48,20 +47,14 @@ export class Mirror {
   pending(id: string) {
     return this.entries.get(id)?.pending === true;
   }
-  snapshot(membership: string, awaited: ReadonlyMap<string, number>) {
+  snapshot(awaited: ReadonlyMap<string, number>) {
     const operations = this.operations();
     const waiting = Arr.filter(operations, (o) => this.pending(o.id));
     const deferred = Arr.filter(waiting, (o) => !awaited.has(o.id));
-    const closures = Arr.filter(
-      deferred,
-      (o) => o.kind === "finish" && o.membership === membership,
-    );
-    const trip = closures.length === 0 ? 0 : project(operations).trip;
     return {
       operations,
       pending: waiting.length,
       deferred: deferred.length,
-      deferredClosure: Arr.some(closures, (o) => o.trip === trip - 1),
     };
   }
   private confirm(id: string) {
@@ -78,31 +71,35 @@ export class Mirror {
 
 export interface Decision {
   readonly intent: Intent;
+  /** Stamped with derived sessions, see `sessionsAt`. */
   readonly operations: readonly Operation[];
   readonly trip: number;
 }
 
-/** The operation IDs this intent was decided against, or nothing for kinds that need none. */
-export function seenBy(decision: Decision) {
-  const { intent, operations, trip } = decision;
-  const rule = seenRules[intent.kind];
-  if (rule === undefined) return {};
+// Only the kinds a concurrent edit or a session rollover can race with.
+const racing: Partial<Record<Intent["kind"], Operation["kind"]>> = {
+  add: "add",
+  buy: "buy",
+  set: "buy",
+};
+
+/**
+ * The operation IDs this intent was decided against, or nothing for kinds that need none. Late
+ * syncs can merge any run of sessions, so beyond the current and previous ones keep the newest
+ * known operations. The projection reaches older ones through theirs, which bounds the payload.
+ */
+export function seenBy({ intent, operations, trip }: Decision) {
+  const kind = racing[intent.kind];
+  if (kind === undefined) return {};
+  const known = Arr.filter(operations, (o) => o.kind === kind && sameItem(o, intent));
+  const reachable = new Set(Arr.flatMap(known, (o) => o.seen ?? []));
   return {
     seen: Arr.map(
-      Arr.filter(operations, (o) => rule(o, intent, trip)),
+      Arr.filter(known, (o) => o.trip >= trip - 1 || !reachable.has(o.id)),
       (o) => o.id,
     ),
   };
 }
-
-type Seen = (candidate: Operation, intent: Intent, trip: number) => boolean;
-// Only the events a concurrent edit or an offline closure can race with, to keep payloads per trip.
-const seenRules: Partial<Record<Intent["kind"], Seen>> = {
-  add: (o, intent, trip) => o.kind === "add" && o.trip === trip && sameItem(o, intent),
-  buy: (o, intent, trip) => o.kind === "buy" && o.trip === trip && sameItem(o, intent),
-  set: (o, intent, trip) => o.kind === "buy" && o.trip === trip - 1 && sameItem(o, intent),
-  finish: (o, _intent, trip) => (o.kind === "join" || o.kind === "buy") && o.trip === trip,
-};
 
 function sameItem(candidate: Operation, intent: Intent) {
   return "item" in candidate && "item" in intent && candidate.item === intent.item;
