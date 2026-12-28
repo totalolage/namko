@@ -35,7 +35,7 @@ test.describe("Ukrainian first visit", () => {
     household,
     origin,
   }) => {
-    await household.seedShoppingItem({ item: "item-milk", name: "Молоко" });
+    await household.seedShoppingItem({ item: "item-milk", name: "Молоко", amount: 1, unit: "l" });
     await household.push([{ kind: "join" }]);
     await page.goto(`${origin}/app/list`);
     await page.getByRole("checkbox", { name: "Молоко" }).click();
