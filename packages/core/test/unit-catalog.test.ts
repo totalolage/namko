@@ -118,6 +118,16 @@ describe("Czech forms", () => {
     expect(unitLabel(seeded, "rohlík", 0)).toBe("rohlíků");
   });
 
+  test("an exact linked spelling wins over another unit's generated alias", () => {
+    const catalog = buildUnits(["bochník"], [link("bochníku", 1, "bochníky", 1)]);
+    const resolve = namedUnitOption(unitOptionsOf(catalog));
+    expect(resolve("bochník")).toBe("bochník");
+    expect(measure(catalog, "chleba", resolve("bochníky") ?? "")).toEqual({
+      base: "bochníku",
+      scale: 1,
+    });
+  });
+
   test("finds the singular of a form", () => {
     expect(lemmas("konzervy")).toEqual(["konzerva"]);
     expect(lemmas("konzerv")).toEqual(["konzerva"]);

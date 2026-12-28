@@ -219,6 +219,7 @@ export const namedUnitOption = (options: readonly UnitOption[]) => (text: string
   if (key === "") return null;
   const tests: ReadonlyArray<(option: UnitOption) => boolean> = [
     (option) => option.unit === typed,
+    (option) => option.variants.includes(typed),
     (option) => optionTerms(option).includes(typed),
     (option) => unitKey(option.unit) === key,
     (option) => Arr.some(optionTerms(option), (term) => unitKey(term) === key),
