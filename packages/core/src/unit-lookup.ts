@@ -4,8 +4,9 @@ import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
 import * as Str from "effect/String";
 import { searchKey } from "./ingredient-lookup";
+import { quantityForms } from "./quantity-forms";
 import type { UnitCatalog } from "./unit-catalog";
-import { formsOf, hasForm, quantityForms } from "./unit-forms";
+import { formsOf, hasForm } from "./unit-forms";
 import { lookup, same } from "./unit-graph";
 import { seedOf, seeds } from "./unit-seeds";
 
@@ -36,24 +37,6 @@ export const aliases = (unit: string) => {
   const seed = seedOf.get(unit);
   const name = seed?.name ?? unit;
   return [name, ...(quantityForms(name) ?? []), ...(seed?.detail ?? [])];
-};
-
-/** Preserve explicit household entries even when they also spell another unit's plural. */
-export const namedUnit = (names: readonly string[]) => (text: string) => {
-  const typed = Str.trim(text);
-  const key = unitKey(text);
-  if (key === "") return null;
-  const tests: ReadonlyArray<(unit: string) => boolean> = [
-    (unit) => unit === typed,
-    (unit) => aliases(unit).includes(typed),
-    (unit) => unitKey(unit) === key,
-    (unit) => Arr.some(aliases(unit), (alias) => unitKey(alias) === key),
-  ];
-  for (const test of tests) {
-    const found = Arr.findFirst(names, test);
-    if (Option.isSome(found)) return found.value;
-  }
-  return null;
 };
 
 /** A deduplicated picker option and the catalog spellings folded into it. */
@@ -225,8 +208,9 @@ export const namedUnitOption = (options: readonly UnitOption[]) => (text: string
     (option) => Arr.some(optionTerms(option), (term) => unitKey(term) === key),
   ];
   for (const test of tests) {
-    const found = Arr.findFirst(options, test);
-    if (Option.isSome(found)) return found.value.unit;
+    const matches = Arr.filter(options, test);
+    if (matches.length > 1) return null;
+    if (matches[0] !== undefined) return matches[0].unit;
   }
   return null;
 };
@@ -237,6 +221,20 @@ const isOptionList = (source: UnitSource): source is readonly UnitOption[] =>
 /** Normalizes plain names or deduplicated options into UnitOption entries. */
 export const toUnitOptions = (source: UnitSource): readonly UnitOption[] =>
   isOptionList(source) ? source : Arr.map(source, (unit): UnitOption => ({ unit, variants: [] }));
+
+/** A stored headword owns its generated forms. Explicit spellings still win. */
+export const namedUnit = (names: readonly string[]) => {
+  const stored = new Set(names);
+  const owners = Arr.filter([...stored], (name) => {
+    const headword = quantityForms(name)?.[0] ?? name;
+    return headword === name || !stored.has(headword);
+  });
+  const resolve = namedUnitOption(toUnitOptions(owners));
+  return (text: string) => {
+    const typed = Str.trim(text);
+    return unitKey(typed) !== "" && stored.has(typed) ? typed : resolve(typed);
+  };
+};
 
 /** Resolves typed text against either plain unit names or deduplicated options with variants. */
 export const namedUnitIn = (source: UnitSource) =>

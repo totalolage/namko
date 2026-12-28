@@ -163,7 +163,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "3fbb515",
+      "syncCommit": "f601dff",
       "id": "shopping.model",
       "kind": "tlc",
       "spec": "formal/shopping/Shopping.tla",
@@ -262,11 +262,11 @@
         },
         {
           "path": "packages/core/src/unit-catalog.ts",
-          "sha256": "dcf0d6f582073897f4bbe4b3b89921e17fafb2da24fb02758585962c4301f6e0"
+          "sha256": "619390c16146d3516b0c92a7ee18f0b2ed6410d8bb4be8528437efebf4be22cd"
         },
         {
           "path": "packages/core/src/unit-forms.ts",
-          "sha256": "7724fb30c462bf86063bdad1ea5e016d786bba73b4dc925eecae39449641174d"
+          "sha256": "a8d0ca9f7a3b11a3a8d4c2367b1b820e8b30e471de284db9bc270a748cf17e06"
         },
         {
           "path": "packages/core/src/unit-graph.ts",
@@ -295,7 +295,7 @@
       "assumptions": [
         "One shopper, 3 L milk and one bread, immutable 1 L ticks. Close carries outstanding needs once. The linked variant buys each litre as a carton equal to 1000 ml for milk. No other conversions, new additions or decisions."
       ],
-      "syncCommit": "3fbb515",
+      "syncCommit": "f601dff",
       "id": "shopping.replay",
       "kind": "replay",
       "replay": ["formal/shopping/shopping.replay.test.ts"],
@@ -330,11 +330,11 @@
         },
         {
           "path": "packages/core/src/unit-catalog.ts",
-          "sha256": "dcf0d6f582073897f4bbe4b3b89921e17fafb2da24fb02758585962c4301f6e0"
+          "sha256": "619390c16146d3516b0c92a7ee18f0b2ed6410d8bb4be8528437efebf4be22cd"
         },
         {
           "path": "packages/core/src/unit-forms.ts",
-          "sha256": "7724fb30c462bf86063bdad1ea5e016d786bba73b4dc925eecae39449641174d"
+          "sha256": "a8d0ca9f7a3b11a3a8d4c2367b1b820e8b30e471de284db9bc270a748cf17e06"
         },
         {
           "path": "packages/core/src/unit-graph.ts",

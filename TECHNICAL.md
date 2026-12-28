@@ -107,3 +107,9 @@ Extend the same test architecture as components land. Keep these obligations wit
 - **Storage and HTTP.** Use PGlite for fast integration tests. Exercise real PostgreSQL contention and previous-release database compatibility on affected changes. Check contract and documentation parity and require an explicit local-read, queued-write or online-only decision for each API operation.
 - **Clients.** Add import reachability, Effect UI update and rendering invariants, contrast checks, production build and static mount smoke tests. Run Playwright web and PWA journeys, Expo device flows and provider sign-in end to end nightly. Include offline restart, reconnect and signed APK upgrade scenarios.
 - **Delivery.** Check dependency changes before installation, cache inputs and release artifacts. Keep product-specific checks tied to Namko's actual code. Invoicing fixtures, tax models and cloud release assumptions do not establish grocery behavior.
+
+## Czech quantity labels
+
+Generate the offline noun dictionary with [MorphoDiTa and MorfFlex](docs/unit-forms.md). The web, Android and server builds consume the same pinned data. Unknown or ambiguous spellings stay as entered. A label never changes a household unit ID.
+
+The spelling relations in `packages/core/src/unit-forms.ts` are frozen for compatibility. They determine which historical links are valid, how their bases are selected and which existing units the picker combines. Changing these relations requires a replay compatibility decision. Extend language coverage through the dictionary generator.
