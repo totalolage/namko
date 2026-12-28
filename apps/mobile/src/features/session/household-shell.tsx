@@ -17,7 +17,7 @@ import { Brand, Text } from "../../ui/text";
 import { type Directory, members } from "../household/api";
 import { createPhotoCache } from "../plan/stored-photo";
 import { PhotoCache } from "../plan/use-stored-photo";
-import { listView, progress } from "../shopping/list-view";
+import { listView, progress, progressCount } from "../shopping/list-view";
 import { PurchaseFeedback } from "../shopping/purchase-feedback";
 import { ListRemovals } from "../shopping/removal-toast";
 import { api } from "./app-session";
@@ -122,6 +122,7 @@ function Aside() {
                   `Koupeno ${view.done} z ${view.total}`,
                   `Куплено ${view.done} з ${view.total}`,
                 )}
+                text={progressCount(view)}
                 value={progress(view)}
               />
               <Section>

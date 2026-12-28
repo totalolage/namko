@@ -19,6 +19,12 @@ export const todoMinHeight = (layout: {
 export const anchorOffset = (layout: { readonly todo: number; readonly viewport: number }) =>
   layout.viewport <= 0 ? 0 : Math.max(0, layout.todo - layout.viewport);
 
+/** Decide once per gesture. A rounded offset at the edge can be a pixel short. */
+export function basketStop({ start, edge }: { readonly start: number; readonly edge: number }) {
+  "worklet";
+  return start < edge - 1 ? edge : undefined;
+}
+
 export interface AnchorLayout {
   readonly todo: number;
   readonly viewport: number;

@@ -376,22 +376,23 @@ test.describe("mobile shopping interactions", () => {
       const toast = page.getByRole("button", { name: purchaseNotice });
       const row = (index: number) => list.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
       await expect(row(23)).toBeInViewport();
-      const box = async (target: Locator) => {
-        const bounds = await target.boundingBox();
-        if (bounds === null) throw new Error("Expected a visible element");
-        return bounds;
+      const before = {
+        add: await requireBox(add, "add button"),
+        list: await requireBox(list, "shopping list"),
       };
-      const before = { add: await box(add), list: await box(list) };
       await row(20).click();
       await expect(toast).toBeVisible();
       await sleep(500);
-      expect({ add: await box(add), list: await box(list) }).toEqual(before);
-      const bounds = await box(toast);
+      expect({
+        add: await requireBox(add, "add button"),
+        list: await requireBox(list, "shopping list"),
+      }).toEqual(before);
+      const bounds = await requireBox(toast, "toast");
       expect(bounds.y + bounds.height).toBeLessThan(before.add.y);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 64);
       await page.screenshot({ path: test.info().outputPath("toast.png") });
       // The tick circle beside the toast still works while the toast is showing.
-      const last = await box(row(23));
+      const last = await requireBox(row(23), "last row");
       await page.mouse.click(last.x + last.width - 24, last.y + last.height / 2);
       await expect(toast).toHaveAccessibleName("V košíku: Jablko 23. Klepnutím vrátíte");
     });
@@ -962,6 +963,60 @@ async function tapOptionWithPrematureBlur(
   await handle.dispose();
   return result;
 }
+
+test.describe("shopping list touch scrolling", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  // The shorter flick releases above the edge, so only momentum can reach it.
+  for (const [gesture, gap, distances] of [
+    ["drag", 100, [0, 40, 100, 160, 220, 280]],
+    ["flick", 180, [0, 35, 75, 120]],
+  ] as const) {
+    test(`a ${gesture} stops at the last unchecked item and a second swipe reveals the basket`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      await household.push([...apples, { kind: "join" }, buyApple(0)]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      const offset = () => list.evaluate((node) => node.scrollTop);
+      await expect.poll(offset).toBeGreaterThan(300);
+      const edge = await offset();
+      await list.evaluate((node, amount) => {
+        node.scrollTop -= amount;
+      }, gap);
+      await expect.poll(offset).toBe(edge - gap);
+      const box = await requireBox(list, "shopping list");
+      const session = await page.context().newCDPSession(page);
+      const swipe = async () => {
+        const start = Date.now() / 1000;
+        for (const [index, distance] of distances.entries()) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: distance === 0 ? "touchStart" : "touchMove",
+            timestamp: start + index * 0.016,
+            touchPoints: [{ x: box.x + 80, y: box.y + box.height - 30 - distance }],
+          });
+        }
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+          timestamp: start + distances.length * 0.016,
+        });
+      };
+      try {
+        await swipe();
+        await expect.poll(offset).toBe(edge);
+        await sleep(900);
+        expect(await offset()).toBe(edge);
+        await swipe();
+        await expect(list.getByLabel("Vrátit Jablko 0", { exact: true })).toBeInViewport();
+      } finally {
+        await session.detach();
+      }
+    });
+  }
+});
 
 test.describe("mobile shopping touch unit picker", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });

@@ -30,6 +30,7 @@ import {
   listView,
   moveIntent,
   progress,
+  progressCount,
   rowAmount,
   rowKey,
 } from "./list-view";
@@ -146,23 +147,9 @@ function TripButton({ view }: { readonly view: ListView }) {
   );
 }
 
-/** Stays on one line, so the list below keeps its size when someone starts shopping. */
-function TripStatus({ view }: { readonly view: ListView }) {
-  const counts = t(
-    `Zbývá ${view.outstanding.length} · V košíku ${view.basket.length}`,
-    `Залишилось ${view.outstanding.length} · У кошику ${view.basket.length}`,
-  );
-  const invited = view.othersShopping > 0 && !view.joined && !view.everythingBought;
-  return (
-    <Text lines={1} variant="small">
-      {invited ? `${counts} · ${t("Někdo už nakupuje", "Хтось уже купує")}` : counts}
-    </Text>
-  );
-}
-
 function ListTop({ view, status }: StatusProps) {
   return (
-    <View className="gap-2 px-5 pb-1 pt-4">
+    <View className="gap-2 px-5 pb-2 pt-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text variant="heading">{t("Nákup", "Покупки")}</Text>
         <TripButton view={view} />
@@ -170,9 +157,9 @@ function ListTop({ view, status }: StatusProps) {
       <Notices status={status} />
       <Progress
         label={t(`Koupeno ${view.done} z ${view.total}`, `Куплено ${view.done} з ${view.total}`)}
+        text={progressCount(view)}
         value={progress(view)}
       />
-      <TripStatus view={view} />
     </View>
   );
 }
