@@ -884,7 +884,9 @@ test.describe("mobile shopping touch unit picker", () => {
     await page.getByRole("button", { name: "Přidat položku", exact: true }).tap();
     const nameField = page.getByPlaceholder("Např. jogurt");
     await expect(nameField).toBeVisible();
-    await nameField.fill("Cizrna");
+    await expect(nameField).toBeFocused();
+    await page.keyboard.type("Cizrna");
+    await expect(nameField).toHaveValue("Cizrna");
     await page.getByLabel("Množství", { exact: true }).fill("2");
 
     const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
