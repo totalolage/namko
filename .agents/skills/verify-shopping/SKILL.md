@@ -58,3 +58,5 @@ At e9a3021 shopping.model and shopping.replay remain in sync after combining aut
 At 90ea08a shopping.model and shopping.replay remain in sync. Idle windows and route gaps apply from the operation that sets them, so a change never reopens or splits a sealed session. The bounded traces contain no settings. packages/core/test/household.test.ts fails if the latest settings are replayed over earlier sessions.
 
 At ae8fd82 shopping.model and shopping.replay remain in sync. Reading derived sessions moved into `sessionsAt` without changing how operations are assigned. packages/core/test/household.test.ts checks that a late sync which renumbers or merges sessions raises no false duplicate purchase.
+
+At 89e222a shopping.model and shopping.replay remain in sync. The projection follows `seen` back through earlier edits when it looks for concurrent ones. The bounded traces contain no chains. packages/core/test/household.test.ts covers visits that merge across days.
