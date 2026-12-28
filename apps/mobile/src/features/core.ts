@@ -8,6 +8,6 @@ export type Recipe = List["recipes"][number];
 export type Ingredient = Recipe["ingredients"][number];
 export type { KitchenNeed as Need, RecipePick } from "../../../../packages/core/src/list";
 export type Conflict = List["conflicts"][number];
-export type { Client, ClientState } from "../../../../packages/core/src/client";
+export type { Client, ClientState, Edit } from "../../../../packages/core/src/client";
 export { kitchenNeeds, project, projectAt } from "../../../../packages/core/src/list";
 export type { Intent } from "../../../../packages/core/src/operations";

@@ -9,7 +9,7 @@ import { tactile } from "../../ui/haptics";
 import { hasRail } from "../../ui/navigation";
 import type { List, Row } from "../core";
 import { host } from "../session/app-session";
-import { projectNow, useHousehold, useSend } from "../session/hooks";
+import { useHousehold, useSend } from "../session/hooks";
 import { removeIntent } from "./draft";
 import { rowKey } from "./list-view";
 import { canRestore, type Removal, restoreIntent, showRemoval, withoutRemoval } from "./removal";
@@ -40,7 +40,7 @@ function Toast({
       )}
       onPress={tactile(() => {
         dismiss(removal);
-        send(restoreIntent(projectNow())(removal));
+        send({ decide: restoreIntent(removal) });
       })}
     >
       <Text className="flex-1 text-base text-white" numberOfLines={1}>

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { AppState, Platform } from "react-native";
 import { fork, type RequestServices } from "../../runtime/request-intent";
-import { type ClientState, type Intent, projectAt } from "../core";
+import { type ClientState, type Edit, projectAt } from "../core";
 import { host } from "./app-session";
 import { sameJournal, watchForeground } from "./foreground";
 import { initialState } from "./gate";
@@ -57,15 +57,12 @@ export const Projection = createContext<ReturnType<typeof useProjection>>({
   membership: "",
 });
 
-/** The list as an edit made now will see it, even if the screen's session has just ended. */
-export const projectNow = () => projectAt(readClock())(host.snapshot().client.operations);
-
 export const useHousehold = () => useContext(Projection);
 
 /** Records intents locally in order. Sync happens in the background. */
 export function useSend() {
-  return useCallback((...intents: readonly Intent[]) => {
-    fork(Effect.forEach(intents, host.send, { discard: true, concurrency: 1 }));
+  return useCallback((...edits: readonly Edit[]) => {
+    fork(Effect.forEach(edits, host.send, { discard: true, concurrency: 1 }));
   }, []);
 }
 

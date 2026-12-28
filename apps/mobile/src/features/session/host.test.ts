@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import type { ClientState, Intent } from "../core";
+import type { ClientState, Edit } from "../core";
 import { initialState } from "./gate";
 import { type ClientPort, makeHost } from "./host";
 
@@ -35,8 +35,10 @@ function fakeClient(fail = false) {
         return "released";
       }),
     sync: Effect.sync(() => calls.push("sync")),
-    send: (intent: Intent) =>
-      fail ? Effect.fail("storage") : Effect.sync(() => calls.push(`send:${intent.kind}`)),
+    send: (edit: Edit) =>
+      fail
+        ? Effect.fail("storage")
+        : Effect.sync(() => calls.push(`send:${"decide" in edit ? "decide" : edit.kind}`)),
     photo: () => Effect.succeed("image-id"),
     logout: Effect.sync(() => calls.push("logout")),
     stop: Effect.sync(() => calls.push("stop")),

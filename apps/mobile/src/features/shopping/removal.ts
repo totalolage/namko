@@ -51,10 +51,10 @@ export const canRestore =
     );
   };
 
-/** Pass a projection from the moment of the tap. The screen's can predate the end of a session. */
+/** Decided when recorded, because the session on screen can end before then. */
 export const restoreIntent =
-  (list: List) =>
-  (removal: Removal): Intent => {
+  (removal: Removal) =>
+  (list: List): Intent => {
     const { item, unit, name } = removal.row;
     return { kind: "add", item, unit, amount: restoredAmount(list, removal), name };
   };

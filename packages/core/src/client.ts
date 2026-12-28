@@ -42,8 +42,8 @@ import type {
   SignOutFence,
   StoreError,
 } from "./client-store";
-import { sessionsAt } from "./list";
-import { type Intent, NewOperation } from "./operations";
+import { type project, projectAt, sessionsAt } from "./list";
+import { type Intent, NewOperation, type Operation } from "./operations";
 
 export type { ClientState, EventSourceLike } from "./client-engine";
 export { seenBy } from "./client-mirror";
@@ -90,7 +90,7 @@ export interface Client {
   readonly subscribe: (listener: (state: ClientState) => void) => () => void;
   readonly start: Effect.Effect<void, never, HttpClient.HttpClient>;
   readonly sync: Effect.Effect<void, never, HttpClient.HttpClient>;
-  readonly send: (intent: Intent) => Effect.Effect<void, ClientError, HttpClient.HttpClient>;
+  readonly send: (edit: Edit) => Effect.Effect<void, ClientError, HttpClient.HttpClient>;
   /** Queues photo bytes apart from the journal and returns the photo ID for a recipe operation. */
   readonly photo: (photo: NewPhoto) => Effect.Effect<string, ClientError, HttpClient.HttpClient>;
   readonly logout: Effect.Effect<void, ClientError>;
@@ -123,7 +123,7 @@ export function createClient(options: ClientOptions): Client {
     finishSignOut: (token) => finishSignOut(engine, token),
     sync: Effect.suspend(() => (engine.state.status === "ready" ? sync(engine) : start(engine))),
     logout: logout(engine).pipe(storageErrors(engine)),
-    send: (intent) => send(engine, { intent, freshId }),
+    send: (edit) => send(engine, { edit, freshId }),
     photo: (photo) => queuePhoto(engine, { photo, freshId }),
     stop: stop(engine),
   };
@@ -134,26 +134,33 @@ function storageErrors(engine: Engine) {
     effect.pipe(Effect.tapError(checkUpgrade(engine)), Effect.mapError(failed("storage")));
 }
 
+/** An intent, or how to decide one from the list as of the moment it is recorded. */
+export type Edit = Intent | { readonly decide: (list: ReturnType<typeof project>) => Intent };
+
 interface Sending {
-  readonly intent: Intent;
+  readonly edit: Edit;
   readonly freshId: Effect.Effect<string>;
+}
+
+/** The intent, its session and what it was decided against, all from one moment. */
+function decided(edit: Edit, journal: readonly Operation[], at: number) {
+  const { operations, trip } = sessionsAt(at)(journal);
+  const intent = "decide" in edit ? edit.decide(projectAt(at)(journal)) : edit;
+  return { ...intent, ...seenBy({ intent, operations, trip }), trip };
 }
 
 /** Records the intent as a pending operation of the current session, then syncs in the background. */
 const send = Effect.fn("Client.send")(function* (engine: Engine, sending: Sending) {
-  const { intent } = sending;
+  const { edit } = sending;
   const active = yield* ready(engine);
   const membership = engine.state.membership;
   const id = yield* sending.freshId;
   const at = yield* Clock.currentTimeMillis;
-  const { operations, trip } = sessionsAt(at)(active.operations());
   const operation = yield* decodeOperation({
-    ...intent,
-    ...seenBy({ intent, operations, trip }),
+    ...decided(edit, active.operations(), at),
     v: 1,
     id,
     membership,
-    trip,
     at,
   }).pipe(Effect.mapError(failed("invalid")));
   const target = yield* storage(engine).pipe(storageErrors(engine));
