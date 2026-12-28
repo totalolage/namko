@@ -1,7 +1,7 @@
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import { router } from "expo-router";
-import { useState } from "react";
+import { type ComponentRef, type ReactNode, type RefObject, useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { AnchoredList } from "../../ui/anchored-list";
@@ -34,7 +34,9 @@ import {
   rowKey,
 } from "./list-view";
 import { tap, undo } from "./purchase";
+import { PurchaseToast } from "./purchase-feedback";
 import { ShoppingRow } from "./shopping-row";
+import { useLatestPurchase, useRecordPurchase } from "./use-purchase";
 import { useRemove } from "./use-remove";
 
 const leaf = "#14573b";
@@ -43,9 +45,19 @@ const openRow = (row: Row) =>
 const openSizes = (row: Row) =>
   router.push({ pathname: "/buy", params: { item: row.item, unit: row.unit } });
 
-function photoOf(photos: List["itemPhotos"], item: string, name: string) {
+function photoOf(
+  photos: List["itemPhotos"],
+  item: string,
+  name: string,
+  ref?: RefObject<ComponentRef<typeof View> | null>,
+) {
   return (
-    <View pointerEvents="none" className="size-10 overflow-hidden rounded-lg">
+    <View
+      ref={ref}
+      collapsable={false}
+      pointerEvents="none"
+      className="size-10 overflow-hidden rounded-lg"
+    >
       <ItemIcon item={item} photos={photos} label={t(`Fotka: ${name}`, `Фото: ${name}`)} />
     </View>
   );
@@ -170,6 +182,17 @@ interface PendingProps {
   readonly view: ListView;
 }
 
+function useTick(row: Row) {
+  const record = useRecordPurchase();
+  const photo = useRef<ComponentRef<typeof View>>(null);
+  const tick = () => {
+    const intent = tap(freshId)(row);
+    if (intent === undefined) openSizes(row);
+    else record(intent, photo.current?.getBoundingClientRect());
+  };
+  return { photo, tick };
+}
+
 function PendingRow({
   list,
   view,
@@ -178,6 +201,7 @@ function PendingRow({
 }: PendingProps & { readonly row: Row; readonly index: number }) {
   const send = useSend();
   const remove = useRemove();
+  const { photo, tick } = useTick(row);
   const displayName = useLocalizedName({
     kind: "ingredient",
     id: row.item,
@@ -197,12 +221,8 @@ function PendingRow({
       onEdit={() => openRow(row)}
       onDelete={() => remove(row)}
       onMove={move}
-      onTick={() => {
-        const intent = tap(freshId)(row);
-        if (intent === undefined) openSizes(row);
-        else send(intent);
-      }}
-      photo={photoOf(list.itemPhotos, row.item, displayName)}
+      onTick={tick}
+      photo={photoOf(list.itemPhotos, row.item, displayName, photo)}
     />
   );
 }
@@ -310,9 +330,10 @@ function footerAction({ view, status }: StatusProps) {
   return status.conflict ? <ConflictButton /> : undefined;
 }
 
-function Footer(status: StatusProps) {
+function Footer(status: { readonly action: ReactNode; readonly toast: ReactNode }) {
   const { width } = useWindowDimensions();
-  const action = footerAction(status);
+  const action = status.action;
+  const slot = action ?? status.toast;
   return (
     <View
       className={cn(
@@ -320,8 +341,8 @@ function Footer(status: StatusProps) {
         pageMetrics(width).footer,
       )}
     >
-      <AddButton compact={action !== undefined} />
-      {action !== undefined && <View className="flex-1">{action}</View>}
+      <AddButton compact={slot !== null} />
+      {slot !== null && <View className="flex-1">{slot}</View>}
     </View>
   );
 }
@@ -335,11 +356,19 @@ function useArrivalOrder(basket: readonly Buy[]): readonly Buy[] {
   );
 }
 
+function useToast(basket: readonly Buy[], list: List) {
+  const receipt = useLatestPurchase(basket);
+  return receipt === undefined ? null : (
+    <PurchaseToast key={receipt.buy.purchase} {...receipt} list={list} />
+  );
+}
+
 /** L1 shared list, L7 bought and undo, L8 shopping together, L9 everything bought, S1, S2. */
 export function ListScreen() {
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
   const basket = useArrivalOrder(view.basket);
+  const toast = useToast(basket, list);
   const sync = syncView(snapshot.client)(list);
   const status = listStatus({
     view,
@@ -347,18 +376,24 @@ export function ListScreen() {
     failed: snapshot.failed,
     purchases: list.purchases.length,
   });
+  const action = footerAction({ view, status });
   if (status.empty) return <EmptyList />;
   return (
     <View className="flex-1 bg-paper">
       <ListTop status={status} view={view} />
-      <AnchoredList
-        basket={<Basket basket={basket} catalog={list.catalog} photos={list.itemPhotos} />}
-        label={t("Položky", "Товари")}
-        purchaseCount={view.basket.length}
-        rows={Arr.map(view.outstanding, rowKey)}
-        todo={<Todo list={list} view={view} />}
-      />
-      <Footer status={status} view={view} />
+      <View className="flex-1">
+        <AnchoredList
+          basket={<Basket basket={basket} catalog={list.catalog} photos={list.itemPhotos} />}
+          label={t("Položky", "Товари")}
+          purchaseCount={view.basket.length}
+          rows={Arr.map(view.outstanding, rowKey)}
+          todo={<Todo list={list} view={view} />}
+        />
+        {action !== undefined && toast !== null && (
+          <View className="absolute bottom-2 inset-x-4">{toast}</View>
+        )}
+      </View>
+      <Footer toast={toast} action={action} />
     </View>
   );
 }

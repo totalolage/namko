@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { armAfter, holdToOpen, liftSlop, movedBeyondSlop, releaseOf, rowInset } from "./drag-row";
+import {
+  armAfter,
+  holdToOpen,
+  liftSlop,
+  movedBeyondSlop,
+  releaseOf,
+  rowInset,
+  shadowOf,
+} from "./drag-row";
 
 describe("row press", () => {
   test("arming comes before opening, as approved", () => {
@@ -31,6 +39,12 @@ describe("row press", () => {
                   : "settle";
             expect(releaseOf({ canceled, lifted, held, from, to })).toBe(expected);
           }
+  });
+
+  test("dropping a row sends an explicit empty shadow, since Reanimated discards none", () => {
+    expect(shadowOf(true)).toContain("rgba(24,55,36,0.19)");
+    expect(shadowOf(false)).toEqual([]);
+    expect(shadowOf(false)).toBe(shadowOf(false));
   });
 
   test("lifted ingredient rows keep horizontal breathing room within the narrowest page inset", () => {

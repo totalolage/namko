@@ -51,6 +51,7 @@ import {
   type Release,
   releaseOf,
   rowInset,
+  shadowOf,
 } from "./drag-row";
 import { keyIntent, restingReveal, revealAt, type Swipe, type SwipeEvent, step } from "./swipe";
 
@@ -445,7 +446,6 @@ function track(list: ReorderList, press: PressState, index: number, handlers: Pr
 // Leaf-tinted veil: faint when armed, stronger when lifted.
 const armedTint = 0.07;
 const liftedTint = 0.12;
-const liftedShadow = "0 6px 18px rgba(24,55,36,0.19)";
 
 /** Lifted rows follow the finger; siblings make room as it passes them. */
 function useRowStyle(list: ReorderList, index: number, armed: SharedValue<boolean>) {
@@ -459,7 +459,7 @@ function useRowStyle(list: ReorderList, index: number, armed: SharedValue<boolea
     const glide = drag.active && !reduced;
     return {
       zIndex: own ? 3 : 0,
-      boxShadow: own && drag.active ? liftedShadow : "none",
+      boxShadow: shadowOf(own && drag.active),
       transform: [
         {
           translateY: own
