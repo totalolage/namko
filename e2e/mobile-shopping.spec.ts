@@ -743,7 +743,7 @@ test.describe("mobile shopping interactions", () => {
       { kind: "unit", unit: "bochníku" },
       { kind: "add", item: "apple", name: "Jablko", amount: 1, unit: "kg" },
     ]);
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     await page.getByRole("button", { name: "Přidat položku", exact: true }).click();
     await page.getByPlaceholder("Např. jogurt").fill("Chleba");
     const unit = page.getByRole("combobox", { name: "Jednotka", exact: true });
@@ -853,7 +853,7 @@ test.describe("mobile shopping interactions", () => {
       { kind: "unit", unit: "kelímek" },
       { kind: "add", item: "cream", name, amount: 2, unit: "kelímek" },
     ]);
-    await page.goto(`${origin}/app/`);
+    await page.goto(`${origin}/app/list`);
     const dialog = page.getByRole("dialog");
     const list = page.getByLabel("Položky", { exact: true });
     const cream = list.getByLabel(`Koupeno ${name}`, { exact: true });

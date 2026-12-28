@@ -48,7 +48,7 @@ function walks(buys: Buy[], routeGapMs: number): string[][] {
     let current = new Set<string>();
     let lastAt: number | undefined;
     for (const buy of group) {
-      if (lastAt !== undefined && buy.at - lastAt >= routeGapMs) {
+      if (lastAt !== undefined && buy.at - lastAt > routeGapMs) {
         if (current.size > 1) result.push([...current]);
         current = new Set<string>();
       }
@@ -68,13 +68,13 @@ function observe(edges: Edges, order: string[], weight: number) {
     edges.set(item, before);
   }
 }
-function route(history: Buy[], trip: number, routeGapMs = 40 * 60_000) {
+function route(history: Buy[], trip: number, routeGaps: ReadonlyMap<number, number>) {
   const edges: Edges = new Map();
   for (const t of new Set(Arr.map(history, (b) => b.trip))) {
     if (t >= trip) continue;
     for (const walk of walks(
       Arr.filter(history, (b) => b.trip === t),
-      routeGapMs,
+      routeGaps.get(t) ?? Number.POSITIVE_INFINITY,
     )) {
       observe(edges, walk, 0.8 ** (trip - t - 1));
     }

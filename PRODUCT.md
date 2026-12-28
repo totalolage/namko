@@ -80,7 +80,7 @@ Shoppers never start, join or finish a shop manually. Everyone ticks items off t
 - Session rollover is evaluated on app open, foreground return or the next edit—never by a background timer while someone is looking at the screen.
 - When a session seals, bought items archive cleanly out of the basket into purchase history, partial purchases collapse into their remaining outstanding quantity, manual drag-reorders reset and the newly learned route takes effect on the next visit.
 - Store route learning splits each shopper’s personal walk across pauses longer than the configured route gap (default **40 minutes**) and incorporates only sealed household sessions.
-- Household settings allow adjusting all three thresholds (active idle window, completed-list idle window and route walk gap), synced across household devices.
+- Household settings allow adjusting all three thresholds (active idle window, completed-list idle window and route walk gap), synced across household devices. A change applies from then on and never reopens or splits an earlier session.
 
 ## Scope
 

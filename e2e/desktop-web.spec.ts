@@ -161,7 +161,7 @@ test.describe("desktop web app", () => {
     await household.seedBramboraky({ recipePhoto: false, potatoPhoto: false });
 
     await page.goto(`${origin}/?desktop=1`);
-    await page.getByRole("button", { name: "Seznam", exact: true }).click();
+    await page.getByRole("button", { name: "Nákup", exact: true }).click();
     const addForm = page.getByRole("form", { name: "Přidat položku" });
     const input = addForm.getByPlaceholder("Co je potřeba?");
     const shoppingAmount = addForm.getByLabel("Množství", { exact: true });
@@ -290,7 +290,7 @@ test.describe("desktop web app", () => {
     await household.seedShoppingItem({ item: "books", name: "Omalovánky", amount: 3, unit: "ks" });
 
     await page.goto(`${origin}/?desktop=1`);
-    await page.getByRole("button", { name: "Seznam", exact: true }).click();
+    await page.getByRole("button", { name: "Nákup", exact: true }).click();
     const outstanding = page.getByRole("list", { name: "Zbývá koupit" });
     const card = outstanding.getByRole("listitem").filter({ hasText: "Přání" });
     const books = outstanding.getByRole("listitem").filter({ hasText: "Omalovánky" });
@@ -343,7 +343,7 @@ test.describe("desktop web app", () => {
     const { potatoPhotoId } = await household.seedBramboraky();
 
     await page.goto(`${origin}/?desktop=1`);
-    await page.getByRole("button", { name: "Seznam", exact: true }).click();
+    await page.getByRole("button", { name: "Nákup", exact: true }).click();
     const addForm = page.getByRole("form", { name: "Přidat položku" });
     await expect(
       addForm.getByRole("button", { name: photoButtonLabel }),

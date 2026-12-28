@@ -77,20 +77,6 @@ function photosOf(ops: Operation[], root: (item: string) => string) {
   return photos;
 }
 
-function settingsOf(ops: readonly Operation[]): SessionSettings {
-  let current = defaultSessionSettings;
-  for (const op of ops) {
-    if (op.kind === "settings") {
-      current = {
-        activeIdleMinutes: op.activeIdleMinutes,
-        doneIdleMinutes: op.doneIdleMinutes,
-        routeGapMinutes: op.routeGapMinutes,
-      };
-    }
-  }
-  return current;
-}
-
 function duplicateBuy(active: readonly Buy[], op: Buy) {
   return Option.getOrUndefined(
     Arr.findFirst(
@@ -314,6 +300,10 @@ interface SessionCursor {
   legacyTrip: number | undefined;
   lastBuyAt: number | undefined;
   session: number;
+  /** In effect since the last change. A change never reopens or reseals an earlier session. */
+  settings: SessionSettings;
+  /** The route gap each sealed session ended with. */
+  routeGaps: Map<number, number>;
 }
 
 function isCollapsedDuplicate(
@@ -367,6 +357,11 @@ function advanceSessionOp(
     rekeyNeeds(cursor.q, cursor.needs);
     return;
   }
+  if (op.kind === "settings") {
+    const { activeIdleMinutes, doneIdleMinutes, routeGapMinutes } = op;
+    cursor.settings = { activeIdleMinutes, doneIdleMinutes, routeGapMinutes };
+    return;
+  }
   if (op.kind === "join") {
     cursor.joined.add(op.membership);
     return;
@@ -395,6 +390,7 @@ function advanceSessionOp(
 
 function sealSession(cursor: SessionCursor) {
   cursor.needs = carry(cursor.q, rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session));
+  cursor.routeGaps.set(cursor.session, cursor.settings.routeGapMinutes * MINUTE);
   cursor.session++;
   cursor.additions = new Map();
   cursor.buys = [];
@@ -406,27 +402,21 @@ function sealSession(cursor: SessionCursor) {
   cursor.lastBuyAt = undefined;
 }
 
-function shouldSealBefore(
-  cursor: SessionCursor,
-  nextAt: number,
-  settings: SessionSettings,
-  legacyAdvance: boolean,
-) {
+function shouldSealBefore(cursor: SessionCursor, nextAt: number, legacyAdvance: boolean) {
   if (legacyAdvance) return true;
   if (cursor.lastBuyAt === undefined) return false;
   const rows = rowsFor(cursor.q, cursor.needs, cursor.buys, cursor.session);
-  return idleExpired({ lastBuyAt: cursor.lastBuyAt, nextAt, rows, settings });
+  return idleExpired({ lastBuyAt: cursor.lastBuyAt, nextAt, rows, settings: cursor.settings });
 }
 
 function sessionize(input: {
   readonly ops: readonly Operation[];
   readonly root: (item: string) => string;
   readonly catalog: Map<string, string>;
-  readonly settings: SessionSettings;
   readonly choices: ReadonlyMap<string, string>;
   readonly now: number;
 }) {
-  const { ops, root, catalog, settings, choices, now } = input;
+  const { ops, root, catalog, choices, now } = input;
   const undone = new Set(Arr.flatMap(ops, (o) => (o.kind === "undo" ? [o.purchase] : [])));
   const timeline = quantities({ ops, root });
   const cursor: SessionCursor = {
@@ -442,6 +432,8 @@ function sessionize(input: {
     legacyTrip: undefined,
     lastBuyAt: undefined,
     session: 0,
+    settings: defaultSessionSettings,
+    routeGaps: new Map(),
   };
   const seenPurchases = new Set<string>();
   const assigned: Operation[] = [];
@@ -449,14 +441,15 @@ function sessionize(input: {
   for (const op of ops) {
     const legacyAdvance =
       cursor.legacyClosed && cursor.legacyTrip !== undefined && op.trip > cursor.legacyTrip;
-    if (shouldSealBefore(cursor, op.at, settings, legacyAdvance)) sealSession(cursor);
+    if (shouldSealBefore(cursor, op.at, legacyAdvance)) sealSession(cursor);
     const stamped = { ...op, trip: cursor.session };
     assigned.push(stamped);
     advanceSessionOp(cursor, op, stamped, { timeline, catalog, undone, seenPurchases, choices });
   }
 
-  if (shouldSealBefore(cursor, now, settings, cursor.legacyClosed)) sealSession(cursor);
-  return { ops: assigned, currentSession: cursor.session };
+  if (shouldSealBefore(cursor, now, cursor.legacyClosed)) sealSession(cursor);
+  const { session: currentSession, settings, routeGaps } = cursor;
+  return { ops: assigned, currentSession, settings, routeGaps };
 }
 
 function applyEdits(
@@ -490,19 +483,18 @@ function shopping(input: {
   readonly purchases: Buy[];
   readonly review: Decisions;
   readonly currentSession: number;
-  readonly settings: SessionSettings;
+  readonly routeGaps: ReadonlyMap<number, number>;
 }) {
-  const { timeline, ops, catalog, purchases, review, currentSession, settings } = input;
+  const { timeline, ops, catalog, purchases, review, currentSession, routeGaps } = input;
   let q = timeline.initial;
   let needs = new Map<string, Ingredient>();
   const trips = new Map<number, Row[]>();
-  const routeGapMs = settings.routeGapMinutes * MINUTE;
   for (let trip = 0; trip <= currentSession; trip++) {
     const events = Arr.filter(ops, (o) => o.trip === trip);
     q = applyEdits(timeline, q, events, needs, catalog, purchases, review);
     const rows = learning.arrange(
       rowsFor(q, needs, purchases, trip),
-      learning.route(purchases, trip, routeGapMs),
+      learning.route(purchases, trip, routeGaps),
     );
     // Carry the learned order, never this session’s manual rearrangement.
     const beforeMoves = rows.slice();
@@ -535,19 +527,17 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   for (const op of normalized) {
     if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
   }
-  const settings = settingsOf(normalized);
-  const { ops, currentSession } = sessionize({
+  const { ops, currentSession, settings, routeGaps } = sessionize({
     ops: normalized,
     root,
     catalog,
-    settings,
     choices: review.choices,
     now,
   });
   const timeline = quantities({ ops, root });
   const q = timeline.current;
   const purchases = historyOf(ops, review);
-  const shop = shopping({ timeline, ops, catalog, purchases, review, currentSession, settings });
+  const shop = shopping({ timeline, ops, catalog, purchases, review, currentSession, routeGaps });
   const restock = learning.replenish(ops, purchases, shop.trip, catalog, now, q);
   return {
     ...shop,

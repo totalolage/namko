@@ -211,7 +211,7 @@ test("kitchenNeeds groups exact units only and lists unmeasured ingredients once
   ]);
 });
 
-test("routes use each shopper's final ticks, split on personal pause and ignore a one-off detour", () => {
+test("routes use each shopper's final ticks, and ignore a one-off detour", () => {
   const events: Operation[] = [];
   for (let session = 0; session < 4; session++) {
     const start = session * 2 * HOUR;
@@ -237,17 +237,6 @@ test("routes use each shopper's final ticks, split on personal pause and ignore 
   expect(Arr.map(projectAt(10 * HOUR + 10)([...events, ...laterAdds]).rows, (r) => r.item)).toEqual(
     ["a", "b", "c"],
   );
-
-  // Personal break >= routeGapMinutes (40 min) splits one shopper's walk while partner keeps session alive.
-  const snackBreak = [
-    tick(MINUTE, 1, "a", 0, "filip"),
-    tick(20 * MINUTE, 1, "x", 0, "partner"),
-    tick(50 * MINUTE, 1, "b", 0, "filip"),
-    event(3 * HOUR, { kind: "add", ...milk, item: "a" }),
-    event(3 * HOUR + 1, { kind: "add", ...milk, item: "b" }),
-  ];
-  // No a->b edge learned across Filip's 49-min break, so insertion order [a, b] stays untouched.
-  expect(Arr.map(projectAt(3 * HOUR + 10)(snackBreak).rows, (r) => r.item)).toEqual(["a", "b"]);
 });
 
 test("restock is optional, skipped only this session or hidden indefinitely", () => {
@@ -433,4 +422,58 @@ test("drag moves only the selected unit and teaches no route", () => {
   expect(
     projectAt(10)([...events, event(4, { kind: "move", item: "milk", index: 2 })]).rows[2]?.unit,
   ).toBe("l");
+});
+
+test("only a pause longer than the route gap splits a walk, using the gap its session ended with", () => {
+  const gap = 40 * MINUTE;
+  const order = (pause: number, ...later: Operation[]) => {
+    const shop = [
+      event(1, { kind: "add", ...milk, item: "open" }),
+      tick(MINUTE, 1, "a", 0, "filip"),
+      // The partner's tick and the open need keep the household session active.
+      tick(MINUTE + 20 * MINUTE, 1, "x", 0, "partner"),
+      tick(MINUTE + pause, 1, "b", 0, "filip"),
+      event(3 * HOUR, { kind: "add", ...milk, item: "a" }),
+      event(3 * HOUR + 1, { kind: "add", ...milk, item: "b" }),
+    ];
+    const state = projectAt(4 * HOUR)([...shop, ...later]);
+    expect(state.trip).toBe(1);
+    return Arr.filter(
+      Arr.map(state.rows, (r) => r.item),
+      (item) => item !== "open",
+    );
+  };
+  // Without a learned a-to-b edge the rows keep the order they were added in.
+  const learned = order(gap - 1);
+  expect(order(gap)).toEqual(learned);
+  const split = order(gap + 1);
+  expect(split).not.toEqual(learned);
+  const shorter = event(3 * HOUR + 2, {
+    kind: "settings",
+    activeIdleMinutes: 60,
+    doneIdleMinutes: 20,
+    routeGapMinutes: 10,
+  });
+  expect(order(gap, shorter)).toEqual(learned);
+});
+
+test("changing idle windows keeps sealed sessions and the needs added after them", () => {
+  const settings = (at: number, activeIdleMinutes: number, doneIdleMinutes: number) =>
+    event(at, { kind: "settings", activeIdleMinutes, doneIdleMinutes, routeGapMinutes: 40 });
+  const ops = [
+    event(1, { kind: "add", ...milk, amount: 1 }),
+    tick(MINUTE, 2),
+    event(22 * MINUTE, { kind: "add", ...milk, amount: 1 }),
+  ];
+  const before = projectAt(23 * MINUTE)(ops);
+  expect(before).toMatchObject({ trip: 1, rows: [{ due: 1, done: false }] });
+  for (const change of [settings(23 * MINUTE, 90, 30), settings(23 * MINUTE, 5, 1)]) {
+    const after = projectAt(24 * MINUTE)([...ops, change]);
+    expect(after.trip).toBe(1);
+    expect(after.rows).toEqual(before.rows);
+  }
+  // A longer window applies to the open session from then on.
+  const open = [add, tick(MINUTE, 1), settings(30 * MINUTE, 90, 30)];
+  expect(projectAt(90 * MINUTE)(open).trip).toBe(0);
+  expect(projectAt(91 * MINUTE)(open).trip).toBe(1);
 });
