@@ -52,7 +52,9 @@ printf '%s %s deployment %s\n' "$tag" "$image" "$deployment" > "$state/hold"
 trap 'rm -rf "$work"; report failure' EXIT
 run_nas apply
 [[ $(run_nas check) == current ]]
-curl -fsS --max-time 10 --retry 5 --retry-all-errors "$origin/api/ready" | grep -qx ready
+# Pangolin returns 503 until its next 30-second health check sees the new container.
+curl -fsS --max-time 10 --retry 90 --retry-delay 2 --retry-max-time 180 --retry-all-errors \
+  "$origin/api/ready" | grep -qx ready
 curl -fsS --max-time 10 "$origin/api/health" | jq -e '.status == "ok"' >/dev/null
 [[ $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$origin/api/household") == 401 ]]
 curl -fsS --max-time 15 "$origin/app" | grep -i '<html' >/dev/null
