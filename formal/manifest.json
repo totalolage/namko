@@ -246,7 +246,7 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "afa66716ce4feb8be26a7167d43fbdee014f13bd23fe89dda0446ed07c2dbe4d"
+          "sha256": "80f8ea3454169dfda1684c7143e74c5e4084d1b06e38cddec39fbd92eafc99ed"
         },
         {
           "path": "packages/core/src/meals.ts",
@@ -310,7 +310,7 @@
         },
         {
           "path": "packages/core/src/list.ts",
-          "sha256": "afa66716ce4feb8be26a7167d43fbdee014f13bd23fe89dda0446ed07c2dbe4d"
+          "sha256": "80f8ea3454169dfda1684c7143e74c5e4084d1b06e38cddec39fbd92eafc99ed"
         },
         {
           "path": "packages/core/src/meals.ts",
