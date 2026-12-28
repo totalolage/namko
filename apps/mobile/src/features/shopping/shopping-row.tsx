@@ -124,6 +124,19 @@ function Leading({
   );
 }
 
+function useShoppingPan(node: RowNode, shopping: ActionRowProps["shopping"]) {
+  useEffect(() => {
+    // Composed web gestures write touch-action:none when they attach.
+    const row = node.current;
+    if (Platform.OS !== "web" || shopping === undefined || row === null) return;
+    const frame = requestAnimationFrame(() => {
+      const rowStyle: { touchAction: string } = Reflect.get(row, "style");
+      rowStyle.touchAction = "pan-y";
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [node, shopping]);
+}
+
 export function ActionRow(props: ActionRowProps) {
   const next = props.shopping?.next === true;
   const inset = props.leading !== undefined;
@@ -134,16 +147,7 @@ export function ActionRow(props: ActionRowProps) {
   const press = usePress(list, props, node, swipe.state === "closed");
   const gesture = useCompetingGestures(useSwipeGesture(swipe), useTap(swipe.send), press.gesture);
   const style = useRowStyle(list, props.index, press.armed);
-  useEffect(() => {
-    // Composed web gestures write touch-action:none when they attach.
-    const row = node.current;
-    if (Platform.OS !== "web" || props.shopping === undefined || row === null) return;
-    const frame = requestAnimationFrame(() => {
-      const rowStyle: { touchAction: string } = Reflect.get(row, "style");
-      rowStyle.touchAction = "pan-y";
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [props.shopping]);
+  useShoppingPan(node, props.shopping);
   const { reveal } = swipe;
   const slide = useAnimatedStyle(() => ({
     transform: [{ translateX: -reveal.value }],
