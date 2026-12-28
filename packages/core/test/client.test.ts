@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -447,12 +448,40 @@ test("seen lists only the events each intent can race with", () => {
     { ...base, id: "j0", trip: 0, kind: "join" },
   ];
   const quantity = { item: "milk", unit: "l", amount: 2 } as const;
-  const seen = (intent: Parameters<typeof seenBy>[0]["intent"]) =>
-    seenBy({ intent, operations: history, trip: 1 });
+  const day = 24 * 60 * 60_000;
+  const seen = (intent: Parameters<typeof seenBy>[0]["intent"], trip = 1, at = 2 * day) =>
+    seenBy({ intent, at, operations: history, trip });
   expect(seen({ kind: "add", name: "Milk", ...quantity })).toEqual({ seen: ["a0"] });
-  expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b1"] });
-  expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0"] });
+  expect(seen({ kind: "buy", purchase: "p3", ...quantity })).toEqual({ seen: ["b0", "b1"] });
+  expect(seen({ kind: "set", ...quantity })).toEqual({ seen: ["b0", "b1"] });
+  // Older sessions drop out unless they are recent enough to merge into this one.
+  expect(seen({ kind: "buy", purchase: "p3", ...quantity }, 2)).toEqual({ seen: ["b1"] });
+  expect(seen({ kind: "buy", purchase: "p3", ...quantity }, 9)).toEqual({ seen: [] });
+  expect(seen({ kind: "buy", purchase: "p3", ...quantity }, 9, day)).toEqual({
+    seen: ["b0", "b1"],
+  });
   expect(seen({ kind: "remove", item: "milk", unit: "l" })).toEqual({});
+});
+
+test("sent ticks list purchases by derived session, not by the trip they were stored with", async () => {
+  const server = createFakeServer();
+  const at = await Effect.runPromise(Clock.currentTimeMillis);
+  const day = 24 * 60 * 60_000;
+  const tick = (id: string, item: string, daysAgo: number, trip: number): Operation => ({
+    ...{ v: 1, id, membership: "m2", trip, at: at - daysAgo * day },
+    ...{ kind: "buy", item, unit: "l", amount: 1, purchase: id },
+  });
+  // The apple synced late, so the milk belongs to session 1 although it was stored as 0.
+  server.log.push(tick("milk", "milk", 2, 0), tick("apple", "apple", 3, 0));
+  const phone = device(server);
+  await phone.start();
+  await phone.send({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "again" });
+  const sent = Arr.findFirst(
+    phone.state()?.operations ?? [],
+    (o) => o.kind === "buy" && o.purchase === "again",
+  );
+  expect(Option.getOrUndefined(sent)).toMatchObject({ trip: 2, seen: ["milk"] });
+  await phone.stop();
 });
 
 test("browsers default to IndexedDB and a credentialed EventSource", async () => {

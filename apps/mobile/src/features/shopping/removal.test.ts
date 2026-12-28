@@ -17,7 +17,7 @@ function removed(amount: number | null) {
     home.send("f", { kind: "buy", item: "milk", amount: 1, unit: "l", purchase: "one" });
   const [row] = home.list().rows;
   if (row === undefined) throw new Error("Missing need");
-  const entry = { row, trip: home.list().trip, membership: "f" };
+  const entry = { row, purchases: home.list().purchases, membership: "f" };
   home.send("f", removeIntent(row));
   return { home, entry };
 }
@@ -26,18 +26,15 @@ test.each([null, 3])("undo restores the last row, photo and partial purchase for
   const { home, entry } = removed(amount);
   expect(home.list().rows).toEqual([]);
   expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(true);
-  home.send("f", restoreIntent(entry.row));
+  home.send("f", restoreIntent(home.list())(entry));
   expect(home.list().rows).toEqual([entry.row]);
   expect(home.list().itemPhotos.get("milk")).toBe("photo");
 });
 
-test("undo expires across membership and trip changes or a replacement in equivalent units", () => {
+test("undo expires across a membership change or a replacement in equivalent units", () => {
   const { home, entry } = removed(3);
   const list = home.list();
   expect(canRestore({ membership: "g", list })(entry)).toBe(false);
-  expect(canRestore({ membership: "f", list: { ...list, trip: list.trip + 1 } })(entry)).toBe(
-    false,
-  );
   home.send("g", { kind: "add", name: "Milk", item: "milk", amount: 250, unit: "ml" });
   expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(false);
 });
@@ -59,4 +56,34 @@ test("undo respects package links only for the item they describe", () => {
   expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(true);
   home.send("g", { ...link, forItem: "milk" });
   expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(false);
+});
+
+test("undo survives the rollover that removing the last item causes", () => {
+  const home = household();
+  const milk = { name: "Milk", item: "milk", unit: "l" } as const;
+  home.send("f", { kind: "add", ...milk, amount: 3 });
+  home.send("f", { kind: "buy", item: "milk", amount: 1, unit: "l", purchase: "one" });
+  home.advance(25);
+  const { rows, purchases, trip } = home.list();
+  const [row] = rows;
+  if (row === undefined) throw new Error("Missing need");
+  const entry = { row, purchases, membership: "f" };
+  home.send("f", removeIntent(row));
+  expect(home.list().trip).toBe(trip + 1);
+  expect(canRestore({ membership: "f", list: home.list() })(entry)).toBe(true);
+  home.send("f", restoreIntent(home.list())(entry));
+  expect(home.list().rows).toMatchObject([{ item: "milk", amount: 2, due: 2 }]);
+});
+
+test("undo counts what others bought after the removal, in any unit", () => {
+  const buy = (home: ReturnType<typeof household>, amount: number) =>
+    home.send("g", { kind: "buy", item: "milk", amount, unit: "ml", purchase: "two" });
+  const partly = removed(3);
+  buy(partly.home, 500);
+  partly.home.send("f", restoreIntent(partly.home.list())(partly.entry));
+  expect(partly.home.list().rows).toMatchObject([{ amount: 3, due: 1.5 }]);
+
+  const wholly = removed(3);
+  buy(wholly.home, 2000);
+  expect(canRestore({ membership: "f", list: wholly.home.list() })(wholly.entry)).toBe(false);
 });

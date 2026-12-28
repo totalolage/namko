@@ -42,7 +42,7 @@ import type {
   SignOutFence,
   StoreError,
 } from "./client-store";
-import { projectAt } from "./list";
+import { sessionsAt } from "./list";
 import { type Intent, NewOperation } from "./operations";
 
 export type { ClientState, EventSourceLike } from "./client-engine";
@@ -144,13 +144,12 @@ const send = Effect.fn("Client.send")(function* (engine: Engine, sending: Sendin
   const { intent } = sending;
   const active = yield* ready(engine);
   const membership = engine.state.membership;
-  const operations = active.operations();
   const id = yield* sending.freshId;
   const at = yield* Clock.currentTimeMillis;
-  const trip = projectAt(at)(operations).trip;
+  const { operations, trip } = sessionsAt(at)(active.operations());
   const operation = yield* decodeOperation({
     ...intent,
-    ...seenBy({ intent, operations, trip }),
+    ...seenBy({ intent, at, operations, trip }),
     v: 1,
     id,
     membership,

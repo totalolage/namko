@@ -71,30 +71,36 @@ export class Mirror {
 
 export interface Decision {
   readonly intent: Intent;
+  readonly at: number;
+  /** Stamped with derived sessions, see `sessionsAt`. */
   readonly operations: readonly Operation[];
   readonly trip: number;
 }
 
-/** The operation IDs this intent was decided against, or nothing for kinds that need none. */
-export function seenBy(decision: Decision) {
-  const { intent, operations, trip } = decision;
-  const rule = seenRules[intent.kind];
-  if (rule === undefined) return {};
+const DAY = 24 * 60 * 60_000;
+// Only the kinds a concurrent edit or a session rollover can race with.
+const racing: Partial<Record<Intent["kind"], Operation["kind"]>> = {
+  add: "add",
+  buy: "buy",
+  set: "buy",
+};
+
+/**
+ * The operation IDs this intent was decided against, or nothing for kinds that need none.
+ * A late sync can merge or split nearby sessions, so include the previous session and the last
+ * day, not just the current one. The bound keeps payloads from growing with the history.
+ */
+export function seenBy({ intent, at, operations, trip }: Decision) {
+  const kind = racing[intent.kind];
+  if (kind === undefined) return {};
+  const nearby = (o: Operation) => o.trip >= trip - 1 || o.at >= at - DAY;
   return {
     seen: Arr.map(
-      Arr.filter(operations, (o) => rule(o, intent, trip)),
+      Arr.filter(operations, (o) => o.kind === kind && nearby(o) && sameItem(o, intent)),
       (o) => o.id,
     ),
   };
 }
-
-type Seen = (candidate: Operation, intent: Intent, trip: number) => boolean;
-// Only the events a concurrent edit or a session rollover can race with, to keep payloads per session.
-const seenRules: Partial<Record<Intent["kind"], Seen>> = {
-  add: (o, intent, trip) => o.kind === "add" && o.trip === trip && sameItem(o, intent),
-  buy: (o, intent, trip) => o.kind === "buy" && o.trip === trip && sameItem(o, intent),
-  set: (o, intent, trip) => o.kind === "buy" && o.trip === trip - 1 && sameItem(o, intent),
-};
 
 function sameItem(candidate: Operation, intent: Intent) {
   return "item" in candidate && "item" in intent && candidate.item === intent.item;

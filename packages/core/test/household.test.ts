@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import * as Arr from "effect/Array";
-import { kitchenNeeds, project, projectAt } from "../src/list";
+import { seenBy } from "../src/client-mirror";
+import { kitchenNeeds, project, projectAt, sessionsAt } from "../src/list";
 import type { Intent, Operation } from "../src/operations";
 
 const MINUTE = 60_000;
@@ -476,4 +477,37 @@ test("changing idle windows keeps sealed sessions and the needs added after them
   const open = [add, tick(MINUTE, 1), settings(30 * MINUTE, 90, 30)];
   expect(projectAt(90 * MINUTE)(open).trip).toBe(0);
   expect(projectAt(91 * MINUTE)(open).trip).toBe(1);
+});
+
+/** Records a tick the way `Client.send` does, against what this device knows. */
+function decidedTick(known: readonly Operation[], at: number, membership: string) {
+  const { operations, trip } = sessionsAt(at)(known);
+  const intent = { kind: "buy", item: "milk", unit: "l", amount: 1, purchase: String(at) } as const;
+  return {
+    ...event(at, intent, trip, membership),
+    ...seenBy({ intent, at, operations, trip }),
+  };
+}
+
+test("a late sync that renumbers or merges sessions raises no false duplicate purchase", () => {
+  const apple = (minute: number) => tick(minute * MINUTE, 1, "apple", 0, "a");
+  // Renumbered: the first milk was stored as session 0, then an earlier apple made it session 1.
+  const first = decidedTick([add], 90 * MINUTE, "b");
+  const known = [add, first, apple(2)];
+  const second = decidedTick(known, 91 * MINUTE, "b");
+  const renumbered = projectAt(92 * MINUTE)([...known, second]);
+  expect(Arr.map(renumbered.purchases, (buy) => buy.trip)).toEqual([0, 1, 1]);
+  expect(renumbered.conflicts).toEqual([]);
+
+  // Merged: three sessions when ticked, one after the late apples fill both gaps.
+  const visits: Operation[] = [add];
+  for (const minute of [1, 91, 181]) visits.push(decidedTick(visits, minute * MINUTE, "b"));
+  expect(projectAt(182 * MINUTE)(visits).trip).toBe(2);
+  const merged = projectAt(182 * MINUTE)([...visits, apple(46), apple(136)]);
+  expect(merged.trip).toBe(0);
+  expect(merged.conflicts).toEqual([]);
+
+  // Independent ticks on two devices still ask.
+  const blind = decidedTick([add, apple(2)], 92 * MINUTE, "a");
+  expect(projectAt(93 * MINUTE)([...known, blind]).conflicts).toHaveLength(1);
 });

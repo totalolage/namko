@@ -516,7 +516,7 @@ export function project(operations: readonly Operation[]) {
   return projectAt(DateTime.toEpochMillis(DateTime.nowUnsafe()))(operations);
 }
 
-export const projectAt = (now: number) => (operations: readonly Operation[]) => {
+function sessionsOf(operations: readonly Operation[], now: number) {
   const review = decisions(operations);
   const unique = [...new Map(Arr.map(operations, (o) => [o.id, o])).values()];
   const root = canonical(unique);
@@ -527,13 +527,19 @@ export const projectAt = (now: number) => (operations: readonly Operation[]) => 
   for (const op of normalized) {
     if (op.kind === "set" && op.name !== undefined) catalog.set(op.item, op.name);
   }
-  const { ops, currentSession, settings, routeGaps } = sessionize({
-    ops: normalized,
-    root,
-    catalog,
-    choices: review.choices,
-    now,
-  });
+  const sessions = sessionize({ ops: normalized, root, catalog, choices: review.choices, now });
+  return { ...sessions, review, root, catalog };
+}
+
+/** Every operation with its derived session, which can differ from the trip it was stored with. */
+export const sessionsAt = (now: number) => (operations: readonly Operation[]) => {
+  const { ops, currentSession } = sessionsOf(operations, now);
+  return { operations: ops, trip: currentSession };
+};
+
+export const projectAt = (now: number) => (operations: readonly Operation[]) => {
+  const sessions = sessionsOf(operations, now);
+  const { ops, currentSession, settings, routeGaps, review, root, catalog } = sessions;
   const timeline = quantities({ ops, root });
   const q = timeline.current;
   const purchases = historyOf(ops, review);
