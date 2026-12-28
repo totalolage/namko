@@ -5,7 +5,7 @@ import * as Predicate from "effect/Predicate";
 import * as Str from "effect/String";
 import { searchKey } from "./ingredient-lookup";
 import type { UnitCatalog } from "./unit-catalog";
-import { formsOf, hasForm } from "./unit-forms";
+import { formsOf, hasForm, quantityForms } from "./unit-forms";
 import { lookup, same } from "./unit-graph";
 import { seedOf, seeds } from "./unit-seeds";
 
@@ -35,7 +35,7 @@ const seedAliasOf = (word: string): string | undefined =>
 export const aliases = (unit: string) => {
   const seed = seedOf.get(unit);
   const name = seed?.name ?? unit;
-  return [name, ...(formsOf(name) ?? []), ...(seed?.detail ?? [])];
+  return [name, ...(quantityForms(name) ?? []), ...(seed?.detail ?? [])];
 };
 
 /** Preserve explicit household entries even when they also spell another unit's plural. */

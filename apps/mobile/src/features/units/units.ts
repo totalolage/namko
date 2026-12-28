@@ -228,12 +228,30 @@ export const shoppingUnitChoices =
     });
   };
 
-/** The unit field's text: the raw term while editing, its plural for the amount otherwise. */
+/** Text being typed into a unit field, and the unit it showed before the first keystroke. */
+export interface UnitTyping {
+  readonly text: string;
+  readonly origin: { readonly unit: string; readonly shown: string };
+}
+
+/** The unit field's text: exactly what was typed, or the unit's form for the amount. */
 export const unitFieldText = (input: {
-  readonly editing: boolean;
+  readonly typing: UnitTyping | undefined;
   readonly unit: string;
   readonly label: (unit: string) => string;
-}) => (input.editing ? input.unit : input.label(input.unit));
+}) => input.typing?.text ?? input.label(input.unit);
+
+/** A keystroke in the unit field. Typing the shown form back keeps the unit it stood for. */
+export const typeUnit = (input: {
+  readonly typing: UnitTyping | undefined;
+  readonly unit: string;
+  readonly shown: string;
+  readonly text: string;
+}): { readonly typing: UnitTyping; readonly unit: string } => {
+  const { text } = input;
+  const origin = input.typing?.origin ?? { unit: input.unit, shown: input.shown };
+  return { typing: { text, origin }, unit: text === origin.shown ? origin.unit : text };
+};
 
 /** Terms a recipe introduces, each recorded once before the recipe that uses it. */
 export const newUnits =

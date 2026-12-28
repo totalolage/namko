@@ -13,6 +13,7 @@ import {
   unitSuggestions,
 } from "../src/unit-catalog";
 import { formIndex, formsOf, lemmas } from "../src/unit-forms";
+import { namedUnitOption, unitOptionsOf } from "../src/unit-lookup";
 
 const link = (from: string, fromAmount: number, to: string, toAmount: number): UnitLink => ({
   from,
@@ -99,6 +100,22 @@ describe("Czech forms", () => {
     expect(label("ks")).toEqual(["ks", "ks", "ks", "ks"]);
     expect(label("balení")).toEqual(["balení", "balení", "balení", "balení"]);
     expect(label("pytel")).toEqual(["pytel", "pytel", "pytel", "pytel"]);
+  });
+
+  test("renders and finds -ík units from any saved form without changing their identity", () => {
+    const forms = ["bochník", "bochníky", "bochníků", "bochníku"];
+    for (const saved of forms) {
+      const catalog = buildUnits([saved], []);
+      expect(Arr.map([1, 2, 5, 0.5], (n) => unitLabel(catalog, saved, n))).toEqual(forms);
+      expect(unitLabel(catalog, saved, null)).toBe(saved);
+      expect(measure(catalog, "chleba", saved)).toEqual({ base: saved, scale: 1 });
+      const resolve = namedUnitOption(unitOptionsOf(catalog));
+      for (const form of forms) expect(resolve(form)).toBe(saved);
+      expect(resolve("bochniku")).toBe(saved);
+    }
+    expect(unitLabel(seeded, "půl bochníku", 1)).toBe("půl bochníku");
+    expect(unitLabel(seeded, "balíku", 4)).toBe("balíky");
+    expect(unitLabel(seeded, "rohlík", 0)).toBe("rohlíků");
   });
 
   test("finds the singular of a form", () => {

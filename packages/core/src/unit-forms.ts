@@ -80,7 +80,16 @@ export const formIndex = (amount: number) => {
   return size >= 2 && size <= 4 ? 1 : 2;
 };
 
+const masculineIk = /^(\p{L}+ík)[yuů]?$/u;
+
+/** A household may first record a declined form. Display and search never imply a conversion. */
+export const quantityForms = (word: string): Forms | undefined => {
+  const singular = masculineIk.exec(word)?.[1];
+  if (singular === undefined) return formsOf(word);
+  return [singular, `${singular}y`, `${singular}ů`, `${singular}u`];
+};
+
 export const inflect: {
   (amount: number): (word: string) => string;
   (word: string, amount: number): string;
-} = Fn.dual(2, (word: string, amount: number) => formsOf(word)?.[formIndex(amount)] ?? word);
+} = Fn.dual(2, (word: string, amount: number) => quantityForms(word)?.[formIndex(amount)] ?? word);
