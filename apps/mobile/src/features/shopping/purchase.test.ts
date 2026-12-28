@@ -414,6 +414,68 @@ describe("pack needs", () => {
     expect(packDraft(sizes)(packs())).toEqual({ count: "2", contents: "0,5", unit: "kg" });
   });
 
+  test("cups ask for their size, starting in millilitres when none is known", () => {
+    const cups = packs({ unit: "kelímek", amount: 1, due: 1 });
+    expect(isPackRow(cups)).toBe(true);
+    expect(tap(ids("p"))(cups)).toBeUndefined();
+    expect(packDraft([])(cups)).toEqual({ count: "1", contents: "", unit: "ml" });
+    expect(packDraft([{ amount: 150, unit: "g" }])(cups)).toEqual({
+      count: "1",
+      contents: "150",
+      unit: "g",
+    });
+  });
+
+  test("a prefilled cup unit reports nothing until a size is typed", () => {
+    const open = { count: "1", contents: "", unit: "ml", counted: "kelímek", error: "" };
+    expect(packFormState(open)).toEqual({
+      fault: "",
+      label: "Do košíku",
+      canBuy: false,
+      canSkip: true,
+    });
+    expect(packFormState({ ...open, unit: "" }).fault).toBe("");
+    expect(packFormState({ ...open, unit: "g" }).fault).toBe("Zadejte obsah kelímku.");
+    expect(packFormState({ ...open, contents: "0" }).fault).toBe("Obsah musí být větší než nula.");
+    expect(packFormState({ ...open, contents: "200" })).toEqual({
+      fault: "",
+      label: "Do košíku · 1 × 200 ml",
+      canBuy: true,
+      canSkip: true,
+    });
+    for (const unit of ["kelímek", "balení"])
+      expect(packFormState({ ...open, contents: "1", unit })).toMatchObject({
+        fault: "Obsah kelímku potřebuje jinou jednotku.",
+        canBuy: false,
+      });
+    // Packs prefill no unit, so a lone unit there was typed.
+    expect(packSizeBlank({ contents: "", unit: "ml" })).toBe(false);
+    // A pack can still hold cups.
+    expect(packSize({ contents: "4", unit: "kelímek" }).ok).toBe(true);
+    setLocale("uk");
+    expect(packFormState({ ...open, unit: "g" }).fault).toBe("Введіть вміст стаканчика.");
+  });
+
+  test("buying cups keeps the unit of the row, sized or skipped", () => {
+    const row = packs({ unit: "kelímek", amount: 1, due: 1 });
+    const draft = { count: "2", contents: "200", unit: "ml" };
+    const value = {
+      kind: "buy" as const,
+      item: "milk",
+      unit: "kelímek",
+      amount: 2,
+      purchase: "p-1",
+    };
+    expect(packPurchase({ row, draft, sized: true, id: ids("p") })).toEqual({
+      ok: true,
+      value: { ...value, pack: { amount: 200, unit: "ml" } },
+    });
+    expect(packPurchase({ row, draft, sized: false, id: ids("p") })).toEqual({ ok: true, value });
+    expect(
+      packPurchase({ row, draft: { ...draft, unit: "kelímek" }, sized: true, id: ids("p") }),
+    ).toEqual({ ok: false, error: "Obsah kelímku potřebuje jinou jednotku." });
+  });
+
   test("known sizes fill the size fields and show which one is typed", () => {
     const sizes = [
       { amount: 0.5, unit: "kg" },

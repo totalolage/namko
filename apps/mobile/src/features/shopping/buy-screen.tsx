@@ -14,6 +14,7 @@ import { param } from "../params";
 import { useHousehold } from "../session/hooks";
 import { CustomPackForm } from "./custom-screen";
 import { findRow } from "./list-view";
+import { copyFor } from "./pack-copy";
 import { PackNeedForm } from "./pack-form";
 import { isPackRow, type PurchaseChoice, purchaseOptions } from "./purchase";
 import { useRecordPurchase } from "./use-purchase";
@@ -138,10 +139,10 @@ function SizesView({ row, onCustom }: { readonly row: Row; readonly onCustom: ()
   );
 }
 
-/** A need counted in packs asks how many were taken and what one holds. */
+/** A need counted in packs or cups asks how many were taken and what one holds. */
 function PackSheet({ row }: { readonly row: Row }) {
   return (
-    <Sheet onClose={router.back} title={t("Kolik balení berete?", "Скільки упаковок берете?")}>
+    <Sheet onClose={router.back} title={copyFor(row.unit).title}>
       <PackNeedForm row={row} />
     </Sheet>
   );

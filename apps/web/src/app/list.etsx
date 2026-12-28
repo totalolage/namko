@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/core/src/enrichment";
 import { shoppingUnitGroups } from "../../../../packages/core/src/item-units";
 import { choiceLabel, conflictTitle } from "../../../../packages/core/src/locale";
+import { isCupUnit } from "../../../../packages/core/src/operations";
 import { knownPackSizes } from "../../../../packages/core/src/pack-sizes";
 import { locale, t } from "../locale";
 import type { Buy, PackSize, Projection, Row } from "../present";
@@ -479,29 +480,38 @@ const KnownPackSize = (props: { readonly size: PackSize; readonly units: Units }
   </Button>
 );
 
-/** How many packs, then one pack's contents: a known size, a new one, or none. */
+const packText = () => ({
+  title: t("Velikost balení", "Розмір упаковки"),
+  count: t("Počet balení", "Кількість упаковок"),
+  each: t("Obsah jednoho balení", "Вміст однієї упаковки"),
+  contents: t("Obsah balení", "Вміст упаковки"),
+});
+
+const cupText = () => ({
+  title: t("Velikost kelímku", "Розмір стаканчика"),
+  count: t("Počet kelímků", "Кількість стаканчиків"),
+  each: t("Obsah jednoho kelímku", "Вміст одного стаканчика"),
+  contents: t("Obsah kelímku", "Вміст стаканчика"),
+});
+
+/** How many packs or cups, then the contents of one: a known size, a new one, or none. */
 const PackChoices = (props: {
   readonly pack: Pack;
+  readonly text: ReturnType<typeof packText>;
   readonly known: readonly PackSize[];
   readonly units: Units;
   readonly error: string | null;
 }) => (
-  <Form
-    label={t("Velikost balení", "Розмір упаковки")}
-    onSubmit={Msg.SubmittedPackSize()}
-    class="flex flex-col gap-3"
-  >
+  <Form label={props.text.title} onSubmit={Msg.SubmittedPackSize()} class="flex flex-col gap-3">
     <Field
-      label={t("Počet balení", "Кількість упаковок")}
+      label={props.text.count}
       mode="decimal"
       value={props.pack.count}
       onInput={(value) => Msg.UpdatedPack({ field: "count", value })}
     />
     {props.known.length > 0 && (
       <fieldset class="flex flex-col gap-2">
-        <legend class="mb-2 text-sm font-semibold text-muted">
-          {t("Obsah jednoho balení", "Вміст однієї упаковки")}
-        </legend>
+        <legend class="mb-2 text-sm font-semibold text-muted">{props.text.each}</legend>
         <div class="flex flex-wrap gap-2">
           {Arr.map(props.known, (size) => (
             <KnownPackSize size={size} units={props.units} />
@@ -511,11 +521,7 @@ const PackChoices = (props: {
     )}
     <div class="grid grid-cols-2 gap-2">
       <Field
-        label={
-          props.known.length > 0
-            ? t("Jiný obsah", "Інший вміст")
-            : t("Obsah balení", "Вміст упаковки")
-        }
+        label={props.known.length > 0 ? t("Jiný obsah", "Інший вміст") : props.text.contents}
         mode="decimal"
         value={props.pack.size}
         onInput={(value) => Msg.UpdatedPack({ field: "size", value })}
@@ -567,10 +573,11 @@ const SizePicker = (props: ScreenProps) => {
           )}
         </p>
       )}
-      {pack !== null && (
+      {pack !== null && row !== undefined && (
         <PackChoices
           pack={pack}
-          known={knownPackSizes(props.shop.purchases, picker?.item ?? "")}
+          text={isCupUnit(row.unit) ? cupText() : packText()}
+          known={knownPackSizes(props.shop.purchases, row.item, row.unit)}
           units={props.shop.units}
           error={props.model.pickerError}
         />
