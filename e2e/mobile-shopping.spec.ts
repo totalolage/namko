@@ -896,6 +896,48 @@ async function tapOptionWithPrematureBlur(
   return result;
 }
 
+test.describe("shopping list touch scrolling", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a swipe stops at the last unchecked item and a second swipe reveals the basket", async ({
+    connectedPage: page,
+    household,
+    origin,
+  }) => {
+    await household.push([...apples, { kind: "join" }, buyApple(0)]);
+    await page.goto(`${origin}/app/`);
+    const list = page.getByLabel("Položky", { exact: true });
+    const offset = () => list.evaluate((node) => node.scrollTop);
+    await expect.poll(offset).toBeGreaterThan(300);
+    const edge = await offset();
+    await list.evaluate((node) => {
+      node.scrollTop -= 100;
+    });
+    await expect.poll(offset).toBe(edge - 100);
+    const box = await requireBox(list, "shopping list");
+    const session = await page.context().newCDPSession(page);
+    const swipe = async () => {
+      for (const distance of [0, 40, 100, 160, 220, 280]) {
+        await session.send("Input.dispatchTouchEvent", {
+          type: distance === 0 ? "touchStart" : "touchMove",
+          touchPoints: [{ x: box.x + 80, y: box.y + box.height - 30 - distance }],
+        });
+      }
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    try {
+      await swipe();
+      await expect.poll(offset).toBe(edge);
+      await sleep(350);
+      expect(await offset()).toBe(edge);
+      await swipe();
+      await expect(list.getByLabel("Vrátit Jablko 0", { exact: true })).toBeInViewport();
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
 test.describe("mobile shopping touch unit picker", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
