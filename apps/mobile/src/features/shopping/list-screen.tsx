@@ -182,6 +182,17 @@ interface PendingProps {
   readonly view: ListView;
 }
 
+function useTick(row: Row) {
+  const record = useRecordPurchase();
+  const photo = useRef<ComponentRef<typeof View>>(null);
+  const tick = () => {
+    const intent = tap(freshId)(row);
+    if (intent === undefined) openSizes(row);
+    else record(intent, photo.current?.getBoundingClientRect());
+  };
+  return { photo, tick };
+}
+
 function PendingRow({
   list,
   view,
@@ -190,8 +201,7 @@ function PendingRow({
 }: PendingProps & { readonly row: Row; readonly index: number }) {
   const send = useSend();
   const remove = useRemove();
-  const record = useRecordPurchase();
-  const photo = useRef<ComponentRef<typeof View>>(null);
+  const { photo, tick } = useTick(row);
   const displayName = useLocalizedName({
     kind: "ingredient",
     id: row.item,
@@ -211,11 +221,7 @@ function PendingRow({
       onEdit={() => openRow(row)}
       onDelete={() => remove(row)}
       onMove={move}
-      onTick={() => {
-        const intent = tap(freshId)(row);
-        if (intent === undefined) openSizes(row);
-        else record(intent, photo.current?.getBoundingClientRect());
-      }}
+      onTick={tick}
       photo={photoOf(list.itemPhotos, row.item, displayName, photo)}
     />
   );
@@ -350,16 +356,19 @@ function useArrivalOrder(basket: readonly Buy[]): readonly Buy[] {
   );
 }
 
+function useToast(basket: readonly Buy[], list: List) {
+  const receipt = useLatestPurchase(basket);
+  return receipt === undefined ? null : (
+    <PurchaseToast key={receipt.buy.purchase} {...receipt} list={list} />
+  );
+}
+
 /** L1 shared list, L7 bought and undo, L8 shopping together, L9 everything bought, S1, S2. */
 export function ListScreen() {
   const { list, membership, snapshot } = useHousehold();
   const view = listView(membership)(list);
   const basket = useArrivalOrder(view.basket);
-  const receipt = useLatestPurchase(basket);
-  const toast =
-    receipt === undefined ? null : (
-      <PurchaseToast key={receipt.buy.purchase} {...receipt} list={list} />
-    );
+  const toast = useToast(basket, list);
   const sync = syncView(snapshot.client)(list);
   const status = listStatus({
     view,
