@@ -40,7 +40,7 @@ import {
 } from "./home";
 
 const leaf = "#14573b";
-const mildInk = "#953221";
+const brandInk = "#a84300";
 
 /** Household landing dashboard with actionable recommendations, bottom-anchored on phones. */
 export function HomeScreen() {
@@ -166,14 +166,14 @@ function TilePhoto({
   readonly photo: string;
   readonly label: string;
   readonly fallback: "pot" | "bag";
-  readonly tone: "leaf" | "mild";
+  readonly tone: "leaf" | "brand";
 }) {
   const { manifest } = useEnrichment();
   const hasEnriched = resolveEntityAsset(manifest, entity.kind, entity.id, "icon") !== undefined;
   if (hasEnriched || photo !== "") {
     return <PhotoSurface compact rowSlot entity={entity} variant="icon" id={photo} label={label} />;
   }
-  return <Icon name={fallback} size={22} color={tone === "mild" ? mildInk : leaf} />;
+  return <Icon name={fallback} size={22} color={tone === "brand" ? brandInk : leaf} />;
 }
 
 function PantryTile({ item }: { readonly item: PantryCardItem }) {
@@ -191,7 +191,7 @@ function PantryTile({ item }: { readonly item: PantryCardItem }) {
           fallback="bag"
           label={title}
           photo={item.photo}
-          tone="mild"
+          tone="brand"
         />
       }
       meta={pantryTileMeta(item)}
@@ -221,7 +221,7 @@ function PantryStrip({ items }: { readonly items: readonly PantryCardItem[] }) {
     <StripSection
       count={formatNumber(items.length)}
       icon="shelves"
-      iconTone="mild"
+      iconTone="brand"
       linkLabel={t("Spíž", "Комора")}
       onLink={() => navigate("/restock")}
       title={t("Dochází", "Закінчується")}

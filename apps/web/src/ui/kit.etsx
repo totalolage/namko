@@ -4,6 +4,7 @@ import * as Arr from "effect/Array";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { languages } from "../../../../packages/core/src/locale";
+import { wordmarkSource } from "../../wordmark";
 import { locale, t } from "../locale";
 import type { Language } from "./language";
 import { RevealOption } from "./reveal.etsx";
@@ -36,11 +37,11 @@ export interface ButtonProps<M> {
 }
 
 const variants = {
-  primary: "bg-tomato text-white",
+  primary: "bg-brand text-ink",
   leaf: "bg-leaf text-white",
   secondary: "bg-sage text-ink",
   quiet: "bg-transparent text-ink",
-  danger: "bg-white text-tomato ring-1 ring-tomato",
+  danger: "bg-white text-danger ring-1 ring-danger",
   warn: "bg-white text-warn-ink",
   subtle: "bg-cream text-muted",
   link: "bg-transparent text-leaf font-bold text-sm",
@@ -108,7 +109,7 @@ const NotchedBorder = (props: {
     class={Html.classNames(
       "pointer-events-none absolute inset-0 m-0 min-w-0 rounded-xl border px-2 py-0 group-has-focus-visible:border-2 group-has-focus-visible:border-focus",
       props.invalid === true
-        ? "border-tomato"
+        ? "border-danger"
         : props.open === true
           ? "border-leaf"
           : "border-muted",
@@ -130,7 +131,7 @@ export const Field = <M = never>(props: FieldProps<M>) => {
           <span
             class={Html.classNames(
               outlinedLabelClass,
-              invalid ? "text-tomato" : "text-muted group-has-focus-visible:text-leaf",
+              invalid ? "text-danger" : "text-muted group-has-focus-visible:text-leaf",
             )}
           >
             {props.label}
@@ -153,7 +154,7 @@ export const Field = <M = never>(props: FieldProps<M>) => {
       </div>
       {props.hint !== undefined && <span class="text-muted">{props.hint}</span>}
       {invalid && (
-        <span role="alert" class="text-tomato">
+        <span role="alert" class="text-danger">
           {props.invalid}
         </span>
       )}
@@ -192,7 +193,7 @@ export const Textarea = <M = never>(props: TextareaProps<M>) => {
           for={props.id}
           class={Html.classNames(
             outlinedLabelClass,
-            invalid ? "text-tomato" : "text-muted group-has-focus-visible:text-leaf",
+            invalid ? "text-danger" : "text-muted group-has-focus-visible:text-leaf",
           )}
         >
           {props.label}
@@ -217,7 +218,7 @@ export const Textarea = <M = never>(props: TextareaProps<M>) => {
         </span>
       )}
       {errorId !== undefined && (
-        <span id={errorId} role="alert" class="text-tomato">
+        <span id={errorId} role="alert" class="text-danger">
           {props.invalid}
         </span>
       )}
@@ -856,7 +857,7 @@ export interface NoticeProps<M> {
 const tones = {
   info: "bg-sage text-ink",
   warning: "bg-cream text-ink ring-1 ring-line",
-  error: "bg-white text-tomato ring-1 ring-tomato",
+  error: "bg-white text-danger ring-1 ring-danger",
 } as const;
 
 export const Notice = <M = never>(props: NoticeProps<M>) => (
@@ -883,10 +884,9 @@ export const Form = <M = never>(props: FormProps<M>) => (
 );
 
 export const Brand = () => (
-  <span class="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-tomato">
-    <span aria-hidden="true" class="size-9 bg-logo bg-cover" />
-    {t("Ňamko", "Нямко")}
-  </span>
+  <picture>
+    <img src={wordmarkSource(locale)} alt={t("Ňamko", "Нямко")} class="h-10 w-auto max-w-none" />
+  </picture>
 );
 
 /** The standalone install page (A5), reachable without signing in. */

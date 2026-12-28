@@ -290,10 +290,10 @@ function RailTab({
         item.key === "/household" && "mt-auto",
       )}
     >
-      <Icon name={item.symbol} active={selected} color={selected ? "#b32315" : "#596358"} />
+      <Icon name={item.symbol} active={selected} color={selected ? "#a84300" : "#596358"} />
       <Text
         numberOfLines={1}
-        className={cn("text-rail font-bold", selected ? "text-current-tab" : "text-muted")}
+        className={cn("text-rail font-bold", selected ? "text-brand-ink" : "text-muted")}
       >
         {item.label()}
       </Text>
@@ -334,13 +334,13 @@ function PhoneTab({
       onPress={onPress}
       className="min-h-13.5 flex-1 items-center justify-center gap-1 py-2"
     >
-      <Icon name={item.symbol} active={selected} color={selected ? "#b32315" : "#596358"} />
+      <Icon name={item.symbol} active={selected} color={selected ? "#a84300" : "#596358"} />
       <Text
         numberOfLines={1}
         className={cn(
           "font-bold",
           compact ? "text-tab-compact" : "text-xs",
-          selected ? "text-current-tab" : "text-muted",
+          selected ? "text-brand-ink" : "text-muted",
         )}
       >
         {item.label()}
@@ -373,14 +373,14 @@ function HomeTabButton({
         className={cn(
           "items-center justify-center rounded-full border-2 shadow-sm",
           compact ? "size-16" : "size-17",
-          selected ? "border-white bg-action" : "border-outline bg-cream",
+          selected ? "border-white bg-brand" : "border-outline bg-cream",
         )}
       >
         <Icon
           name="home"
           size={compact ? 26 : 28}
           active={selected}
-          color={selected ? "#ffffff" : leaf}
+          color={selected ? "#222820" : leaf}
         />
       </Pressable>
     </View>

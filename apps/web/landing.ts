@@ -1,6 +1,7 @@
 import * as Str from "effect/String";
 import type { Connect, Plugin } from "vite";
 import { type Locale, requestLocale, translate } from "../../packages/core/src/locale";
+import { wordmarkSource } from "./wordmark";
 
 const copy = new Map<string, readonly [string, string]>([
   [
@@ -30,8 +31,8 @@ const copy = new Map<string, readonly [string, string]>([
   ["open", ["Otevřít aplikaci", "Відкрити застосунок"]],
   ["download", ["Stáhnout pro Android", "Завантажити для Android"]],
   ["list", ["Na nákup", "До магазину"]],
-  ["tomatoes", ["Rajčata", "Помідори"]],
-  ["grams", ["500 g", "500 г"]],
+  ["oranges", ["Pomeranče", "Апельсини"]],
+  ["grams", ["1 kg", "1 кг"]],
   ["cheese", ["Mozzarella", "Моцарела"]],
   ["pieces", ["2 ks", "2 шт."]],
   ["basil", ["Bazalka", "Базилік"]],
@@ -63,6 +64,7 @@ const copy = new Map<string, readonly [string, string]>([
     ],
   ],
   ["brand", ["Ňamko", "Нямко"]],
+  ["wordmark", [wordmarkSource("cs"), wordmarkSource("uk")]],
   ["switchTo", ["Українська", "Čeština"]],
 ]);
 const token = /\{\{(\w+)\}\}/u;

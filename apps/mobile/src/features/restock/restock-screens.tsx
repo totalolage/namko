@@ -65,7 +65,7 @@ function SuggestionRow({ suggestion }: { readonly suggestion: Suggestion }) {
           label={t("Nenabízet", "Не пропонувати")}
           onPress={() => send(skipIntent(true)(row))}
           size="fit"
-          variant="mild"
+          variant="plain"
         />
       </Pair>
     </Section>

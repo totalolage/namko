@@ -214,7 +214,7 @@ const RequestLine = (props: { readonly request: Request }) => {
       </Button>
       <Button
         size="compact"
-        variant="danger"
+        variant="secondary"
         label={t(`Odmítnout ${label(request)}`, `Відхилити ${label(request)}`)}
         onClick={Msg.ClickedDecide({ request: request.id, decision: "decline" })}
       >

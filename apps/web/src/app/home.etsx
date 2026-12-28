@@ -53,7 +53,7 @@ const heroSurface: Readonly<
   Record<HeroTone, { readonly box: string; readonly iconBox: string; readonly sub: string }>
 > = {
   sage: { box: "bg-sage text-ink", iconBox: "bg-white text-leaf", sub: "text-leaf" },
-  white: { box: "bg-white text-ink", iconBox: "bg-cream text-tomato", sub: "text-muted" },
+  white: { box: "bg-white text-ink", iconBox: "bg-cream text-brand-ink", sub: "text-muted" },
   warn: { box: "bg-warn text-warn-ink", iconBox: "bg-white text-warn-ink", sub: "text-warn-ink" },
 };
 
@@ -119,7 +119,7 @@ const PantryTile = (props: {
     >
       <div class="flex items-center gap-2">
         {src === "" ? (
-          <Glyph name="shelves" class="size-7 text-tomato" />
+          <Glyph name="shelves" class="size-7 text-brand-ink" />
         ) : (
           <Photo src={src} alt="" size="icon" />
         )}
@@ -165,7 +165,7 @@ const StripBlock = (props: {
   return (
     <section aria-label={t("Dochází", "Закінчується")} class="flex flex-col gap-2">
       <div class="flex items-center gap-2">
-        <Glyph name="shelves" class="text-tomato" />
+        <Glyph name="shelves" class="text-brand-ink" />
         <h2 class="text-base font-extrabold">{t("Dochází", "Закінчується")}</h2>
         <span class="text-sm font-bold tabular-nums text-muted">
           {numberText(strip.items.length)}

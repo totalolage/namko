@@ -14,7 +14,7 @@ Pick meals together, check what’s missing at home and shop from a shared list 
 
 Use **Ňamko** in Czech, **Нямко** in Ukrainian and **Namko** for technical references.
 
-Both wordmarks use playful, forward-slanting red lettering. The final **o** doubles as a piece of fruit with a green leaf. The shared [app icon](assets/namko.svg) uses that red **o** on cream, as shown on the left of the [concept sheet](assets/namko-concepts.png).
+Both wordmarks use playful, forward-slanting orange lettering. The final **o** is a cut orange with a green leaf. The shared [app icon](assets/namko.svg) uses that orange on cream. The letters come from the earlier red [concept sheet](assets/namko-concepts.png). To redraw the wordmarks and icons, run `python3 scripts/brand/generate.py`.
 
 Created in [T3 Code](https://t3.codes).
 

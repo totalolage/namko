@@ -202,7 +202,7 @@ const LinkPreview = (props: { readonly state: LinkState }) => (
     aria-live="polite"
     class={
       props.state.kind === "error"
-        ? "flex flex-col gap-2 rounded-2xl bg-white p-4 text-tomato ring-1 ring-tomato"
+        ? "flex flex-col gap-2 rounded-2xl bg-white p-4 text-danger ring-1 ring-danger"
         : "flex flex-col gap-2 rounded-2xl bg-sage p-4 text-leaf"
     }
   >

@@ -314,7 +314,7 @@ function Deciding(props: {
             disabled={pending}
             label={t("Zamítnout", "Відхилити")}
             onPress={() => act("decline")}
-            variant="mild"
+            variant="plain"
           />
         </>
       }
@@ -395,7 +395,7 @@ function ConfirmRemoval(props: {
             disabled={props.pending}
             label={t(`Odebrat: ${preview.member.name}`, `Видалити: ${preview.member.name}`)}
             onPress={props.remove}
-            variant="mild"
+            variant="danger"
           />
           <Button label={t("Zrušit", "Скасувати")} onPress={router.back} variant="plain" />
         </>

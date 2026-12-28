@@ -143,7 +143,7 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
             )}
           </p>
           <a
-            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-tomato px-4 py-2 font-semibold text-cream"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-4 py-2 font-semibold text-ink"
             href="/?desktop=1"
           >
             {t("Aktualizovat", "Оновити")}

@@ -35,7 +35,6 @@
     margin-inline: auto;
   }
   header,
-  .wordmark,
   a,
   .actions {
     display: flex;
@@ -45,12 +44,6 @@
   header {
     justify-content: space-between;
     padding-block: 1.6rem;
-  }
-  .wordmark {
-    font-size: 2rem;
-    color: var(--color-tomato);
-    font-weight: 1000;
-    letter-spacing: -0.05em;
   }
   a {
     min-block-size: 2.8rem;
@@ -101,8 +94,8 @@
     background: var(--color-sage);
   }
   .actions a:first-child {
-    background: var(--color-tomato);
-    color: white;
+    background: var(--color-brand);
+    color: var(--color-ink);
   }
   .actions a:hover {
     background: var(--color-leaf);
@@ -214,10 +207,8 @@
       padding-block: 1rem;
     }
     .wordmark {
-      font-size: 1.6rem;
-    }
-    .wordmark img {
-      inline-size: 2.4rem;
+      block-size: 2.5rem;
+      inline-size: auto;
     }
     main,
     section > div {

@@ -1218,7 +1218,10 @@ describe("cookbook", () => {
           );
           s.click(button("Kuchařka"));
           s.expect(button("Domácí bramboráky")).toExist();
-          s.expect(Locator.tag("img")).toHaveAttribute("src", "blob:hero-1");
+          s.expect(Locator.inside(Locator.tag("li"), Locator.tag("img"))).toHaveAttribute(
+            "src",
+            "blob:hero-1",
+          );
 
           s.click(button("Domácí bramboráky"));
           s.expect(Locator.inside(dialog("Domácí bramboráky"), Locator.tag("img"))).toHaveAttribute(
