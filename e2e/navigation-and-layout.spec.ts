@@ -258,11 +258,11 @@ test.describe("mobile shell, responsive navigation and rail motion", () => {
 
     await page.getByRole("tab", { name: "Kuchařka" }).click();
     await page.getByText("Bramboráky", { exact: true }).click();
-    const planButton = page.getByRole("button", { name: "Přidat Bramboráky do plánu" });
-    await expectCtaClearsHome(planButton, 844);
+    const pickButton = page.getByRole("button", { name: "Vybrat Bramboráky", exact: true });
+    await expectCtaClearsHome(pickButton, 844);
 
     await page.setViewportSize({ width: 320, height: 640 });
-    await expectCtaClearsHome(planButton, 640);
+    await expectCtaClearsHome(pickButton, 640);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("tab", { name: "Nákup" }).click();
@@ -315,6 +315,6 @@ test.describe("deep links into app routes", () => {
   test("opens /app/restock directly on pantry tab", async ({ connectedPage: page, origin }) => {
     await page.goto(`${origin}/app/restock`);
     await expect(page.getByRole("tab", { name: "Spíž", selected: true })).toBeVisible();
-    await expect(page.getByText("Doplnit zásoby", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Spíž", exact: true })).toBeVisible();
   });
 });

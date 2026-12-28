@@ -47,8 +47,9 @@ describe.skipIf(Option.isNone(realDatabase))("real PostgreSQL contention", () =>
     membership,
     trip: 0,
     at: 1,
-    kind: "unit",
-    unit: "balení",
+    kind: "remove",
+    item: "milk",
+    unit: "l",
   });
   const push = (email: string, membership: string, operations: ReadonlyArray<Schema.Json>) =>
     harness.as(email).call("POST", "/api/sync/push", { membership, operations: [...operations] });
