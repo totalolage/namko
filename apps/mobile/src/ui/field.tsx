@@ -229,15 +229,23 @@ function Suggestions(props: {
 const noOptions: readonly MenuOption[] = [];
 const nothing = () => undefined;
 
+function useSheetFocus(focus: ReturnType<typeof fieldFocus>, input: RefObject<Input | null>) {
+  useEffect(() => {
+    if (focus !== "onShow") return;
+    // Give Android a full layout frame to transfer keyboard control to the modal.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => input.current?.focus());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus, input]);
+}
+
 function FieldInput(
   props: FieldProps & { readonly box: Combobox; readonly input: RefObject<Input | null> },
 ) {
   const { label, multiline = false, keyboard = "text", dropdown = false, box, input } = props;
   const focus = fieldFocus({ autoFocus: props.autoFocus, shown: useContext(AndroidSheetShown) });
-  // Android can focus on attach before the modal window accepts keyboard requests.
-  useEffect(() => {
-    if (focus === "onShow") input.current?.focus();
-  }, [focus, input]);
+  useSheetFocus(focus, input);
   return (
     <TextInput
       accessibilityLabel={label}
