@@ -3,7 +3,8 @@ import * as Fn from "effect/Function";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import { packUnit } from "./operations";
-import { formsOf, hasForm, inflect, lemmas } from "./unit-forms";
+import { formIndex, quantityForms } from "./quantity-forms";
+import { hasForm, lemmas } from "./unit-forms";
 import {
   type Edge,
   join,
@@ -246,8 +247,13 @@ export const unitLabel: {
   if (amount === null) return nameOf(unit);
   const word = catalog.display.get(unit) ?? unit;
   const seed = seedOf.get(word);
-  if (seed === undefined) return inflect(word, amount);
-  return seed.symbol ? seed.unit : inflect(seed.name, amount);
+  if (seed?.symbol === true) return seed.unit;
+  const name = seed?.name ?? word;
+  const forms = quantityForms(name);
+  if (forms === undefined) return name;
+  // Keep the distinction between unconfirmed spellings in the link directory.
+  if (forms[0] !== name && catalog.global.has(forms[0]) && hasForm(forms[0], name)) return name;
+  return forms[formIndex(amount)];
 });
 
 const smaller = (catalog: UnitCatalog, own: Measure) => {
@@ -279,7 +285,9 @@ export const unitDetail: {
   (unit: string): (catalog: UnitCatalog) => string;
   (catalog: UnitCatalog, unit: string): string;
 } = Fn.dual(2, (catalog: UnitCatalog, unit: string) => {
-  const forms = Arr.filter(Arr.take(Arr.drop(formsOf(unit) ?? [], 1), 2), (form) => form !== unit);
+  const labels = quantityForms(unit);
+  const forms =
+    labels?.[0] === unit ? Arr.filter([labels[1], labels[2]], (form) => form !== unit) : [];
   const own = seedOf.get(unit)?.detail ?? forms;
   return Arr.join(Arr.dedupe([...own, ...conversion(catalog, unit)]), " · ");
 });
