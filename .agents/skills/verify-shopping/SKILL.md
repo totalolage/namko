@@ -46,3 +46,5 @@ At c31eda6 shopping.model and shopping.replay remain in sync. The visible unit c
 At 2d7b6ce `shopping.model` and `shopping.replay` remain in sync: only the comment on `NewOperation` changed in packages/core/src/operations.ts. The server now accepts legacy unmeasured buys from an outbox, a shape the projection already handled.
 
 At 3fbb515 shopping.model and shopping.replay remain in sync. Czech -ík forms affect quantity labels and search aliases only. They leave conversion links and purchase replay unchanged. The unit catalog tests exercise saved spellings outside the bounded model. In a scratch copy, forgetting a prior undo on buy failed the replay.
+
+At f601dff shopping.model and shopping.replay remain in sync. MorphoDiTa supplies display labels and search terms outside the bounded model. Existing spelling relations still govern link validation and replay. The catalog regression preserves a 1:2 pytel/pytle link even though the dictionary recognizes both forms. The replay caught a scratch mutation forgetting prior undos on buy.
