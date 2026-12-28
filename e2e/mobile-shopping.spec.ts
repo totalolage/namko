@@ -348,9 +348,9 @@ test.describe("mobile shopping interactions", () => {
     await expect(tick(1)).toBeVisible();
     await expect(toast).toHaveCount(0);
     await tick(1).click();
-    await expect(toast).toHaveAccessibleName("V košíku: Jablko 1. Vrátit");
+    await expect(toast).toHaveAccessibleName("V košíku: Jablko 1. Klepnutím vrátíte");
     await tick(2).click();
-    await expect(toast).toHaveAccessibleName("V košíku: Jablko 2. Vrátit");
+    await expect(toast).toHaveAccessibleName("V košíku: Jablko 2. Klepnutím vrátíte");
     await expect(page.getByRole("button", { name: "Dokončit nákup" })).toBeVisible();
     await toast.click();
     await expect(tick(2)).toBeVisible();
@@ -361,6 +361,41 @@ test.describe("mobile shopping interactions", () => {
     await expect(toast).toHaveCount(0);
     await expect(page.getByLabel("Vrátit Jablko 2", { exact: true })).toBeAttached();
   });
+
+  for (const width of [320, 412]) {
+    test(`the purchase toast floats over the list at ${width}px and leaves the footer alone`, async ({
+      connectedPage: page,
+      household,
+      origin,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await household.push([...apples, { kind: "join" }]);
+      await page.goto(`${origin}/app/`);
+      const list = page.getByLabel("Položky", { exact: true });
+      const add = page.getByRole("button", { name: "Přidat položku" });
+      const toast = page.getByRole("button", { name: purchaseNotice });
+      const row = (index: number) => list.getByLabel(`Koupeno Jablko ${index}`, { exact: true });
+      await expect(row(23)).toBeInViewport();
+      const box = async (target: Locator) => {
+        const bounds = await target.boundingBox();
+        if (bounds === null) throw new Error("Expected a visible element");
+        return bounds;
+      };
+      const before = { add: await box(add), list: await box(list) };
+      await row(20).click();
+      await expect(toast).toBeVisible();
+      await sleep(500);
+      expect({ add: await box(add), list: await box(list) }).toEqual(before);
+      const bounds = await box(toast);
+      expect(bounds.y + bounds.height).toBeLessThan(before.add.y);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 64);
+      await page.screenshot({ path: test.info().outputPath("toast.png") });
+      // The tick circle beside the toast still works while the toast is showing.
+      const last = await box(row(23));
+      await page.mouse.click(last.x + last.width - 24, last.y + last.height / 2);
+      await expect(toast).toHaveAccessibleName("V košíku: Jablko 23. Klepnutím vrátíte");
+    });
+  }
 
   test("quick ticks in the upper half keep the rows below in place", async ({
     connectedPage: page,
@@ -815,7 +850,9 @@ test.describe("mobile shopping interactions", () => {
     await expect(dialog).toBeHidden();
     await expect(list.getByLabel("Vrátit Mouka", { exact: true })).toContainText("1 × 500 g");
 
-    await expect(page.getByRole("button", { name: "V košíku: Mouka. Vrátit" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "V košíku: Mouka. Klepnutím vrátíte" }),
+    ).toBeVisible();
 
     // The remaining pack offers the size just bought and can go without one.
     await expect(flour).toContainText("1 balení");

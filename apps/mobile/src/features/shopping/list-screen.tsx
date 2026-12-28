@@ -330,10 +330,8 @@ function footerAction({ view, status }: StatusProps) {
   return status.conflict ? <ConflictButton /> : undefined;
 }
 
-function Footer(status: { readonly action: ReactNode; readonly toast: ReactNode }) {
+function Footer({ action }: { readonly action: ReactNode }) {
   const { width } = useWindowDimensions();
-  const action = status.action;
-  const slot = action ?? status.toast;
   return (
     <View
       className={cn(
@@ -341,8 +339,8 @@ function Footer(status: { readonly action: ReactNode; readonly toast: ReactNode 
         pageMetrics(width).footer,
       )}
     >
-      <AddButton compact={slot !== null} />
-      {slot !== null && <View className="flex-1">{slot}</View>}
+      <AddButton compact={action !== undefined} />
+      {action !== undefined && <View className="flex-1">{action}</View>}
     </View>
   );
 }
@@ -389,11 +387,9 @@ export function ListScreen() {
           rows={Arr.map(view.outstanding, rowKey)}
           todo={<Todo list={list} view={view} />}
         />
-        {action !== undefined && toast !== null && (
-          <View className="absolute bottom-2 inset-x-4">{toast}</View>
-        )}
+        {toast}
       </View>
-      <Footer toast={toast} action={action} />
+      <Footer action={action} />
     </View>
   );
 }
