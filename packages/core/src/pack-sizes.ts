@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import * as Fn from "effect/Function";
 import type { Buy } from "./history";
 import { isCupUnit, packUnit } from "./operations";
@@ -27,4 +28,4 @@ function known(purchases: readonly Buy[], item: string, unit = packUnit): readon
 export const knownPackSizes: {
   (item: string, unit?: string): (purchases: readonly Buy[]) => readonly PackSize[];
   (purchases: readonly Buy[], item: string, unit?: string): readonly PackSize[];
-} = Fn.dual((args) => Array.isArray(args[0]), known);
+} = Fn.dual((args) => Arr.isArray(args[0]), known);
