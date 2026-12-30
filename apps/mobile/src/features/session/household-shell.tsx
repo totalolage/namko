@@ -205,7 +205,7 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
 }
 
 function Shell({ children }: { readonly children: ReactNode }) {
-  const { membership } = useSession().client;
+  const { membership, offline } = useSession().client;
   const path = usePathname();
   useSmartLaunch(path);
   const current = sectionFor(path);
@@ -225,6 +225,7 @@ function Shell({ children }: { readonly children: ReactNode }) {
       {menuTop !== undefined && (
         <AccountMenu
           directory={directory.directory}
+          offline={offline}
           onClose={() => setMenuTop(undefined)}
           top={menuTop}
         />

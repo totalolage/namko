@@ -27,11 +27,17 @@ function known({ name, email }: Member): AccountIdentity {
   };
 }
 
-/** Who is signed in. Until a directory has loaded, only that it is a Google account. */
-export const accountIdentity = (directory: Directory | undefined): AccountIdentity =>
-  Arr.findFirst(directory?.members ?? [], (m) => m.membership === directory?.me).pipe(
-    Option.match({ onNone: unknownAccount, onSome: known }),
-  );
+/** Who is signed in. Offline or before a directory loads, only that it is a Google account. */
+export const accountIdentity = (input: {
+  readonly directory: Directory | undefined;
+  readonly offline: boolean;
+}): AccountIdentity =>
+  input.offline
+    ? unknownAccount()
+    : Arr.findFirst(
+        input.directory?.members ?? [],
+        (m) => m.membership === input.directory?.me,
+      ).pipe(Option.match({ onNone: unknownAccount, onSome: known }));
 
 /** The installed app's version. The web build updates itself, so it shows none. */
 export const installedVersion = (input: {

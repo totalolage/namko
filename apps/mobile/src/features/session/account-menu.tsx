@@ -44,10 +44,16 @@ function SignOut() {
   );
 }
 
-function AccountContent({ directory }: { readonly directory: Directory | undefined }) {
+function AccountContent({
+  directory,
+  offline,
+}: {
+  readonly directory: Directory | undefined;
+  readonly offline: boolean;
+}) {
   return (
     <>
-      <IdentityCard {...accountIdentity(directory)} />
+      <IdentityCard {...accountIdentity({ directory, offline })} />
       <Group label="Jazyk · Мова">
         <LanguageChoice />
       </Group>
@@ -63,17 +69,19 @@ function AccountContent({ directory }: { readonly directory: Directory | undefin
 /** What belongs to this person and device rather than the household. */
 export function AccountMenu({
   directory,
+  offline,
   top,
   onClose,
 }: {
   readonly directory: Directory | undefined;
+  readonly offline: boolean;
   /** Where the card starts on a wide window, below the header button. */
   readonly top: number;
   readonly onClose: () => void;
 }) {
   const rail = hasRail(useWindowDimensions().width);
   const title = t("Účet a zařízení", "Обліковий запис і пристрій");
-  const content = <AccountContent directory={directory} />;
+  const content = <AccountContent directory={directory} offline={offline} />;
   return rail ? (
     <Popover label={title} onClose={onClose} top={top}>
       {content}

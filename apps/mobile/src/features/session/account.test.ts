@@ -3,6 +3,7 @@ import { setLocale } from "../../locale";
 import type { Directory } from "../household/api";
 import { accountIdentity, installedVersion } from "./account";
 import { availability } from "./availability";
+import { directoryView, retainDirectory } from "./household-requests";
 
 afterEach(() => setLocale("cs"));
 
@@ -26,12 +27,12 @@ const directory = (name: string): Directory => ({
 });
 
 test("the account card shows the signed-in member rather than the first one", () => {
-  expect(accountIdentity(directory("Filip Kalný"))).toEqual({
+  expect(accountIdentity({ directory: directory("Filip Kalný"), offline: false })).toEqual({
     initial: "F",
     name: "Filip Kalný",
     detail: "filip@x.cz",
   });
-  expect(accountIdentity(directory(" "))).toEqual({
+  expect(accountIdentity({ directory: directory(" "), offline: false })).toEqual({
     initial: "F",
     name: "filip@x.cz",
     detail: "",
@@ -44,10 +45,45 @@ test("an unknown account falls back to its provider", () => {
     name: "Účet Google",
     detail: "Podrobnosti po připojení",
   };
-  expect(accountIdentity(undefined)).toEqual(unknown);
-  expect(accountIdentity({ ...directory("Filip"), me: "gone" })).toEqual(unknown);
+  expect(accountIdentity({ directory: undefined, offline: false })).toEqual(unknown);
+  expect(
+    accountIdentity({ directory: { ...directory("Filip"), me: "gone" }, offline: false }),
+  ).toEqual(unknown);
   setLocale("uk");
-  expect(accountIdentity(undefined).name).toBe("Обліковий запис Google");
+  expect(accountIdentity({ directory: undefined, offline: false }).name).toBe(
+    "Обліковий запис Google",
+  );
+});
+
+test("disconnecting falls back to the generic account card while retaining the directory, and reconnecting restores it", () => {
+  const loaded = retainDirectory({
+    previous: undefined,
+    next: directory("Filip Kalný"),
+    membership: "f",
+  });
+  const online = directoryView({ directory: loaded, offline: false, status: "done" });
+  expect(accountIdentity({ directory: online.directory, offline: false })).toEqual({
+    initial: "F",
+    name: "Filip Kalný",
+    detail: "filip@x.cz",
+  });
+
+  const retained = retainDirectory({ previous: loaded, next: undefined, membership: "f" });
+  const disconnected = directoryView({ directory: retained, offline: true, status: "done" });
+  expect(disconnected.directory).toBe(loaded);
+  expect(disconnected.state).toBe("stale");
+  expect(accountIdentity({ directory: disconnected.directory, offline: true })).toEqual({
+    initial: "",
+    name: "Účet Google",
+    detail: "Podrobnosti po připojení",
+  });
+
+  const reconnected = directoryView({ directory: retained, offline: false, status: "done" });
+  expect(accountIdentity({ directory: reconnected.directory, offline: false })).toEqual({
+    initial: "F",
+    name: "Filip Kalný",
+    detail: "filip@x.cz",
+  });
 });
 
 test("only the installed Android app shows a version", () => {
