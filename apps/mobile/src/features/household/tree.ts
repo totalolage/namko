@@ -5,38 +5,45 @@ import * as Str from "effect/String";
 import { t } from "../../locale";
 import type { DecisionOutcome, Directory, Invitation, Member, RemoveOutcome } from "./api";
 
-/** A member placed in the invitation tree, with who invited them. */
-export interface TreeRow {
+/** A member with who invited them and the people they admitted. */
+export interface TreeNode {
   readonly member: Member;
-  readonly depth: number;
   readonly parentName: string | undefined;
   readonly me: boolean;
+  readonly children: readonly TreeNode[];
 }
 
 const byName = Order.mapInput(Order.String, (member: Member) => member.name);
 
-/** Root first, each member followed by the people they admitted. */
-export function memberTree(directory: Directory): TreeRow[] {
+/** The root first, each member holding the people they admitted by name. */
+export function memberTree(directory: Directory): readonly TreeNode[] {
   const names = new Map(Arr.map(directory.members, (m) => [m.membership, m.name] as const));
-  const rows: TreeRow[] = [];
-  const visit = (parent: string | null, depth: number) => {
-    const children = Arr.sort(
-      Arr.filter(directory.members, (m) => m.parent === parent),
-      byName,
-    );
-    for (const member of children) {
-      rows.push({
+  const admittedBy = (parent: string | null): readonly TreeNode[] =>
+    Arr.map(
+      Arr.sort(
+        Arr.filter(directory.members, (m) => m.parent === parent),
+        byName,
+      ),
+      (member) => ({
         member,
-        depth,
         parentName: member.parent === null ? undefined : names.get(member.parent),
         me: member.membership === directory.me,
-      });
-      if (depth < directory.members.length) visit(member.membership, depth + 1);
-    }
-  };
-  visit(null, 0);
-  return rows;
+        children: admittedBy(member.membership),
+      }),
+    );
+  return admittedBy(null);
 }
+
+/** Deeper levels keep their parent's indent so names stay readable on a phone. */
+const deepestIndent = 4;
+
+export const indentsChildren = (depth: number) => depth < deepestIndent;
+
+/** The founder's address, or who admitted the member. */
+export const memberDetail = ({ member, parentName }: TreeNode) =>
+  parentName === undefined
+    ? member.email
+    : t(`Pozval(a) ${parentName}`, `Запросив(ла) ${parentName}`);
 
 /** What removing a member changes: their children move up and their invitations lapse (H4). */
 export interface RemovalPreview {

@@ -99,10 +99,11 @@ function ActiveHome({
 
 function HeroCards({ heroes }: { readonly heroes: readonly ActionRecommendation[] }) {
   const navigate = useTabNavigation();
+  const requests = usePendingRequests();
   return (
     <>
       {Arr.map(heroes, (rec) => {
-        const card = heroPresentation(rec);
+        const card = heroPresentation({ rec, requests });
         return (
           <HeroActionCard
             key={card.key}
@@ -131,8 +132,9 @@ function SecondaryRows({
   readonly topRule: "show" | "omit";
 }) {
   const navigate = useTabNavigation();
+  const requests = usePendingRequests();
   const rows: readonly FlatRowItem[] = Arr.map(items, (rec) => {
-    const item = secondaryPresentation(rec);
+    const item = secondaryPresentation({ rec, requests });
     return {
       key: item.key,
       icon: item.icon,
@@ -148,7 +150,7 @@ function openDestination(
   destination: HomeDestination,
   navigateTab: ReturnType<typeof useTabNavigation>,
 ) {
-  if (destination === "/list" || destination === "/restock" || destination === "/household") {
+  if (destination === "/list" || destination === "/restock") {
     navigateTab(destination);
     return;
   }

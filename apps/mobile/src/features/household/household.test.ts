@@ -12,11 +12,14 @@ import { type Directory, decide, invite, members, remove } from "./api";
 import {
   decisionView,
   findRequest,
+  indentsChildren,
+  memberDetail,
   memberTree,
   normalizeEmail,
   removalMessage,
   removalNote,
   removalPreview,
+  type TreeNode,
   validEmail,
 } from "./tree";
 
@@ -160,13 +163,30 @@ const must = <A>(value: A | undefined): A => {
 };
 
 describe("invitation tree", () => {
-  test("orders the root first with each member under their inviter", () => {
-    const rows = memberTree(directory);
-    expect(Arr.map(rows, (r) => [r.member.name, r.depth, r.parentName ?? "", r.me])).toEqual([
-      ["Filip", 0, "", true],
-      ["Olena", 1, "Filip", false],
-      ["Marta", 2, "Olena", false],
+  test("nests each member under their inviter, siblings by name", () => {
+    const outline = (nodes: readonly TreeNode[]): unknown =>
+      Arr.map(nodes, (n) => [n.member.name, memberDetail(n), n.me, outline(n.children)]);
+    expect(outline(memberTree(directory))).toEqual([
+      [
+        "Filip",
+        "f@x.cz",
+        true,
+        [["Olena", "Pozval(a) Filip", false, [["Marta", "Pozval(a) Olena", false, []]]]],
+      ],
     ]);
+    const [root] = memberTree({
+      ...directory,
+      members: [
+        ...directory.members,
+        { ...must(directory.members[0]), membership: "a", name: "Adam", parent: "f" },
+      ],
+    });
+    expect(Arr.map(must(root).children, (n) => n.member.name)).toEqual(["Adam", "Olena"]);
+    expect(memberTree({ ...directory, members: [] })).toEqual([]);
+  });
+
+  test("branches stop indenting before names run out of room", () => {
+    expect(Arr.map([0, 3, 4, 9], indentsChildren)).toEqual([true, true, false, false]);
   });
 
   test("removal moves children to the removed member's parent and lapses their invitations", () => {

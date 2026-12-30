@@ -121,7 +121,7 @@ const Units = (props: UnitsProps) => {
   const { create } = unitLookup(props.shop.units)(props.units.query);
   return (
     <div class="contents">
-      <Back onClick={Msg.ClosedUnits()} />
+      <Back onClick={Msg.SelectedHouseholdView({ view: "hub" })} />
       {props.units.saved !== null && <Notice tone="info">{props.units.saved}</Notice>}
       <Field
         label={t("Hledat jednotku", "Шукати одиницю")}

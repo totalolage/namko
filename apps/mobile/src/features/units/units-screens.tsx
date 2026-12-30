@@ -14,9 +14,11 @@ import {
 import { unitOptionsOf } from "../../../../../packages/core/src/unit-lookup";
 import { t } from "../../locale";
 import { Button } from "../../ui/button";
+import type { ButtonSize } from "../../ui/button-layout";
 import { Field } from "../../ui/field";
 import { Page } from "../../ui/layout";
 import { Note } from "../../ui/note";
+import { Panel } from "../../ui/panel";
 import { Row, Section } from "../../ui/rows";
 import { Select } from "../../ui/select";
 import { Text } from "../../ui/text";
@@ -64,8 +66,7 @@ function Suggestion(props: { readonly from: string; readonly to: string }) {
   );
 }
 
-/** U1: household units with search, suggested links and a way to add or link units. */
-export function UnitsScreen() {
+function useUnitSearch() {
   const { list } = useHousehold();
   const [query, setQuery] = useState("");
   const shown = unitDirectory({
@@ -74,24 +75,32 @@ export function UnitsScreen() {
     suggestions: unitSuggestions(list.units),
     query,
   });
+  return { units: list.units, query, setQuery, shown };
+}
+
+type UnitSearch = ReturnType<typeof useUnitSearch>;
+
+function UnitsActions({ query, size }: { readonly query: string; readonly size: ButtonSize }) {
   return (
-    <Page
-      footer={
-        <>
-          <Button
-            label={t("Propojit jednotky", "Пов’язати одиниці")}
-            onPress={() => router.push("/unit-link")}
-          />
-          <Button
-            label={t("+ Přidat jednotku", "+ Додати одиницю")}
-            onPress={() => router.push({ pathname: "/unit-add", params: { name: query } })}
-            variant="plain"
-          />
-        </>
-      }
-      onBack={router.back}
-      title={t("Jednotky", "Одиниці")}
-    >
+    <>
+      <Button
+        label={t("Propojit jednotky", "Пов’язати одиниці")}
+        onPress={() => router.push("/unit-link")}
+        size={size}
+      />
+      <Button
+        label={t("+ Přidat jednotku", "+ Додати одиницю")}
+        onPress={() => router.push({ pathname: "/unit-add", params: { name: query } })}
+        size={size}
+        variant="plain"
+      />
+    </>
+  );
+}
+
+function UnitsBody({ units, query, setQuery, shown }: UnitSearch) {
+  return (
+    <>
       <Field
         label={t("Hledat jednotku", "Шукати одиницю")}
         onChangeText={setQuery}
@@ -108,14 +117,44 @@ export function UnitsScreen() {
       <Section>
         {Arr.map(shown.units, (unit) => (
           <Row
-            detail={unitDetail(list.units, unit)}
+            detail={unitDetail(units, unit)}
             key={unit}
             onPress={() => router.push({ pathname: "/unit-link", params: { from: unit } })}
-            title={unitLabel(list.units, unit, null)}
+            title={unitLabel(units, unit, null)}
           />
         ))}
       </Section>
+    </>
+  );
+}
+
+/** U1: household units with search, suggested links and a way to add or link units. */
+export function UnitsScreen() {
+  const search = useUnitSearch();
+  return (
+    <Page
+      footer={<UnitsActions query={search.query} size="full" />}
+      onBack={router.back}
+      title={t("Jednotky", "Одиниці")}
+    >
+      <UnitsBody {...search} />
     </Page>
+  );
+}
+
+export function UnitsPanel() {
+  const search = useUnitSearch();
+  return (
+    <Panel
+      footer={<UnitsActions query={search.query} size="fit" />}
+      subtitle={t(
+        "Názvy, zkratky a vztahy mezi jednotkami",
+        "Назви, скорочення та зв’язки між одиницями",
+      )}
+      title={t("Jednotky a převody", "Одиниці та перерахунки")}
+    >
+      <UnitsBody {...search} />
+    </Panel>
   );
 }
 

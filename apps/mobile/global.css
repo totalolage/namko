@@ -12,6 +12,7 @@
   --color-outline: #c9cfc5;
   --radius-control: 14px;
   --radius-hero: 22px;
+  --radius-card: 20px;
   --text-home: 13px;
   --text-tab-compact: 11px;
   --text-rail: 15px;
@@ -21,6 +22,9 @@
   /* The brand orange carries ink labels. Orange text and icons use brand-ink. */
   --color-brand: #f47a0b;
   --color-brand-ink: #a84300;
+  /* Filled primary actions. The lighter orange gives their ink label 7.62:1 contrast. */
+  --color-brand-button: #ff962e;
+  --color-brand-button-ink: #1b2019;
   --color-leaf: #14573b;
   --color-ink: #222820;
   --color-sage: #e5f3dd;
@@ -39,5 +43,6 @@
   --color-mild-ink: #953221;
   --color-track: #e6ebdf;
   --color-progress: #398051;
+  --color-capped: #d97706;
   --color-focus: #3176bd;
 }

@@ -169,7 +169,7 @@ const Download = (props: { readonly offer: Offer }) => (
       <a
         href={props.offer.path}
         download={`namko-${props.offer.version}.apk`}
-        class={Html.classNames(action, "bg-brand text-ink")}
+        class={Html.classNames(action, "bg-brand-button text-brand-button-ink")}
       >
         <span aria-hidden="true">↓</span>
         {t("Stáhnout APK", "Завантажити APK")}

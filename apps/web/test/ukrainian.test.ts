@@ -31,7 +31,7 @@ const { Perform } = await import("../src/app/perform");
 const { ChooseLanguage } = await import("../src/ui/language");
 const { amountText, plural, rowDetail, projection } = await import("../src/present");
 const { obtainium } = await import("../src/install/obtainium");
-const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
+const { DismissBackdrop, RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 
 const { units } = projection([]);
 const cancelsJana = /Невикористані запрошення буде скасовано: jana@example.com\./;
@@ -165,16 +165,46 @@ describe("Ukrainian access and household", () => {
           s.expectHas(Perform);
           s.resolve(Perform, Msg.LoadedMembers({ members }));
           s.expect(Locator.text("Засновник")).toExist();
-          s.expect(language("Українська")).toHaveAttribute("aria-pressed", "true");
+          s.resolve(
+            Perform,
+            Msg.FailedAction({ action: "LoadAiSettings", reason: "offline", detail: "offline" }),
+          );
+          s.click(button("Обліковий запис і пристрій")).expectMount(DismissBackdrop({}));
+          s.expect(HtmlLocator.role("radio", { name: "Українська" })).toBeChecked();
+          s.click(button("Закрити"));
+          s.click(button("Запросити учасника"));
           const email = textbox("Електронна пошта облікового запису Google");
-          s.type(email, "not-an-email").click(button("Запросити"));
+          s.type(email, "not-an-email").click(button("Надати доступ"));
           s.expect(HtmlLocator.role("alert")).toHaveText(
             "Введіть дійсну адресу електронної пошти Google.",
           );
+          s.click(Locator.inside(dialog("Запросити учасника"), button("Скасувати")));
           s.click(button("Вилучити Olena"));
           s.expect(dialog("Вилучити Olena")).toHaveText(cancelsJana);
           s.click(Locator.inside(dialog("Вилучити Olena"), button("Скасувати")));
           s.expect(dialog("Вилучити Olena")).toBeAbsent();
+          s.click(button("Автоматичні покупки"));
+          s.expect(textbox("Коли ще є товари у списку")).toHaveValue("60");
+          s.expect(button("Зберегти час")).toBeDisabled();
+          s.click(button("AI-ілюстрації та переклади"));
+          s.click(button("Спробувати ще раз"));
+          s.resolve(
+            Perform,
+            Msg.LoadedAiSettings({
+              settings: {
+                month: "2026-12",
+                spentMicrousd: 100000,
+                settings: {
+                  enabled: true,
+                  geminiFallback: false,
+                  monthlyCapMicrousd: 5000000,
+                  locales: ["cs", "uk"],
+                },
+              },
+            }),
+          );
+          s.expect(HtmlLocator.role("switch", { name: "Автоматичне створення" })).toBeChecked();
+          s.expect(button("Зберегти ліміт")).toBeDisabled();
         }),
       ),
     ).resolves.toBeUndefined());
@@ -261,7 +291,8 @@ describe("Ukrainian shopping", () => {
           s.click(button("Скасувати")).click(button("Домівка"));
           s.expectHas(Perform);
           s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
-          s.click(button("Одиниці Назви, переведення та вміст упаковок"));
+          s.resolve(Perform, Msg.SucceededAction({ action: "LoadAiSettings" }));
+          s.click(button("Одиниці та перерахунки"));
           s.click(button("Пов’язати одиниці"));
           s.expect(Locator.text("Виберіть дві одиниці.")).toExist();
           s.click(button("Назад"));

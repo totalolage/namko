@@ -20,7 +20,7 @@ const { components } = await load();
 const { Msg } = await import("../src/app/messages");
 const { EditDelay } = await import("../src/app/autosave");
 const { Perform } = await import("../src/app/perform");
-const { RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
+const { DismissBackdrop, RevealNext, RevealOption } = await import("../src/ui/reveal.etsx");
 const { ChooseLanguage } = await import("../src/ui/language");
 
 const mentionsMilk = /Mléko/;
@@ -417,6 +417,7 @@ describe("shared list (L0–L3, S1)", () => {
             "client",
             Msg.ChangedClient({ state: { ...ready([]), membership: "new" } }),
           );
+          performed(s, { _tag: "LoadMembers" });
           s.expectNone();
           s.expect(dialog("Mléko")).toBeAbsent();
         }),
@@ -1389,13 +1390,127 @@ describe("household (H1–H6)", () => {
     invitations: [{ email: "jana@example.com", inviter: "olena" }],
   };
 
+  const aiSettings = {
+    month: "2026-12",
+    spentMicrousd: 1_250_000,
+    settings: {
+      enabled: true,
+      geminiFallback: true,
+      monthlyCapMicrousd: 10_000_000,
+      locales: ["cs", "uk"],
+    },
+  };
+  const account = button("Účet a zařízení");
+  const accountPanel = dialog("Účet a zařízení");
+  const membersLink = button("Členové a pozvánky");
+  const aiLink = button("AI ilustrace a překlady");
+  const sessionsLink = button("Automatické nákupy");
+  const cap = textbox("Měsíční limit domácnosti");
+  const saveCap = button("Uložit limit");
+  const retry = button("Zkusit znovu");
+  const automatic = HtmlLocator.role("switch", { name: "Automatické generování" });
+  const gemini = HtmlLocator.role("switch", { name: "Záložní poskytovatel Gemini" });
+  const invite = button("Pozvat člena");
+  const submitInvite = button("Povolit přístup");
+
+  const settle = (s: Scene) => {
+    s.resolve(Perform, Msg.LoadedMembers({ members }));
+    s.resolve(Perform, Msg.LoadedAiSettings({ settings: aiSettings }));
+  };
+
   const household = (state: ClientState) =>
     Effect.map(open(state), (s) => {
       s.click(button("Domácnost"));
-      s.expectHas(Perform);
-      s.resolve(Perform, Msg.LoadedMembers({ members }));
+      if (!state.offline) settle(s);
       return s;
     });
+
+  test("the hub defaults to members, shows shared summaries and resets on section selection", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* household(ready([]));
+        s.expect(HtmlLocator.role("complementary", { name: "Podrobnosti nákupu" })).toBeAbsent();
+        expect(s.pending).toHaveLength(0);
+        s.expect(membersLink).toHaveAttribute("aria-current", "page");
+        s.expect(Locator.text("3 členové · 1 pozvánka")).toExist();
+        s.expect(Locator.text("1 žádost")).toExist();
+        s.expect(Locator.text("Petr čeká na schválení")).toExist();
+        s.expect(Locator.text("Pauzy 60 / 20 / 40 min")).toExist();
+        s.expect(Locator.text("Zapnuto · $1.25 / $10.00")).toExist();
+        s.expect(button("Odhlásit se")).toBeAbsent();
+        s.click(sessionsLink);
+        s.expect(sessionsLink).toHaveAttribute("aria-current", "page");
+        s.expect(invite).toBeAbsent();
+        s.click(aiLink);
+        s.expect(aiLink).toHaveAttribute("aria-current", "page");
+        s.expect(automatic).toBeChecked();
+        s.click(button("Zpět"));
+        s.expect(membersLink).toHaveAttribute("aria-current", "page");
+        s.click(aiLink).click(button("Domácnost"));
+        settle(s);
+        s.expect(membersLink).toHaveAttribute("aria-current", "page");
+        s.expect(automatic).toBeAbsent();
+      }),
+    ));
+
+  test("account and device dialog identifies me, switches language and dismisses", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* household(ready([]));
+        s.expect(account).toHaveAttribute("aria-expanded", "false");
+        s.click(account).expectMount(DismissBackdrop({}));
+        s.expect(account).toHaveAttribute("aria-expanded", "true");
+        s.expect(Locator.inside(accountPanel, Locator.text("Filip"))).toExist();
+        s.expect(Locator.inside(accountPanel, Locator.text("filip@example.com"))).toExist();
+        s.expect(
+          HtmlLocator.role("link", { name: "Aplikace pro Android Stáhnout APK nebo PWA" }),
+        ).toHaveAttribute("href", "/?install=android");
+        s.expect(HtmlLocator.role("radio", { name: "Čeština" })).toBeChecked();
+        s.change(HtmlLocator.role("radio", { name: "Українська" }), "uk");
+        s.expectHas(ChooseLanguage);
+        expect(s.pending.at(-1)?.command.args).toEqual({ language: "uk" });
+        s.resolve(ChooseLanguage, undefined);
+        s.click(Locator.inside(accountPanel, button("Zavřít")));
+        s.expect(accountPanel).toBeAbsent();
+      }),
+    ));
+
+  test("opening account from an active shopping session fetches only the signed-in identity directory", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* open(
+          ready([milk, op({ kind: "buy", item: "milk", unit: "l", amount: 1, purchase: "mine" })]),
+        );
+        s.expectMount(RevealNext({ key: "milk/l/1/0" }));
+        s.click(account).expectMount(DismissBackdrop({}));
+        expect(s.pending.at(-1)?.command.args).toEqual({ action: { _tag: "LoadMembers" } });
+        s.resolve(Perform, Msg.LoadedMembers({ members }));
+        s.expect(Locator.inside(accountPanel, Locator.text("Filip"))).toExist();
+        s.expectNone();
+      }),
+    ));
+
+  test("sign-out consent opens from every main section", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* household(ready([]));
+        for (const section of ["Domů", "Kuchařka", "Nákup", "Spíž", "Domácnost"]) {
+          s.click(button(section));
+          if (section === "Domácnost") settle(s);
+          s.click(account).expectMount(DismissBackdrop({})).click(button("Odhlásit se"));
+          s.expect(accountPanel).toBeAbsent();
+          s.resolve(
+            Perform,
+            Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 1 } }),
+          );
+          const prompt = dialog("Odhlásit se?");
+          s.expect(prompt).toHaveText(oneUnsent);
+          s.click(Locator.inside(prompt, button("Zrušit")));
+          s.expect(prompt).toBeAbsent();
+          expect(s.pending).toHaveLength(0);
+        }
+      }),
+    ));
 
   test("sign-out cancellation keeps the household open and changed counts require new consent", () =>
     run(
@@ -1403,7 +1518,7 @@ describe("household (H1–H6)", () => {
         const s = yield* household(ready([]));
         const prompt = dialog("Odhlásit se?");
         const confirm = button("Potvrdit odhlášení");
-        s.click(button("Odhlásit se"));
+        s.click(account).expectMount(DismissBackdrop({})).click(button("Odhlásit se"));
         s.resolve(
           Perform,
           Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 1 } }),
@@ -1412,7 +1527,7 @@ describe("household (H1–H6)", () => {
         s.click(Locator.inside(prompt, button("Zrušit")));
         s.expect(prompt).toBeAbsent();
         expect(s.pending).toHaveLength(0);
-        s.click(button("Odhlásit se"));
+        s.click(account).expectMount(DismissBackdrop({})).click(button("Odhlásit se"));
         s.resolve(
           Perform,
           Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 1 } }),
@@ -1437,7 +1552,7 @@ describe("household (H1–H6)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* household(ready([]));
-          s.click(button("Odhlásit se"));
+          s.click(account).expectMount(DismissBackdrop({})).click(button("Odhlásit se"));
           s.resolve(
             Perform,
             Msg.SignOutNeedsConfirm({ consent: { membership: "me", sessionEpoch: 1, pending: 3 } }),
@@ -1454,9 +1569,11 @@ describe("household (H1–H6)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* household(ready([]));
-          const active = textbox("Pauza při nákupu (min)");
-          const done = textbox("Pauza po dokoupení (min)");
-          const gap = textbox("Pauza mezi trasami (min)");
+          s.click(sessionsLink);
+          s.expect(button("Uložit časy")).toBeDisabled();
+          const active = textbox("Když zbývají položky");
+          const done = textbox("Když je vše koupeno");
+          const gap = textbox("Pauza mezi trasami");
           s.expect(active).toHaveValue("60");
           s.expect(done).toHaveValue("20");
           s.expect(gap).toHaveValue("40");
@@ -1500,8 +1617,8 @@ describe("household (H1–H6)", () => {
         Effect.gen(function* () {
           const s = yield* household(ready([]));
           s.expect(Locator.text("Zakladatel")).toExist();
-          s.expect(installLink).toExist();
-          switchesToUkrainian(s);
+          s.expect(Locator.text("Čeká na přihlášení")).toExist();
+          s.expect(button("Zamítnout Petr")).toExist();
           s.click(button("Schválit Petr"));
           performed(s, { _tag: "Decide", request: "q1", decision: "approve" });
           s.expectHas(Perform);
@@ -1516,12 +1633,14 @@ describe("household (H1–H6)", () => {
       run(
         Effect.gen(function* () {
           const s = yield* household(ready([]));
-          const email = HtmlLocator.role("textbox", { name: "E-mail Google účtu" });
-          s.type(email, "not-an-email").click(button("Pozvat"));
+          s.click(invite);
+          s.expect(dialog("Pozvat člena")).toHaveAttribute("class", centeredDialogClass);
+          const email = textbox("E-mail účtu Google");
+          s.type(email, "not-an-email").click(submitInvite);
           s.expect(HtmlLocator.role("alert")).toHaveText(
             "Zadejte platnou e-mailovou adresu Google.",
           );
-          s.type(email, "Olena@Example.com").click(button("Pozvat"));
+          s.type(email, "Olena@Example.com").click(submitInvite);
           s.expectHas(Perform);
           expect(s.pending.at(-1)?.command.args).toEqual({
             action: { _tag: "Invite", email: "olena@example.com" },
@@ -1532,6 +1651,15 @@ describe("household (H1–H6)", () => {
           );
           s.expect(HtmlLocator.role("alert")).toHaveText(alreadyMember);
           s.expect(email).toHaveValue("Olena@Example.com");
+          s.type(email, "nova@example.com").click(submitInvite);
+          s.expect(submitInvite).toBeDisabled();
+          performed(s, { _tag: "Invite", email: "nova@example.com" });
+          s.expect(dialog("Pozvat člena")).toBeAbsent();
+          s.resolve(Perform, Msg.LoadedMembers({ members }));
+          s.click(invite);
+          s.expect(email).toHaveValue("");
+          s.click(Locator.inside(dialog("Pozvat člena"), button("Zrušit")));
+          s.expect(email).toBeAbsent();
         }),
       ),
     ).resolves.toBeUndefined());
@@ -1563,88 +1691,126 @@ describe("household (H1–H6)", () => {
       ),
     ).resolves.toBeUndefined());
 
-  test("offline household decisions wait for the server", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const s = yield* household({ ...ready([]), offline: true });
-          s.expect(Locator.text("Jste offline. Změny členství počkají na připojení.")).toExist();
-          s.click(button("Schválit Petr"));
-          s.expect(HtmlLocator.role("alert")).toHaveText(needsConnection);
-        }),
-      ),
-    ).resolves.toBeUndefined());
+  test("offline members and AI recover after sync while time settings work locally", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* household({ ...ready([]), offline: true });
+        expect(s.pending).toHaveLength(0);
+        s.expect(Locator.text("Vyžaduje připojení")).toHaveCount(2);
+        s.click(membersLink);
+        s.expect(invite).toBeDisabled();
+        s.expect(heading("Bez připojení")).toExist();
+        s.click(retry);
+        performed(s, { _tag: "Sync" });
+        s.click(account).expectMount(DismissBackdrop({}));
+        s.expect(Locator.text("Účet Google")).toExist();
+        s.expect(button("Odhlásit se")).toBeDisabled();
+        s.click(Locator.inside(accountPanel, button("Zavřít")));
+        s.click(sessionsLink);
+        s.type(textbox("Pauza mezi trasami"), "35").click(button("Uložit časy"));
+        s.resolve(Perform, Msg.SucceededAction({ action: "Record", thresholds: true }));
+        s.expect(Locator.text("Časy uloženy")).toExist();
+        s.click(aiLink);
+        s.expect(heading("Bez připojení")).toExist();
+        s.expect(automatic).toBeAbsent();
+        s.click(retry);
+        performed(s, { _tag: "Sync" });
+        s.subscription("client", Msg.ChangedClient({ state: ready([]) }));
+        s.expect(Locator.text("Načítám nastavení AI…")).toExist();
+        settle(s);
+        s.expect(automatic).toBeChecked();
+      }),
+    ));
 
-  test("household AI settings display spend, toggle automation and Gemini fallback, and update cap", () =>
-    expect(
-      run(
-        Effect.gen(function* () {
-          const s = yield* open(ready([]));
-          const aiSettings = {
-            month: "2026-12",
-            spentMicrousd: 1_250_000,
+  test("members and AI failures can be retried independently", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* open(ready([]));
+        s.click(button("Domácnost"));
+        s.expect(Locator.text("Načítám členy…")).toExist();
+        for (const action of ["LoadMembers", "LoadAiSettings"])
+          s.resolve(Perform, Msg.FailedAction({ action, reason: "rejected", detail: "failed" }));
+        s.click(membersLink).click(retry);
+        expect(s.pending.at(-1)?.command.args).toEqual({ action: { _tag: "LoadMembers" } });
+        s.resolve(Perform, Msg.LoadedMembers({ members }));
+        s.expect(invite).toBeDisabled(false);
+        s.click(aiLink).click(retry);
+        expect(s.pending.at(-1)?.command.args).toEqual({ action: { _tag: "LoadAiSettings" } });
+        s.resolve(
+          Perform,
+          Msg.LoadedAiSettings({
             settings: {
-              enabled: true,
-              geminiFallback: true,
-              monthlyCapMicrousd: 10_000_000,
-              locales: ["cs", "uk"],
+              ...aiSettings,
+              settings: { ...aiSettings.settings, monthlyCapMicrousd: 0 },
             },
-          };
-          s.click(button("Domácnost"));
-          s.expectHas(Perform);
-          s.resolve(Perform, Msg.LoadedMembers({ members, aiSettings }));
-          s.expect(Locator.text("Útrata za 2026-12: $1.25 / $10.00 · Jazyky: cs, uk")).toExist();
+          }),
+        );
+        s.expect(Locator.text("Limit byl dosažen. Generování je pozastaveno.")).toExist();
+        s.expect(automatic).toBeChecked();
+      }),
+    ));
 
-          s.click(button("Automatické generování: Zapnuto"));
-          s.expectHas(Perform);
-          expect(s.pending.at(-1)?.command.args).toEqual({
-            action: { _tag: "UpdateAiSettings", enabled: false },
-          });
-          s.resolve(
-            Perform,
-            Msg.LoadedAiSettings({
-              settings: { ...aiSettings, settings: { ...aiSettings.settings, enabled: false } },
-            }),
-          );
-          s.expect(button("Automatické generování: Pozastaveno")).toExist();
-
-          s.click(button("Záložní Gemini: Zapnuto"));
-          s.expectHas(Perform);
-          expect(s.pending.at(-1)?.command.args).toEqual({
-            action: { _tag: "UpdateAiSettings", geminiFallback: false },
-          });
-          s.resolve(
-            Perform,
-            Msg.LoadedAiSettings({
-              settings: {
-                ...aiSettings,
-                settings: { ...aiSettings.settings, enabled: false, geminiFallback: false },
-              },
-            }),
-          );
-          s.expect(button("Záložní Gemini: Vypnuto")).toExist();
-
-          s.type(textbox("Měsíční limit (USD)"), "7.50").click(button("Uložit"));
-          s.expectHas(Perform);
-          expect(s.pending.at(-1)?.command.args).toEqual({
-            action: { _tag: "UpdateAiSettings", monthlyCapMicrousd: 7_500_000 },
-          });
-          s.resolve(
-            Perform,
-            Msg.LoadedAiSettings({
-              settings: {
-                ...aiSettings,
-                settings: {
-                  ...aiSettings.settings,
-                  enabled: false,
-                  geminiFallback: false,
-                  monthlyCapMicrousd: 7_500_000,
-                },
-              },
-            }),
-          );
-          s.expect(Locator.text("Útrata za 2026-12: $1.25 / $7.50 · Jazyky: cs, uk")).toExist();
-        }),
-      ),
-    ).resolves.toBeUndefined());
+  test("AI switches persist immediately without losing an edited cap, which saves separately", () =>
+    run(
+      Effect.gen(function* () {
+        const s = yield* household(ready([]));
+        s.click(aiLink);
+        s.expect(heading("Útrata za 2026-12")).toExist();
+        s.expect(Locator.text("Čeština · cs")).toExist();
+        s.expect(Locator.text("Українська · uk")).toExist();
+        s.expect(saveCap).toBeDisabled();
+        s.type(cap, "-5");
+        s.expect(saveCap).toBeDisabled();
+        s.type(cap, "7,50").click(automatic);
+        s.expect(gemini).toBeDisabled();
+        expect(s.pending.at(-1)?.command.args).toEqual({
+          action: { _tag: "UpdateAiSettings", enabled: false },
+        });
+        const disabled = { ...aiSettings.settings, enabled: false };
+        s.resolve(
+          Perform,
+          Msg.LoadedAiSettings({
+            settings: { ...aiSettings, settings: disabled },
+            saved: "switch",
+          }),
+        );
+        s.expect(automatic).toBeChecked(false);
+        s.expect(cap).toHaveValue("7,50");
+        s.click(gemini);
+        expect(s.pending.at(-1)?.command.args).toEqual({
+          action: { _tag: "UpdateAiSettings", geminiFallback: false },
+        });
+        s.resolve(
+          Perform,
+          Msg.FailedAction({ action: "UpdateAiSettings", reason: "offline", detail: "failed" }),
+        );
+        s.expect(gemini).toBeChecked();
+        s.expect(HtmlLocator.role("alert")).toExist();
+        s.click(button("Zavřít")).click(gemini);
+        const noFallback = { ...disabled, geminiFallback: false };
+        s.resolve(
+          Perform,
+          Msg.LoadedAiSettings({
+            settings: { ...aiSettings, settings: noFallback },
+            saved: "switch",
+          }),
+        );
+        s.expect(gemini).toBeChecked(false);
+        s.click(saveCap);
+        expect(s.pending.at(-1)?.command.args).toEqual({
+          action: { _tag: "UpdateAiSettings", monthlyCapMicrousd: 7_500_000 },
+        });
+        s.resolve(
+          Perform,
+          Msg.LoadedAiSettings({
+            settings: { ...aiSettings, settings: { ...noFallback, monthlyCapMicrousd: 7_500_000 } },
+            saved: "cap",
+          }),
+        );
+        s.expect(Locator.text("Pozastaveno · $1.25 / $7.50")).toExist();
+        s.expect(Locator.text("Nastavení uloženo")).toExist();
+        s.expect(cap).toHaveValue("7.50");
+        s.expect(saveCap).toBeDisabled();
+      }),
+    ));
 });

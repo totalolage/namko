@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -12,6 +13,7 @@ import {
   type EnrichmentManifest,
   entityKey,
   RegenerateRequest,
+  UpdateSettingsRequest,
 } from "../../../packages/core/src/enrichment";
 import { createMemoryEnrichmentCache } from "../../../packages/core/src/enrichment-cache";
 import { HouseholdError } from "../src/household";
@@ -64,6 +66,8 @@ const signedOutState: ClientState = {
 
 test("web local enrichment client caches manifest and blobs per membership, wipes on revocation and maps errors", async () => {
   let settingsStatus = 200;
+  const patches: Array<Option.Option<UpdateSettingsRequest>> = [];
+  const decodePatch = Schema.decodeUnknownOption(Schema.fromJsonString(UpdateSettingsRequest));
   let blobFetches = 0;
   const sampleBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01, 0x02]);
 
@@ -86,6 +90,8 @@ test("web local enrichment client caches manifest and blobs per membership, wipe
       );
     }
     if (url.pathname === "/api/enrichment/settings") {
+      if (request.method === "PUT" && request.body._tag === "Uint8Array")
+        patches.push(decodePatch(new TextDecoder().decode(request.body.body)));
       if (settingsStatus !== 200) {
         return Effect.succeed(
           HttpClientResponse.fromWeb(request, new Response(null, { status: settingsStatus })),
@@ -156,9 +162,15 @@ test("web local enrichment client caches manifest and blobs per membership, wipe
 
     const updated = yield* service.updateEnrichmentSettings({
       enabled: false,
-      monthlyCapMicrousd: 5_000_000,
     });
     expect(updated.settings.enabled).toBe(true);
+    yield* service.updateEnrichmentSettings({ geminiFallback: false });
+    yield* service.updateEnrichmentSettings({ monthlyCapMicrousd: 5_000_000 });
+    expect(Arr.map(patches, Option.getOrUndefined)).toEqual([
+      { membership: "m1", enabled: false },
+      { membership: "m1", geminiFallback: false },
+      { membership: "m1", monthlyCapMicrousd: 5_000_000 },
+    ]);
 
     // HTTP error mapping covers 401/403 -> stale, 400 -> invalid, 500 -> rejected
     settingsStatus = 401;

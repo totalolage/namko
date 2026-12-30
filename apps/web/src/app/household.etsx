@@ -1,456 +1,278 @@
-import type { View } from "@effect/ui";
+import { Html } from "@effect/ui/html";
 import * as Arr from "effect/Array";
-import * as Option from "effect/Option";
 import { formatMicrousd } from "../../../../packages/core/src/enrichment";
-import type { Member, Members } from "../household";
+import { unitSuggestions } from "../../../../packages/core/src/unit-catalog";
 import { t } from "../locale";
-import { amountInput, type Projection } from "../present";
-import {
-  Button,
-  Dialog,
-  Field,
-  Form,
-  InstallLink,
-  LanguageChoice,
-  NavigationRow,
-  Notice,
-} from "../ui/kit.etsx";
-import { type AppMessage, Msg } from "./messages";
+import { numberText, type Projection, plural } from "../present";
+import { Button } from "../ui/kit.etsx";
+import { AiSettings } from "./ai-settings.etsx";
+import { MembersPanel } from "./members.etsx";
+import { type HouseholdView, Msg } from "./messages";
 import type { AppModel } from "./model";
+import { SessionSettings } from "./session-settings.etsx";
+import { UnitsScreen, unitsTitle } from "./units.etsx";
 
-type Out = View.Content<AppMessage>;
-interface ScreenProps {
+interface HouseholdProps {
   readonly model: AppModel;
+  readonly shop: Projection;
 }
 
-const label = (member: Pick<Member, "name" | "email">) =>
-  member.name === "" ? member.email : member.name;
+type Spoke = Exclude<HouseholdView["_tag"], "hub">;
+const icons = {
+  members: "icon-people",
+  units: "icon-ruler",
+  sessions: "icon-clock",
+  ai: "icon-sparkles",
+} as const;
 
-/** The invitation tree: each member under the person who admitted them. */
-const Tree = (props: {
-  readonly members: Members;
-  readonly parent: string | null;
-  readonly offline: boolean;
-}): View.Input<AppMessage> => {
-  const children = Arr.filter(props.members.members, (m) => m.parent === props.parent);
+const requestCount = (count: number) =>
+  plural({
+    count,
+    cs: { one: "# žádost", few: "# žádosti", other: "# žádostí" },
+    uk: { one: "# запит", few: "# запити", other: "# запитів" },
+  });
+
+const waiting = (status: AppModel["membersStatus"]) =>
+  status === "error"
+    ? t("Načtení se nezdařilo", "Не вдалося завантажити дані")
+    : t("Načítám…", "Завантажую…");
+
+const memberSummary = (model: AppModel) => {
+  const members = model.members;
+  if (members === null) return waiting(model.membersStatus);
+  const count = plural({
+    count: members.members.length,
+    cs: { one: "# člen", few: "# členové", other: "# členů" },
+    uk: { one: "# учасник", few: "# учасники", other: "# учасників" },
+  });
+  const invitations = plural({
+    count: members.invitations.length,
+    cs: { one: "# pozvánka", few: "# pozvánky", other: "# pozvánek" },
+    uk: { one: "# запрошення", few: "# запрошення", other: "# запрошень" },
+  });
+  return `${count} · ${invitations}`;
+};
+
+const aiSummary = (model: AppModel) => {
+  const ai = model.aiSettings;
+  if (ai === null || model.aiSettingsStatus !== "ready") return waiting(model.aiSettingsStatus);
+  const status = ai.settings.enabled ? t("Zapnuto", "Увімкнено") : t("Pozastaveno", "Призупинено");
+  return `${status} · ${formatMicrousd(ai.spentMicrousd)} / ${formatMicrousd(ai.settings.monthlyCapMicrousd)}`;
+};
+
+const unitSummary = (count: number) =>
+  count === 0
+    ? t("Názvy, zkratky a balení", "Назви, скорочення та упаковки")
+    : plural({
+        count,
+        cs: {
+          one: "# návrh k propojení",
+          few: "# návrhy k propojení",
+          other: "# návrhů k propojení",
+        },
+        uk: {
+          one: "# пропозиція для зв’язку",
+          few: "# пропозиції для зв’язку",
+          other: "# пропозицій для зв’язку",
+        },
+      });
+
+const timeSummary = ({
+  activeIdleMinutes,
+  doneIdleMinutes,
+  routeGapMinutes,
+}: Projection["settings"]) => {
+  const times = Arr.join(
+    Arr.map([activeIdleMinutes, doneIdleMinutes, routeGapMinutes], numberText),
+    " / ",
+  );
+  return t(`Pauzy ${times} min`, `Паузи ${times} хв`);
+};
+
+const Pending = ({ model }: { readonly model: AppModel }) => {
+  const requests = model.members?.requests ?? [];
+  const first = requests[0];
+  if (first === undefined || model.client.offline || model.membersStatus !== "ready") return null;
+  const name = first.name || first.email;
   return (
-    children.length > 0 && (
-      <ul
-        class={
-          props.parent === null
-            ? "flex flex-col gap-2"
-            : "ml-4 flex flex-col gap-2 border-l-2 border-line pl-3"
-        }
+    <Button
+      variant="banner"
+      size="banner"
+      class="gap-3 lg:hidden"
+      onClick={Msg.SelectedHouseholdView({ view: "members" })}
+    >
+      <span
+        aria-hidden="true"
+        class="grid size-10 shrink-0 place-items-center rounded-full bg-white"
       >
-        {Arr.map(children, (member) => (
-          <li key={member.membership} class="flex flex-col gap-2">
-            <div class="flex items-center gap-2 rounded-2xl bg-white p-3">
-              <div class="flex grow flex-col">
-                <span class="font-semibold">
-                  {label(member)}
-                  {member.membership === props.members.me && t(" (vy)", " (ви)")}
-                </span>
-                <span class="text-sm text-muted">{member.email}</span>
-              </div>
-              {member.root && (
-                <span class="text-sm text-muted">{t("Zakladatel", "Засновник")}</span>
-              )}
-              {member.removable && !member.root && (
-                <Button
-                  size="compact"
-                  variant="danger"
-                  label={t(`Odebrat ${label(member)}`, `Вилучити ${label(member)}`)}
-                  onClick={Msg.ClickedRemove({
-                    membership: member.membership,
-                    name: label(member),
-                  })}
-                >
-                  {t("Odebrat", "Вилучити")}
-                </Button>
-              )}
-            </div>
-            <Tree members={props.members} parent={member.membership} offline={props.offline} />
-          </li>
-        ))}
-      </ul>
-    )
+        <span class="icon-mask icon-people size-5" />
+      </span>
+      <span class="min-w-0 grow wrap-anywhere">
+        <strong class="block">
+          {requests.length === 1
+            ? t("Nová žádost o přístup", "Новий запит на доступ")
+            : t("Nové žádosti o přístup", "Нові запити на доступ")}
+        </strong>
+        <span class="text-sm font-normal">
+          {requests.length === 1
+            ? t(`${name} čeká na schválení`, `${name} очікує на схвалення`)
+            : requestCount(requests.length)}
+        </span>
+      </span>
+      <span aria-hidden="true" class="text-xl">
+        ›
+      </span>
+    </Button>
   );
 };
 
-const SignOutDialog = (props: ScreenProps) => {
-  const consent = props.model.signOutConfirm;
-  const count = consent?.pending ?? null;
-  const offline = props.model.client.offline;
-  return (
-    <Dialog
-      open={count !== null}
-      title={t("Odhlásit se?", "Вийти?")}
-      onClose={Msg.CancelledSignOut()}
-    >
-      {count !== null && (
-        <p>
-          {t(
-            `Počet neodeslaných změn: ${count}. Změny zůstanou v zařízení. Odhlášení uzamkne offline přístup, dokud se stejným účtem znovu nepřihlásíte online.`,
-            `Кількість невідправлених змін: ${count}. Зміни залишаться на пристрої. Вихід заблокує офлайн-доступ, доки ви знову не ввійдете онлайн із цим самим обліковим записом.`,
-          )}
-        </p>
-      )}
-      {offline && (
-        <Notice tone="warning">
-          {t(
-            "Odhlášení vyžaduje připojení k serveru.",
-            "Для виходу потрібне з’єднання із сервером.",
-          )}
-        </Notice>
-      )}
-      <div class="flex justify-end gap-2">
-        <Button variant="quiet" onClick={Msg.CancelledSignOut()}>
-          {t("Zrušit", "Скасувати")}
-        </Button>
-        {consent !== null && (
-          <Button variant="primary" disabled={offline} onClick={Msg.ConfirmedSignOut({ consent })}>
-            {t("Potvrdit odhlášení", "Підтвердити вихід")}
-          </Button>
-        )}
-      </div>
-    </Dialog>
-  );
-};
+interface RowProps {
+  readonly view: Spoke;
+  readonly title: string;
+  readonly summary: string;
+  readonly model: AppModel;
+  readonly highlight?: boolean;
+}
 
-const RemoveDialog = (props: ScreenProps) => {
-  const removal = props.model.removal;
-  const members = props.model.members;
-  const find = (membership: string | null | undefined) =>
-    Option.getOrUndefined(
-      Arr.findFirst(members?.members ?? [], (m) => m.membership === membership),
-    );
-  const target = find(removal?.membership);
-  const children = Arr.filter(members?.members ?? [], (m) => m.parent === removal?.membership);
-  const parent = find(target?.parent);
-  const invitations = Arr.filter(
-    members?.invitations ?? [],
-    (i) => i.inviter === removal?.membership,
-  );
-  const name = removal?.name ?? "";
-  const moved = Arr.join(Arr.map(children, label), ", ");
-  const cancelled = Arr.join(
-    Arr.map(invitations, (i) => i.email),
-    ", ",
-  );
+const HubRow = ({ view, title, summary, model, highlight }: RowProps) => {
+  const selected = model.householdView._tag;
+  const active = selected === view || (selected === "hub" && view === "members");
+  const offline = model.client.offline && (view === "members" || view === "ai");
+  const pending = view === "members" && !offline ? (model.members?.requests.length ?? 0) : 0;
   return (
-    <Dialog
-      open={removal !== null}
-      title={t(`Odebrat ${name}`, `Вилучити ${name}`)}
-      onClose={Msg.CancelledRemove()}
+    <Button
+      variant="navigation"
+      size="navigation"
+      label={title}
+      describedBy={`summary-${view}`}
+      current={active}
+      class="gap-3"
+      onClick={Msg.SelectedHouseholdView({ view })}
     >
-      <p>
-        {t(
-          `${name} ztratí přístup k domácnosti. Jeho neodeslané změny se zahodí.`,
-          `${name} втратить доступ до домівки. Ненадіслані зміни цього учасника буде відкинуто.`,
+      <span
+        aria-hidden="true"
+        class={Html.classNames(
+          "grid size-10 shrink-0 place-items-center rounded-xl lg:size-9",
+          offline ? "bg-line/40 text-muted" : "bg-cream text-leaf",
+          active ? "lg:bg-sage" : "lg:bg-white/70",
         )}
-      </p>
-      {children.length > 0 && (
-        <p>
-          {parent === undefined
-            ? t(
-                `Pod nadřazeného člena přejdou: ${moved}.`,
-                `До вищого учасника перейдуть: ${moved}.`,
-              )
-            : t(
-                `Pod ${label(parent)} přejdou: ${moved}.`,
-                `До ${label(parent)} перейдуть: ${moved}.`,
-              )}
-        </p>
-      )}
-      {invitations.length > 0 && (
-        <p>
-          {t(
-            `Zruší se nevyužité pozvánky: ${cancelled}.`,
-            `Невикористані запрошення буде скасовано: ${cancelled}.`,
+      >
+        <span class={Html.classNames("icon-mask size-5", icons[view])} />
+      </span>
+      <span class="min-w-0 grow wrap-anywhere">
+        <span class="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold leading-tight">
+          {title}
+          {pending > 0 && (
+            <span class="rounded-full bg-sage px-2 py-1 text-xs text-leaf">
+              {requestCount(pending)}
+            </span>
           )}
-        </p>
-      )}
-      {props.model.client.offline && (
-        <Notice tone="warning">
-          {t(
-            "Odebrání vyžaduje připojení k serveru.",
-            "Для вилучення потрібне з’єднання із сервером.",
+        </span>
+        <span
+          id={`summary-${view}`}
+          class={Html.classNames(
+            "mt-1 flex items-center gap-1 text-sm leading-tight",
+            highlight === true ? "font-bold text-leaf" : "font-normal text-muted",
           )}
-        </Notice>
-      )}
-      <div class="flex justify-end gap-2">
-        <Button variant="quiet" onClick={Msg.CancelledRemove()}>
-          {t("Zrušit", "Скасувати")}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={props.model.client.offline}
-          onClick={Msg.ConfirmedRemove()}
         >
-          {t("Odebrat", "Вилучити")}
-        </Button>
-      </div>
-    </Dialog>
+          {offline && <span aria-hidden="true" class="icon-mask icon-cloud size-4 shrink-0" />}
+          {offline ? t("Vyžaduje připojení", "Потрібне з’єднання") : summary}
+        </span>
+      </span>
+      <span aria-hidden="true" class="text-xl text-muted lg:hidden">
+        ›
+      </span>
+    </Button>
   );
 };
 
-type Request = Members["requests"][number];
-
-const RequestLine = (props: { readonly request: Request }) => {
-  const { request } = props;
+const Hub = ({ model, shop }: HouseholdProps) => {
+  const suggestions = unitSuggestions(shop.units).length;
   return (
-    <div key={request.id} class="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3">
-      <div class="flex grow flex-col">
-        <span class="font-semibold">{label(request)}</span>
-        <span class="text-sm text-muted">{request.email}</span>
+    <div
+      class={Html.classNames(
+        "min-w-0 flex-col gap-5 lg:flex",
+        model.householdView._tag === "hub" ? "flex" : "hidden",
+      )}
+    >
+      <Pending model={model} />
+      <div>
+        <h2 class="mb-2 ps-1 text-xs font-bold tracking-wide text-muted uppercase">
+          {t("Společné pro domácnost", "Спільне для домівки")}
+        </h2>
+        <div class="flex flex-col divide-y divide-line rounded-3xl border border-line bg-white lg:gap-2 lg:divide-y-0 lg:border-0 lg:bg-transparent">
+          <HubRow
+            view="members"
+            title={t("Členové a pozvánky", "Учасники та запрошення")}
+            summary={memberSummary(model)}
+            model={model}
+          />
+          <HubRow
+            view="units"
+            title={t("Jednotky a převody", "Одиниці та перерахунки")}
+            summary={unitSummary(suggestions)}
+            highlight={suggestions > 0}
+            model={model}
+          />
+          <HubRow
+            view="sessions"
+            title={t("Automatické nákupy", "Автоматичні покупки")}
+            summary={timeSummary(shop.settings)}
+            model={model}
+          />
+          <HubRow
+            view="ai"
+            title={t("AI ilustrace a překlady", "AI-ілюстрації та переклади")}
+            summary={aiSummary(model)}
+            model={model}
+          />
+        </div>
       </div>
-      <Button
-        size="compact"
-        variant="leaf"
-        label={t(`Schválit ${label(request)}`, `Схвалити ${label(request)}`)}
-        onClick={Msg.ClickedDecide({ request: request.id, decision: "approve" })}
-      >
-        {t("Schválit", "Схвалити")}
-      </Button>
-      <Button
-        size="compact"
-        variant="secondary"
-        label={t(`Odmítnout ${label(request)}`, `Відхилити ${label(request)}`)}
-        onClick={Msg.ClickedDecide({ request: request.id, decision: "decline" })}
-      >
-        {t("Odmítnout", "Відхилити")}
-      </Button>
+      {model.client.offline && (
+        <p class="px-1 text-sm text-muted">
+          {t(
+            "Jednotky a automatické nákupy fungují i bez připojení. Členové a AI vyžadují připojení k serveru.",
+            "Одиниці й автоматичні покупки працюють офлайн. Для учасників і ШІ потрібне з’єднання із сервером.",
+          )}
+        </p>
+      )}
     </div>
   );
 };
 
-const Requests = (props: { readonly requests: Members["requests"] }) => {
-  const title = t("Žádosti o přístup", "Запити на доступ");
-  return (
-    props.requests.length > 0 && (
-      <section aria-label={title} class="flex flex-col gap-2">
-        <h3 class="font-bold">{title}</h3>
-        {Arr.map(props.requests, (request) => (
-          <RequestLine request={request} />
-        ))}
-      </section>
-    )
-  );
+const Detail = ({ model, shop }: HouseholdProps) => {
+  const view = model.householdView;
+  switch (view._tag) {
+    case "ai":
+      return <AiSettings model={model} />;
+    case "sessions":
+      return <SessionSettings model={model} settings={shop.settings} />;
+    case "units":
+      return (
+        <div class="flex min-w-0 grow flex-col">
+          <h2 class="text-xl font-extrabold tracking-tight">{unitsTitle(view.draft)}</h2>
+          <UnitsScreen units={view.draft} shop={shop} />
+        </div>
+      );
+    default:
+      return <MembersPanel model={model} />;
+  }
 };
 
-const Invitations = (props: { readonly invitations: Members["invitations"] }) =>
-  props.invitations.length > 0 && (
-    <ul
-      aria-label={t("Nevyužité pozvánky", "Невикористані запрошення")}
-      class="flex flex-col gap-1 text-sm text-muted"
-    >
-      {Arr.map(props.invitations, (invitation) => (
-        <li key={invitation.email}>
-          {t(`Pozvánka: ${invitation.email}`, `Запрошення: ${invitation.email}`)}
-        </li>
-      ))}
-    </ul>
-  );
-
-const Invite = (props: ScreenProps) => {
-  const title = t("Pozvat", "Запросити");
-  return (
-    <section aria-label={title} class="flex flex-col gap-2">
-      <h3 class="font-bold">{title}</h3>
-      <Form
-        label={t("Pozvat člena", "Запросити учасника")}
-        onSubmit={Msg.SubmittedInvite()}
-        class="flex items-end gap-2"
-      >
-        <Field
-          label={t("E-mail Google účtu", "Електронна пошта облікового запису Google")}
-          type="email"
-          value={props.model.inviteEmail}
-          onInput={(email) => Msg.UpdatedInviteEmail({ email })}
-          invalid={props.model.inviteError}
-          hint={t(
-            "Nic se neposílá. Přihlášení s touto adresou získá přístup hned.",
-            "Нічого не надсилається. Вхід із цією адресою одразу отримає доступ.",
-          )}
-          class="grow"
-        />
-        <Button type="submit" variant="primary">
-          {title}
-        </Button>
-      </Form>
-      <Invitations invitations={props.model.members?.invitations ?? []} />
-    </section>
-  );
-};
-
-/** Membership changes are online-only, so offline says so instead of loading members. */
-const MembersStatus = (props: { readonly loading: boolean; readonly offline: boolean }) => {
-  if (props.offline)
-    return (
-      <Notice tone="warning">
-        {t(
-          "Jste offline. Změny členství počkají na připojení.",
-          "Ви офлайн. Зміни членства зачекають на підключення.",
-        )}
-      </Notice>
-    );
-  return props.loading && <p class="text-muted">{t("Načítám členy…", "Завантажую учасників…")}</p>;
-};
-
-const Directory = (props: { readonly members: Members | null; readonly offline: boolean }) => {
-  const title = t("Členové", "Учасники");
-  return (
-    props.members !== null && (
-      <div class="contents">
-        <Requests requests={props.members.requests} />
-        <section aria-label={title} class="flex flex-col gap-2">
-          <h3 class="font-bold">{title}</h3>
-          <Tree members={props.members} parent={null} offline={props.offline} />
-        </section>
-      </div>
-    )
-  );
-};
-
-/** Units are part of the synced household, so they also work offline. */
-const UnitsLink = () => (
+export const HouseholdScreen = ({ model, shop }: HouseholdProps) => (
   <section
-    aria-label={t("Recepty a nákup", "Рецепти та покупки")}
-    class="rounded-2xl bg-white px-2"
+    aria-label={t("Domácnost", "Домівка")}
+    class="grid min-h-0 grow grid-cols-[minmax(0,1fr)] items-start gap-5 overflow-y-auto bg-white/70 px-5 pt-3 pb-6 lg:bg-transparent lg:pt-2 lg:grid-cols-[320px_minmax(0,1fr)] lg:pe-0"
   >
-    <NavigationRow
-      title={t("Jednotky", "Одиниці")}
-      detail={t("Názvy, převody a obsah balení", "Назви, переведення та вміст упаковок")}
-      onClick={Msg.OpenedUnits()}
-    />
+    <Hub model={model} shop={shop} />
+    <div
+      key={model.householdView._tag}
+      class={Html.classNames(
+        "min-w-0 flex-col self-stretch lg:flex lg:rounded-3xl lg:border lg:border-line lg:bg-white/70 lg:p-5 xl:p-7",
+        model.householdView._tag === "hub" ? "hidden" : "flex",
+      )}
+    >
+      <Detail model={model} shop={shop} />
+    </div>
   </section>
 );
-
-/** Settings that work before and after sign-in: language and the Android app. */
-const Device = () => (
-  <div class="contents">
-    <section aria-label={t("Jazyk", "Мова")} class="flex flex-col gap-1">
-      <h3 class="font-bold">{t("Jazyk", "Мова")}</h3>
-      <LanguageChoice onChoose={(language) => Msg.ChoseLanguage({ language })} />
-    </section>
-    <section aria-label={t("Aplikace", "Застосунок")} class="flex flex-col gap-1">
-      <h3 class="font-bold">{t("Aplikace", "Застосунок")}</h3>
-      <InstallLink />
-    </section>
-  </div>
-);
-
-const AiSettings = (props: ScreenProps): View.Input<AppMessage> => {
-  const ai = props.model.aiSettings;
-  if (ai === null) return null;
-  const { settings, month, spentMicrousd } = ai;
-  const title = t("AI ilustrace a překlady", "AI-ілюстрації та переклади");
-  return (
-    <section aria-label={title} class="flex flex-col gap-2 rounded-2xl bg-white p-3">
-      <h3 class="font-bold">{title}</h3>
-      <p class="text-sm text-muted">
-        {t(
-          `Útrata za ${month}: ${formatMicrousd(spentMicrousd)} / ${formatMicrousd(settings.monthlyCapMicrousd)} · Jazyky: ${Arr.join(settings.locales, ", ")}`,
-          `Витрати за ${month}: ${formatMicrousd(spentMicrousd)} / ${formatMicrousd(settings.monthlyCapMicrousd)} · Мови: ${Arr.join(settings.locales, ", ")}`,
-        )}
-      </p>
-      <div class="flex flex-wrap gap-2">
-        <Button size="compact" onClick={Msg.ClickedToggleAi()}>
-          {settings.enabled
-            ? t("Automatické generování: Zapnuto", "Автоматичне створення: Увімкнено")
-            : t("Automatické generování: Pozastaveno", "Автоматичне створення: Призупинено")}
-        </Button>
-        <Button size="compact" variant="quiet" onClick={Msg.ClickedToggleGemini()}>
-          {settings.geminiFallback
-            ? t("Záložní Gemini: Zapnuto", "Резервний Gemini: Увімкнено")
-            : t("Záložní Gemini: Vypnuto", "Резервний Gemini: Вимкнено")}
-        </Button>
-      </div>
-      <Form
-        label={t("Měsíční limit domácnosti", "Місячний ліміт домівки")}
-        onSubmit={Msg.SubmittedAiCap()}
-        class="flex items-end gap-2"
-      >
-        <Field
-          label={t("Měsíční limit (USD)", "Місячний ліміт (USD)")}
-          value={props.model.aiCapInput}
-          onInput={(value) => Msg.UpdatedAiCapInput({ value })}
-          class="grow"
-        />
-        <Button type="submit" variant="primary">
-          {t("Uložit", "Зберегти")}
-        </Button>
-      </Form>
-    </section>
-  );
-};
-
-type HouseholdProps = ScreenProps & { readonly settings: Projection["settings"] };
-
-const SessionSettings = (props: HouseholdProps) => {
-  const title = t("Automatické nákupy", "Автоматичні сеанси покупок");
-  const labels = {
-    activeIdleMinutes: t("Pauza při nákupu (min)", "Пауза під час покупок (хв)"),
-    doneIdleMinutes: t("Pauza po dokoupení (min)", "Пауза після останньої покупки (хв)"),
-    routeGapMinutes: t("Pauza mezi trasami (min)", "Пауза між маршрутами (хв)"),
-  };
-  return (
-    <section class="rounded-2xl bg-white p-3">
-      <Form label={title} onSubmit={Msg.SubmittedThresholds()} class="flex flex-col gap-3">
-        <h3 class="font-bold">{title}</h3>
-        <p class="text-sm text-muted">
-          {t(
-            "Po pauze bez dalšího zaškrtnutí se nákup přesune do historie. Delší pauza mezi položkami rozdělí trasu nakupujícího.",
-            "Після паузи без нових позначок покупки переходять в історію. Довша пауза між товарами розділяє маршрут покупця.",
-          )}
-        </p>
-        <div class="flex flex-col gap-2">
-          {Arr.map(
-            ["activeIdleMinutes", "doneIdleMinutes", "routeGapMinutes"] as const,
-            (field) => (
-              <Field
-                name={field}
-                label={labels[field]}
-                mode="decimal"
-                value={props.model.thresholds[field] ?? amountInput(props.settings[field])}
-                onInput={(value) => Msg.UpdatedThreshold({ field, value })}
-              />
-            ),
-          )}
-        </div>
-        {props.model.thresholdError && (
-          <Notice tone="error">
-            {t(
-              "Zadejte kladný počet minut do každého pole.",
-              "Введіть додатну кількість хвилин у кожному полі.",
-            )}
-          </Notice>
-        )}
-        <Button type="submit" class="self-end" variant="leaf">
-          {t("Uložit časy", "Зберегти час")}
-        </Button>
-      </Form>
-    </section>
-  );
-};
-
-export const HouseholdScreen = (props: HouseholdProps): Out => {
-  const title = t("Domácnost", "Домівка");
-  return (
-    <section aria-label={title} class="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-3">
-      <h2 class="text-xl font-extrabold tracking-tight">{title}</h2>
-      <MembersStatus loading={props.model.members === null} offline={props.model.client.offline} />
-      <Directory members={props.model.members} offline={props.model.client.offline} />
-      <Invite model={props.model} />
-      <SessionSettings model={props.model} settings={props.settings} />
-      <AiSettings model={props.model} />
-      <UnitsLink />
-      <Device />
-      <Button variant="quiet" onClick={Msg.ClickedSignOut()}>
-        {t("Odhlásit se", "Вийти")}
-      </Button>
-      {props.model.signOutConfirm !== null && <SignOutDialog model={props.model} />}
-      <RemoveDialog model={props.model} />
-    </section>
-  );
-};

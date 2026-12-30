@@ -1,5 +1,5 @@
 import * as Arr from "effect/Array";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ComponentRef, type ReactNode, type Ref, useRef, useState } from "react";
 import {
   type HostInstance,
   Pressable,
@@ -149,14 +149,42 @@ export function Hero({ symbol }: { readonly symbol: SymbolName }) {
   );
 }
 
-export function Header({
-  onHousehold,
-  onHome,
-  initials,
+/** Opens the account and device menu, reporting where the menu may start below it. */
+function MenuButton({
+  expanded,
+  onOpen,
 }: {
-  readonly onHousehold: () => void;
+  readonly expanded: boolean;
+  readonly onOpen: (top: number) => void;
+}) {
+  const button = useRef<ComponentRef<typeof Pressable>>(null);
+  const open = () =>
+    button.current?.measureInWindow((_x, y, _width, height) => onOpen(y + height + 8));
+  return (
+    <Pressable
+      ref={button}
+      accessibilityLabel={t("Účet a zařízení", "Обліковий запис і пристрій")}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      onPress={open}
+      className={cn(
+        "-mr-2.5 size-11 items-center justify-center rounded-full",
+        expanded && "bg-soft",
+      )}
+    >
+      <Icon name="dotsVertical" color={leaf} />
+    </Pressable>
+  );
+}
+
+export function Header({
+  onHome,
+  onMenu,
+  menuOpen,
+}: {
   readonly onHome: () => void;
-  readonly initials: readonly string[];
+  readonly onMenu: (top: number) => void;
+  readonly menuOpen: boolean;
 }) {
   const { height, width } = useWindowDimensions();
   return (
@@ -176,32 +204,12 @@ export function Header({
         >
           <Brand />
         </Pressable>
-        <Pressable
-          accessibilityLabel={t("Domácnost", "Домівка")}
-          accessibilityRole="button"
-          onPress={onHousehold}
-          className="min-h-11 flex-row items-center"
-        >
-          {initials.length === 0 && <Icon name="people" color={leaf} />}
-          {Arr.map(initials, (letter, index) => (
-            <View
-              key={index === 0 ? "first" : "second"}
-              className={cn(
-                "size-9.5 items-center justify-center rounded-full border-2 border-cream",
-                index === 0 ? "bg-apricot" : "-ml-2 bg-mint",
-              )}
-            >
-              <Text className={cn("text-sm font-bold", index === 0 ? "text-cocoa" : "text-pine")}>
-                {letter}
-              </Text>
-            </View>
-          ))}
-          <Text className="ml-2 text-home font-bold text-leaf">{t("Doma", "Вдома")}</Text>
-        </Pressable>
+        <MenuButton expanded={menuOpen} onOpen={onMenu} />
       </View>
     </View>
   );
 }
+
 interface NavProps {
   readonly current: string;
   readonly onNavigate: (key: (typeof tabs)[number]["key"]) => void;

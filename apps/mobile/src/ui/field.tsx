@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Platform, TextInput, type TextInputKeyPressEvent, View } from "react-native";
+import { Platform, Text, TextInput, type TextInputKeyPressEvent, View } from "react-native";
 import { fork } from "../runtime/request-intent";
 import { cn } from "./cn";
 import {
@@ -31,7 +31,7 @@ import {
   restingCombobox,
   showCombobox,
 } from "./combobox-state";
-import { FieldFrame } from "./field-frame";
+import { FieldFrame, type FieldFrameProps } from "./field-frame";
 import { Floating } from "./floating";
 import { optionId } from "./listbox-keys";
 import { Chevron, Listbox, type MenuOption } from "./select";
@@ -61,6 +61,10 @@ export interface FieldProps {
   readonly onSubmit?: (() => void) | undefined;
   /** Marks a searchable dropdown: a trailing chevron and the whole text selected on focus. */
   readonly dropdown?: boolean;
+  /** The unit of the value, shown at the end of the input. */
+  readonly suffix?: string;
+  readonly invalid?: boolean;
+  readonly surface?: FieldFrameProps["surface"];
   /**
    * Makes the field a combobox. The caller filters the options. They float under the field
    * while it has focus; picking one runs its onPress and hides them until the text changes.
@@ -253,6 +257,7 @@ function FieldInput(
       autoFocus={focus === "mount"}
       className={cn(
         dropdown && "pr-10",
+        props.suffix !== undefined && "pr-14",
         multiline ? "min-h-24 max-h-40 pt-3.5 pb-2" : "min-h-12",
         "rounded-xl px-3 text-base text-ink outline-none",
       )}
@@ -269,8 +274,17 @@ function FieldInput(
       ref={input}
       selectTextOnFocus={dropdown}
       value={props.value}
+      {...(props.invalid === true && { "aria-invalid": true })}
       {...(props.suggestions === undefined ? {} : comboboxProps(box))}
     />
+  );
+}
+
+function Suffix({ text }: { readonly text: string }) {
+  return (
+    <View className="absolute inset-y-0 right-3 justify-center" pointerEvents="none">
+      <Text className="text-base font-semibold text-muted">{text}</Text>
+    </View>
   );
 }
 
@@ -291,11 +305,14 @@ export function Field(props: FieldProps) {
     <FieldFrame
       active={box.open || box.focused}
       className={props.multiline !== true ? "min-w-0 flex-1" : undefined}
+      invalid={props.invalid === true}
       label={label}
+      surface={props.surface}
     >
       <View onPointerDown={box.reopen}>
         <FieldInput {...props} box={box} input={input} />
         {props.dropdown === true && <Chevron />}
+        {props.suffix !== undefined && <Suffix text={props.suffix} />}
       </View>
       {suggestions !== undefined && (
         <Suggestions box={box} input={input} label={label} options={box.options} />

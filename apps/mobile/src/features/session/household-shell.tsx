@@ -11,9 +11,10 @@ import {
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { t } from "../../locale";
 import { Header, Nav, Progress } from "../../ui/layout";
-import { hasRail, sectionFor } from "../../ui/navigation";
+import { hasRail, sectionFor, showsAside } from "../../ui/navigation";
 import { Choice, Section } from "../../ui/rows";
 import { Brand, Text } from "../../ui/text";
+import { AiSettingsProvider } from "../enrichment/ai-settings-provider";
 import { type Directory, members } from "../household/api";
 import { Picks, useCookbookPicks } from "../plan/picks";
 import { createPhotoCache } from "../plan/stored-photo";
@@ -21,37 +22,75 @@ import { PhotoCache } from "../plan/use-stored-photo";
 import { listView, progress, progressCount } from "../shopping/list-view";
 import { PurchaseFeedback } from "../shopping/purchase-feedback";
 import { ListRemovals } from "../shopping/removal-toast";
+import { AccountMenu } from "./account-menu";
 import { api } from "./app-session";
-import { loaded, Projection, useHousehold, useProjection, useRequest, useSession } from "./hooks";
+import {
+  loaded,
+  Projection,
+  useHousehold,
+  useProjection,
+  useRequest,
+  useRetry,
+  useSession,
+} from "./hooks";
 import {
   directoryOwner,
-  HouseholdRequests,
+  directoryScreen,
+  directoryView,
+  HouseholdDirectory,
+  type HouseholdDirectoryValue,
   retainDirectory,
   shouldFetchDirectory,
   smartLaunchRoute,
-  summarizeDirectory,
 } from "./household-requests";
 import { PendingSection } from "./pending-section";
 import { SectionPane } from "./section-pane";
 import { TabNavigation, useTabMotion } from "./tab-navigation";
 
-function useDirectorySummary(path: string) {
-  const { membership, offline } = useSession().client;
+function useDirectoryRequest(membership: string) {
   const [state, run] = useRequest<Directory>();
-  const online = !offline;
-  const onHome = path === "/";
   const directory = useRetainedDirectory(loaded(state), membership);
+  const load = useCallback(() => {
+    if (membership !== "") run(members(api, membership));
+  }, [membership, run]);
+  return { directory, status: state._tag, load };
+}
+
+function useDirectoryLoad(path: string): HouseholdDirectoryValue {
+  const { membership, offline } = useSession().client;
+  const { directory, status, load } = useDirectoryRequest(membership);
+  const refresh = useCallback(() => {
+    if (!offline) load();
+  }, [offline, load]);
+  const retry = useRetry(load);
+  useDirectoryArrival({ screen: directoryScreen(path), offline, membership, directory, refresh });
+  return useMemo(
+    () => ({ ...directoryView({ directory, offline, status }), refresh, retry }),
+    [directory, offline, status, refresh, retry],
+  );
+}
+
+function useDirectoryArrival({
+  screen,
+  offline,
+  membership,
+  directory,
+  refresh,
+}: {
+  readonly screen: string;
+  readonly offline: boolean;
+  readonly membership: string;
+  readonly directory: Directory | undefined;
+  readonly refresh: () => void;
+}) {
   const loadedFor = useRef("");
   loadedFor.current = directoryOwner(directory);
-  const refresh = useCallback(() => {
-    if (online && membership !== "") run(members(api, membership));
-  }, [membership, online, run]);
   useEffect(() => {
-    if (shouldFetchDirectory({ online, onHome, membership, loadedFor: loadedFor.current })) {
+    const online = !offline;
+    if (shouldFetchDirectory({ online, screen, membership, loadedFor: loadedFor.current })) {
       refresh();
     }
-  }, [membership, online, onHome, refresh]);
-  return { ...summarizeDirectory({ directory, membership }), refresh };
+  }, [membership, offline, screen, refresh]);
 }
 
 function useRetainedDirectory(current: Directory | undefined, membership: string) {
@@ -110,7 +149,7 @@ function Aside() {
                 />
                 <Choice
                   icon="people"
-                  title={t("Pozvat člena", "Запросити члена")}
+                  title={t("Pozvat člena", "Запросити учасника")}
                   onPress={() => router.navigate("/invite")}
                 />
               </Section>
@@ -166,37 +205,47 @@ export function HouseholdShell({ children }: { readonly children: ReactNode }) {
 }
 
 function Shell({ children }: { readonly children: ReactNode }) {
-  const { membership } = useSession().client;
+  const { membership, offline } = useSession().client;
   const path = usePathname();
   useSmartLaunch(path);
   const current = sectionFor(path);
   const { width } = useWindowDimensions();
   const rail = hasRail(width);
-  const { initials, requests, refresh } = useDirectorySummary(path);
-  const requestsValue = useMemo(() => ({ requests, refresh }), [requests, refresh]);
+  const directory = useDirectoryLoad(path);
+  const [menuTop, setMenuTop] = useState<number | undefined>(undefined);
   const motion = useTabMotion({ path, rail });
   const nav = <Nav current={current} rail={rail} onNavigate={motion.select} />;
   return (
     <View className="flex-1 bg-paper">
       <Header
-        initials={initials}
+        menuOpen={menuTop !== undefined}
         onHome={() => motion.select("/")}
-        onHousehold={() => router.navigate("/household")}
+        onMenu={setMenuTop}
       />
+      {menuTop !== undefined && (
+        <AccountMenu
+          directory={directory.directory}
+          offline={offline}
+          onClose={() => setMenuTop(undefined)}
+          top={menuTop}
+        />
+      )}
       <View className={rail ? "flex-1 flex-row" : "flex-1"}>
         {rail && nav}
         <SectionPane current={current} rail={rail} active={motion.active} reduced={motion.reduced}>
-          <HouseholdRequests.Provider value={requestsValue}>
+          <HouseholdDirectory.Provider value={directory}>
             <TabNavigation.Provider value={motion.select}>
               <CookbookPicks key={membership}>
-                <ListRemovals>
-                  <PurchaseFeedback>{children}</PurchaseFeedback>
-                </ListRemovals>
+                <AiSettingsProvider path={path}>
+                  <ListRemovals>
+                    <PurchaseFeedback>{children}</PurchaseFeedback>
+                  </ListRemovals>
+                </AiSettingsProvider>
               </CookbookPicks>
             </TabNavigation.Provider>
-          </HouseholdRequests.Provider>
+          </HouseholdDirectory.Provider>
         </SectionPane>
-        {width >= 1050 && current !== "/" && <Aside />}
+        {showsAside({ width, current }) && <Aside />}
         {!rail && nav}
       </View>
     </View>

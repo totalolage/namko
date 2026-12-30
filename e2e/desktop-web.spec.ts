@@ -49,6 +49,8 @@ async function expectNoManualPhotoControls(page: Page): Promise<void> {
   }
 }
 
+const androidAppLink = /^Aplikace pro Android/;
+
 test.describe("desktop web app", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -276,7 +278,8 @@ test.describe("desktop web app", () => {
     await linked;
     await button("Zpět").click();
 
-    await page.getByRole("link", { name: "Nainstalovat aplikaci pro Android" }).click();
+    await page.getByRole("button", { name: "Účet a zařízení", exact: true }).click();
+    await page.getByRole("link", { name: androidAppLink }).click();
     await expect(page).toHaveURL(`${origin}/?install=android`);
   });
 

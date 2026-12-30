@@ -50,12 +50,16 @@ function Button({
       className={
         secondary
           ? "min-h-12 justify-center rounded-full bg-sage px-4 py-3"
-          : "min-h-12 justify-center rounded-full bg-brand px-4 py-3"
+          : "min-h-12 justify-center rounded-full bg-brand-button px-4 py-3"
       }
       onPress={onPress}
     >
       <Text
-        className={secondary ? "text-center font-bold text-leaf" : "text-center font-bold text-ink"}
+        className={
+          secondary
+            ? "text-center font-bold text-leaf"
+            : "text-center font-bold text-brand-button-ink"
+        }
       >
         {label}
       </Text>

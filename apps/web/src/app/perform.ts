@@ -95,17 +95,6 @@ const intentOf = Effect.fn("intentOf")(function* (action: Action) {
   }
 });
 
-const loadMembersWithAi = Effect.fn("Perform.loadMembers")(function* (
-  household: Household["Service"],
-) {
-  const members = yield* household.members;
-  const ai = yield* household.enrichmentSettings.pipe(Effect.option);
-  return Option.match(ai, {
-    onNone: () => AppMessage.LoadedMembers({ members }),
-    onSome: (aiSettings) => AppMessage.LoadedMembers({ members, aiSettings }),
-  });
-});
-
 const signOut = Effect.fn("Perform.signOut")(function* (
   household: Household["Service"],
   consent: SignOutConsent | undefined,
@@ -139,7 +128,11 @@ const online = (
     case "SignOut":
       return signOut(household, action.consent);
     case "LoadMembers":
-      return loadMembersWithAi(household);
+      return Effect.map(household.members, (members) => AppMessage.LoadedMembers({ members }));
+    case "LoadAiSettings":
+      return Effect.map(household.enrichmentSettings, (settings) =>
+        AppMessage.LoadedAiSettings({ settings }),
+      );
     case "Invite":
       return Effect.as(household.invite(action.email), done);
     case "Decide":
@@ -153,7 +146,11 @@ const online = (
           geminiFallback: action.geminiFallback,
           monthlyCapMicrousd: action.monthlyCapMicrousd,
         }),
-        (settings) => AppMessage.LoadedAiSettings({ settings }),
+        (settings) =>
+          AppMessage.LoadedAiSettings({
+            settings,
+            saved: action.monthlyCapMicrousd === undefined ? "switch" : "cap",
+          }),
       );
     default:
       return Effect.succeed(done);
@@ -331,6 +328,8 @@ export class Perform extends Command.Service<Perform>()("namko/Perform", {
           const intent = yield* intentOf(action);
           if (intent !== null) {
             yield* household.send(intent);
+            if (intent.kind === "settings")
+              return AppMessage.SucceededAction({ action: action._tag, thresholds: true });
             const committed = yield* committedRecipeOf(household, request, intent, minted);
             return committed === undefined
               ? AppMessage.SucceededAction({ action: action._tag })

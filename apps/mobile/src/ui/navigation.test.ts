@@ -5,12 +5,15 @@ import { locale, setLocale } from "../locale";
 import {
   entryDirection,
   hasRail,
+  isDesktop,
   isSectionRoot,
+  masterWidth,
   pageMetrics,
   phoneNavLayout,
   phoneTabs,
   sectionEntry,
   sectionFor,
+  showsAside,
   tabs,
 } from "./navigation";
 
@@ -27,6 +30,8 @@ test("the full rail dictates entry direction even when skipping sections", () =>
 test("nested routes belong to the same section on entry and back", () => {
   expect(sectionFor("/sync")).toBe("/list");
   expect(sectionFor("/")).toBe("/");
+  for (const path of ["/members", "/units", "/shopping-settings", "/ai-settings", "/invite"])
+    expect(sectionFor(path)).toBe("/household");
   expect(entryDirection({ from: "/recipe", to: "/kitchen" })).toBe(0);
   expect(entryDirection({ from: "/remove", to: "/recipe" })).toBe(-1);
   expect(entryDirection({ from: "/merge", to: "/invite" })).toBe(1);
@@ -134,4 +139,26 @@ test("phone nav layout keeps a full-width bar with gentle outer insets across ph
     expect.arrayContaining(["w-17.5", "-mt-4.5", "self-start", "overflow-visible"]),
   );
   expect(tokens(regular.homeSlot)).not.toContain("flex-1");
+});
+
+test("Household uses the whole desktop instead of the shopping aside", () => {
+  expect(isDesktop(1049)).toBeFalse();
+  for (const [current, shown] of [
+    ["/", false],
+    ["/household", false],
+    ["/list", true],
+    ["/plan", true],
+  ] as const) {
+    expect(showsAside({ width: 1280, current })).toBe(shown);
+    expect(showsAside({ width: 820, current })).toBeFalse();
+  }
+});
+
+test("the household list leaves its detail pane more than half of the room at every rail width", () => {
+  expect(masterWidth(1280)).toBe(312);
+  for (let width = 700; width <= 1600; width += 1) {
+    const rail = isDesktop(width) ? 210 : 194;
+    expect(masterWidth(width)).toBeGreaterThanOrEqual(200);
+    expect(masterWidth(width)).toBeLessThan((width - rail) / 2);
+  }
 });

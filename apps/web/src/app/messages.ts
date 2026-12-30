@@ -181,6 +181,15 @@ export const UnitsDraft = Schema.Struct({
 });
 export type UnitsDraft = typeof UnitsDraft.Type;
 
+export const HouseholdView = Schema.Union([
+  Schema.TaggedStruct("hub", {}),
+  Schema.TaggedStruct("members", {}),
+  Schema.TaggedStruct("units", { draft: UnitsDraft }),
+  Schema.TaggedStruct("sessions", {}),
+  Schema.TaggedStruct("ai", {}),
+]);
+export type HouseholdView = typeof HouseholdView.Type;
+
 export const Removal = Schema.Struct({ membership: Schema.String, name: Schema.String });
 
 export const SignOutConfirm = Schema.Struct({
@@ -223,6 +232,7 @@ export const Action = Schema.Union([
   Schema.TaggedStruct("SignIn", {}),
   Schema.TaggedStruct("SignOut", { consent: Schema.optional(SignOutConfirm) }),
   Schema.TaggedStruct("LoadMembers", {}),
+  Schema.TaggedStruct("LoadAiSettings", {}),
   Schema.TaggedStruct("Invite", { email: Schema.String }),
   Schema.TaggedStruct("Decide", { request: Schema.String, decision: Decision }),
   Schema.TaggedStruct("Remove", { target: Schema.String }),
@@ -254,7 +264,10 @@ export const AppMessage = UiSchema.TaggedEnum({
     manifest: EnrichmentManifest,
     blobs: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   },
-  LoadedAiSettings: { settings: EnrichmentSettingsResponse },
+  LoadedAiSettings: {
+    settings: EnrichmentSettingsResponse,
+    saved: Schema.optionalKey(Schema.Literals(["cap", "switch"])),
+  },
   UpdatedAiCapInput: { value: Schema.String },
   ClickedToggleAi: {},
   ClickedToggleGemini: {},
@@ -263,12 +276,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededAction: {
     action: Schema.String,
     committed: Schema.optionalKey(CommittedRecipe),
+    thresholds: Schema.optionalKey(Schema.Boolean),
   },
   FailedEdit: { origin: EditOrigin },
   FailedAction: { action: Schema.String, reason: Refusal, detail: Schema.String },
   LoadedMembers: {
     members: Members,
-    aiSettings: Schema.optionalKey(EnrichmentSettingsResponse),
   },
   DismissedNotice: {},
   SelectedSection: { section: Section },
@@ -378,6 +391,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   // Home dashboard actions
   ClickedHomeStartRecipe: {},
   // Household (H1–H6)
+  SelectedHouseholdView: { view: Schema.Literals(["hub", "members", "units", "sessions", "ai"]) },
+  OpenedAccountMenu: {},
+  ClosedAccountMenu: {},
+  OpenedInvite: {},
+  ClosedInvite: {},
+  RetriedMembers: {},
+  RetriedAiSettings: {},
   UpdatedThreshold: {
     field: Schema.Literals(["activeIdleMinutes", "doneIdleMinutes", "routeGapMinutes"]),
     value: Schema.String,
@@ -390,8 +410,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ConfirmedRemove: {},
   CancelledRemove: {},
   // Household units
-  OpenedUnits: {},
-  ClosedUnits: {},
   UpdatedUnitSearch: { query: Schema.String },
   ClickedAddUnit: { name: Schema.String },
   UpdatedNewUnit: { name: Schema.String },
