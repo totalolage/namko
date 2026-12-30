@@ -95,6 +95,13 @@ export const retrySession = () => {
   fork(host.retry);
 };
 
+/** Tries the connection now instead of at the next scheduled retry, then repeats the load. */
+export const useRetry = (load: () => void) =>
+  useCallback(() => {
+    fork(host.wake);
+    load();
+  }, [load]);
+
 /** The state of an online-only request (sign-in and household decisions). */
 export type RequestState<A> =
   | { readonly _tag: "idle" }

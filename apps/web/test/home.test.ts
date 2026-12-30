@@ -193,6 +193,17 @@ describe("web home dashboard", () => {
           // Subsequent online updates while members are already loaded do not re-fetch.
           s.subscription("client", Msg.ChangedClient({ state: { ...ready(ops), offline: false } }));
           s.expectNone();
+          s.click(button("Zobrazit žádost"));
+          s.expect(heading("Členové a pozvánky")).toExist();
+          s.expect(button("Zpět")).toExist();
+          settleLoadMembers(s, {
+            me: "me",
+            members: [],
+            requests: [{ id: "req-2", email: "petr@example.com", name: "Petr" }],
+            invitations: [],
+          });
+          expectPerformed(s, { _tag: "LoadAiSettings" });
+          s.expect(button("Schválit Petr")).toExist();
         }),
       ),
     ).resolves.toBeUndefined());

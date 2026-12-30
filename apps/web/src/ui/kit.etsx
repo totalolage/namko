@@ -23,13 +23,27 @@ export interface ButtonProps<M> {
     | "subtle"
     | "link"
     | "row"
+    | "outline"
+    | "disclosure"
+    | "navigation"
+    | "banner"
     | "overlay";
-  readonly size?: "regular" | "compact" | "tab" | "tile" | "row" | "inline";
+  readonly size?:
+    | "regular"
+    | "compact"
+    | "tab"
+    | "tile"
+    | "row"
+    | "inline"
+    | "navigation"
+    | "banner";
   readonly type?: "button" | "submit";
   readonly onClick?: M;
   readonly disabled?: boolean;
   readonly label?: string;
   readonly current?: boolean;
+  readonly expanded?: boolean;
+  readonly describedBy?: string;
   readonly pressed?: boolean;
   readonly hasPopup?: "dialog" | undefined;
   readonly class?: string;
@@ -37,7 +51,13 @@ export interface ButtonProps<M> {
 }
 
 const variants = {
-  primary: "bg-brand text-ink",
+  outline: "bg-white text-ink ring-1 ring-line",
+  disclosure:
+    "text-leaf hover:bg-sage aria-expanded:bg-sage aria-expanded:ring-1 aria-expanded:ring-leaf",
+  navigation:
+    "w-full cursor-pointer text-start hover:bg-white/70 focus-visible:z-10 lg:border lg:border-transparent lg:aria-[current=page]:border-leaf lg:aria-[current=page]:bg-white lg:aria-[current=page]:text-leaf lg:aria-[current=page]:shadow-sm",
+  banner: "w-full cursor-pointer border border-leaf/15 bg-sage text-start text-leaf",
+  primary: "bg-brand-button text-brand-button-ink",
   leaf: "bg-leaf text-white",
   secondary: "bg-sage text-ink",
   quiet: "bg-transparent text-ink",
@@ -50,6 +70,8 @@ const variants = {
 } as const;
 
 const sizes = {
+  navigation: "min-h-18 px-4 py-3 lg:min-h-16 lg:px-3",
+  banner: "p-4",
   regular: "min-h-11 px-4 py-2",
   compact: "min-h-11 min-w-11 px-2 py-1",
   // Five tabs share a 320px phone, so long words hyphenate or break rather than overflow.
@@ -64,13 +86,20 @@ export const Button = <M = never>(props: ButtonProps<M>) => (
     key={props.key}
     type={props.type ?? "button"}
     class={Html.classNames(
-      "inline-flex items-center justify-center gap-2 rounded-full font-semibold leading-tight hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline",
+      "inline-flex items-center justify-center gap-2 font-semibold leading-tight hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline",
+      props.size === "navigation"
+        ? "lg:rounded-2xl"
+        : props.size === "banner"
+          ? "rounded-2xl"
+          : "rounded-full",
       variants[props.variant ?? "secondary"],
       sizes[props.size ?? "regular"],
       props.class,
     )}
     disabled={props.disabled === true}
     aria-label={props.label}
+    aria-describedby={props.describedBy}
+    aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
     aria-current={props.current === true ? "page" : undefined}
     aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
     aria-haspopup={props.hasPopup}
@@ -89,6 +118,9 @@ export interface FieldProps<M> {
   readonly placeholder?: string;
   readonly list?: string;
   readonly name?: string;
+  readonly suffix?: string;
+  readonly describedBy?: string;
+  readonly errorId?: string | undefined;
   readonly hint?: string | undefined;
   readonly invalid?: string | null;
   readonly disabled?: boolean;
@@ -123,7 +155,14 @@ const NotchedBorder = (props: {
 
 /** Hints and errors sit outside the label, so the input's name is only its label. */
 export const Field = <M = never>(props: FieldProps<M>) => {
-  const invalid = props.invalid !== undefined && props.invalid !== null;
+  const invalid =
+    props.errorId !== undefined || (props.invalid !== undefined && props.invalid !== null);
+  const suffixId =
+    props.suffix !== undefined && props.name !== undefined ? `${props.name}-suffix` : undefined;
+  const hintId =
+    props.name !== undefined && props.hint !== undefined ? `${props.name}-hint` : undefined;
+  const errorId =
+    props.errorId ?? (invalid && props.name !== undefined ? `${props.name}-error` : undefined);
   return (
     <div class={Html.classNames("flex min-w-0 flex-col gap-1 text-sm", props.class)}>
       <div class={Html.classNames("group relative pt-2", props.disabled === true && "opacity-50")}>
@@ -140,21 +179,37 @@ export const Field = <M = never>(props: FieldProps<M>) => {
             type={props.type ?? "text"}
             name={props.name}
             inputmode={props.mode === "decimal" ? "decimal" : undefined}
-            autocomplete="off"
+            autocomplete={props.type === "email" ? "email" : "off"}
+            aria-describedby={describedBy([props.describedBy, suffixId, hintId, errorId])}
             placeholder={props.placeholder}
             list={props.list}
             value={props.value}
             disabled={props.disabled === true}
             aria-invalid={invalid ? "true" : undefined}
-            class="min-h-11 w-full rounded-xl bg-white px-control text-base font-normal tabular-nums text-ink placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed"
+            class={Html.classNames(
+              "min-h-11 w-full rounded-xl bg-white px-control text-base tabular-nums text-ink placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed",
+              props.suffix !== undefined && "pe-14 font-bold",
+            )}
             on:input={({ value }: Html.ValuePayload) => props.onInput(value)}
           />
         </label>
+        {props.suffix !== undefined && (
+          <span
+            id={suffixId}
+            class="pointer-events-none absolute inset-y-0 end-control flex items-center pt-2 font-bold text-muted"
+          >
+            {props.suffix}
+          </span>
+        )}
         <NotchedBorder label={props.label} invalid={invalid} />
       </div>
-      {props.hint !== undefined && <span class="text-muted">{props.hint}</span>}
-      {invalid && (
-        <span role="alert" class="text-danger">
+      {props.hint !== undefined && (
+        <span id={hintId} class="text-muted">
+          {props.hint}
+        </span>
+      )}
+      {invalid && props.invalid !== undefined && (
+        <span id={errorId} role="alert" class="text-danger">
           {props.invalid}
         </span>
       )}
@@ -892,44 +947,117 @@ export const Brand = () => (
 /** The standalone install page (A5), reachable without signing in. */
 const installPath = "/?install=android";
 
-export const InstallLink = (props: { readonly class?: string }) => (
-  <a
-    href={installPath}
-    class={Html.classNames(
-      "inline-flex min-h-11 items-center gap-2 self-start rounded-full px-1 font-semibold text-leaf underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
-      props.class,
-    )}
-  >
-    <span aria-hidden="true">↓</span>
-    {t("Nainstalovat aplikaci pro Android", "Установити застосунок для Android")}
-  </a>
-);
+export const InstallLink = (props: { readonly class?: string; readonly row?: boolean }) =>
+  props.row === true ? (
+    <a
+      href={installPath}
+      class="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-sage/20 px-3 py-2 text-sm hover:underline focus-visible:outline-3 focus-visible:outline-focus"
+    >
+      <span aria-hidden="true" class="icon-mask icon-phone size-5 shrink-0 text-leaf" />
+      <span class="grow font-bold">
+        {t("Aplikace pro Android", "Застосунок для Android")}{" "}
+        <span class="block text-xs font-normal text-muted">
+          {t("Stáhnout APK nebo PWA", "Завантажити APK або PWA")}
+        </span>
+      </span>
+      <span aria-hidden="true" class="text-xl text-leaf">
+        ›
+      </span>
+    </a>
+  ) : (
+    <a
+      href={installPath}
+      class={Html.classNames(
+        "inline-flex min-h-11 items-center gap-2 self-start rounded-full px-1 font-semibold text-leaf underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        props.class,
+      )}
+    >
+      <span aria-hidden="true">↓</span>
+      {t("Nainstalovat aplikaci pro Android", "Установити застосунок для Android")}
+    </a>
+  );
 
 export interface LanguageChoiceProps<M> {
+  readonly radios?: boolean;
   readonly onChoose: (language: Language) => M;
   readonly class?: string;
 }
 
 /** Each option is named in its own language, and the active one is pressed. */
-export const LanguageChoice = <M = never>(props: LanguageChoiceProps<M>) => (
-  <fieldset
-    aria-label={t("Jazyk", "Мова")}
-    class={Html.classNames("flex flex-wrap items-center gap-1", props.class)}
+export const LanguageChoice = <M = never>(props: LanguageChoiceProps<M>) =>
+  props.radios === true ? (
+    <fieldset>
+      <legend class="mb-2 text-xs font-bold tracking-wide text-muted uppercase">
+        Jazyk · Мова
+      </legend>
+      <div class="grid grid-cols-2 gap-2">
+        {Arr.map(languages, ([language, name]) => (
+          <label
+            key={language}
+            lang={language}
+            class="flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-line text-sm font-bold has-checked:border-leaf has-checked:bg-sage has-checked:text-leaf has-focus-visible:outline-3 has-focus-visible:outline-focus"
+          >
+            <input
+              type="radio"
+              name="language"
+              value={language}
+              checked={language === locale}
+              on:change={props.onChoose(language)}
+              class="sr-only"
+            />
+            {name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  ) : (
+    <fieldset
+      aria-label={t("Jazyk", "Мова")}
+      class={Html.classNames("flex flex-wrap items-center gap-1", props.class)}
+    >
+      {Arr.map(languages, ([language, name]) => (
+        <button
+          key={language}
+          type="button"
+          lang={language}
+          aria-pressed={language === locale ? "true" : "false"}
+          class={Html.classNames(
+            "inline-flex min-h-11 items-center justify-center rounded-full px-3 py-1 text-sm font-semibold hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
+            language === locale ? "bg-leaf text-white" : "bg-transparent text-ink ring-1 ring-line",
+          )}
+          on:click={props.onChoose(language)}
+        >
+          {name}
+        </button>
+      ))}
+    </fieldset>
+  );
+
+export const Switch = <M = never>(props: {
+  readonly label: string;
+  readonly hint: string;
+  readonly checked: boolean;
+  readonly saving: boolean;
+  readonly onToggle: M;
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={props.checked ? "true" : "false"}
+    aria-label={props.label}
+    disabled={props.saving}
+    on:click={props.onToggle}
+    class="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-start focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-wait"
   >
-    {Arr.map(languages, ([language, name]) => (
-      <button
-        key={language}
-        type="button"
-        lang={language}
-        aria-pressed={language === locale ? "true" : "false"}
-        class={Html.classNames(
-          "inline-flex min-h-11 items-center justify-center rounded-full px-3 py-1 text-sm font-semibold hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus",
-          language === locale ? "bg-leaf text-white" : "bg-transparent text-ink ring-1 ring-line",
-        )}
-        on:click={props.onChoose(language)}
-      >
-        {name}
-      </button>
-    ))}
-  </fieldset>
+    <span class="min-w-0 wrap-anywhere">
+      <span class="block font-bold">{props.label}</span>
+      <span class="block text-sm text-muted">{props.hint}</span>
+    </span>
+    <span
+      aria-hidden="true"
+      class="w-12 shrink-0 rounded-full bg-line p-0.5 ring-1 ring-muted/60 group-aria-checked:bg-leaf motion-safe:transition-colors"
+    >
+      <span class="block size-6 rounded-full bg-white shadow-sm group-aria-checked:translate-x-5 motion-safe:transition-transform" />
+    </span>
+  </button>
 );

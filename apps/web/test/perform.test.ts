@@ -72,6 +72,14 @@ const perform = (action: Parameters<typeof Perform.make>[0]["action"], source?: 
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const uuid = /^[0-9a-f-]{36}$/;
 
+test("settings journal acknowledgements are distinct from unrelated records", async () => {
+  const result = await perform({
+    _tag: "Record",
+    intent: { kind: "settings", activeIdleMinutes: 45, doneIdleMinutes: 10, routeGapMinutes: 35 },
+  });
+  expect(result).toEqual(AppMessage.SucceededAction({ action: "Record", thresholds: true }));
+});
+
 test("fresh identities are version 4 UUIDs", async () => {
   const id = await fresh.pipe(Random.withSeed(1), Effect.runPromise);
   expect(id).toMatch(uuidV4);
@@ -171,6 +179,9 @@ test("refusals become messages the view explains", async () => {
   expect(
     await perform({ _tag: "Record", intent: { kind: "remove", item: "milk", unit: "l" } }),
   ).toEqual(AppMessage.FailedAction({ action: "Record", reason: "stale", detail: "no household" }));
+  expect(await perform({ _tag: "LoadAiSettings" })).toEqual(
+    AppMessage.FailedAction({ action: "LoadAiSettings", reason: "offline", detail: "offline" }),
+  );
   expect(await perform({ _tag: "LoadMembers" })).toEqual(
     AppMessage.FailedAction({ action: "LoadMembers", reason: "offline", detail: "offline" }),
   );

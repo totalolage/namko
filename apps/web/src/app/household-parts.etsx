@@ -1,0 +1,64 @@
+import type { View } from "@effect/ui";
+import { t } from "../locale";
+import { Button } from "../ui/kit.etsx";
+import { type AppMessage, Msg } from "./messages";
+
+export const PanelHeading = (props: {
+  readonly title: string;
+  readonly detail: string;
+  readonly children?: View.Input<AppMessage>;
+}) => (
+  <div class="flex flex-wrap items-center justify-between gap-3 lg:border-b lg:border-line lg:pb-4">
+    <div class="grid min-w-0 grow grid-cols-[1fr_3fr_1fr] items-center gap-2 lg:block">
+      <Button
+        variant="link"
+        size="compact"
+        class="justify-self-start lg:hidden"
+        onClick={Msg.SelectedHouseholdView({ view: "hub" })}
+      >
+        <span aria-hidden="true" class="text-xl">
+          ‹
+        </span>
+        {t("Zpět", "Назад")}
+      </Button>
+      <h2 class="text-center text-xl font-extrabold leading-tight tracking-tight wrap-anywhere lg:text-start">
+        {props.title}
+      </h2>
+      <p class="mt-1 hidden text-sm text-muted lg:block">{props.detail}</p>
+    </div>
+    {props.children}
+  </div>
+);
+
+export const Unavailable = (props: {
+  readonly offline: boolean;
+  readonly detail: string;
+  readonly retry: AppMessage;
+}) => (
+  <div class="flex flex-col items-start gap-3 rounded-2xl bg-warn p-4 text-warn-ink">
+    <h3 class="flex items-center gap-2 font-bold">
+      <span aria-hidden="true" class="icon-mask icon-cloud size-5" />
+      {props.offline
+        ? t("Bez připojení", "Немає з’єднання")
+        : t("Načtení se nezdařilo", "Не вдалося завантажити дані")}
+    </h3>
+    <p>
+      {props.offline
+        ? props.detail
+        : t("Zkuste data načíst znovu.", "Спробуйте завантажити дані ще раз.")}
+    </p>
+    <Button variant="warn" onClick={props.retry}>
+      {t("Zkusit znovu", "Спробувати ще раз")}
+    </Button>
+  </div>
+);
+
+export const Saved = (props: { readonly text: string }) => (
+  <span
+    role="status"
+    class="inline-flex items-center gap-2 rounded-full bg-sage px-3 py-2 text-sm font-bold text-leaf"
+  >
+    <span aria-hidden="true" class="icon-mask icon-check size-4" />
+    {props.text}
+  </span>
+);

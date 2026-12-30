@@ -4,33 +4,43 @@ import { t } from "../locale";
 import { shopOf } from "../present";
 import { canonicalUnitNamed, judgeLink, unitName, unitNamed } from "../units";
 import { AppDef } from "./def";
-import type { LinkDraft, UnitsDraft } from "./messages";
+import type { HouseholdView, LinkDraft, UnitsDraft } from "./messages";
 import { record } from "./update-list";
 
 const blankUnits: UnitsDraft = { query: "", adding: null, error: null, saved: null, linking: null };
 
+export const unitsView = (draft: UnitsDraft = blankUnits): HouseholdView => ({
+  _tag: "units",
+  draft,
+});
+
 /** Applies a change to the open household units; while closed there is nothing to change. */
 const editing =
   (change: (units: UnitsDraft) => UnitsDraft) =>
-  (units: UnitsDraft | null): UnitsDraft | null =>
-    units === null ? null : change(units);
+  (view: HouseholdView): HouseholdView =>
+    view._tag === "units" ? unitsView(change(view.draft)) : view;
 
 const submittedNewUnit = AppDef.update("SubmittedNewUnit", ($) => {
-  const unit = Str.trim($.model.units?.adding ?? "");
+  const view = $.model.householdView;
+  if (view._tag !== "units") return $.model;
+  const unit = Str.trim(view.draft.adding ?? "");
   const catalog = shopOf($.model).units;
   const known = canonicalUnitNamed(catalog)(unit) ?? unitNamed(catalog)(unit);
   const name = unitName(catalog);
-  const refuse = (error: string) => $.evolve({ units: editing((units) => ({ ...units, error })) });
+  const refuse = (error: string) =>
+    $.evolve({ householdView: editing((units) => ({ ...units, error })) });
   if (unitKey(unit) === "") return refuse(t("Zadejte název jednotky.", "Введіть назву одиниці."));
   if (known !== null)
     return refuse(t(`Jednotka ${name(known)} už existuje.`, `Одиниця ${name(known)} вже існує.`));
   const saved = t(`Přidáno: ${unit}`, `Додано: ${unit}`);
-  return $.evolve({ units: { ...blankUnits, saved } }).run(record({ kind: "unit", unit }));
+  return $.evolve({ householdView: unitsView({ ...blankUnits, saved }) }).run(
+    record({ kind: "unit", unit }),
+  );
 });
 
 const updatedLink = AppDef.update("UpdatedLink", ($, { field, value }) =>
   $.evolve({
-    units: editing((units) =>
+    householdView: editing((units) =>
       units.linking === null
         ? units
         : {
@@ -42,7 +52,8 @@ const updatedLink = AppDef.update("UpdatedLink", ($, { field, value }) =>
 );
 
 const submittedLink = AppDef.update("SubmittedLink", ($) => {
-  const linking = $.model.units?.linking ?? null;
+  const view = $.model.householdView;
+  const linking = view._tag === "units" ? view.draft.linking : null;
   if (linking === null) return $.model;
   const shop = shopOf($.model);
   const state = judgeLink(shop)(linking.draft);
@@ -50,7 +61,9 @@ const submittedLink = AppDef.update("SubmittedLink", ($) => {
   const name = unitName(shop.units);
   const pair = `${name(state.link.from)} = ${name(state.link.to)}`;
   const saved = t(`Propojeno: ${pair}`, `Пов’язано: ${pair}`);
-  return $.evolve({ units: { ...blankUnits, saved } }).run(record({ kind: "link", ...state.link }));
+  return $.evolve({ householdView: unitsView({ ...blankUnits, saved }) }).run(
+    record({ kind: "link", ...state.link }),
+  );
 });
 
 /** Whether the typed link differs from what the form opened with. */
@@ -69,24 +82,22 @@ export const linkChanged = (linking: {
 };
 
 export const unitUpdates = {
-  OpenedUnits: AppDef.update("OpenedUnits", ($) => $.evolve({ units: blankUnits })),
-  ClosedUnits: AppDef.update("ClosedUnits", ($) => $.evolve({ units: null })),
   UpdatedUnitSearch: AppDef.update("UpdatedUnitSearch", ($, { query }) =>
-    $.evolve({ units: editing((units) => ({ ...units, query, saved: null })) }),
+    $.evolve({ householdView: editing((units) => ({ ...units, query, saved: null })) }),
   ),
   ClickedAddUnit: AppDef.update("ClickedAddUnit", ($, { name }) =>
-    $.evolve({ units: editing((units) => ({ ...units, adding: name, error: null })) }),
+    $.evolve({ householdView: editing((units) => ({ ...units, adding: name, error: null })) }),
   ),
   UpdatedNewUnit: AppDef.update("UpdatedNewUnit", ($, { name }) =>
-    $.evolve({ units: editing((units) => ({ ...units, adding: name, error: null })) }),
+    $.evolve({ householdView: editing((units) => ({ ...units, adding: name, error: null })) }),
   ),
   SubmittedNewUnit: submittedNewUnit,
   ClosedNewUnit: AppDef.update("ClosedNewUnit", ($) =>
-    $.evolve({ units: editing((units) => ({ ...units, adding: null, error: null })) }),
+    $.evolve({ householdView: editing((units) => ({ ...units, adding: null, error: null })) }),
   ),
   OpenedLink: AppDef.update("OpenedLink", ($, { draft, suggested }) =>
     $.evolve({
-      units: editing((units) => ({
+      householdView: editing((units) => ({
         ...units,
         saved: null,
         linking: { draft, initial: draft, suggested },
@@ -96,7 +107,7 @@ export const unitUpdates = {
   UpdatedLink: updatedLink,
   ClickedResetLink: AppDef.update("ClickedResetLink", ($) =>
     $.evolve({
-      units: editing((units) =>
+      householdView: editing((units) =>
         units.linking === null
           ? units
           : { ...units, linking: { ...units.linking, draft: units.linking.initial } },
@@ -105,6 +116,6 @@ export const unitUpdates = {
   ),
   SubmittedLink: submittedLink,
   ClosedLink: AppDef.update("ClosedLink", ($) =>
-    $.evolve({ units: editing((units) => ({ ...units, linking: null })) }),
+    $.evolve({ householdView: editing((units) => ({ ...units, linking: null })) }),
   ),
 } as const;

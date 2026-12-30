@@ -3,8 +3,18 @@ import { t } from "../locale";
 
 export const hasRail = (width: number) => width >= 700;
 
+export const isDesktop = (width: number) => width >= 1050;
+
+/** Home and Household fill the desktop themselves. Other sections share it with the shopping aside. */
+export const showsAside = (input: { readonly width: number; readonly current: string }) =>
+  isDesktop(input.width) && input.current !== "/" && input.current !== "/household";
+
+/** The width of a master list beside its detail pane, once the rail has taken its share. */
+export const masterWidth = (width: number) =>
+  isDesktop(width) ? 312 : Math.round(Math.max(200, Math.min(280, (width - 194) * 0.4)));
+
 export function pageMetrics(width: number) {
-  if (width >= 1050) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
+  if (isDesktop(width)) return { padding: 34, gap: 22, footer: "px-8.5 py-3" };
   if (hasRail(width)) return { padding: 28, gap: 22, footer: "px-7 py-3" };
   if (width <= 365) return { padding: 14, gap: 13, footer: "px-3.5 pt-2 pb-6" };
   return { padding: 20, gap: 17, footer: "px-5 pt-3 pb-7" };
@@ -39,7 +49,17 @@ const sections = new Map([
   ...Arr.map(["/recipe", "/recipe-edit", "/kitchen"], (path) => [path, "/plan"] as const),
   ["/merge", "/restock"] as const,
   ...Arr.map(
-    ["/request", "/invite", "/remove", "/units", "/unit-add", "/unit-link"],
+    [
+      "/members",
+      "/shopping-settings",
+      "/ai-settings",
+      "/request",
+      "/invite",
+      "/remove",
+      "/units",
+      "/unit-add",
+      "/unit-link",
+    ],
     (path) => [path, "/household"] as const,
   ),
   ...Arr.map(

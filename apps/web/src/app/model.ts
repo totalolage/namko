@@ -7,6 +7,7 @@ import {
 import { ClientState, Members } from "../household";
 import { pieceUnit } from "../present";
 import {
+  HouseholdView,
   ItemDraft,
   Picker,
   RecipeBaseline,
@@ -16,8 +17,9 @@ import {
   RowDraft,
   Section,
   SignOutConfirm,
-  UnitsDraft,
 } from "./messages";
+
+const LoadStatus = Schema.Literals(["idle", "loading", "ready", "error"]);
 
 export const AppModel = Schema.Struct({
   client: ClientState,
@@ -56,7 +58,15 @@ export const AppModel = Schema.Struct({
   inviteError: Schema.NullOr(Schema.String),
   signOutConfirm: Schema.NullOr(SignOutConfirm),
   removal: Schema.NullOr(Removal),
-  units: Schema.NullOr(UnitsDraft),
+  householdView: HouseholdView,
+  accountMenuOpen: Schema.Boolean,
+  inviteOpen: Schema.Boolean,
+  inviting: Schema.Boolean,
+  membersStatus: LoadStatus,
+  aiSettingsStatus: LoadStatus,
+  aiSaving: Schema.Boolean,
+  aiSaved: Schema.Boolean,
+  thresholdsSaved: Schema.Boolean,
   enrichment: EnrichmentManifest,
   enrichmentBlobs: Schema.Record(Schema.String, Schema.String),
   aiSettings: Schema.NullOr(EnrichmentSettingsResponse),
@@ -79,6 +89,29 @@ export const freshKitchen = {
   missing: [],
   stock: {},
   shares: {},
+} as const;
+
+export const closedInvite = {
+  inviteOpen: false,
+  inviteEmail: "",
+  inviteError: null,
+  inviting: false,
+} as const;
+
+export const freshHousehold = {
+  ...closedInvite,
+  members: null,
+  signOutConfirm: null,
+  removal: null,
+  householdView: { _tag: "hub" },
+  accountMenuOpen: false,
+  membersStatus: "idle",
+  aiSettingsStatus: "idle",
+  aiSettings: null,
+  aiCapInput: "",
+  aiSaving: false,
+  aiSaved: false,
+  thresholdsSaved: false,
 } as const;
 
 export const initial = (now: number): AppModel => ({
@@ -111,14 +144,7 @@ export const initial = (now: number): AppModel => ({
   thresholdError: false,
   historyQuery: "",
   merge: null,
-  members: null,
-  inviteEmail: "",
-  inviteError: null,
-  signOutConfirm: null,
-  removal: null,
-  units: null,
+  ...freshHousehold,
   enrichment: emptyEnrichmentManifest,
   enrichmentBlobs: {},
-  aiSettings: null,
-  aiCapInput: "",
 });

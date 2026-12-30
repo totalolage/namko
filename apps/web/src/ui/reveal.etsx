@@ -22,3 +22,26 @@ export const RevealOption = Mount.make(
       Effect.sync(() => node.scrollIntoView?.({ block: "nearest", behavior: "instant" })),
     ).pipe(Effect.as(Component.noop)),
 );
+
+// Browsers without closedby still emit a click on the dialog for its backdrop.
+export const DismissBackdrop = Mount.make(
+  "DismissBackdrop",
+  { args: {} },
+  (node: HTMLDialogElement) =>
+    Stream.fromEventListener<MouseEvent>(node, "click").pipe(
+      Stream.filter((event) => !("closedBy" in node) && event.target === node),
+      Stream.runForEach((event) =>
+        Effect.sync(() => {
+          const { left, right, top, bottom } = node.getBoundingClientRect();
+          if (
+            event.clientX < left ||
+            event.clientX > right ||
+            event.clientY < top ||
+            event.clientY > bottom
+          )
+            node.close();
+        }),
+      ),
+      Effect.as(Component.noop),
+    ),
+);

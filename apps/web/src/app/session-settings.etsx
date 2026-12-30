@@ -1,0 +1,125 @@
+import { t } from "../locale";
+import { amountInput, type Projection } from "../present";
+import { Button, Field, Form, Notice } from "../ui/kit.etsx";
+import { PanelHeading, Saved } from "./household-parts.etsx";
+import { Msg } from "./messages";
+import type { AppModel } from "./model";
+import { editedTimes, minutes } from "./settings";
+
+interface SessionProps {
+  readonly model: AppModel;
+  readonly settings: Projection["settings"];
+}
+
+const TimeField = ({
+  model,
+  settings,
+  field,
+  label,
+  hint,
+}: SessionProps & {
+  readonly field: keyof AppModel["thresholds"];
+  readonly label: string;
+  readonly hint: string;
+}) => {
+  const value = model.thresholds[field] ?? amountInput(settings[field]);
+  return (
+    <Field
+      name={field}
+      label={label}
+      mode="decimal"
+      value={value}
+      suffix={t("min", "хв")}
+      hint={hint}
+      errorId={model.thresholdError && minutes(value) === null ? "times-error" : undefined}
+      onInput={(next) => Msg.UpdatedThreshold({ field, value: next })}
+    />
+  );
+};
+
+export const SessionSettings = ({ model, settings }: SessionProps) => {
+  const title = t("Automatické nákupy", "Автоматичні покупки");
+  const changed = editedTimes(settings)(model.thresholds) !== undefined;
+  return (
+    <Form class="flex grow flex-col gap-5" label={title} onSubmit={Msg.SubmittedThresholds()}>
+      <PanelHeading
+        title={title}
+        detail={t(
+          "Nastavení pauz pro uzavření nákupu a rozdělení trasy v obchodě",
+          "Паузи для завершення покупок і поділу маршруту в магазині",
+        )}
+      />
+      <section class="rounded-2xl border border-line bg-white p-4 xl:p-5">
+        <h3 class="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
+          {t("Uzavření nákupu", "Завершення покупок")}
+        </h3>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <TimeField
+            model={model}
+            settings={settings}
+            field="activeIdleMinutes"
+            label={t("Když zbývají položky", "Коли ще є товари у списку")}
+            hint={t(
+              "Po této pauze bez dalšího zaškrtnutí se rozdělaný nákup uzavře.",
+              "Після такої паузи без нових позначок незавершені покупки закриються.",
+            )}
+          />
+          <TimeField
+            model={model}
+            settings={settings}
+            field="doneIdleMinutes"
+            label={t("Když je vše koupeno", "Коли все куплено")}
+            hint={t(
+              "Po této pauze se hotový košík přesune do historie.",
+              "Після цієї паузи заповнений кошик перейде до історії.",
+            )}
+          />
+        </div>
+      </section>
+      <section class="rounded-2xl border border-line bg-white p-4 xl:p-5">
+        <h3 class="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
+          {t("Učení trasy v obchodě", "Вивчення маршруту в магазині")}
+        </h3>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <TimeField
+            model={model}
+            settings={settings}
+            field="routeGapMinutes"
+            label={t("Pauza mezi trasami", "Перерва між маршрутами")}
+            hint={t(
+              "Delší pauza mezi položkami rozdělí trasu při učení pořadí.",
+              "Довша пауза між товарами розділить маршрут під час вивчення порядку.",
+            )}
+          />
+        </div>
+      </section>
+      {model.thresholdError && (
+        <Notice tone="error">
+          <span id="times-error">
+            {t(
+              "Zadejte kladný počet minut do každého pole.",
+              "Введіть додатну кількість хвилин у кожному полі.",
+            )}
+          </span>
+        </Notice>
+      )}
+      <p class="text-sm text-muted">
+        {t(
+          "Změna platí pro další nákupy a synchronizuje se všem. Starší nákupy nemění.",
+          "Зміна діє для наступних покупок і синхронізується для всіх. Попередні покупки не змінюються.",
+        )}
+      </p>
+      <div class="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+        {model.thresholdsSaved && !changed && <Saved text={t("Časy uloženy", "Час збережено")} />}
+        <Button
+          type="submit"
+          class="ms-auto w-full lg:w-auto"
+          disabled={!changed}
+          variant="primary"
+        >
+          {t("Uložit časy", "Зберегти час")}
+        </Button>
+      </div>
+    </Form>
+  );
+};

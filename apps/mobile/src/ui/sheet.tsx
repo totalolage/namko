@@ -51,6 +51,8 @@ const leaf = "#14573b";
 interface Props {
   readonly title: string;
   readonly accessory?: ReactNode;
+  /** Gives the phone drawer the close button the dialog always has. */
+  readonly closable?: boolean;
   /** Runs once the sheet has finished closing; the owner then unmounts it. */
   readonly onClose: () => void;
   /**
@@ -190,6 +192,19 @@ function DialogContent({ children }: { readonly children: ReactNode }) {
   );
 }
 
+function CloseButton({ onPress }: { readonly onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityLabel={t("Zavřít", "Закрити")}
+      accessibilityRole="button"
+      className="-mr-1 size-12 items-center justify-center rounded-full bg-soft"
+      onPress={onPress}
+    >
+      <Icon color={leaf} name="close" />
+    </Pressable>
+  );
+}
+
 function Handle(props: BottomSheetHandleProps) {
   return (
     <BottomSheetHandle
@@ -318,6 +333,7 @@ function Drawer(props: Props & { readonly reduced: boolean }) {
           <View className="flex-row flex-wrap items-center justify-between gap-2">
             <Text variant="title">{props.title}</Text>
             {props.accessory}
+            {props.closable === true && <CloseButton onPress={onBack ?? close} />}
           </View>
           {props.children}
         </DrawerContent>
@@ -389,16 +405,7 @@ function Dialog(props: Props & { readonly reduced: boolean }) {
             <View className="min-w-0 flex-1">
               <Text variant="title">{props.title}</Text>
             </View>
-            {props.accessory ?? (
-              <Pressable
-                accessibilityLabel={t("Zavřít", "Закрити")}
-                accessibilityRole="button"
-                className="-mr-1 size-12 items-center justify-center rounded-full bg-soft"
-                onPress={dismiss}
-              >
-                <Icon color={leaf} name="close" />
-              </Pressable>
-            )}
+            {props.accessory ?? <CloseButton onPress={dismiss} />}
           </View>
           <DialogContent>{props.children}</DialogContent>
         </Animated.View>

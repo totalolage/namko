@@ -1,28 +1,34 @@
 import { cn } from "./cn";
 
-/** Red `danger` is only for removing things. Declining or skipping stays `plain`. */
+/**
+ * Red `danger` is for removing things and signing out. Declining or skipping stays `plain`.
+ * `retry` sits on a warning card.
+ */
 const surfaces = {
-  primary: "bg-brand",
+  primary: "bg-brand-button",
   plain: "bg-soft",
   danger: "bg-mild",
   go: "bg-leaf",
   link: "bg-transparent",
+  retry: "border border-outline bg-white",
 } as const;
 
 const labels = {
-  primary: "text-ink",
+  primary: "text-brand-button-ink",
   plain: "text-leaf",
   danger: "text-mild-ink",
   go: "text-white",
   link: "text-leaf underline",
+  retry: "text-warn-ink",
 } as const;
 
 const iconColors = {
-  primary: "#222820",
+  primary: "#1b2019",
   plain: "#14573b",
   danger: "#953221",
   go: "white",
   link: "#14573b",
+  retry: "#684314",
 } as const;
 
 const sizes = {

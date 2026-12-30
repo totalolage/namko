@@ -241,7 +241,7 @@ const EmptyHome = (): Out => {
       icon: "people",
       title: t("Pozvat člena", "Запросити учасника"),
       subtitle: t("Domácnost", "Домівка"),
-      onOpen: Msg.SelectedSection({ section: "household" }),
+      onOpen: Msg.SelectedHouseholdView({ view: "members" }),
     },
   ];
   const hero: HeroPresentation = {

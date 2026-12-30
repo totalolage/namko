@@ -1,0 +1,138 @@
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import * as Str from "effect/String";
+import { t } from "../locale";
+import { Button, Dialog, InstallLink, LanguageChoice, Notice } from "../ui/kit.etsx";
+import { DismissBackdrop } from "../ui/reveal.etsx";
+import { Msg } from "./messages";
+import type { AppModel } from "./model";
+
+interface ScreenProps {
+  readonly model: AppModel;
+}
+
+const Identity = ({ model }: ScreenProps) => {
+  const members = model.client.offline ? null : model.members;
+  const me = Option.getOrUndefined(
+    Arr.findFirst(members?.members ?? [], (member) => member.membership === members?.me),
+  );
+  const name = me?.name || t("Účet Google", "Обліковий запис Google");
+  return (
+    <div class="flex items-center gap-3 rounded-2xl border border-line bg-cream px-4 py-3">
+      <span
+        aria-hidden="true"
+        class="grid size-10 shrink-0 place-items-center rounded-full bg-brand/15 font-extrabold text-brand-ink"
+      >
+        {me !== undefined ? (
+          Str.toUpperCase(Str.slice(0, 1)(me.name || me.email))
+        ) : (
+          <span class="icon-mask icon-user size-5" />
+        )}
+      </span>
+      <div class="min-w-0 wrap-anywhere">
+        <p class="font-bold">{name}</p>
+        <p class="text-sm text-muted">
+          {me?.email ?? t("Podrobnosti po připojení", "Подробиці після підключення")}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+const Panel = ({ model }: ScreenProps) => {
+  const title = t("Účet a zařízení", "Обліковий запис і пристрій");
+  return (
+    <dialog
+      modal={model.accountMenuOpen}
+      aria-label={title}
+      closedby="any"
+      mount={DismissBackdrop({})}
+      on:cancel={Msg.ClosedAccountMenu()}
+      on:close={Msg.ClosedAccountMenu()}
+      class="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-3xl bg-white text-ink shadow-xl backdrop:bg-ink/40 tablet:inset-auto tablet:top-16 tablet:right-4 tablet:max-h-[calc(100dvh-5rem)] tablet:w-80 tablet:rounded-2xl tablet:border tablet:border-line tablet:backdrop:bg-transparent lg:right-6"
+    >
+      <div class="flex flex-col gap-4 px-5 pt-3 pb-[calc(var(--spacing)*5+env(safe-area-inset-bottom))] tablet:p-4">
+        <span aria-hidden="true" class="mx-auto h-1 w-10 rounded-full bg-line tablet:hidden" />
+        <div class="flex items-center justify-between gap-2 tablet:hidden">
+          <h2 class="text-xl font-extrabold">{title}</h2>
+          <Button size="compact" label={t("Zavřít", "Закрити")} onClick={Msg.ClosedAccountMenu()}>
+            <span aria-hidden="true" class="icon-mask icon-close size-5" />
+          </Button>
+        </div>
+        <Identity model={model} />
+        <LanguageChoice radios={true} onChoose={(language) => Msg.ChoseLanguage({ language })} />
+        <InstallLink row={true} />
+        <div class="flex flex-col gap-2 border-t border-line pt-3">
+          <Button variant="danger" disabled={model.client.offline} onClick={Msg.ClickedSignOut()}>
+            <span aria-hidden="true" class="icon-mask icon-logout size-5" />
+            {t("Odhlásit se", "Вийти")}
+          </Button>
+          {model.client.offline && (
+            <p class="text-sm text-muted">
+              {t(
+                "Odhlášení vyžaduje připojení k serveru.",
+                "Для виходу потрібне з’єднання із сервером.",
+              )}
+            </p>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+};
+
+export const AccountMenu = ({ model }: ScreenProps) => (
+  <div class="col-start-3 row-start-1 justify-self-end">
+    <Button
+      size="compact"
+      variant="disclosure"
+      class="size-11"
+      label={t("Účet a zařízení", "Обліковий запис і пристрій")}
+      expanded={model.accountMenuOpen}
+      onClick={Msg.OpenedAccountMenu()}
+    >
+      <span aria-hidden="true" class="icon-mask icon-dots size-5" />
+    </Button>
+    {model.accountMenuOpen && <Panel model={model} />}
+    {model.signOutConfirm !== null && <SignOutDialog model={model} />}
+  </div>
+);
+const SignOutDialog = (props: ScreenProps) => {
+  const consent = props.model.signOutConfirm;
+  const count = consent?.pending ?? null;
+  const offline = props.model.client.offline;
+  return (
+    <Dialog
+      open={count !== null}
+      title={t("Odhlásit se?", "Вийти?")}
+      onClose={Msg.CancelledSignOut()}
+    >
+      {count !== null && (
+        <p>
+          {t(
+            `Počet neodeslaných změn: ${count}. Změny zůstanou v zařízení. Odhlášení uzamkne offline přístup, dokud se stejným účtem znovu nepřihlásíte online.`,
+            `Кількість невідправлених змін: ${count}. Зміни залишаться на пристрої. Вихід заблокує офлайн-доступ, доки ви знову не ввійдете онлайн із цим самим обліковим записом.`,
+          )}
+        </p>
+      )}
+      {offline && (
+        <Notice tone="warning">
+          {t(
+            "Odhlášení vyžaduje připojení k serveru.",
+            "Для виходу потрібне з’єднання із сервером.",
+          )}
+        </Notice>
+      )}
+      <div class="flex justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.CancelledSignOut()}>
+          {t("Zrušit", "Скасувати")}
+        </Button>
+        {consent !== null && (
+          <Button variant="danger" disabled={offline} onClick={Msg.ConfirmedSignOut({ consent })}>
+            {t("Potvrdit odhlášení", "Підтвердити вихід")}
+          </Button>
+        )}
+      </div>
+    </Dialog>
+  );
+};

@@ -13,11 +13,13 @@ import type { ButtonVariant } from "../../ui/button-layout";
 import type { HeroTone } from "../../ui/dashboard";
 import type { List } from "../core";
 import { formatNumber, formatQuantity } from "../format";
+import { type RequestDestination, requestDestination } from "../household/hub";
+import { counted } from "../plural";
 
 export type { PantryCardItem } from "../../../../../packages/core/src/home";
 export { smartLaunchTarget } from "../../../../../packages/core/src/home";
 
-export type HomeDestination = "/sync" | "/household" | "/list" | "/restock";
+export type HomeDestination = "/sync" | "/list" | "/restock" | RequestDestination;
 
 export interface HeroPresentation {
   readonly key: string;
@@ -51,40 +53,33 @@ export function buildHomeDashboard(input: {
   });
 }
 
-function csPlural(count: number, one: string, few: string, many: string): string {
-  if (count === 1) return `${formatNumber(count)} ${one}`;
-  if (count >= 2 && count <= 4) return `${formatNumber(count)} ${few}`;
-  return `${formatNumber(count)} ${many}`;
-}
-
-function ukPlural(count: number, one: string, few: string, many: string): string {
-  const mod100 = count % 100;
-  const mod10 = count % 10;
-  if (mod10 === 1 && mod100 !== 11) return `${formatNumber(count)} ${one}`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
-    return `${formatNumber(count)} ${few}`;
-  return `${formatNumber(count)} ${many}`;
-}
-
 export function itemsCount(count: number): string {
-  return t(
-    csPlural(count, "položka", "položky", "položek"),
-    ukPlural(count, "товар", "товари", "товарів"),
-  );
+  return counted({
+    count,
+    cs: ["položka", "položky", "položek"],
+    uk: ["товар", "товари", "товарів"],
+  });
 }
 
 function conflictsCount(count: number): string {
-  return t(
-    csPlural(count, "konflikt", "konflikty", "konfliktů"),
-    ukPlural(count, "конфлікт", "конфлікти", "конфліктів"),
-  );
+  return counted({
+    count,
+    cs: ["konflikt", "konflikty", "konfliktů"],
+    uk: ["конфлікт", "конфлікти", "конфліктів"],
+  });
 }
 
 export function pantryTileMeta(item: PantryCardItem): string {
   return formatQuantity(item.row);
 }
 
-export function heroPresentation(rec: ActionRecommendation): HeroPresentation {
+export function heroPresentation({
+  rec,
+  requests,
+}: {
+  readonly rec: ActionRecommendation;
+  readonly requests: readonly PendingRequest[];
+}): HeroPresentation {
   switch (rec.kind) {
     case "conflicts":
       return {
@@ -114,7 +109,7 @@ export function heroPresentation(rec: ActionRecommendation): HeroPresentation {
         actionLabel: t("Zobrazit žádost", "Переглянути запит"),
         actionIcon: "people",
         actionVariant: "go",
-        destination: "/household",
+        destination: requestDestination(requests),
       };
     case "shop":
       return {
@@ -134,7 +129,13 @@ export function heroPresentation(rec: ActionRecommendation): HeroPresentation {
   }
 }
 
-export function secondaryPresentation(rec: HomeRecommendation): SecondaryPresentation {
+export function secondaryPresentation({
+  rec,
+  requests,
+}: {
+  readonly rec: HomeRecommendation;
+  readonly requests: readonly PendingRequest[];
+}): SecondaryPresentation {
   switch (rec.kind) {
     case "pantry":
       return {
@@ -145,7 +146,7 @@ export function secondaryPresentation(rec: HomeRecommendation): SecondaryPresent
         destination: "/restock",
       };
     default: {
-      const hero = heroPresentation(rec);
+      const hero = heroPresentation({ rec, requests });
       return {
         key: hero.key,
         icon: hero.icon,

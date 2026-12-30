@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import { t } from "../locale";
 import { numberText, type Projection, shopOf, split } from "../present";
 import { Brand, Button, InstallLink, LanguageChoice, Notice } from "../ui/kit.etsx";
+import { AccountMenu } from "./account-menu.etsx";
 import { AppDef } from "./def";
 import { HomeScreen } from "./home.etsx";
 import { HouseholdScreen } from "./household.etsx";
@@ -13,7 +14,6 @@ import { type AppMessage, Msg, type Section } from "./messages";
 import { type AppModel, initial } from "./model";
 import { clientStates, enrichmentManifests, foreground } from "./perform";
 import { RestockScreen } from "./restock.etsx";
-import { UnitsScreen, unitsTitle } from "./units.etsx";
 import { appUpdates } from "./update-app";
 import { listUpdates } from "./update-list";
 import { mealUpdates } from "./update-meals";
@@ -143,7 +143,7 @@ const AccessScreen = (props: { readonly model: AppModel }): Out => {
             )}
           </p>
           <a
-            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-4 py-2 font-semibold text-ink"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-button px-4 py-2 font-semibold text-brand-button-ink"
             href="/?desktop=1"
           >
             {t("Aktualizovat", "Оновити")}
@@ -244,11 +244,7 @@ const Screen = (props: { readonly model: AppModel; readonly shop: Projection }):
     case "restock":
       return <RestockScreen model={props.model} shop={props.shop} />;
     case "household":
-      return props.model.units === null ? (
-        <HouseholdScreen model={props.model} settings={props.shop.settings} />
-      ) : (
-        <UnitsScreen units={props.model.units} shop={props.shop} />
-      );
+      return <HouseholdScreen model={props.model} shop={props.shop} />;
     default:
       return <ListScreen model={props.model} shop={props.shop} />;
   }
@@ -267,21 +263,29 @@ const otherAccount = () => t("Přihlásit jiný účet", "Увійти з інш
 const Household = (props: { readonly model: AppModel }): Out => {
   const shop = shopOf(props.model);
   const home = props.model.section === "home";
+  const household = props.model.section === "household";
   return (
     <div class="grid h-dvh grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] bg-cream text-ink lg:grid-cols-[12rem_minmax(0,48rem)_1fr] lg:grid-rows-[auto_minmax(0,1fr)]">
-      <header class="grid items-center justify-items-center gap-1 px-4 pt-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:[&>span]:justify-self-start lg:col-span-3">
+      <header class="grid grid-cols-[1fr_auto_1fr] items-center gap-1 px-4 pt-3 pb-2 lg:col-span-3 lg:px-6">
         <Brand />
-        <h1 class="min-w-0 text-center text-2xl font-extrabold tracking-tight hyphens-auto wrap-break-word sm:text-3xl">
-          {props.model.units === null
-            ? titles()[props.model.section]
-            : unitsTitle(props.model.units)}
+        <h1
+          class={
+            household && props.model.householdView._tag !== "hub"
+              ? "sr-only text-center text-2xl font-extrabold tracking-tight lg:not-sr-only lg:text-3xl"
+              : "col-span-3 row-start-2 text-center text-xl font-extrabold tracking-tight wrap-anywhere sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:text-3xl"
+          }
+        >
+          {titles()[props.model.section]}
         </h1>
+        <AccountMenu model={props.model} />
       </header>
       <main
         class={
-          home
-            ? "flex min-h-0 flex-col lg:col-start-2 lg:row-start-2 xl:col-span-2 xl:max-w-4xl"
-            : "flex min-h-0 flex-col lg:col-start-2 lg:row-start-2"
+          household
+            ? "flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-start-2 lg:col-span-2 xl:max-w-5xl"
+            : home
+              ? "flex min-h-0 flex-col lg:col-start-2 lg:row-start-2 xl:col-span-2 xl:max-w-4xl"
+              : "flex min-h-0 flex-col lg:col-start-2 lg:row-start-2"
         }
       >
         {props.model.notice !== null && (
@@ -294,7 +298,7 @@ const Household = (props: { readonly model: AppModel }): Out => {
         )}
         <Screen model={props.model} shop={shop} />
       </main>
-      {!home && <Context model={props.model} shop={shop} />}
+      {!(home || household) && <Context model={props.model} shop={shop} />}
       <Navigation model={props.model} />
     </div>
   );

@@ -1,31 +1,34 @@
 import * as Arr from "effect/Array";
 import * as Str from "effect/String";
 import { smartLaunchTarget } from "../../../../packages/core/src/home";
-import type { Members, Refusal } from "../household";
+import type { Refusal } from "../household";
 import { t } from "../locale";
-import { parseAmount, shopOf } from "../present";
+import { shopOf } from "../present";
 import { chooseLanguage } from "../ui/language";
 import { stopEditing } from "./autosave";
 import { AppDef } from "./def";
-import { type AppModel, freshKitchen } from "./model";
+import { type AppModel, closedInvite, freshHousehold, freshKitchen } from "./model";
 import { restoreBaseline } from "./recipe-changes";
 import {
   recipeImageEnrichmentChanged,
   recipeImageFailed,
   recipeImageSucceeded,
 } from "./recipe-image";
+import { capText, changedCap, editedTimes } from "./settings";
 import { closingRowEdit, perform, record, rowEdit } from "./update-list";
 import { committedRecipe, recipeEdit } from "./update-meals";
+import { unitsView } from "./update-units";
 
 const loadMembers = perform({ _tag: "LoadMembers" });
-
-const capPattern = /^\d+(?:\.\d{1,2})?$/u;
-
-const parseCap = (value: string): number | undefined => {
-  const clean = Str.replace(",", ".")(Str.trim(value));
-  if (!capPattern.test(clean)) return undefined;
-  const parsed = Number(clean);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 1_000_000) : undefined;
+const loadAi = perform({ _tag: "LoadAiSettings" });
+const refreshPlan = (household: boolean, directory: boolean) => {
+  if (household)
+    return {
+      state: { membersStatus: "loading", aiSettingsStatus: "loading" },
+      commands: [loadMembers, loadAi],
+    } as const;
+  if (directory) return { state: { membersStatus: "loading" }, commands: [loadMembers] } as const;
+  return { state: {}, commands: [] } as const;
 };
 
 const refusals = (): Readonly<Record<Refusal, string>> => ({
@@ -71,23 +74,37 @@ const failedEdit = AppDef.update("FailedEdit", ($, { origin }) => {
 });
 
 const failedAction = AppDef.update("FailedAction", ($, { action, reason }) => {
-  if (action === "LoadMembers" && $.model.section === "home") return $.model;
+  if (action === "LoadMembers") return $.evolve({ membersStatus: "error", members: null });
+  if (action === "LoadAiSettings") return $.evolve({ aiSettingsStatus: "error" });
+  if (action === "UpdateAiSettings")
+    return $.evolve({
+      aiSaving: false,
+      aiSaved: false,
+      notice: t(
+        "Nastavení AI se nepodařilo uložit. Zkuste to znovu.",
+        "Не вдалося зберегти налаштування ШІ. Спробуйте ще раз.",
+      ),
+    });
   const text = refusals()[reason];
-  if (action === "Invite") return $.evolve({ inviteError: text });
+  if (action === "Invite") return $.evolve({ inviteError: text, inviting: false });
   if (action === "Record")
     return $.evolve({
       notice: text,
-      units: (units) => (units === null ? null : { ...units, saved: null }),
+      thresholdsSaved: false,
+      householdView: (view) =>
+        view._tag === "units" ? unitsView({ ...view.draft, saved: null }) : view,
     });
   if (action === "Decide" || action === "Remove")
-    return $.evolve({ notice: text, removal: null }).run(loadMembers);
+    return $.evolve({ notice: text, removal: null, membersStatus: "loading" }).run(loadMembers);
   return $.evolve({ notice: text });
 });
 
-const succeededAction = AppDef.update("SucceededAction", ($, { action, committed }) => {
-  if (action === "Invite") return $.evolve({ inviteEmail: "", inviteError: null }).run(loadMembers);
+const succeededAction = AppDef.update("SucceededAction", ($, { action, committed, thresholds }) => {
+  if (thresholds === true) return $.evolve({ thresholdsSaved: true });
+  if (action === "Invite")
+    return $.evolve({ ...closedInvite, membersStatus: "loading" }).run(loadMembers);
   if (action === "Decide" || action === "Remove")
-    return $.evolve({ removal: null }).run(loadMembers);
+    return $.evolve({ removal: null, membersStatus: "loading" }).run(loadMembers);
   if (committed !== undefined) return $.evolve(committedRecipe({ model: $.model, committed }));
   return $.model;
 });
@@ -96,28 +113,37 @@ const sameJournal = Arr.makeEquivalence<AppModel["client"]["operations"][number]
   (a, b) => a.id === b.id,
 );
 
-const changedClient = AppDef.update("ChangedClient", ($, { state, now }) => {
-  const rejoined = state.membership !== $.model.client.membership;
-  const landing = state.status === "ready" && $.model.landedFor !== state.membership;
-  const at =
-    landing || !sameJournal(state.operations, $.model.client.operations)
-      ? (now ?? $.model.now)
-      : $.model.now;
+const clientLanding = (model: AppModel, state: AppModel["client"], now: number) => {
+  const rejoined = state.membership !== model.client.membership;
+  const landing = state.status === "ready" && model.landedFor !== state.membership;
+  const at = landing || !sameJournal(state.operations, model.client.operations) ? now : model.now;
   const target = landing
     ? smartLaunchTarget({
         projection: shopOf({ client: state, now: at }),
         membership: state.membership,
       })
-    : $.model.section;
+    : model.section;
   const landedFor = state.status === "ready" ? state.membership : "";
+  const online = state.status === "ready" && !state.offline;
+  const refresh = online && (landing || model.client.offline);
+  const loadHousehold = refresh && target === "household";
+  const loadDirectory = refresh && (target === "home" || model.accountMenuOpen);
+  return { rejoined, at, target, landedFor, plan: refreshPlan(loadHousehold, loadDirectory) };
+};
+
+const changedClient = AppDef.update("ChangedClient", ($, { state, now }) => {
+  const { rejoined, at, target, landedFor, plan } = clientLanding(
+    $.model,
+    state,
+    now ?? $.model.now,
+  );
   const reset = rejoined
     ? {
         ...freshKitchen,
-        signOutConfirm: null,
+        ...freshHousehold,
         cookbookPicks: [],
         thresholds: {},
         thresholdError: false,
-        members: null,
         editor: null,
         viewing: null,
         savedRecipe: null,
@@ -127,44 +153,25 @@ const changedClient = AppDef.update("ChangedClient", ($, { state, now }) => {
     : {};
   const next = $.evolve({
     ...reset,
+    ...plan.state,
     now: at,
     client: state,
     section: target,
     landedFor,
   });
-  if (rejoined && ($.model.editor !== null || $.model.row !== null)) return next.run(stopEditing());
-  const reload = shouldReloadMembers({
-    state,
-    previous: $.model.client,
-    target,
-    landing,
-    rejoined,
-    members: $.model.members,
-  });
-  return reload ? next.run(loadMembers) : next;
+  const cancel = rejoined && ($.model.editor !== null || $.model.row !== null);
+  const pending = cancel ? next.run(stopEditing()) : next;
+  return pending.run(...plan.commands);
 });
-
-function shouldReloadMembers(input: {
-  readonly state: { readonly status: string; readonly offline: boolean };
-  readonly previous: { readonly offline: boolean };
-  readonly target: string;
-  readonly landing: boolean;
-  readonly rejoined: boolean;
-  readonly members: Members | null;
-}): boolean {
-  if (input.state.status !== "ready") return false;
-  if (input.rejoined && input.target === "household") return true;
-  if (input.target !== "home" || input.state.offline) return false;
-  return input.landing || (input.previous.offline && input.members === null);
-}
 
 const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const submittedInvite = AppDef.update("SubmittedInvite", ($) => {
+  if ($.model.inviting) return $.model;
   const email = Str.toLowerCase(Str.trim($.model.inviteEmail));
   if (!emailShape.test(email)) return $.evolve({ inviteError: refusals().invalid });
   if ($.model.client.offline) return $.evolve({ inviteError: refusals().offline });
-  return $.evolve({ inviteError: null }).run(perform({ _tag: "Invite", email }));
+  return $.evolve({ inviteError: null, inviting: true }).run(perform({ _tag: "Invite", email }));
 });
 
 const editPaused = AppDef.update("EditPaused", ($) => {
@@ -185,8 +192,18 @@ const editPaused = AppDef.update("EditPaused", ($) => {
 const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
   const recipe = recipeEdit($.model);
   const item = closingRowEdit($.model);
+  const online = $.model.client.status === "ready" && !$.model.client.offline;
+  const household = online && section === "household";
+  const home = online && section === "home" && $.model.members === null;
+  const plan = refreshPlan(household, home);
   const next = $.evolve({
     section,
+    ...closedInvite,
+    accountMenuOpen: false,
+    removal: null,
+    thresholdsSaved: false,
+    aiSaved: false,
+    ...plan.state,
     savedRecipe: null,
     notice: recipe.editorError ?? item.row?.error ?? $.model.notice,
     viewing: null,
@@ -197,14 +214,29 @@ const selectedSection = AppDef.update("SelectedSection", ($, { section }) => {
     thresholdError: false,
     row: null,
     picker: null,
-    units: null,
+    householdView: { _tag: "hub" },
   }).run(stopEditing(), ...recipe.commands, ...item.commands);
-  const shouldLoad =
-    $.model.client.status === "ready" &&
-    (section === "household" ||
-      (section === "home" && $.model.members === null && !$.model.client.offline));
-  return shouldLoad ? next.run(loadMembers) : next;
+  return next.run(...plan.commands);
 });
+
+const selectedView = AppDef.update("SelectedHouseholdView", ($, { view }) => {
+  if ($.model.section === "household" && $.model.householdView._tag === view) return $.model;
+  const opening = $.model.section !== "household" && !$.model.client.offline;
+  const plan = refreshPlan(opening, false);
+  const next = $.evolve({
+    section: "household",
+    householdView: view === "units" ? unitsView() : { _tag: view },
+    ...closedInvite,
+    removal: null,
+    ...plan.state,
+  });
+  return next.run(...plan.commands);
+});
+
+const writableAi = (model: AppModel) =>
+  model.client.offline || model.aiSaving || model.aiSettingsStatus !== "ready"
+    ? null
+    : model.aiSettings;
 
 const aiUpdates = {
   RecipeImageResult: AppDef.update("RecipeImageResult", ($, { recipe, failure }) => {
@@ -229,57 +261,83 @@ const aiUpdates = {
       }),
     });
   }),
-  LoadedAiSettings: AppDef.update("LoadedAiSettings", ($, { settings }) =>
-    $.evolve({
+  LoadedAiSettings: AppDef.update("LoadedAiSettings", ($, { settings, saved }) => {
+    if ($.model.aiSettingsStatus === "idle") return $.model;
+    const keepDraft =
+      saved === "switch" &&
+      $.model.aiCapInput !== capText($.model.aiSettings?.settings.monthlyCapMicrousd ?? 0);
+    return $.evolve({
       aiSettings: settings,
-      aiCapInput: (settings.settings.monthlyCapMicrousd / 1_000_000).toFixed(2),
-    }),
-  ),
+      aiSettingsStatus: "ready",
+      aiSaving: false,
+      aiSaved: saved !== undefined,
+      aiCapInput: keepDraft ? $.model.aiCapInput : capText(settings.settings.monthlyCapMicrousd),
+    });
+  }),
   UpdatedAiCapInput: AppDef.update("UpdatedAiCapInput", ($, { value }) =>
-    $.evolve({ aiCapInput: value }),
+    $.evolve({ aiCapInput: value, aiSaved: false }),
   ),
-  ClickedToggleAi: AppDef.update("ClickedToggleAi", ($) =>
-    $.model.aiSettings === null
-      ? $.model
-      : $.run(
-          perform({
-            _tag: "UpdateAiSettings",
-            enabled: !$.model.aiSettings.settings.enabled,
-          }),
-        ),
-  ),
-  ClickedToggleGemini: AppDef.update("ClickedToggleGemini", ($) =>
-    $.model.aiSettings === null
-      ? $.model
-      : $.run(
-          perform({
-            _tag: "UpdateAiSettings",
-            geminiFallback: !$.model.aiSettings.settings.geminiFallback,
-          }),
-        ),
-  ),
+  ClickedToggleAi: AppDef.update("ClickedToggleAi", ($) => {
+    const ai = writableAi($.model);
+    if (ai === null) return $.model;
+    return $.evolve({ aiSaving: true, aiSaved: false }).run(
+      perform({ _tag: "UpdateAiSettings", enabled: !ai.settings.enabled }),
+    );
+  }),
+  ClickedToggleGemini: AppDef.update("ClickedToggleGemini", ($) => {
+    const ai = writableAi($.model);
+    if (ai === null) return $.model;
+    return $.evolve({ aiSaving: true, aiSaved: false }).run(
+      perform({ _tag: "UpdateAiSettings", geminiFallback: !ai.settings.geminiFallback }),
+    );
+  }),
   SubmittedAiCap: AppDef.update("SubmittedAiCap", ($) => {
-    const cap = parseCap($.model.aiCapInput);
-    if (cap === undefined) return $.model;
-    return $.run(perform({ _tag: "UpdateAiSettings", monthlyCapMicrousd: cap }));
+    const cap = changedCap($.model);
+    if (cap === undefined || writableAi($.model) === null) return $.model;
+    return $.evolve({ aiSaving: true, aiSaved: false }).run(
+      perform({ _tag: "UpdateAiSettings", monthlyCapMicrousd: cap }),
+    );
   }),
 } as const;
 
 const submittedThresholds = AppDef.update("SubmittedThresholds", ($) => {
-  const { settings } = shopOf($.model);
-  const minutes = (field: keyof typeof settings) => {
-    const value = parseAmount($.model.thresholds[field] ?? String(settings[field]));
-    return value !== null && value !== "invalid" && value > 0 ? value : null;
-  };
-  const activeIdleMinutes = minutes("activeIdleMinutes");
-  const doneIdleMinutes = minutes("doneIdleMinutes");
-  const routeGapMinutes = minutes("routeGapMinutes");
-  if (activeIdleMinutes === null || doneIdleMinutes === null || routeGapMinutes === null)
-    return $.evolve({ thresholdError: true });
-  return $.evolve({ thresholds: {}, thresholdError: false }).run(
-    record({ kind: "settings", activeIdleMinutes, doneIdleMinutes, routeGapMinutes }),
+  const times = editedTimes(shopOf($.model).settings)($.model.thresholds);
+  if (times === null) return $.evolve({ thresholdError: true });
+  if (times === undefined) return $.model;
+  return $.evolve({ thresholds: {}, thresholdError: false, thresholdsSaved: false }).run(
+    record({ kind: "settings", ...times }),
   );
 });
+
+const panelUpdates = {
+  LoadedMembers: AppDef.update("LoadedMembers", ($, { members }) =>
+    members.me !== $.model.client.membership
+      ? $.model
+      : $.evolve({ members, membersStatus: "ready" }),
+  ),
+  SelectedHouseholdView: selectedView,
+  RetriedMembers: AppDef.update("RetriedMembers", ($) =>
+    $.model.client.offline
+      ? $.run(perform({ _tag: "Sync" }))
+      : $.evolve({ membersStatus: "loading" }).run(loadMembers),
+  ),
+  RetriedAiSettings: AppDef.update("RetriedAiSettings", ($) =>
+    $.model.client.offline
+      ? $.run(perform({ _tag: "Sync" }))
+      : $.evolve({ aiSettingsStatus: "loading" }).run(loadAi),
+  ),
+  OpenedAccountMenu: AppDef.update("OpenedAccountMenu", ($) => {
+    const { members, membersStatus, client } = $.model;
+    if (members !== null || membersStatus === "loading" || client.offline)
+      return $.evolve({ accountMenuOpen: true });
+    return $.evolve({ accountMenuOpen: true, membersStatus: "loading" }).run(loadMembers);
+  }),
+  ClosedAccountMenu: AppDef.update("ClosedAccountMenu", ($) =>
+    $.evolve({ accountMenuOpen: false }),
+  ),
+  OpenedInvite: AppDef.update("OpenedInvite", ($) => $.evolve({ inviteOpen: true })),
+  ClosedInvite: AppDef.update("ClosedInvite", ($) => $.evolve(closedInvite)),
+} as const;
 
 export const appUpdates = {
   EditPaused: editPaused,
@@ -288,20 +346,13 @@ export const appUpdates = {
   SucceededAction: succeededAction,
   FailedEdit: failedEdit,
   FailedAction: failedAction,
-  LoadedMembers: AppDef.update("LoadedMembers", ($, { members, aiSettings }) =>
-    aiSettings === undefined
-      ? $.evolve({ members })
-      : $.evolve({
-          members,
-          aiSettings,
-          aiCapInput: (aiSettings.settings.monthlyCapMicrousd / 1_000_000).toFixed(2),
-        }),
-  ),
+  ...panelUpdates,
   DismissedNotice: AppDef.update("DismissedNotice", ($) => $.evolve({ notice: null })),
   SelectedSection: selectedSection,
   ReturnedToForeground: AppDef.update("ReturnedToForeground", ($, { now }) => $.evolve({ now })),
   UpdatedThreshold: AppDef.update("UpdatedThreshold", ($, { field, value }) =>
     $.evolve({
+      thresholdsSaved: false,
       thresholds: (draft) => ({ ...draft, [field]: value }),
       thresholdError: false,
     }),
@@ -324,7 +375,9 @@ export const appUpdates = {
     return $.evolve({ signOutConfirm: null }).run(perform({ _tag: "SignOut", consent }));
   }),
   CancelledSignOut: AppDef.update("CancelledSignOut", ($) => $.evolve({ signOutConfirm: null })),
-  ClickedSignOut: AppDef.update("ClickedSignOut", ($) => $.run(perform({ _tag: "SignOut" }))),
+  ClickedSignOut: AppDef.update("ClickedSignOut", ($) =>
+    $.evolve({ accountMenuOpen: false }).run(perform({ _tag: "SignOut" })),
+  ),
   ChoseLanguage: AppDef.update("ChoseLanguage", ($, { language }) =>
     $.run(chooseLanguage(language)),
   ),

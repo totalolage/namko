@@ -1,0 +1,308 @@
+import type { View } from "@effect/ui";
+import * as Arr from "effect/Array";
+import * as Option from "effect/Option";
+import type { Member, Members } from "../household";
+import { t } from "../locale";
+import { Button, Dialog, Field, Form, Notice } from "../ui/kit.etsx";
+import { PanelHeading, Unavailable } from "./household-parts.etsx";
+import { type AppMessage, Msg } from "./messages";
+import type { AppModel } from "./model";
+
+interface ScreenProps {
+  readonly model: AppModel;
+}
+
+const label = (member: Pick<Member, "name" | "email">) =>
+  member.name === "" ? member.email : member.name;
+
+/** The invitation tree: each member under the person who admitted them. */
+const Tree = (props: {
+  readonly members: Members;
+  readonly parent: string | null;
+}): View.Input<AppMessage> => {
+  const children = Arr.filter(props.members.members, (m) => m.parent === props.parent);
+  return (
+    children.length > 0 && (
+      <ul
+        class={
+          props.parent === null
+            ? "flex flex-col gap-2"
+            : "ml-4 flex flex-col gap-2 border-l-2 border-line pl-3"
+        }
+      >
+        {Arr.map(children, (member) => (
+          <li key={member.membership} class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white px-4 py-3">
+              <div class="flex min-w-0 grow flex-col wrap-anywhere">
+                <span class="font-semibold">
+                  {label(member)}
+                  {member.membership === props.members.me && t(" · vy", " · ви")}
+                </span>
+                <span class="text-sm text-muted">{member.email}</span>
+              </div>
+              {member.root && (
+                <span class="rounded-full bg-sage/40 px-2 py-1 text-xs font-bold text-muted">
+                  {t("Zakladatel", "Засновник")}
+                </span>
+              )}
+              {member.removable && !member.root && (
+                <Button
+                  size="compact"
+                  variant="danger"
+                  label={t(`Odebrat ${label(member)}`, `Вилучити ${label(member)}`)}
+                  onClick={Msg.ClickedRemove({
+                    membership: member.membership,
+                    name: label(member),
+                  })}
+                >
+                  {t("Odebrat", "Вилучити")}
+                </Button>
+              )}
+            </div>
+            <Tree members={props.members} parent={member.membership} />
+          </li>
+        ))}
+      </ul>
+    )
+  );
+};
+
+const RemoveDialog = (props: ScreenProps) => {
+  const removal = props.model.removal;
+  const members = props.model.members;
+  const find = (membership: string | null | undefined) =>
+    Option.getOrUndefined(
+      Arr.findFirst(members?.members ?? [], (m) => m.membership === membership),
+    );
+  const target = find(removal?.membership);
+  const children = Arr.filter(members?.members ?? [], (m) => m.parent === removal?.membership);
+  const parent = find(target?.parent);
+  const invitations = Arr.filter(
+    members?.invitations ?? [],
+    (i) => i.inviter === removal?.membership,
+  );
+  const name = removal?.name ?? "";
+  const moved = Arr.join(Arr.map(children, label), ", ");
+  const cancelled = Arr.join(
+    Arr.map(invitations, (i) => i.email),
+    ", ",
+  );
+  return (
+    <Dialog
+      open={removal !== null}
+      title={t(`Odebrat ${name}`, `Вилучити ${name}`)}
+      onClose={Msg.CancelledRemove()}
+    >
+      <p>
+        {t(
+          `${name} ztratí přístup k domácnosti. Jeho neodeslané změny se zahodí.`,
+          `${name} втратить доступ до домівки. Ненадіслані зміни цього учасника буде відкинуто.`,
+        )}
+      </p>
+      {children.length > 0 && (
+        <p>
+          {parent === undefined
+            ? t(
+                `Pod nadřazeného člena přejdou: ${moved}.`,
+                `До вищого учасника перейдуть: ${moved}.`,
+              )
+            : t(
+                `Pod ${label(parent)} přejdou: ${moved}.`,
+                `До ${label(parent)} перейдуть: ${moved}.`,
+              )}
+        </p>
+      )}
+      {invitations.length > 0 && (
+        <p>
+          {t(
+            `Zruší se nevyužité pozvánky: ${cancelled}.`,
+            `Невикористані запрошення буде скасовано: ${cancelled}.`,
+          )}
+        </p>
+      )}
+      {props.model.client.offline && (
+        <Notice tone="warning">
+          {t(
+            "Odebrání vyžaduje připojení k serveru.",
+            "Для вилучення потрібне з’єднання із сервером.",
+          )}
+        </Notice>
+      )}
+      <div class="flex justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.CancelledRemove()}>
+          {t("Zrušit", "Скасувати")}
+        </Button>
+        <Button
+          variant="danger"
+          disabled={props.model.client.offline}
+          onClick={Msg.ConfirmedRemove()}
+        >
+          {t("Odebrat", "Вилучити")}
+        </Button>
+      </div>
+    </Dialog>
+  );
+};
+
+type Request = Members["requests"][number];
+
+const RequestLine = (props: { readonly request: Request }) => {
+  const { request } = props;
+  return (
+    <div
+      key={request.id}
+      class="flex flex-wrap items-center gap-2 rounded-2xl border border-leaf/15 bg-sage p-4"
+    >
+      <div class="flex min-w-0 grow flex-col wrap-anywhere">
+        <span class="text-xs font-bold tracking-wide text-leaf uppercase">
+          {t("Žádost o přístup", "Запит на доступ")}
+        </span>
+        <span class="font-bold">{label(request)}</span>
+        <span class="text-sm text-muted">{request.email}</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          size="compact"
+          variant="leaf"
+          label={t(`Schválit ${label(request)}`, `Схвалити ${label(request)}`)}
+          onClick={Msg.ClickedDecide({ request: request.id, decision: "approve" })}
+        >
+          {t("Schválit", "Схвалити")}
+        </Button>
+        <Button
+          size="compact"
+          variant="outline"
+          label={t(`Zamítnout ${label(request)}`, `Відхилити ${label(request)}`)}
+          onClick={Msg.ClickedDecide({ request: request.id, decision: "decline" })}
+        >
+          {t("Zamítnout", "Відхилити")}
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+const invitationsTitle = () => t("Nevyužité pozvánky", "Невикористані запрошення");
+const inviteTitle = () => t("Pozvat člena", "Запросити учасника");
+
+const Directory = ({ members }: { readonly members: Members }) => (
+  <div class="flex flex-col gap-5">
+    {members.requests.length > 0 && (
+      <section aria-label={t("Žádosti o přístup", "Запити на доступ")} class="flex flex-col gap-2">
+        {Arr.map(members.requests, (request) => (
+          <RequestLine request={request} />
+        ))}
+      </section>
+    )}
+    <section class="flex flex-col gap-2">
+      <h3 class="text-xs font-bold tracking-wide text-muted uppercase">
+        {t("Členové", "Учасники")}
+      </h3>
+      <Tree members={members} parent={null} />
+    </section>
+    {members.invitations.length > 0 && (
+      <section>
+        <h3 class="mb-2 text-xs font-bold tracking-wide text-muted uppercase">
+          {invitationsTitle()}
+        </h3>
+        <ul class="flex flex-col gap-2">
+          {Arr.map(members.invitations, (invitation) => (
+            <li
+              key={invitation.email}
+              class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-sage/20 px-4 py-3 text-sm wrap-anywhere"
+            >
+              <strong>{invitation.email}</strong>
+              <span class="text-muted">{t("Čeká na přihlášení", "Очікує на вхід")}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+);
+
+const InviteDialog = ({ model }: ScreenProps) => (
+  <Dialog open={model.inviteOpen} title={inviteTitle()} onClose={Msg.ClosedInvite()}>
+    <Form label={inviteTitle()} onSubmit={Msg.SubmittedInvite()} class="flex flex-col gap-4">
+      <p id="invite-hint" class="text-sm text-muted">
+        {t(
+          "Zprávu neposíláme. Po přihlášení tímto účtem Google se člen přidá přímo pod vás.",
+          "Ми не надсилаємо повідомлень. Після входу з цим обліковим записом Google учасника буде додано безпосередньо під вами.",
+        )}
+      </p>
+      <Field
+        label={t("E-mail účtu Google", "Електронна пошта облікового запису Google")}
+        type="email"
+        name="invite-email"
+        describedBy="invite-hint"
+        value={model.inviteEmail}
+        onInput={(email) => Msg.UpdatedInviteEmail({ email })}
+        invalid={model.inviteError}
+        disabled={model.inviting}
+      />
+      {model.client.offline && (
+        <Notice tone="warning">
+          {t(
+            "Pozvání vyžaduje připojení k serveru.",
+            "Для запрошення потрібне з’єднання із сервером.",
+          )}
+        </Notice>
+      )}
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="quiet" onClick={Msg.ClosedInvite()}>
+          {t("Zrušit", "Скасувати")}
+        </Button>
+        <Button variant="primary" type="submit" disabled={model.client.offline || model.inviting}>
+          {t("Povolit přístup", "Надати доступ")}
+        </Button>
+      </div>
+    </Form>
+  </Dialog>
+);
+
+const MembersBody = ({ model }: ScreenProps) => {
+  if (model.client.offline || model.membersStatus === "error")
+    return (
+      <Unavailable
+        offline={model.client.offline}
+        retry={Msg.RetriedMembers()}
+        detail={t(
+          "Členství nelze zobrazit ani měnit bez potvrzení serveru. Zkuste to znovu po připojení.",
+          "Без підтвердження сервера неможливо переглядати або змінювати склад домівки. Спробуйте ще раз після підключення.",
+        )}
+      />
+    );
+  if (model.membersStatus !== "ready" || model.members === null)
+    return (
+      <p role="status" class="text-muted">
+        {t("Načítám členy…", "Завантажую учасників…")}
+      </p>
+    );
+  return <Directory members={model.members} />;
+};
+
+export const MembersPanel = ({ model }: ScreenProps) => (
+  <div class="flex flex-col gap-5">
+    <PanelHeading
+      title={t("Členové a pozvánky", "Учасники та запрошення")}
+      detail={t(
+        "Kdo má přístup do domácnosti a kdo koho pozval",
+        "Хто має доступ до домівки й хто кого запросив",
+      )}
+    >
+      <Button
+        variant="primary"
+        class="w-full lg:w-auto"
+        disabled={model.client.offline || model.membersStatus !== "ready"}
+        hasPopup="dialog"
+        onClick={Msg.OpenedInvite()}
+      >
+        <span aria-hidden="true" class="icon-mask icon-plus size-4" />
+        {inviteTitle()}
+      </Button>
+    </PanelHeading>
+    <MembersBody model={model} />
+    {model.inviteOpen && <InviteDialog model={model} />}
+    {model.removal !== null && <RemoveDialog model={model} />}
+  </div>
+);

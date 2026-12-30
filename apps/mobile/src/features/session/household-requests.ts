@@ -7,26 +7,34 @@ import {
   smartLaunchTarget,
 } from "../../../../../packages/core/src/home";
 import type { Directory } from "../household/api";
+import { type Availability, availability, type LoadStatus } from "./availability";
 
-export interface DirectorySummary {
-  readonly initials: readonly string[];
+export interface HouseholdDirectoryValue {
+  /** The last loaded directory of the active membership. It outlives a failed refresh. */
+  readonly directory: Directory | undefined;
+  readonly state: Availability;
+  readonly pending: boolean;
   readonly requests: readonly PendingRequest[];
-}
-
-export interface HouseholdRequestsValue {
-  readonly requests: readonly PendingRequest[];
+  /** Reloads while online. */
   readonly refresh: () => void;
+  /** Tries the connection again, offline included. */
+  readonly retry: () => void;
 }
 
-const emptyRefresh = () => undefined;
+const nothing = () => undefined;
 
-export const HouseholdRequests = createContext<HouseholdRequestsValue>({
+export const HouseholdDirectory = createContext<HouseholdDirectoryValue>({
+  directory: undefined,
+  state: "loading",
+  pending: false,
   requests: [],
-  refresh: emptyRefresh,
+  refresh: nothing,
+  retry: nothing,
 });
 
-export const usePendingRequests = () => useContext(HouseholdRequests).requests;
-export const useRefreshRequests = () => useContext(HouseholdRequests).refresh;
+export const useHouseholdDirectory = () => useContext(HouseholdDirectory);
+export const usePendingRequests = () => useHouseholdDirectory().requests;
+export const useRefreshRequests = () => useHouseholdDirectory().refresh;
 
 /** Keeps the last loaded directory for the active membership while a refresh is pending or fails. */
 export function retainDirectory(input: {
@@ -44,37 +52,45 @@ export function directoryOwner(directory: Directory | undefined): string {
   return directory === undefined ? "" : directory.me;
 }
 
-/** Extracts header initials and Home pending access requests for the active membership. */
-export function summarizeDirectory(input: {
-  readonly directory: Directory | undefined;
-  readonly membership: string;
-}): DirectorySummary {
-  const { directory, membership } = input;
-  if (directory === undefined || directory.me !== membership) {
-    return { initials: [], requests: [] };
-  }
-  return {
-    initials: Arr.map(Arr.take(directory.members, 2), (member) =>
-      Str.toUpperCase(Str.slice(0, 1)(Str.trim(member.name || member.email))),
-    ),
-    requests: Arr.map(directory.requests, (request) => ({
-      id: request.id,
-      name: Str.trim(request.name) || request.email,
-    })),
-  };
-}
+/** The access requests Home and the hub offer for a decision. */
+export const pendingRequests = (directory: Directory | undefined): readonly PendingRequest[] =>
+  Arr.map(directory?.requests ?? [], (request) => ({
+    id: request.id,
+    name: Str.trim(request.name) || request.email,
+  }));
 
-/** Fetches the household directory on initial online load (retrying after failure) and whenever Home becomes active online. */
+/** What the screens show for a directory and the last attempt to load it. */
+export const directoryView = (input: {
+  readonly directory: Directory | undefined;
+  readonly offline: boolean;
+  readonly status: LoadStatus;
+}) => ({
+  directory: input.directory,
+  state: availability({
+    offline: input.offline,
+    status: input.status,
+    loaded: input.directory !== undefined,
+  }),
+  pending: input.status === "pending",
+  requests: pendingRequests(input.directory),
+});
+
+const directoryPaths: readonly string[] = ["/", "/household", "/members"];
+
+/** The screen that shows the directory, or an empty string. Each arrival on one reloads it. */
+export const directoryScreen = (path: string) => (Arr.contains(directoryPaths, path) ? path : "");
+
+/** Fetches the directory on the first online load, retrying after failure, and on its screens. */
 export function shouldFetchDirectory(input: {
   readonly online: boolean;
-  readonly onHome: boolean;
+  readonly screen: string;
   readonly membership: string;
   readonly loadedFor: string;
 }): boolean {
   return (
     input.online &&
     input.membership !== "" &&
-    (input.onHome || input.loadedFor !== input.membership)
+    (input.screen !== "" || input.loadedFor !== input.membership)
   );
 }
 

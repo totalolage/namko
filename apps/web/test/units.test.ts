@@ -593,7 +593,8 @@ describe("linking units", () => {
     s.click(button("Domácnost"));
     s.expectHas(Perform);
     s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
-    s.click(button("Jednotky Názvy, převody a obsah balení"));
+    performed(s, { _tag: "LoadAiSettings" });
+    s.click(button("Jednotky a převody"));
     s.expect(heading("Jednotky")).toExist();
     return s;
   });
@@ -691,7 +692,8 @@ describe("linking units", () => {
           s.click(button("Domácnost"));
           s.expectHas(Perform);
           s.resolve(Perform, Msg.SucceededAction({ action: "LoadMembers" }));
-          s.click(button("Jednotky Názvy, převody a obsah balení"));
+          performed(s, { _tag: "LoadAiSettings" });
+          s.click(button("Jednotky a převody"));
           s.click(button("+ Přidat jednotku"));
           s.type(textbox("Název jednotky"), "konz.").click(button("Přidat"));
           s.expect(HtmlLocator.role("alert")).toHaveText("Jednotka konzerva už existuje.");

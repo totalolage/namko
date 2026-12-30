@@ -81,8 +81,12 @@ test.describe("language negotiation and persistence", () => {
 
     await page.goto(`${origin}/app/`);
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-    await page.goto(`${origin}/app/household`);
+    await page.getByRole("button", { name: "Účet a zařízení", exact: true }).click();
     await page.getByRole("radio", { name: "Українська" }).click();
+    await page
+      .getByRole("button", { name: "Закрити", exact: true })
+      .filter({ has: page.locator("svg") })
+      .click();
     await page.getByRole("tab", { name: "Покупки" }).click();
     await expect(page.getByText("Молоко", { exact: true }).first()).toBeVisible();
     await expectNoHorizontalOverflow(page);

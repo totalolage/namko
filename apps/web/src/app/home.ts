@@ -112,7 +112,7 @@ export const heroPresentation = (rec: ActionRecommendation): HeroPresentation =>
               ),
         actionLabel: t("Zobrazit žádost", "Переглянути запит"),
         actionVariant: "leaf",
-        onAction: Msg.SelectedSection({ section: "household" }),
+        onAction: Msg.SelectedHouseholdView({ view: "members" }),
       };
     case "shop":
       return {
